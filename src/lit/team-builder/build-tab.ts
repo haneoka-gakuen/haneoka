@@ -1011,6 +1011,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                       identity: catalog.songIdentity(song.songId),
                       label: `${catalog.songTitle(song.songId)} · ${catalog.difficultyLabel(song.songId, song.difficulty)}`,
                     }))}
+                    .sources=${host.releaseSources}
                     locale=${host.locale}
                     panel-id="team-room-ss-reference"
                   ></room-ss-reference>` : nothing}

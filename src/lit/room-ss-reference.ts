@@ -2,9 +2,10 @@
 // Input: 歌曲详情或激奏配队当前选择的谱面及固定发行版本。
 // Output: 五人房 SS 线、基础参考分和三段固定名次的个人参考分。
 // Pos: [Map](L2-2.md)；两个入口共用的只读参考表。
-// Effects/Dependencies: 展开后读取固定发行资料、启动独立 Worker、缓存默认场景结果；换服或离页时释放 Worker。
+// Effects/Dependencies: 展开后复用配队页同一发行版资料，缺少时请求固定发行版；启动独立 Worker，缓存默认场景结果，换服或离页时释放 Worker。
 import { LitElement, html, nothing } from "lit";
 import { clientText } from "../i18n/client";
+import type { TeamBuilderData } from "../lib/team-builder/data";
 import { visibleTeamBuilderData } from "../lib/team-builder/visibility";
 import type { CurrentTeamBuilderIdentity } from "../lib/team-builder/data/fetch";
 import type { EngineClient } from "../lib/team-builder/engine/client";
@@ -41,12 +42,14 @@ type Query = {
 class RoomSsReferenceElement extends LitElement {
   static properties = {
     charts: { attribute: false },
+    sources: { attribute: false },
     locale: { type: String },
     panelId: { type: String, attribute: "panel-id" },
     expanded: { state: true },
     choice: { state: true },
   };
   declare charts: ReferenceChart[];
+  declare sources: readonly TeamBuilderData[];
   declare locale: string;
   declare panelId: string;
   private declare expanded: boolean;
@@ -57,6 +60,7 @@ class RoomSsReferenceElement extends LitElement {
   constructor() {
     super();
     this.charts = [];
+    this.sources = [];
     this.locale = "ja";
     this.panelId = "room-ss-reference";
     this.expanded = false;
@@ -90,16 +94,17 @@ class RoomSsReferenceElement extends LitElement {
     if (this.session?.key === key) return this.session.client;
     this.releaseSession();
     const controller = new AbortController();
+    const matches = (actual: TeamBuilderData["identity"]) =>
+      actual.server === identity.server && actual.releaseId === identity.releaseId && actual.sourceId === identity.sourceId;
+    const loaded = this.sources.find(source => matches(source.identity));
     const client = Promise.all([
       import("../lib/team-builder/engine/client"),
-      import("../lib/team-builder/data/fetch").then(({ fetchTeamBuilderData }) =>
+      loaded ?? import("../lib/team-builder/data/fetch").then(({ fetchTeamBuilderData }) =>
         fetchTeamBuilderData(identity.server, controller.signal, fetch, identity),
       ),
     ]).then(([{ EngineClient }, data]) => {
       controller.signal.throwIfAborted();
-      const actual = data.identity;
-      if (actual.server !== identity.server || actual.releaseId !== identity.releaseId || actual.sourceId !== identity.sourceId)
-        throw new Error("room-reference-release-mismatch");
+      if (!matches(data.identity)) throw new Error("room-reference-release-mismatch");
       return new EngineClient(visibleTeamBuilderData(data), undefined, { maxWorkers: 1 });
     });
     this.session = { key, controller, client };

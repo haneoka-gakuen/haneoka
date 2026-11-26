@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 页面资料、跨服选择、Box 状态与用户设置。
-// Output: 配队、成长、活动、导入和结果展示的 Lit 工作区。
+// Output: 配队、成长、活动、导入和结果展示的 Lit 工作区；提供已加载的单服发行资料用于 SS 参考查询。
 // Pos: [Map](L2-2.md)；当前配队界面状态所有者，连接子视图与控制器。
 // Effects/Dependencies: 创建 BoxStore／EngineClient，加载资料、按命名空间恢复配队默认选项，复用固定谱面缓存按 JUST 覆盖条件更新上限、预取已选谱面、同步账户数据并管理 Worker 与 DOM 生命周期；仅为当前挑战演出投影活动属性；本次配队的卡牌参与状态按任务覆盖，临时卡仅覆盖工作视图，离页或切换账号／区服清除；连接期间更新标题栏，按任务隔离结果并恢复滚动。
 import { observeDetailLocation, openDetailLocation } from "../lib/detail-navigation";
@@ -546,6 +546,10 @@ export class TeamBuilder extends LitElement {
   private visualsController?: AbortController;
   catalogMetadataError = false;
   private pageData?: TeamBuilderPageData;
+  private loadedReleaseSources: readonly TeamBuilderData[] = [];
+  get releaseSources() {
+    return this.loadedReleaseSources;
+  }
   private pendingPageData?: TeamBuilderPageData;
   private get pageDataBusy(): boolean {
     return Boolean(
@@ -691,6 +695,7 @@ export class TeamBuilder extends LitElement {
     if (sources[0]?.identity.server !== server) throw new Error("Static team source unavailable");
     const source = mergeTeamBuilderData(sources, payload.unavailableServers);
     this.sourceData = source;
+    this.loadedReleaseSources = sources;
     this.publicData = visibleTeamBuilderData(source);
     this.data = this.planner.hasDefinitions && this.snapshot ? this.visiblePlanningData(source) : this.publicData;
     this.master = compileFromTeamData(this.data);
@@ -992,12 +997,14 @@ export class TeamBuilder extends LitElement {
         (this.data?.identity.server === server &&
           this.pageData?.sources.every((source) => source.arena !== undefined) &&
           this.catalog?.visuals);
-      const data = seeded ? this.sourceData! : await fetchCrossServerTeamBuilderData(server, loadController.signal);
+      const fetched = seeded ? undefined : await fetchCrossServerTeamBuilderData(server, loadController.signal);
+      const data = fetched?.data ?? this.sourceData!;
       if (loadController.signal.aborted) return;
       this.sourceData = data;
       this.publicData = seeded ? this.publicData! : visibleTeamBuilderData(data);
       const working = seeded ? this.data! : this.publicData;
       this.data = working;
+      if (fetched) this.loadedReleaseSources = fetched.sources;
       if (!seeded) {
         const matches = (identity: TeamBuilderData["identity"]) =>
           identity.server === data.identity.server &&
