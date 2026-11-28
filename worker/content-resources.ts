@@ -292,7 +292,7 @@ export async function contentResourceBoundary(
   );
   if (functional || (imageEntity && url.searchParams.get("asset") === "1")) return serveFunctional();
   if (api && (
-    /^\/api\/v1\/(?:team-builder|meta-reference)\//u.test(url.pathname) ||
+    /^\/api\/v1\/meta-reference\//u.test(url.pathname) ||
     (!visibilityType(tail.split("/")[0]!) && !/^(?:catalog|release)(?:\/|$)/u.test(tail))
   )) return serve(request);
   if (media && publicInterfaceAsset(`${media[1]}/${decodeURIComponent(media[3]!)}`)) return serve(request);

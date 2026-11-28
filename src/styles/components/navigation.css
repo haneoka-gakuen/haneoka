@@ -251,3 +251,79 @@
   object-fit: contain;
   border-radius: var(--md-sys-shape-corner-full);
 }
+
+/* ---------- Cover rail ----------
+   A song choice as one row of jacket covers: the cover is the button, its
+   attribute mark and band emblem sit on it, and the chosen title is named once
+   beneath the row instead of under every cover. */
+.cover-rail {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.tab-scroll > nav.cover-rail__strip {
+  display: flex;
+  gap: 8px;
+  padding-block: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cover-rail__item {
+  position: relative;
+  flex: 0 0 auto;
+  inline-size: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-highest);
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity var(--md-sys-motion-duration-short4) var(--ease-standard);
+}
+.cover-rail__item:hover,
+.cover-rail__item[aria-selected="true"] {
+  opacity: 1;
+}
+.cover-rail__item[aria-selected="true"] {
+  outline: 3px solid var(--md-sys-color-primary);
+  outline-offset: -3px;
+}
+.cover-rail__item:focus-visible {
+  outline: 3px solid var(--md-sys-color-secondary);
+  outline-offset: 2px;
+}
+.cover-rail__item .tile__media {
+  border-radius: 0;
+}
+.cover-rail__band {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-end: 4px;
+  inline-size: 22px;
+  block-size: 22px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
+}
+.cover-rail__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  min-width: 0;
+  margin: 0;
+}
+.cover-rail__caption strong {
+  font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
+    var(--md-sys-typescale-title-small-line-height) var(--app-font);
+}
+.cover-rail__caption span {
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-sys-typescale-body-small-weight) var(--md-sys-typescale-body-small-size) /
+    var(--md-sys-typescale-body-small-line-height) var(--app-font);
+}
+@media (min-width: 840px) {
+  .cover-rail__item {
+    inline-size: 88px;
+  }
+}

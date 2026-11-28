@@ -3,6 +3,7 @@
 // Output: Event navigation and the selected leaderboard, timeline, statistics or pace planner.
 // Pos: [Map](L2-2.md); activity tracking workspace.
 // Effects/Dependencies: Polls saved tracking metadata and refreshes the active leaderboard only.
+import { coverRail } from "./ui/cover-rail";
 import { scrollableTabBar } from "./ui/scrollable-tabs";
 import { LitElement, html, nothing } from "lit";
 import { AsyncDirective, directive } from "lit/async-directive.js";
@@ -20,7 +21,6 @@ import { eventChallengeHref } from "../lib/event-challenge-route";
 import { resolveLocalizedText, resolveRelationshipText } from "../lib/localized-text";
 import { createPerformerRegistry, resolveSongPerformer, type PerformerRegistry } from "../lib/song-performer";
 import { loadPlaylistCatalogSource } from "../lib/playlist-tracks";
-import { songPerformerAdornment } from "./shared/song-performer-adornment";
 import type { Locale } from "../i18n/locales";
 import { isPublicReleaseServer, type ReleaseServer } from "../lib/release-server";
 import type { EventTrackerDto, EventChallengeDto, GameRecordsRegion, RankingCardCatalog, TrackedEventDto } from "../lib/game-records";
@@ -28,7 +28,6 @@ import { formatDateRange } from "../lib/date-format";
 import {
   catalogUrl,
   fetchJson,
-  formatList,
   gameDateTimeRange,
   preferredLocale,
   type JsonRecord,
@@ -40,7 +39,6 @@ import {
 } from "./shared/game-records";
 import { renderDetailSectionHeading } from "./shared/detail-section-heading";
 import { iconButton, rovingKeydown } from "./ui/controls";
-import { tile } from "./ui/tile";
 import { browseRail, browseResultsId, type BrowseRailItem } from "./ui/browse";
 import { liveMusicTypeMark, songTile } from "./shared/song-tile";
 import { LazyImages, localeTaggedCandidates, localizedAssetUrl, nextImageCandidate } from "./ui/lazy-images";
@@ -696,32 +694,21 @@ export class EventTracker extends LitElement {
           ${
             event.challenges.length
               ? html`
-                  ${scrollableTabBar(this.locale, html`<nav
-                    class="collection collection--song collection--tab-rail"
-                    role="tablist"
-                    aria-label=${this.label("song", "Challenge song")}
-                    aria-orientation="horizontal"
-                    @keydown=${rovingKeydown(
-                      event.challenges.map((row) => row.id),
-                      this.challengeId,
-                      (id) => this.selectChallenge(id),
-                    )}
-                  >
-                    ${event.challenges.map((row) => {
+                  ${coverRail({
+                    locale: this.locale,
+                    label: this.label("song", "Challenge song"),
+                    idPrefix: "event-challenge",
+                    controls: "event-challenge-ranking",
+                    selected: this.challengeId,
+                    onSelect: (id) => this.selectChallenge(id),
+                    items: event.challenges.map((row) => {
                       const song = this.songs[row.musicId] || {
                         musicId: row.musicId,
                         musicTitle: [this.challengeTitle(row)],
                       };
                       const registry = this.songPerformers.get(String(song.catalogSourceServer ?? this.infoServer));
                       const performer = registry ? resolveSongPerformer(song, registry) : undefined;
-                      const categories = formatList(
-                        (Array.isArray(song.musicCategories) ? song.musicCategories : [])
-                          .map((id) => ["", "original", "virtual", "jpop", "anime", "game"][Number(id)])
-                          .filter(Boolean)
-                          .map((name) => clientText(this.locale, `catalog.songs.types.${name}`, name)),
-                        this.locale,
-                        "unit",
-                      );
+                      const band = String((song.bandDetails as JsonRecord | undefined)?.icon || "");
                       const options = songTile(
                         song,
                         {
@@ -729,8 +716,7 @@ export class EventTracker extends LitElement {
                           title: (entry) => songTitle(entry, this.locale),
                           image: (entry) => String(entry.jacketThumbUrl || entry.jacketUrl || entry.image || ""),
                           artist: (entry) => performer ? resolveRelationshipText(performer.names, this.locale).text : resolveLocalizedText(entry.artistName || entry.bandName || entry.secondary, this.locale).text,
-                          bandIcon: (entry) => String((entry.bandDetails as JsonRecord | undefined)?.icon || ""),
-                          performerAdornment: performer ? () => songPerformerAdornment(performer, (source) => localizedAssetUrl(source, this.locale)) : undefined,
+                          bandIcon: () => band,
                           imageForLocale: (source) => localizedAssetUrl(source, this.locale),
                           attributeMark: (entry) => liveMusicTypeMark(marks, entry.musicType),
                           attributeLabel: (entry) => {
@@ -740,19 +726,10 @@ export class EventTracker extends LitElement {
                           },
                         },
                         "",
-                        [categories ? { at: "bottom-start", text: categories } : null],
                       );
-                      return tile({
-                        ...options,
-                        id: `event-challenge-${row.id}`,
-                        role: "tab",
-                        selected: row.id === this.challengeId,
-                        controls: "event-challenge-ranking",
-                        tabIndex: row.id === this.challengeId ? 0 : -1,
-                        onOpen: () => this.selectChallenge(row.id),
-                      });
-                    })}
-                  </nav>`)}
+                      return { id: row.id, options, band: band ? localizedAssetUrl(band, this.locale) : undefined };
+                    }),
+                  })}
                   <div
                     id="event-challenge-ranking"
                     role="tabpanel"
@@ -796,6 +773,9 @@ export class EventTracker extends LitElement {
           <section class="detail-section" role="tabpanel" id="event-ranking-total"
             aria-labelledby="event-board-total" ?hidden=${activeBoard !== "total"}>
             ${renderDetailSectionHeading(this.label("totalRanking", "Total song ranking"), "works")}
+            <a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, undefined, this.region, true)}>
+              ${clientText(this.locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
+            </a>
             ${totalReadable ? html`
               <song-ranking
                 .active=${activeBoard === "total"}

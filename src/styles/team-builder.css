@@ -370,8 +370,11 @@
     display: block;
     min-width: 0;
   }
-  .team-builder.tb {
+  .team-builder.tb.tb--classic {
     --tb-config-width: clamp(340px, 30vw, 400px);
+  }
+  .team-builder.tb {
+    --tb-config-width: clamp(360px, 32vw, 420px);
     display: grid;
     width: 100%;
     min-width: 0;
@@ -388,6 +391,48 @@
   }
   .tb-header {
     min-width: 0;
+  }
+  /* Section tabs and the section's page switch share one line; narrow windows put the switch under the tabs. */
+  .tb-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    container-type: inline-size;
+    box-shadow: inset 0 -1px 0 var(--md-sys-color-outline-variant);
+  }
+  .tb-nav > .tab-scroll,
+  .tb-nav > .tabs {
+    flex: 0 1 auto;
+    min-width: 0;
+    box-shadow: none;
+  }
+  .tb-nav .tb-sections {
+    box-shadow: none;
+  }
+  .tb-subnav {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-block: 4px;
+  }
+  .tb-subnav .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  @container (max-width: 720px) {
+    .tb-subnav {
+      flex-basis: 100%;
+    }
+    .tb-subnav .segmented {
+      width: 100%;
+    }
+    .tb-subnav .segmented > button {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: 8px;
+    }
   }
   .tb-tabs .tab {
     padding-inline: 12px;
@@ -460,6 +505,18 @@
   }
 
   /* ---------- Tool layout ---------- */
+  .team-builder gekiso-online-room .tb-room-connection {
+    display: inline-grid;
+  }
+  .team-builder gekiso-online-room .tb-room-connection > span {
+    grid-area: 1 / 1;
+  }
+  .team-builder gekiso-online-room .tb-room-connection > [aria-hidden="true"] {
+    visibility: hidden;
+  }
+  .team-builder gekiso-online-room :is(.tb-operation:empty, .tb-mobile-operation:has(> .tb-operation:empty)) {
+    display: none;
+  }
   .tb-tool {
     display: grid;
     min-width: 0;
@@ -662,9 +719,6 @@
   .tb-conditions .tb-config-body {
     flex: 1 1 auto;
     padding-block-start: 0;
-  }
-  .tb-conditions .tb-compare-tray {
-    display: none;
   }
   @media (max-width: 639px) {
     .tb-conditions {
@@ -1100,12 +1154,22 @@
   .tb-formation--edit .tb-slot.is-leader {
     box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
   }
+  /* Leader and suggestion are two icon toggles under each slot; their names are in the labels and tooltips. */
   .tb-slot__tools {
-    display: grid;
+    display: flex;
     min-width: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .tb-slot__tools:not(.tb-slot__tools--classic) .tb-slot__leader[aria-pressed="true"] {
+    color: var(--md-sys-color-primary);
+  }
+  .tb-slot__tools--classic {
+    display: grid;
+    justify-content: normal;
     gap: 2px;
   }
-  .tb-slot__tools > :is(.chip, .button) {
+  .tb-slot__tools--classic > :is(.chip, .button) {
     width: 100%;
     min-width: 0;
     justify-content: center;
@@ -1113,8 +1177,8 @@
     padding-inline: 4px;
     font-size: var(--md-sys-typescale-label-medium-size);
   }
-  .tb-slot__tools .chip__label,
-  .tb-slot__tools .button > span {
+  .tb-slot__tools--classic .chip__label,
+  .tb-slot__tools--classic .button > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1126,10 +1190,14 @@
     .tb-formation--edit .tb-slot {
       padding: 2px;
     }
-    .tb-slot__tools .material-icon {
+    .tb-slot__tools:not(.tb-slot__tools--classic) {
+      flex-direction: column;
+      align-items: center;
+    }
+    .tb-slot__tools--classic .material-icon {
       display: none;
     }
-    .tb-slot__tools > :is(.chip, .button) {
+    .tb-slot__tools--classic > :is(.chip, .button) {
       font-size: var(--md-sys-typescale-label-small-size);
     }
   }
