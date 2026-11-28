@@ -101,6 +101,7 @@ export interface StructuredContent {
   images?: { url: string; label: string }[];
   videos?: { url: string; label: string; width?: number; height?: number; thumbnail?: string }[];
   published?: string;
+  comments?: { author: string; text: string; createdAt: number; likes: number }[];
 }
 
 const GAME = {
@@ -189,6 +190,18 @@ export function pageStructuredData(
           ? { about: { "@id": GAME["@id"] }, isPartOf: { "@id": GAME["@id"] } }
           : {}),
         ...(videos.length ? { video: videos.map((video) => ({ "@id": video["@id"] })) } : {}),
+        ...(content.comments?.length
+          ? {
+              commentCount: content.comments.length,
+              comment: content.comments.slice(0, 50).map((comment) => ({
+                "@type": "Comment",
+                text: comment.text.slice(0, 2000),
+                ...(comment.author ? { author: { "@type": "Person", name: comment.author } } : {}),
+                ...(comment.createdAt > 0 ? { datePublished: new Date(comment.createdAt).toISOString() } : {}),
+                upvoteCount: comment.likes,
+              })),
+            }
+          : {}),
       }
     : undefined;
   const items = !resource?.id && content.items?.length

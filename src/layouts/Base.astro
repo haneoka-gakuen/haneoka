@@ -35,6 +35,8 @@ interface Props {
   publication?: Record<string, unknown>;
   /** Videos the page plays outside an image gallery, such as a song's music video. */
   videos?: { url: string; label: string; width?: number; height?: number; thumbnail?: string }[];
+  /** Public comments on the page's entity. */
+  comments?: { author: string; text: string; createdAt: number; likes: number }[];
 }
 const {
   locale,
@@ -132,6 +134,7 @@ const structuredData = JSON.stringify(
       images: content.images,
       videos: [...(Astro.props.videos ?? []), ...content.videos],
       published: publicationDate(Astro.props.publication),
+      comments: Astro.props.comments,
     }),
 ).replaceAll("<", "\\u003c");
 const i18nSeed = serializeI18nSeed(createServerI18nContext(locale, route).seed());

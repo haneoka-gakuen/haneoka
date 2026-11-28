@@ -39,7 +39,9 @@ const clean = (value: string) => value.replace(/\s+/gu, " ").trim();
 function hiddenFromPublic(node: Element): boolean {
   const view = attr(node, "data-content-view");
   return view === "full" || view === "preview" || attr(node, "aria-hidden") === "true" || attr(node, "hidden") !== undefined
-    || attr(node, "data-pagefind-ignore") !== undefined;
+    || attr(node, "data-pagefind-ignore") !== undefined
+    // Readers' comments are about the page, not what the page itself says.
+    || attr(node, "data-comments") !== undefined;
 }
 
 function textOf(node: Node): string {

@@ -90,6 +90,7 @@
     "src/lit/ui/scrollable-tabs.ts",
     "src/lit/ui/cover-rail.ts",
     "src/server/page-content.ts",
+    "src/server/entity-comments.ts",
     "src/lib/team-builder/assumed-growth.ts",
     "src/server/ranking-snapshot.ts",
     "worker/community-seo.ts",
