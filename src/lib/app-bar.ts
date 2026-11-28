@@ -248,6 +248,36 @@ function installSearchShortcut() {
 }
 let shortcutInstalled = false;
 
+/** Ctrl/⌘+K opens the site-wide search from any page, keeping the current query field when already there. */
+export function installGlobalSearchShortcut(): void {
+  if (globalShortcutInstalled) return;
+  globalShortcutInstalled = true;
+  let focusOnArrival = false;
+  document.addEventListener("astro:page-load", () => {
+    if (!focusOnArrival) return;
+    focusOnArrival = false;
+    const field = document.querySelector<HTMLElement>("[data-global-search-input]");
+    if (field) void (field.localName.includes("-") ? customElements.whenDefined(field.localName) : Promise.resolve()).then(() => field.focus());
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.defaultPrevented) return;
+    event.preventDefault();
+    const field = document.querySelector<HTMLElement>("[data-global-search-input]");
+    if (field) {
+      field.focus();
+      return;
+    }
+    focusOnArrival = true;
+    const locale = document.documentElement.dataset.locale || "en";
+    const anchor = Object.assign(document.createElement("a"), { href: `/${locale}/search/` });
+    anchor.hidden = true;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+  });
+}
+let globalShortcutInstalled = false;
+
 export function setAppBarSearch(source: AppBarSource, owner: string, options: AppBarSearchOptions): () => void {
   if (staticAppBar) {
     const bar = staticAppBar, inputId = `app-bar-search-${owner}`;

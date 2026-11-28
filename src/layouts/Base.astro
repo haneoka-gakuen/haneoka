@@ -298,12 +298,14 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
       import { appSupports } from "../lib/app-bridge";
       import { installSpoilerNavigation } from "../lib/spoiler-navigation";
       import { installNavigationPrefetch } from "../lib/navigation-prefetch";
+      import { installGlobalSearchShortcut } from "../lib/app-bar";
       import { installContentRequests } from "../lib/content-request";
       import { installContentVisibility, registerPublicStaticView } from "../lib/content-policy-browser";
       import * as publicStaticView from "../lib/public-static-browser";
       registerPublicStaticView(publicStaticView);
       installSpoilerNavigation();
       installNavigationPrefetch();
+      installGlobalSearchShortcut();
       installContentRequests();
       installContentVisibility();
       installUiFonts();

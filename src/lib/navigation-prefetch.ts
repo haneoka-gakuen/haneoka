@@ -1,8 +1,8 @@
 // L3 — GEB
-// Input: Pointer, touch and keyboard intent on same-origin page links, entity previous/next links; Astro client-router preparation events.
+// Input: Pointer, touch and keyboard intent on same-origin page links, links resting on screen, entity previous/next links; Astro client-router preparation events.
 // Output: Page documents fetched before the click, kept for revisits, and handed to the router's loader.
 // Pos: [Map](L2-2.md); page navigation latency for the shell's client router.
-// Effects/Dependencies: Fetches HTML documents early and keeps up to sixteen in memory for five minutes, refreshing copies older than 30 s after use; falls back to the router's own loader when no document arrives.
+// Effects/Dependencies: Fetches HTML documents early (at most four on-screen links per page, on fast connections only) and keeps up to sixteen in memory for five minutes, refreshing copies older than 30 s after use; falls back to the router's own loader when no document arrives.
 import type { TransitionBeforePreparationEvent } from "astro:transitions/client";
 import { stripDocumentVersion } from "./document-address";
 
@@ -87,6 +87,41 @@ function prefetch(url: URL): void {
   void load(url);
 }
 
+const VIEWPORT_BUDGET = 4;
+const VIEWPORT_DWELL = 1000;
+let viewport: IntersectionObserver | undefined;
+
+/**
+ * Like the Next.js router, links that stay on screen are fetched ahead, but
+ * only on fast connections and at most a few per page.
+ */
+function prefetchVisible(): void {
+  viewport?.disconnect();
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (!("IntersectionObserver" in window) || connection?.saveData || (connection?.effectiveType && connection.effectiveType !== "4g")) return;
+  let budget = VIEWPORT_BUDGET;
+  const timers = new Map<Element, number>();
+  viewport = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) {
+        clearTimeout(timers.get(entry.target));
+        timers.delete(entry.target);
+        continue;
+      }
+      timers.set(entry.target, window.setTimeout(() => {
+        timers.delete(entry.target);
+        viewport?.unobserve(entry.target);
+        const url = target(entry.target);
+        if (!url || budget <= 0) return;
+        budget -= 1;
+        prefetch(url);
+        if (!budget) viewport?.disconnect();
+      }, VIEWPORT_DWELL));
+    }
+  });
+  document.querySelectorAll<HTMLAnchorElement>("main a[href]").forEach((anchor) => viewport!.observe(anchor));
+}
+
 /** The adjacent entities are the likeliest next pages; fetch them once the current one is idle. */
 function prefetchAdjacent(): void {
   const idle = (window as Window & { requestIdleCallback?: (run: () => void) => number }).requestIdleCallback;
@@ -127,6 +162,8 @@ export function installNavigationPrefetch(): void {
   addEventListener("haneoka:spoiler-content", () => pages.clear());
   document.addEventListener("astro:page-load", prefetchAdjacent);
   prefetchAdjacent();
+  document.addEventListener("astro:page-load", prefetchVisible);
+  prefetchVisible();
   let hover = 0;
   document.addEventListener(
     "pointerover",
