@@ -4134,7 +4134,8 @@
         "all": "전체 기간",
         "earlier": "이전 기간",
         "later": "다음 기간",
-        "empty": "이 기간에 랭킹이 없습니다"
+        "empty": "이 기간에 랭킹이 없습니다",
+        "ranks": "순위"
       },
       "stats": {
         "unnamedSong": "챌린지 곡 {index}",

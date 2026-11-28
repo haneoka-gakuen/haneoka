@@ -4134,7 +4134,8 @@
         "all": "全程",
         "earlier": "較早",
         "later": "較晚",
-        "empty": "這段時間暫無榜線"
+        "empty": "這段時間暫無榜線",
+        "ranks": "名次"
       },
       "stats": {
         "unnamedSong": "挑戰曲 {index}",

@@ -4134,7 +4134,8 @@
         "all": "All time",
         "earlier": "Earlier",
         "later": "Later",
-        "empty": "No rankings in this range"
+        "empty": "No rankings in this range",
+        "ranks": "Ranks"
       },
       "stats": {
         "unnamedSong": "Challenge song {index}",

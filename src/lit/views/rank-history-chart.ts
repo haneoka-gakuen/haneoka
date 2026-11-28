@@ -71,10 +71,15 @@ function visibleRuns(series: RankHistorySeries, window: TimeWindow): Point[][] {
   return runs;
 }
 
+/** Milestones shown first; the rest stay one tap away in the key. */
+const DEFAULT_RANKS = [1, 10, 50, 100, 1000];
+
 class RankHistoryChart extends LitElement {
-  static properties = { view: { attribute: false }, selection: { state: true } };
+  static properties = { view: { attribute: false }, selection: { state: true }, shown: { state: true }, hover: { state: true } };
   declare view: ChartView;
   declare private selection?: TimeWindow;
+  declare private shown?: ReadonlySet<number>;
+  declare private hover?: { at: number; x: number };
   private drag?: { id: number; start: number; window: TimeWindow };
 
   createRenderRoot() { return this; }
@@ -112,8 +117,16 @@ class RankHistoryChart extends LitElement {
     chart.setPointerCapture(event.pointerId);
   }
 
-  private drawDrag(event: PointerEvent) {
-    if (this.drag?.id !== event.pointerId) return;
+  private drawDrag(event: PointerEvent, window?: TimeWindow) {
+    if (this.drag?.id !== event.pointerId) {
+      const point = window && this.coordinate(event);
+      if (!point || !window || point.x < LEFT || point.x > RIGHT) {
+        this.hover = undefined;
+        return;
+      }
+      this.hover = { x: point.x, at: window.from + (point.x - LEFT) / (RIGHT - LEFT) * (window.to - window.from) };
+      return;
+    }
     const point = this.coordinate(event);
     if (!point) return;
     const x = Math.max(LEFT, Math.min(RIGHT, point.x));
@@ -137,8 +150,23 @@ class RankHistoryChart extends LitElement {
     if (to - from >= 15_000) this.selection = { from, to };
   }
 
+  private visibleRanks(series: RankHistorySeries[]): ReadonlySet<number> {
+    if (this.shown) return this.shown;
+    const ranks = [...new Set(series.filter((line) => !line.comparison).map((line) => line.rank))];
+    const milestones = ranks.filter((rank) => DEFAULT_RANKS.includes(rank));
+    return new Set(milestones.length ? milestones : ranks.slice(0, 5));
+  }
+
+  private toggle(rank: number, series: RankHistorySeries[]) {
+    const next = new Set(this.visibleRanks(series));
+    if (!next.delete(rank)) next.add(rank);
+    if (next.size) this.shown = next;
+  }
+
   render() {
-    const { locale, series, percentage, title, label } = this.view;
+    const { locale, percentage, title, label } = this.view;
+    const shown = this.visibleRanks(this.view.series);
+    const series = this.view.series.filter((line) => shown.has(line.rank));
     const end = series.reduce((max, line) => line.samples.reduce((last, point) => Math.max(last, point.elapsedMs), max), 1);
     const window = this.window(end), duration = window.to - window.from;
     const visible = series.map((line) => visibleRuns(line, window));
@@ -165,6 +193,14 @@ class RankHistoryChart extends LitElement {
     const timeUnit = duration >= HOUR ? HOUR : duration >= 60_000 ? 60_000 : 1000;
     const path = (runs: Point[][]) => runs.map((run) => run.map(({ at, value }, index) =>
       `${index ? "L" : "M"}${x((at - window.from) / duration).toFixed(1)} ${y((value - min) / (max - min)).toFixed(1)}`).join("")).join("");
+    const hover = this.hover && this.hover.at >= window.from && this.hover.at <= window.to ? this.hover : undefined;
+    const readout = hover && hasPoints ? series.flatMap((line, index) => {
+      let best: Point | undefined;
+      for (const run of visible[index]!) for (const point of run)
+        if (!best || Math.abs(point.at - hover.at) < Math.abs(best.at - hover.at)) best = point;
+      return best ? [{ rank: line.rank, value: best.value, color: rankColor(line.rank), dashed: line.comparison,
+        y: y((best.value - min) / (max - min)) }] : [];
+    }).sort((a, b) => b.value - a.value) : [];
     const primary = series.filter(line => !line.comparison);
     const compared = series.find(line => line.comparison);
     const presets = [24 * HOUR, 6 * HOUR, HOUR, HOUR / 4].filter((span) => span < end).slice(0, 2);
@@ -192,7 +228,8 @@ class RankHistoryChart extends LitElement {
         </div>` : nothing}
         <svg class="history-chart" viewBox="0 0 560 272" role="img" aria-label=${label}
           @pointerdown=${(event: PointerEvent) => this.startDrag(event, window)}
-          @pointermove=${this.drawDrag}
+          @pointermove=${(event: PointerEvent) => this.drawDrag(event, window)}
+          @pointerleave=${() => { this.hover = undefined; }}
           @pointerup=${(event: PointerEvent) => this.endDrag(event, true)}
           @pointercancel=${(event: PointerEvent) => this.endDrag(event, false)}
           @lostpointercapture=${(event: PointerEvent) => this.endDrag(event, false)}>
@@ -203,16 +240,27 @@ class RankHistoryChart extends LitElement {
           `)}
           ${hasPoints ? series.map((line, index) => svg`
             <path class="history-line" d=${path(visible[index]!)} stroke=${rankColor(line.rank)}
-              stroke-dasharray=${line.comparison ? "6 4" : nothing}><title>${line.label ? `${line.label} · ` : ""}#${line.rank}</title></path>`)
+              stroke-dasharray=${line.comparison ? "6 4" : nothing}><title>${line.label ? `${line.label} / ` : ""}#${line.rank}</title></path>`)
             : svg`<text x=${x(0.5)} y=${y(0.5)} text-anchor="middle">${this.label("empty", "No rankings in this range")}</text>`}
+          ${hover ? svg`<path class="history-cursor" d=${`M${hover.x} ${TOP}V${BOTTOM}`}></path>
+            ${readout.map((item) => svg`<circle class="history-point" cx=${hover.x} cy=${item.y} r="4" fill=${item.color}></circle>`)}` : nothing}
           <rect class="history-selection" x=${LEFT} y=${TOP} width="0" height=${BOTTOM - TOP} aria-hidden="true"></rect>
         </svg>
+        ${hover && readout.length ? html`<div class="history-readout" style=${`--readout-x:${((hover.x - LEFT) / (RIGHT - LEFT)) * 100}%`}>
+          <strong>${timeAxis.format(hover.at / timeUnit)}</strong>
+          ${readout.map((item) => html`<span>${rankSwatch(item.color, item.dashed)}#${item.rank}<b class="tabular">${percentage ? scale.format(item.value) : Math.round(item.value).toLocaleString(locale)}</b></span>`)}
+        </div>` : nothing}
         ${compared ? html`<div class="cluster history-event-key">
           <span>${rankSwatch("currentColor")} ${primary[0]?.label}</span>
           <span>${rankSwatch("currentColor", true)} ${compared.label}</span>
         </div>` : nothing}
-        <div class="cluster history-key">
-          ${primary.map(line => html`<span>${rankSwatch(rankColor(line.rank))} #${line.rank}</span>`)}
+        <div class="history-key" role="group" aria-label=${this.label("ranks", "Ranks")}>
+          ${[...new Map(this.view.series.filter(line => !line.comparison).map(line => [line.rank, line])).values()].map(line => {
+            const on = shown.has(line.rank);
+            return html`<button class=${`chip history-key__chip${on ? " is-selected" : ""}`} type="button" aria-pressed=${String(on)}
+              style=${`--rank-color:${rankColor(line.rank)}`} @click=${() => this.toggle(line.rank, this.view.series)}>
+              <span class="history-key__dot" aria-hidden="true"></span><span class="chip__label">#${line.rank}</span></button>`;
+          })}
         </div>
       </section>`;
   }
