@@ -1802,23 +1802,35 @@
         "penalty_rate": "{value}%"
       },
       "ranking": {
-        "jump": "Go to rank",
-        "go": "Go",
         "window": "{start}–{end}",
         "top": "Back to top",
         "previous": "Previous 100",
         "next": "Next 100",
         "points": "Arena pt",
         "playerId": "Player ID",
-        "playerSearch": "Player ID or username",
         "searchResults": "Matching players",
         "find": "Find",
-        "notFound": "Not in the top {count}"
+        "notFound": "Not in the top {count}",
+        "findRankOrPlayer": "Rank, player ID or name"
       },
       "resetKept": "Kept"
     },
     "comics": {
       "numbered": "Comic {number}"
+    },
+    "versions": {
+      "title": "Version history",
+      "comparing": "Comparing files",
+      "error": "Changes unavailable",
+      "added": "Added",
+      "changed": "Changed",
+      "removed": "Removed",
+      "folder": "Folder",
+      "unchanged": "No file changes",
+      "loading": "Loading versions",
+      "listError": "Versions unavailable",
+      "empty": "No versions yet",
+      "current": "Current"
     }
   },
   "story": {
@@ -4074,7 +4086,8 @@
         "manageEvents": "Manage events",
         "manageCards": "Manage hypothetical cards",
         "bonusDetails": "Bonus values and conditions"
-      }
+      },
+      "collection": "Collection"
     },
     "calendar": {
       "title": "Calendar",

@@ -1802,23 +1802,35 @@
         "penalty_rate": "{value}%"
       },
       "ranking": {
-        "jump": "跳转到名次",
-        "go": "前往",
         "window": "{start}–{end}",
         "top": "回到榜首",
         "previous": "上 100 名",
         "next": "下 100 名",
         "points": "舞台 pt",
         "playerId": "玩家 ID",
-        "playerSearch": "玩家 ID 或用户名",
         "searchResults": "匹配的玩家",
         "find": "查找",
-        "notFound": "前 {count} 名中未找到"
+        "notFound": "前 {count} 名中未找到",
+        "findRankOrPlayer": "排名、玩家 ID 或用户名"
       },
       "resetKept": "保留"
     },
     "comics": {
       "numbered": "第{number}话"
+    },
+    "versions": {
+      "title": "版本记录",
+      "comparing": "正在比较文件",
+      "error": "无法读取变更",
+      "added": "新增",
+      "changed": "变更",
+      "removed": "删除",
+      "folder": "目录",
+      "unchanged": "没有文件变更",
+      "loading": "正在读取版本",
+      "listError": "无法读取版本记录",
+      "empty": "暂无版本",
+      "current": "当前"
     }
   },
   "story": {
@@ -4074,7 +4086,8 @@
         "manageEvents": "管理活动",
         "manageCards": "管理假想卡牌",
         "bonusDetails": "加成数值与条件"
-      }
+      },
+      "collection": "收集进度"
     },
     "calendar": {
       "title": "日历",

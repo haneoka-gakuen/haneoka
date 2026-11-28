@@ -101,6 +101,8 @@
     "worker/event-point-ranking.ts",
     "worker/moenotes-fallback.ts",
     "worker/image-derivatives.ts",
+    "worker/release-history.ts",
+    "src/lit/release-history.ts",
     "src/lib/image-rendition.ts",
     "worker/retired-game-files.ts",
     "server/ranking-collector-official/core/demand.py",

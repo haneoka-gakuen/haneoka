@@ -1802,23 +1802,35 @@
         "penalty_rate": "{value}%"
       },
       "ranking": {
-        "jump": "順位へ移動",
-        "go": "移動",
         "window": "{start}–{end}",
         "top": "トップへ",
         "previous": "前の100人",
         "next": "次の100人",
         "points": "アリーナpt",
         "playerId": "プレイヤーID",
-        "playerSearch": "プレイヤーID・プレイヤー名",
         "searchResults": "該当するプレイヤー",
         "find": "検索",
-        "notFound": "上位{count}位内に見つかりません"
+        "notFound": "上位{count}位内に見つかりません",
+        "findRankOrPlayer": "順位・プレイヤーID・名前"
       },
       "resetKept": "引き継ぎ"
     },
     "comics": {
       "numbered": "第{number}話"
+    },
+    "versions": {
+      "title": "バージョン履歴",
+      "comparing": "ファイルを比較中",
+      "error": "変更内容を取得できません",
+      "added": "追加",
+      "changed": "変更",
+      "removed": "削除",
+      "folder": "フォルダ",
+      "unchanged": "ファイルの変更なし",
+      "loading": "バージョンを読み込み中",
+      "listError": "バージョン履歴を取得できません",
+      "empty": "バージョンはまだありません",
+      "current": "現在"
     }
   },
   "story": {
@@ -4074,7 +4086,8 @@
         "manageEvents": "イベント管理",
         "manageCards": "仮想カード管理",
         "bonusDetails": "ボーナスの数値と条件"
-      }
+      },
+      "collection": "コレクション"
     },
     "calendar": {
       "title": "カレンダー",

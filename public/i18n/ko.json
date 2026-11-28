@@ -1802,23 +1802,35 @@
         "penalty_rate": "{value}%"
       },
       "ranking": {
-        "jump": "순위로 이동",
-        "go": "이동",
         "window": "{start}–{end}",
         "top": "맨 위로",
         "previous": "이전 100명",
         "next": "다음 100명",
         "points": "아레나 pt",
         "playerId": "플레이어 ID",
-        "playerSearch": "플레이어 ID 또는 이름",
         "searchResults": "일치하는 플레이어",
         "find": "찾기",
-        "notFound": "상위 {count}위 안에 없음"
+        "notFound": "상위 {count}위 안에 없음",
+        "findRankOrPlayer": "순위, 플레이어 ID 또는 이름"
       },
       "resetKept": "유지"
     },
     "comics": {
       "numbered": "제{number}화"
+    },
+    "versions": {
+      "title": "버전 기록",
+      "comparing": "파일 비교 중",
+      "error": "변경 내용을 불러올 수 없음",
+      "added": "추가",
+      "changed": "변경",
+      "removed": "삭제",
+      "folder": "폴더",
+      "unchanged": "파일 변경 없음",
+      "loading": "버전 불러오는 중",
+      "listError": "버전 기록을 불러올 수 없음",
+      "empty": "아직 버전이 없음",
+      "current": "현재"
     }
   },
   "story": {
@@ -4074,7 +4086,8 @@
         "manageEvents": "이벤트 관리",
         "manageCards": "가상 카드 관리",
         "bonusDetails": "보너스 수치 및 조건"
-      }
+      },
+      "collection": "수집"
     },
     "calendar": {
       "title": "달력",

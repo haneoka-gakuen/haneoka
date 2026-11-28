@@ -4,6 +4,7 @@
 // Pos: [Map](L2.md)；Cloudflare 生产请求和任务组合根。
 // Effects/Dependencies: HTML 更新基准与 ASSETS 发布绑定；连接 D1、R2、缓存、认证、外部服务与队列／容器。
 import { handleImageRendition } from "./image-derivatives";
+import { handleReleaseHistory } from "./release-history";
 import { rejectedResourceClient } from "./resource-clients";
 import { stripDocumentVersion } from "../src/lib/document-address.ts";
 import { serveMarkdownEntity } from "./markdown-documents";
@@ -5248,6 +5249,8 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   if (garupaPlaylists) return garupaPlaylists;
   const releaseRegistry = await handleReleaseRegistryApi(env, ctx, request, url.pathname);
   if (releaseRegistry) return releaseRegistry;
+  const releaseHistory = await handleReleaseHistory(request, env, (slug) => activeResourceServer(env, slug));
+  if (releaseHistory) return releaseHistory;
   const metaReference = await handleMetaReferenceApi(env, request);
   if (metaReference) return metaReference;
   const teamBuilderData = await handleTeamBuilderDataApi(env, ctx, request);
