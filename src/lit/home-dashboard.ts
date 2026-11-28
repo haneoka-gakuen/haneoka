@@ -1,8 +1,9 @@
 import { returnLink, rememberReturnLink } from "../lib/document-url";
-import { decodePageData, pageDataViewCurrent } from "../lib/page-data";
+import { decodePageData, pageDataViewCurrent, readPageData, waitForPageData } from "../lib/page-data";
 import { communityVisible } from "../lib/site-community";
 import { SPOILER_CONTENT_EVENT } from "../lib/spoiler-content";
-import { isContentVisible, isReleasedContent } from "../lib/content-release";
+import { isContentListed, isContentVisible, isReleasedContent } from "../lib/content-release";
+import { contentPreview } from "../lib/content-view";
 import { needsEventSongRelease } from "../lib/event-song-release";
 import { releasedCatalog } from "../lib/cross-server/releases";
 import { readCommunityBootstrap } from "../lib/community-bootstrap";
@@ -85,7 +86,7 @@ import { liveMusicTypeMark, songTile } from "./shared/song-tile";
 import { createPerformerRegistry, resolveSongPerformer, type PerformerRegistry } from "../lib/song-performer";
 import { songPerformerAdornment } from "./shared/song-performer-adornment";
 import { resolveRelationshipText } from "../lib/localized-text";
-import { LazyImages, localeTaggedCandidates, localizedAssetUrl, nextImageCandidate } from "./ui/lazy-images";
+import { LazyImages, localeTaggedCandidates, localizedAssetUrl, retryImageCandidates, nextImageCandidate } from "./ui/lazy-images";
 import {
   BIRTHDAY_UTC_OFFSET,
   BIRTHDAY_DAY_MS,
@@ -358,13 +359,16 @@ export class HomeDashboard extends LitElement {
   }
   private disposeSongDisplay?: () => void;
   connectedCallback() {
+    if (waitForPageData(this, () => this.connectedCallback())) return;
     if (this.communityLifetime.signal.aborted) this.communityLifetime = new AbortController();
-    const seed = this.querySelector<HTMLScriptElement>("script[data-home-seed]");
-    if (seed && pageDataViewCurrent(this)) {
-      try {
-        this.prepareHome(decodePageData(JSON.parse(seed.textContent || "null")) as HomeSeed, this.locale);
-      } catch {
-        /* Keep the independent catalog fallback. */
+    if (pageDataViewCurrent(this) && !this.adoptPageData()) {
+      const seed = this.querySelector<HTMLScriptElement>("script[data-home-seed]");
+      if (seed) {
+        try {
+          this.prepareHome(decodePageData(JSON.parse(seed.textContent || "null")) as HomeSeed, this.locale);
+        } catch {
+          /* Keep the independent catalog fallback. */
+        }
       }
     }
     super.connectedCallback();
@@ -385,6 +389,13 @@ export class HomeDashboard extends LitElement {
     queueMicrotask(() => this.mountAction());
     this.fitObserver = new ResizeObserver(() => this.queueFit());
     void document.fonts?.ready.then(() => this.queueFit());
+  }
+  adoptPageData(): boolean {
+    const seed = readPageData<HomeSeed>(this);
+    if (!seed) return false;
+    this.prepareHome(seed, this.locale);
+    this.requestUpdate();
+    return true;
   }
   disconnectedCallback() {
     this.communityLifetime.abort();
@@ -545,18 +556,29 @@ export class HomeDashboard extends LitElement {
   }
   private catalogRows(resource: "cards" | "support-cards" | "songs" | "events", fallback: unknown): JsonRecord[] {
     const catalog = this.crossServerCatalogs[resource];
-    return catalog
-      ? releasedCatalog(catalog).entries.map((entry) => ({
-          ...(resource === "events"
-            ? (pinCrossCatalogValue(
-                homeEventDisplay({ ...entry.perServer[entry.displayServer]!.row, ...entry.nameOverrides }),
-                entry.perServer[entry.displayServer]!.identity,
-              ) as JsonRecord)
-            : crossServerDisplayRow(entry)),
-          homeCatalogEntry: entry,
-          homeSourceServer: entry.displayServer,
-        }))
-      : values(fallback, resource === "events" ? "entries" : undefined);
+    if (!catalog) {
+      const rows = resource === "events" ? (fallback as JsonRecord | undefined)?.entries : fallback;
+      return recordValues(rows).flatMap((row) => {
+        if (!isContentListed(resource, row)) return [];
+        return [isContentVisible(resource, row) ? row : contentPreview(row, resource)];
+      });
+    }
+    return releasedCatalog(catalog, isContentListed).entries.map((entry) => {
+      const variant = entry.perServer[entry.displayServer]!;
+      const preview = variant.row.__contentPreview === true || !isContentVisible(resource, variant.row, variant.id);
+      const row = resource === "events"
+        ? { ...variant.row, ...entry.nameOverrides }
+        : crossServerDisplayRow(entry);
+      const listed = preview ? contentPreview(row, resource) : row;
+      return {
+        ...(resource === "events"
+          ? (pinCrossCatalogValue(homeEventDisplay(listed), variant.identity) as JsonRecord)
+          : listed),
+        ...(preview ? { __contentPreview: true } : {}),
+        homeCatalogEntry: entry,
+        homeSourceServer: entry.displayServer,
+      };
+    });
   }
   private sameVariant(entry: CrossCatalogEntry, row: JsonRecord) {
     const server = this.rowServer(row) as OfficialCatalogServer;
@@ -743,7 +765,7 @@ export class HomeDashboard extends LitElement {
   }
 
   /* ---------- data ---------- */
-  private applyDocuments(documents: Record<string, JsonRecord>) {
+  private applyDocuments(documents: Record<string, JsonRecord>, eventRows = this.catalogRows("events", documents.events)) {
     this.songPerformers.clear();
     const now = Date.now();
     const resources = (documents.summary?.resources || {}) as Record<string, JsonRecord>;
@@ -770,7 +792,7 @@ export class HomeDashboard extends LitElement {
       if (typeof path === "string")
         this.marks.set(logical, `/runtime/${this.sourceServer()}/${path.replace(/^runtime\//u, "")}`);
     this.banners = this.carousel(documents["home-banners"], now);
-    this.events = this.catalogRows("events", documents.events).map((entry) => this.spotlightOf(entry, "events"));
+    this.events = eventRows.map((entry) => this.spotlightOf(entry, "events"));
     this.indexSourceRelations();
     this.phase = "ready";
   }
@@ -838,7 +860,16 @@ export class HomeDashboard extends LitElement {
       if (!this.isConnected || !this.catalogRequests.current(signal)) return;
       this.crossServerCatalogs = { ...this.crossServerCatalogs, ...catalogs };
     }
-    this.applyDocuments(documents);
+    let events = this.catalogRows("events", documents.events);
+    const featured = this.featuredEvent(events.map((entry) => this.spotlightOf(entry, "events")))?.entry;
+    if (featured && featured.details.effects === undefined) {
+      const source = featured.sourceServer ?? server;
+      const summary = await fetchJson<JsonRecord>(`${catalogUrl("events", featured.id, source)}?projection=home`, { signal })
+        .catch(() => undefined);
+      if (!this.isConnected || !this.catalogRequests.current(signal) || server !== readReleaseServer()) return;
+      if (summary) events = events.map((row) => row === featured.details ? { ...row, ...summary } : row);
+    }
+    this.applyDocuments(documents, events);
     if (results.every((result) => result.status === "rejected")) this.phase = "error";
   }
   private async loadLivePanels() {
@@ -1087,8 +1118,8 @@ export class HomeDashboard extends LitElement {
   }
   /** The event card names its moment relatively — "ends in …", "starts in
    *  …", "ended … ago" — never as a full date range. */
-  private eventPhrase(startAt: number, endAt: number) {
-    return relativeTimeWindow(this.locale, startAt, endAt, { ongoing: this.text("ongoing", "Ongoing") });
+  private eventPhrase(startAt: number, endAt: number, options?: { now?: number; compact?: boolean }) {
+    return relativeTimeWindow(this.locale, startAt, endAt, { ...options, ongoing: this.text("ongoing", "Ongoing") });
   }
   private countdown(at: number, ending: boolean) {
     return relativeTimeWindow(this.locale, ending ? undefined : at, ending ? at : undefined);
@@ -1099,15 +1130,15 @@ export class HomeDashboard extends LitElement {
     return relativeRelease(this.locale, at);
   }
   /** Prefer an ongoing event, then the next event, then the latest ended event. */
-  private featuredEvent(): { entry: Spotlight; resource: string; ending: boolean } | null {
+  private featuredEvent(events = this.events): { entry: Spotlight; resource: string; ending: boolean } | null {
     const now = Date.now();
-    const ongoing = this.events
+    const ongoing = events
       .filter((entry) => entry.startAt <= now && entry.endAt && entry.endAt >= now)
       .sort((a, b) => a.endAt - b.endAt)[0];
     if (ongoing) return { entry: ongoing, resource: "events", ending: true };
-    const upcoming = this.events.filter((entry) => entry.startAt > now).sort((a, b) => a.startAt - b.startAt)[0];
+    const upcoming = events.filter((entry) => entry.startAt > now).sort((a, b) => a.startAt - b.startAt)[0];
     if (upcoming) return { entry: upcoming, resource: "events", ending: false };
-    const ended = this.events
+    const ended = events
       .filter((entry) => entry.endAt > 0 && entry.endAt < now)
       .sort(
         (a, b) => b.endAt - a.endAt || b.startAt - a.startAt || b.id.localeCompare(a.id, "en", { numeric: true }),
@@ -1254,18 +1285,14 @@ export class HomeDashboard extends LitElement {
     const slide = looping ? (position - 1 + banners.length) % banners.length : 0;
     const slideBody = (banner: Banner, index: number) => {
       const countdown = banner.endAt ? this.countdown(banner.endAt, true) : nothing;
-      // Banners ship per-locale variants beside the base art; fall back to it.
-      const localized = localizedAssetUrl(banner.image, this.locale);
+      const candidates = localeTaggedCandidates(banner.image, this.locale);
       const body = html`
         <img
-          src=${localized}
+          src=${candidates[0] || banner.image}
           alt=""
           loading=${index === position ? "eager" : "lazy"}
           decoding="async"
-          @error=${(event: Event) => {
-            const image = event.currentTarget as HTMLImageElement;
-            if (!image.src.endsWith(banner.image)) image.src = banner.image;
-          }}
+          @error=${(event: Event) => retryImageCandidates(event, candidates)}
         />
         <span class="home-carousel__copy">
           ${
@@ -1398,7 +1425,7 @@ export class HomeDashboard extends LitElement {
     const trackerHref = eventPage ? `/${eventPage}/${this.locale}/events/tracker/` : "";
     const storyHref =
       eventPage && event
-        ? event.details.homeStoryId
+        ? event.details.__contentPreview !== true && event.details.homeStoryId
           ? entityHref({
               server: eventPage,
               locale: this.locale as Locale,
@@ -1421,7 +1448,25 @@ export class HomeDashboard extends LitElement {
         `
       : nothing;
     const title = event ? localizedText(event.details.title, this.locale) || event.title : "";
-    const countdown = event ? this.eventPhrase(event.startAt, event.endAt) : "";
+    const artwork = event
+      ? eventArtwork(String(event.details.backgroundImage || ""), String(event.details.logo || ""), title, false, this.locale, event.image)
+      : nothing;
+    const now = Date.now();
+    const countdown = event ? this.eventPhrase(event.startAt, event.endAt, { now }) : "";
+    const countdownBadge =
+      event && countdown
+        ? html`
+            <span
+              class="home-event__countdown tabular"
+              role="timer"
+              aria-live="off"
+              aria-label=${countdown}
+              title=${countdown}
+            >
+              ${this.eventPhrase(event.startAt, event.endAt, { now, compact: true })}
+            </span>
+          `
+        : nothing;
     const targets = event
       ? values(event.details.effects).flatMap((effect) =>
           Object.values((effect.targets || {}) as Record<string, JsonRecord>),
@@ -1557,16 +1602,14 @@ export class HomeDashboard extends LitElement {
                             href=${eventHref}
                             aria-label=${`${title} / ${countdown}`}
                           >
-                            ${eventArtwork(String(event.details.backgroundImage || event.image), String(event.details.logo || ""), title, false, this.locale)}
-                            <span class="home-event__overline">${uiText(this.locale, "navigation.events")}</span>
-                            <span class="home-event__countdown tabular" role="timer" aria-live="off">${countdown}</span>
+                            ${artwork}
+                            ${countdownBadge}
                           </a>
                         `
                       : html`
                           <span class="home-event__media media-loading">
-                            ${eventArtwork(String(event.details.backgroundImage || event.image), String(event.details.logo || ""), title, false, this.locale)}
-                            <span class="home-event__overline">${uiText(this.locale, "navigation.events")}</span>
-                            <span class="home-event__countdown tabular" role="timer" aria-live="off">${countdown}</span>
+                            ${artwork}
+                            ${countdownBadge}
                           </span>
                         `
                   }
@@ -1584,16 +1627,20 @@ export class HomeDashboard extends LitElement {
                         }
                       </h3>
                       <p class="home-event__range">
-                        <time datetime=${new Date(event.startAt).toISOString()}>${this.formatDate(event.startAt)}</time>
-                        –
-                        <time datetime=${new Date(event.endAt).toISOString()}>${this.formatDate(event.endAt)}</time>
+                        ${event.startAt
+                          ? html`<time datetime=${new Date(event.startAt).toISOString()}>${this.formatDate(event.startAt)}</time>`
+                          : nothing}
+                        ${event.startAt && event.endAt ? "–" : nothing}
+                        ${event.endAt
+                          ? html`<time datetime=${new Date(event.endAt).toISOString()}>${this.formatDate(event.endAt)}</time>`
+                          : nothing}
                       </p>
                       ${
                         event.endAt > event.startAt
                           ? html`
                               <div class="home-event__progress">
                                 ${wavyProgress({
-                                  value: (Date.now() - event.startAt) / (event.endAt - event.startAt),
+                                  value: (now - event.startAt) / (event.endAt - event.startAt),
                                   thickness: 4,
                                   amplitude: 3,
                                   wavelength: 28,
@@ -1754,9 +1801,7 @@ export class HomeDashboard extends LitElement {
                       .filter(Boolean)
                       .join(" / "),
                     kind: kind === "member-cards" ? "member" : "support",
-                    // Snapshot art letterboxes badly in the square tile; crop
-                    // it like the catalog's square support tiles.
-                    fit: kind === "member-cards" ? "contain" : "cover",
+                    fit: "contain",
                     adornment: related.adornment,
                     serverMark: this.exclusiveMark(card) ?? undefined,
                     image: String(images.thumbnail || card.thumbnail || card.image || ""),
@@ -2413,7 +2458,7 @@ export class HomeDashboard extends LitElement {
     const arena = this.arena;
     const now = Date.now();
     const seasons = Object.values(arena?.catalog.entries || {})
-      .filter(isReleasedContent)
+      .filter((season) => isContentListed("arena", season, season.id))
       .sort((a, b) => a.startAt - b.startAt);
     const season =
       seasons.find((entry) => arenaContains(entry, now)) ||
@@ -2731,7 +2776,7 @@ export class HomeDashboard extends LitElement {
             visible,
             (id) => id,
             (id) => html`
-              <div class=${`home-board__slot home-board__slot--${id}`}>${this.renderModule(id)}</div>
+              <div class=${`home-board__slot home-board__slot--${id}`} data-home-module=${id}>${this.renderModule(id)}</div>
             `,
           )}
         </div>

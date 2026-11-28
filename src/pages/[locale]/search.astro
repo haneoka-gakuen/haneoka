@@ -12,7 +12,7 @@ const { locale } = Astro.props as {locale:Locale};
 const title = t(locale,"common.actions.search","Search");
 const page = await renderGlobalSearchPage(locale);
 ---
-<Base locale={locale} route="/search" title={title} titleKey="common.actions.search" noindex>
+<Base locale={locale} route="/search" title={title} titleKey="common.actions.search">
   <AppShell locale={locale} route="/search" title={title} titleKey="common.actions.search">
     <form slot="search" class="global-search-bar" role="search" data-global-search-form>
       <md-filled-text-field type="search" name="q" label={t(locale,"common.search.placeholder","Search everything")} data-global-search-input>

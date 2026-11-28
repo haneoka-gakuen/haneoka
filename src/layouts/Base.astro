@@ -13,8 +13,9 @@ import { renderUnavailableContent } from "../server/render-workspace";
 import { themeCharacters } from "../server/theme-characters";
 import { localizedSocialImage } from "../server/social-image";
 import { contentPublished, publicationFields } from "../lib/content-publication";
+import { staticVisibilityTime } from "../server/static-visibility";
 import { communityVisibilityCss, DEFAULT_COMMUNITY_HIDDEN_HOSTS } from "../lib/site-community";
-import { canonicalPath, pageDescriptionKey, pageSummary, pageTitle, pageKeywords, pageStructuredData, shouldNoindex, socialCardPath } from "../lib/seo";
+import { canonicalPath, pageDescriptionKey, pageSummary, pageTitle, pageKeywords, pageStructuredData, resourceIntroduction, socialCardPath } from "../lib/seo";
 interface Props {
   locale: Locale;
   title: string;
@@ -23,7 +24,6 @@ interface Props {
   route: string;
   /** Public canonical path when the logical page route is server-first. */
   canonicalRoute?: string;
-  noindex?: boolean;
   seoTitleValues?: Partial<Record<Locale, string>>;
   seoDescriptionValues?: Partial<Record<Locale, string>>;
   /** Entity artwork used by Pagefind result cards. Empty pages clear its automatic image. */
@@ -43,7 +43,6 @@ const {
   searchImage,
   searchTitle,
 } = Astro.props;
-const noindex = Astro.props.noindex || shouldNoindex(route);
 const origin = Astro.site?.origin ?? "https://haneoka.org";
 const communityHiddenHosts = process.env.COMMUNITY_HIDDEN_HOSTS ?? DEFAULT_COMMUNITY_HIDDEN_HOSTS;
 const isLocalizedRoute = canonicalRoute
@@ -52,8 +51,7 @@ const isLocalizedRoute = canonicalRoute
 const localizedTitle = seoTitleValues?.[locale] ?? (titleKey ? t(locale, titleKey, title) : title);
 const fullTitle = pageTitle(locale, route, localizedTitle);
 const summary = pageSummary(locale, route, localizedTitle, seoDescriptionValues?.[locale] ?? description);
-const interfaceDescriptionKey =
-  locale === "en" && !(seoDescriptionValues?.[locale] ?? description)?.trim() ? pageDescriptionKey(locale, route) : undefined;
+const interfaceDescriptionKey = locale === "en" ? pageDescriptionKey(locale, route) : undefined;
 const keywords = pageKeywords(locale, route, localizedTitle);
 const publicRoute = canonicalRoute ?? (isLocalizedRoute ? localePath(route, locale) : route);
 // Each locale's page canonicalizes to itself and points at its language
@@ -72,6 +70,7 @@ const languageAlternates = isLocalizedRoute
   : [];
 const entityImage = await localizedSocialImage(searchImage, locale, origin);
 const socialImage = entityImage ?? `${origin}${socialCardPath(publicRoute, locale)}`;
+const introduction = resourceIntroduction(locale, publicRoute, titleKey);
 const structuredData = JSON.stringify(
   pageStructuredData(origin, route, locale, fullTitle, summary, isLocalizedRoute, publicRoute, entityImage, keywords),
 ).replaceAll("<", "\\u003c");
@@ -83,7 +82,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
 ---
 
 <!doctype html>
-<html lang={localeTag(locale)} data-locale={locale} data-seed="haneoka" data-nav="expanded" data-density="comfortable" data-pagefind-ignore={Astro.props.publication && !contentPublished(Astro.props.publication) ? "all" : undefined} transition:animate="none">
+<html lang={localeTag(locale)} data-locale={locale} data-seed="haneoka" data-nav="expanded" data-density="comfortable" data-pagefind-ignore={Astro.props.publication && !contentPublished(Astro.props.publication, staticVisibilityTime()) ? "all" : undefined} transition:animate="none">
   <head>
     <style is:inline data-community-visibility set:html={communityVisibilityCss(origin)} />
     <script is:inline data-astro-rerun define:vars={{ communityHiddenHosts }}>
@@ -92,7 +91,8 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
       document.documentElement.dataset.communityPages = "1";
     </script>
     <meta name="haneoka-content-route" content={publicRoute} />
-    <meta name="haneoka-content-placeholder" content={JSON.stringify(renderUnavailableContent(locale))} data-title={JSON.stringify(t(locale, "common.states.unpublished"))} data-site-title={t(locale, "common.seo.siteTitle")} />
+    <meta name="haneoka-content-placeholder" content={JSON.stringify(renderUnavailableContent(locale))} data-title={JSON.stringify(t(locale, "common.states.unpublished"))} data-site-title={t(locale, "common.seo.siteTitle")}
+      data-introduction={introduction ? JSON.stringify(introduction) : undefined} />
     <script is:inline data-astro-rerun>
       try {
         let stored = null;
@@ -234,7 +234,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
     <title data-interface-title-key={locale === "en" && !seoTitleValues && route !== "/" ? titleKey : undefined}
       data-interface-title-original={locale === "en" ? fullTitle : undefined}>{fullTitle}</title>
     <meta name="description" content={summary} data-interface-description-key={interfaceDescriptionKey} />
-    {!noindex && keywords && <meta name="keywords" content={keywords} />}
+    {keywords && <meta name="keywords" content={keywords} />}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="haneoka" />
     <meta property="og:title" content={fullTitle} />
@@ -262,13 +262,12 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
     <meta name="twitter:image" content={socialImage} />
     <meta name="theme-color" content="#f0edf1" />
     <meta name="color-scheme" content="light dark" />
-    <meta data-content-index={Astro.props.publication && !noindex ? "" : undefined} name="robots" content={noindex ? "noindex,follow" : "max-image-preview:large"} />
+    <meta name="robots" content="max-image-preview:large" />
     <link rel="canonical" href={canonicalHref} />
-    {!noindex &&
-      languageAlternates.map((alternate) => (
+    {languageAlternates.map((alternate) => (
         <link rel="alternate" hreflang={alternate.tag} href={alternate.href} />
       ))}
-    {!noindex && languageAlternates.length > 0 && (
+    {languageAlternates.length > 0 && (
       <link
         rel="alternate"
         hreflang="x-default"
@@ -278,13 +277,11 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/site.webmanifest" />
     <slot name="head" />
-    {!noindex && (
-      <script
+    <script
         type="application/ld+json"
         is:inline
         set:html={structuredData}
-      ></script>
-    )}
+    ></script>
   </head>
   <body>
     <script type="application/json" id="haneoka-birthdays" set:html={JSON.stringify(birthdays)} />

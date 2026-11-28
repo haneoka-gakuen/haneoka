@@ -82,7 +82,7 @@ class Demand:
         from datetime import datetime
         return int(datetime.fromisoformat(receipt['received_at']).timestamp() * 1000)
 
-    def player(self, profile_id):
+    def player(self, profile_id, profile_only=False):
         self.attempted['player'].append(profile_id)
         receipt, response = self.read('friend.FriendService', 'FindByProfileID',
                                       {'player_profile_id': profile_id}, 'player-' + profile_id)
@@ -93,7 +93,7 @@ class Demand:
             return
         profile = self.body(response).get('player_profile', {})
         favorite, favorite_status = None, None
-        if profile.get('id'):
+        if profile.get('id') and not profile_only:
             favorite_status, status = self.read('player.PlayerService', 'GetPlayerFavoriteStatus',
                                                 {'player_id': profile['id']}, 'favorite-' + profile_id)
             if status is not None:
@@ -167,10 +167,12 @@ class Demand:
         try:
             if not self.lookup:
                 self.cards()
+            profile_only = set(self.job.get('profileOnlyLookups', []))
             for profile_id in self.job.get('playerLookups', [])[:8 if self.lookup else 16]:
-                if not self.room(PLAYER_RPCS):
+                only_profile = profile_id in profile_only
+                if not self.room(1 if only_profile else PLAYER_RPCS):
                     break
-                self.player(profile_id)
+                self.player(profile_id, only_profile)
             if self.lookup:
                 self.cards()
             for music_id in self.job.get('songRankings', [])[:1]:

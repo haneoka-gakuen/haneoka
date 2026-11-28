@@ -31,7 +31,7 @@ import { handleApiDiscovery } from "./api-discovery";
 import { handleResourceImage } from "./resource-image";
 import { handleContentVisibilityRequest } from "./content-visibility";
 import { handlePublicStaticViewRequest } from "./public-static-view";
-import { eventSongReleases } from "../src/lib/event-song-release";
+import { eventSongAvailability, type EventSongAvailability } from "../src/lib/event-song-release";
 import { publicStampManifest } from "../src/lib/stamp-maker/public-manifest";
 import { projectUiMarks, withUiMarksProjection } from "../src/lib/ui-marks.ts";
 import catalogPageRollout from "../config/catalog-page-rollout.json";
@@ -41,7 +41,7 @@ import { PageDataError, type PageSource } from "../src/lib/catalog-page-contract
 import { fnv1a32Shard } from "../src/lib/hash-partition.ts";
 import { CRI_SOURCE_ROOT, criSourceDescriptor, mergeCriSourceTree } from "../src/lib/asset-page-data";
 import type { SourceNode } from "../src/lib/source-tree-search";
-import { criSourceEntry, criSourceIndex } from "./content-resources";
+import { contentAssetPath, eventPreviewAssetOwners, criSourceEntry, criSourceIndex } from "./content-resources";
 import { refreshCommunityRanking, COMMUNITY_RANKING_CRON } from "./community-ranking";
 import { handleCommunityBootstrap } from "./community-bootstrap";
 import { retainRequestRead, withRequestWork } from "./request-work";
@@ -59,6 +59,7 @@ import { handleEventPointRankingApi } from "./event-point-ranking";
 import { handleAdminRequest } from "./admin";
 import {
   applySiteSettings,
+  anonymousDocument,
   isPublicResourceServer,
   restrictedResourceRequest,
 } from "./site-settings";
@@ -2138,6 +2139,74 @@ async function catalogPage(
 
 const contentOwnershipShards = new Map<string, Promise<Pick<ContentResourceIndex, "assets" | "previewAssets"> | null>>();
 const resourceContentIndexes = new Map<string, Promise<ContentResourceIndex | null>>();
+
+async function attachCardRarities(env: Env, release: Release, index: ContentResourceIndex): Promise<void> {
+  const catalog = await catalogStorageManifest(env, release);
+  const rarities = new Map<string, number>();
+  await Promise.all((["cards", "support-cards"] as const).map(async (kind) => {
+    const path = catalog?.resources[kind]?.index;
+    if (!path) return;
+    const cards = await readReleaseJson(env, release, path);
+    if (!isJsonObject(cards)) return;
+    for (const [id, card] of Object.entries(cards))
+      if (isJsonObject(card) && typeof card.rarity === "number") rarities.set(`${kind}:${id}`, card.rarity);
+  }));
+  for (const [key, publication] of Object.entries(index.publications ?? {})) {
+    const rarity = rarities.get(key);
+    if (rarity !== undefined) publication.rarity = rarity;
+  }
+  for (const ref of Object.values(index.records)) {
+    const rarity = rarities.get(`${ref.kind}:${ref.id}`);
+    if (rarity !== undefined) ref.publication.rarity = rarity;
+  }
+}
+const eventMusicByRelease = new Map<string, Promise<EventSongAvailability>>();
+function releaseEventMusic(env: Env, release: Release): Promise<EventSongAvailability> {
+  const key = `${release.server}:${release.releaseId}`;
+  const existing = eventMusicByRelease.get(key);
+  if (existing) return existing;
+  const pending = Promise.all(["MasterEvent", "MasterChallengeMusic"].map((table) =>
+    readReleaseJson(env, release, `objects/master/${table}.json`),
+  )).then(([events, challenges]) => eventSongAvailability(events, challenges));
+  pending.catch(() => eventMusicByRelease.delete(key));
+  boundedPromiseCache(eventMusicByRelease, key, pending, 4);
+  return pending;
+}
+
+const eventArtworkByRelease = new Map<string, Promise<Map<string, string[]>>>();
+function eventPreviewArtwork(env: Env, release: Release): Promise<Map<string, string[]>> {
+  const key = `${release.server}:${release.releaseId}`;
+  const existing = eventArtworkByRelease.get(key);
+  if (existing) return existing;
+  const pending = (async () => {
+    const catalog = await catalogStorageManifest(env, release);
+    const events = catalog?.resources.events;
+    const document = events && await readReleaseJson(env, release, events.index);
+    if (!isJsonObject(document)) return new Map();
+    const entities = events?.entities;
+    const withArtwork = entities ? await eventArtworkIndex(
+      document,
+      (id) => fnv1a32Shard(id, RELEASE_INDEX_SHARDS),
+      (id) => readCatalogShard(env, release, entities, id),
+    ) : document;
+    return eventPreviewAssetOwners(withArtwork, release.server);
+  })();
+  pending.catch(() => eventArtworkByRelease.delete(key));
+  boundedPromiseCache(eventArtworkByRelease, key, pending, 4);
+  return pending;
+}
+
+async function withEventPreviewArtwork(
+  env: Env, release: Release, index: ContentResourceIndex, path: string,
+): Promise<ContentResourceIndex> {
+  if (index.previewAssets?.includes(path) || !index.assets[path]?.some((chain) =>
+    chain.length === 1 && index.records[chain[0]!]?.kind === "events"
+  )) return index;
+  const artwork = await eventPreviewArtwork(env, release).catch(() => undefined);
+  const events = artwork?.get(path);
+  return events?.length ? { ...index, eventArtwork: events } : index;
+}
+
 async function resourceContentIndex(env: Env, ctx: ExecutionContext, slug: string, id?: string, assetPath?: string): Promise<ContentResourceIndex | null> {
   const server = await activeResourceServer(env, slug);
   const release = server && (id ? await requestedRelease(env, server, id) : await currentRelease(env, server));
@@ -2156,16 +2225,21 @@ async function resourceContentIndex(env: Env, ctx: ExecutionContext, slug: strin
         : JSON.parse(compiled) as JsonValue;
       if (isJsonObject(prepared) && prepared.schema === "haneoka-content-index-v1" && prepared.server === slug && prepared.releaseId === release.releaseId && prepared.sourceId === release.sourceId) {
         const result = prepared as unknown as ContentResourceIndex;
-        if (result.eventSongReleasesPrepared) return result;
-        const [events, challenges] = await Promise.all(["MasterEvent", "MasterChallengeMusic"].map((table) => readReleaseJson(env, release, `objects/master/${table}.json`)));
-        const starts = eventSongReleases(events, challenges);
-        for (const reference of Object.values(result.records)) if (reference.kind === "songs" && starts[reference.id]) {
-          const publication = result.publications?.[`songs:${reference.id}`];
-          const raw = publication?.publishedAt;
-          const base = Number(Array.isArray(raw) ? raw.find((at) => Number(at) > 0) : raw);
-          if (!base || contentPublished(reference.publication, base)) reference.publication.eventPublishedAt = starts[reference.id];
+        await attachCardRarities(env, release, result);
+        const { releases, challengeEvents } = await releaseEventMusic(env, release);
+        if (!result.eventSongReleasesPrepared) {
+          for (const reference of Object.values(result.records)) if (reference.kind === "songs" && releases[reference.id]) {
+            const raw = result.publications?.[`songs:${reference.id}`]?.publishedAt;
+            const base = Number(Array.isArray(raw) ? raw.find((at) => Number(at) > 0) : raw);
+            if (!base || contentPublished(reference.publication, base)) reference.publication.eventPublishedAt = releases[reference.id];
+          }
         }
-        for (const [song, start] of Object.entries(starts)) if (result.publications?.[`songs:${song}`]) result.publications[`songs:${song}`]!.eventPublishedAt = start;
+        for (const [song, events] of Object.entries(challengeEvents)) {
+          const publication = result.publications?.[`songs:${song}`];
+          if (!publication) continue;
+          publication.challengeEvents = events;
+          if (!result.eventSongReleasesPrepared) publication.eventPublishedAt = releases[song];
+        }
         return result;
       }
       return null;
@@ -2175,8 +2249,9 @@ async function resourceContentIndex(env: Env, ctx: ExecutionContext, slug: strin
   try {
     const index = await pending;
     if (!index) resourceContentIndexes.delete(identity);
-    if (!index?.assetShards || !assetPath) return index;
-    const path = assetPath.replace(/^(assets|runtime)\/(ja|en|ko|zh-CN|zh-TW)\//u, "$1/").replace(/\((en|ko|zh-Hans|zh-Hant)\)(?=\.[^/]+$)/u, "");
+    if (!index || !assetPath) return index;
+    const path = contentAssetPath(assetPath);
+    if (!index.assetShards) return withEventPreviewArtwork(env, release, index, path);
     const shard = `${index.assetShards.prefix}${fnv1a32Shard(path, index.assetShards.count)}.json`;
     let ownership = contentOwnershipShards.get(shard);
     if (ownership) {
@@ -2187,7 +2262,9 @@ async function resourceContentIndex(env: Env, ctx: ExecutionContext, slug: strin
       boundedPromiseCache(contentOwnershipShards, shard, ownership, 64);
     }
     const values = await ownership;
-    return { ...index, assets: values?.assets ?? {}, previewAssets: values?.previewAssets ?? [] };
+    return withEventPreviewArtwork(env, release, {
+      ...index, assets: values?.assets ?? {}, previewAssets: values?.previewAssets ?? [],
+    }, path);
   }
   catch (error) { resourceContentIndexes.delete(identity); throw error; }
 }
@@ -2529,10 +2606,9 @@ async function handleCatalogApiRequest(
         prepared.identity.server === release.server && prepared.identity.releaseId === release.releaseId && prepared.identity.sourceId === release.sourceId)
         return jsonResponse(request, { identity: { server: release.server, releaseId: release.releaseId, sourceId: release.sourceId },
           releases: prepared.releases }, CATALOG_API_CACHE_CONTROL);
-      const [events, challenges] = await Promise.all(["MasterEvent", "MasterChallengeMusic"].map((table) =>
-        readReleaseJson(env, release, `objects/master/${table}.json`)));
+      const { releases } = await releaseEventMusic(env, release);
       return jsonResponse(request, { identity: { server: release.server, releaseId: release.releaseId, sourceId: release.sourceId },
-        releases: eventSongReleases(events, challenges) }, CATALOG_API_CACHE_CONTROL);
+        releases }, CATALOG_API_CACHE_CONTROL);
     }, CATALOG_API_CACHE_CONTROL);
     return releaseResponseHeaders(response, release);
   }
@@ -4758,7 +4834,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   if (canonicalUrl.pathname !== currentPath)
     return new Response(null, { status: 307, headers: { Location: canonicalUrl.pathname + canonicalUrl.search, "Cache-Control": "no-store" } });
   if (isRemovedCatalogPagePath(canonicalUrl.pathname) || isPlayerProfilePagePath(canonicalUrl.pathname))
-    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (rejectedResourceClient(request)) return new Response("Forbidden", { status: 403, headers: { "Cache-Control": "no-store", Vary: "User-Agent" } });
   const communityUrl = new URL(request.url);
   const accountLink = await handleSonolusAccountLink(request, env);
@@ -5151,6 +5227,11 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   if (arenaRanking) return arenaRanking;
   const eventPoints = await handleEventPointRankingApi(request, ctx, url, env);
   if (eventPoints) return eventPoints;
+  if (/^\/api\/v2\/game\/records\/(?:jp|tw|en|kr)\/events\/[1-9][0-9]{0,18}\/(?:total|points|challenges\/[1-9][0-9]{0,18})\/timeline$/u.test(url.pathname)
+    && (request.method === "GET" || request.method === "HEAD")) {
+    return edgeCached(request, ctx, 30, async () =>
+      (await handleOfficialRankingApi(request, url, env)) ?? new Response(null, { status: 404 }), "public, max-age=30");
+  }
   const officialRecords = await handleOfficialRankingApi(request, url, env);
   if (officialRecords) return officialRecords;
   const officialPlayer = await handleOfficialPlayerApi(request, ctx, url, env);
@@ -5240,7 +5321,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   const contentRoute = parseResourceRoute(url.pathname);
   const contentKind = contentRoute && visibilityType(contentRoute.kind);
   const currentPublication = contentRoute?.id && contentKind ? documentIndex?.publications?.[`${contentKind}:${contentRoute.id}`] : undefined;
-  const guestKey = guestDocumentKey(request, webBuildId, publicationId, `${contentView.key}:${visibilityEpoch}`);
+  const guestKey = guestDocumentKey(request, webBuildId, publicationId, `${contentView.key}:public-${Number(anonymousDocument(request, contentView))}:${visibilityEpoch}`);
   const cached = guestKey ? await caches.default.match(guestKey) : undefined;
   const result = cached ? guestDocument(request, cached) : await renderDocument();
   if (

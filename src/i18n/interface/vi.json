@@ -144,35 +144,35 @@
     "seo": {
       "homeTitle": "BanG Dream! Our Notes Cơ sở dữ liệu và trình xem",
       "descriptions": {
-        "home": "BanG Dream! Our Notes cơ sở dữ liệu và wiki với bài hát, thẻ thành viên, Snapshots, câu chuyện và sự kiện, Live2D và Spine xem, người chơi biểu đồ và công cụ xây dựng nhóm.",
-        "catalog": "Xếp theo cơ sở dữ liệu và wiki của BanG Dream! Our Notes cho bài hát, thẻ thành viên, Snapshots, nhân vật, câu chuyện và sự kiện, với bản đồ dự báo và xem Live2D hoặc Spine.",
-        "catalogItem": "Khám phá thông tin chi tiết về {title} và các bài đăng liên quan đến haneoka, hồ sơ tài nguyên của BanG Dream! Our Notes cho các bài hát, thẻ, nhân vật, câu chuyện và hệ thống trò chơi.",
-        "about": "Khám phá kho lưu trữ trò chơi, trình phát câu chuyện và biểu đồ của haneoka, các công cụ Live2D và Spine, cộng đồng và API công khai. Tìm hiểu cách Vega, Altair, Deneb và Cassiopeia phối hợp với nhau, khám phá các kho lưu trữ nguồn mở và làm theo công nghệ của dự án.",
-        "community": "Khám phá bài đăng cộng đồng, thảo luận và đóng góp sáng tạo của BanG Dream! Our Notes. Bình luận và trả lời, thích hoặc đánh dấu bài đăng thú vị, theo dõi tác giả và khám phá các bài hát, nhân vật và câu chuyện liên quan.",
-        "communityTags": "Tìm các chủ đề cộng đồng và đóng góp sáng tạo của BanG Dream! Our Notes theo thẻ. khám phá các bài đăng và tác giả liên quan, tham gia thảo luận, và lưu hoặc chia sẻ nội dung trò chơi mà bạn quan tâm.",
-        "communityPlaylists": "Khám phá danh sách phát BanG Dream! Our Notes được chia sẻ bởi cộng đồng. duyệt các bản nhạc, băng đảng và chi tiết theo dõi, nghe nhạc, đánh dấu danh sách phát yêu thích và khám phá các bài hát và biểu đồ liên quan.",
-        "communitySongs": "Khám phá các bài hát BanG Dream! Girls Band Party! với các tiêu đề đa ngôn ngữ, ban nhạc, tín dụng và khó khăn trong biểu đồ. Xem các chi tiết và thông tin phát hành, chi tiết bài hát mở và bản đồ dự báo, và truy cập các cấp độ Sonolus.",
-        "communityStories": "Đọc BanG Dream! Girls Band Party! sự kiện, ban nhạc, chính, khu vực, sau-live và truyện thẻ. Theo dõi đối thoại với bản vẽ nhân vật, xem các tác phẩm nghệ thuật toàn bộ thẻ và sử dụng các nội dung ngôn ngữ có sẵn.",
-        "terms": "Đọc các quy tắc sử dụng haneoka và cộng đồng của nó. Tìm hiểu các yêu cầu đối với tài khoản, bài đăng, nội dung tải lên, báo cáo và kiểm duyệt, đồng thời xem xét các điều khoản sử dụng tài nguyên, bản quyền và dịch vụ.",
-        "privacy": "Tìm hiểu cách haneoka xử lý chi tiết tài khoản, cookie, nội dung cộng đồng, tệp đã tải lên và hồ sơ truy cập. Đọc về việc sử dụng dữ liệu, lưu trữ, bảo mật, quyền người dùng, cài đặt quyền riêng tư và các tùy chọn liên hệ.",
-        "general": "Khám phá {title} trên haneoka, cơ sở dữ liệu và wiki của BanG Dream! Our Notes. Theo dõi thông tin trò chơi liên quan và sử dụng các trình duyệt tài nguyên và công cụ trình duyệt.",
-        "announcements": "Đọc thông báo BanG Dream! Our Notes, tin tức sự kiện, thông báo tuyển dụng, cập nhật bảo trì và các vấn đề được biết đến. Xem các bài viết đầy đủ, hình ảnh và ngày xuất bản trong ngôn ngữ có sẵn cho máy chủ đã chọn của bạn.",
-        "stampMaker": "Tạo các biểu tượng với các tác phẩm nghệ thuật trò chơi hoặc hình ảnh của riêng bạn. chỉnh sửa văn bản, phông chữ, bảng xếp hạng và bố trí, sau đó xuất khẩu một PNG minh bạch.",
-        "chartEditor": "Tạo và chỉnh sửa biểu đồ trò chơi nhịp điệu trong trình biên tập biểu đồ trình duyệt. làm việc với ghi chú và kết nối, xem trước biểu đồ và quản lý các dự án địa phương.",
-        "teamBuilder": "Sử dụng công cụ xây dựng đội Our Notes với thẻ thành viên, Snapshots, bảng xếp hạng nhân vật và các mục nhóm. So sánh thường xuyên, GEKISO và các đội giải thưởng sự kiện, quản lý thẻ của bạn và nhập khẩu game tiết kiệm.",
-        "songPuzzle": "Giải quyết các câu đố nhảy bằng cách sử dụng áo khoác âm nhạc Our Notes. Chọn một bài hát và kích thước bảng, shuffle thép, xem dấu hiệu, và theo dõi chuyển động và thời gian.",
-        "tools": "Công cụ trình duyệt cho BanG Dream! Our Notes: đội xây dựng và tối ưu hóa, biên tập đồ họa và người xem, Live2D và Spine mô hình người xem, câu chuyện player và stamp maker."
+        "home": "Tra cứu cơ sở dữ liệu BanG Dream! Our Notes với bài hát, nhân vật, thẻ, cốt truyện, sự kiện và công cụ hỗ trợ.",
+        "catalog": "Khám phá danh mục BanG Dream! Our Notes với bài hát, thẻ thành viên, Snapshot, nhân vật và cốt truyện.",
+        "catalogItem": "Tra cứu thông tin về {title} và các mục liên quan trong cơ sở dữ liệu BanG Dream! Our Notes.",
+        "about": "Tìm hiểu kho dữ liệu, cộng đồng và các công cụ của haneoka dành cho BanG Dream! Our Notes.",
+        "community": "Khám phá bài viết, thảo luận và tác phẩm của cộng đồng BanG Dream! Our Notes.",
+        "communityTags": "Tìm bài viết và tác phẩm của cộng đồng BanG Dream! Our Notes theo thẻ chủ đề.",
+        "communityPlaylists": "Khám phá danh sách phát của cộng đồng và tra cứu các bài hát, ban nhạc trong từng danh sách.",
+        "communitySongs": "Tra cứu bài hát, nghệ sĩ và độ khó bản nhạc của BanG Dream! Girls Band Party!.",
+        "communityStories": "Đọc cốt truyện BanG Dream! Girls Band Party!, gồm các chương sự kiện, truyện ban nhạc và truyện thẻ.",
+        "terms": "Đọc quy định của haneoka về tài khoản, bài viết, tệp tải lên và sử dụng tài nguyên.",
+        "privacy": "Tìm hiểu cách haneoka sử dụng dữ liệu tài khoản và cookie, cũng như cách quản lý quyền riêng tư.",
+        "general": "Khám phá {title} trên haneoka, cơ sở dữ liệu và wiki của BanG Dream! Our Notes.",
+        "announcements": "Đọc thông báo về sự kiện, tuyển mộ và bảo trì của BanG Dream! Our Notes.",
+        "stampMaker": "Tạo nhãn dán từ hình ảnh trong game hoặc ảnh của bạn rồi xuất PNG nền trong suốt.",
+        "chartEditor": "Tạo và chỉnh sửa bản nhạc nhịp điệu trong trình duyệt. Sắp xếp nốt và xem trước kết quả.",
+        "teamBuilder": "So sánh đội hình BanG Dream! Our Notes cho buổi diễn, GEKISO và sự kiện bằng thẻ và Snapshot của bạn.",
+        "songPuzzle": "Giải đố trượt hình bằng ảnh bìa bài hát. Chọn kích thước bảng và cải thiện thời gian.",
+        "tools": "Sử dụng công cụ xếp đội, trình chỉnh sửa bản nhạc và trình xem cốt truyện, Live2D, Spine."
       },
       "resources": {
-        "songs": "Khám phá BanG Dream! Our Notes bài hát tín dụng, băng đảng và thông tin phát hành. so sánh khó khăn biểu đồ và ghi chú, mở các trò chơi biểu đồ hoặc hình ảnh biểu đồ, xem xếp hạng và truy cập các cấp độ Sonolus.",
-        "characters": "Khám phá các tác phẩm nghệ thuật nhân vật, hồ sơ và băng đảng của BanG Dream! Our Notes. Khám phá các thẻ liên quan, giọng nói, mô hình và câu chuyện của Live2D, và theo dõi các kết nối với các buổi biểu diễn, mối quan hệ và nội dung trò chơi.",
-        "member-cards": "Tải về thẻ thành viên BanG Dream! Our Notes nghệ thuật, thuộc tính, hiếm, sức mạnh và kỹ năng hiệu suất. so sánh mức độ và xếp hạng tiến bộ, xem xét các tài liệu cho bản nâng cấp hiện tại và khám phá câu chuyện nhân vật.",
-        "support-cards": "Khám phá BanG Dream! Our Notes hỗ trợ thẻ nghệ thuật, thuộc tính, hiếm, thống kê và kỹ năng. xem xét mức độ và xếp hạng tiến bộ, yêu cầu nâng cấp tài liệu, nhân vật liên quan và thông tin trò chơi khác liên quan.",
-        "band-items": "So sánh BanG Dream! Our Notes band item effects, unlock conditions and level progression. Đánh giá đồng tiền và tài liệu cho upgrade hiện tại và khám phá liên quan đến các band, ký tự và mục.",
-        "live2d": "Sử dụng trình duyệt BanG Dream! Our Notes Live2D để chuyển động và biểu hiện, điều chỉnh các thông số và phần, lưu các bài đăng và hình ảnh màn hình, và tải xuống tài nguyên mô hình.",
-        "spine": "Sử dụng The BanG Dream! Our Notes Spine animation viewer cho nhân vật, cảnh và trang trí. điều chỉnh xem trước, xuất khẩu minh bạch PNG Hình ảnh và khám phá các mô hình liên quan.",
-        "stories": "Khám phá BanG Dream! Our Notes băng đảng, sự kiện, mối quan hệ, nhà và sau khi-live câu chuyện. đọc đối thoại với các bức ảnh nhân vật và phương tiện truyền thông mở rộng, hoặc mở bộ phát cho các cảnh, mô hình và các buổi biểu diễn.",
-        "events": "Khám phá BanG Dream! Our Notes lịch sự kiện, gameplay, giải thưởng và những câu chuyện liên quan.Hãy duyệt tuyển dụng liên kết, thẻ và bài hát được trình bày để hiểu sự kiện và theo dõi các bản cập nhật trò chơi."
+        "songs": "Tra cứu nghệ sĩ, tác giả và độ khó của các bài hát BanG Dream! Our Notes. Mở bản nhạc, bảng xếp hạng và màn Sonolus.",
+        "characters": "Tìm hiểu nhân vật và ban nhạc trong BanG Dream! Our Notes cùng thẻ, giọng nói và cốt truyện.",
+        "member-cards": "Xem hình minh họa, thuộc tính, độ hiếm, chỉ số và kỹ năng của thẻ thành viên.",
+        "support-cards": "So sánh chỉ số, kỹ năng và nguyên liệu nâng cấp Snapshot trong BanG Dream! Our Notes.",
+        "band-items": "So sánh hiệu ứng, điều kiện mở khóa và nguyên liệu nâng cấp vật phẩm ban nhạc.",
+        "live2d": "Khám phá mô hình Live2D của BanG Dream! Our Notes và tùy chỉnh chuyển động, biểu cảm, thông số.",
+        "spine": "Xem nhân vật, bối cảnh và hoạt ảnh của BanG Dream! Our Notes trong trình xem Spine.",
+        "stories": "Đọc truyện ban nhạc, sự kiện và các cảnh đời thường của BanG Dream! Our Notes hoặc mở trình phát cốt truyện.",
+        "events": "Tra cứu lịch, thể lệ và phần thưởng sự kiện BanG Dream! Our Notes cùng cốt truyện và bài hát liên quan."
       },
       "siteTitle": "BanG Dream! Our Notes Cơ sở dữ liệu",
       "keywords": {
@@ -1970,6 +1970,7 @@
       }
     },
     "images": {
+      "viewerTitle": "Trình xem ảnh",
       "fields": {
         "cover": "Che phủ",
         "portrait": "Chân dung"
@@ -1977,7 +1978,9 @@
       "actions": {
         "previousImage": "Hình ảnh trước đó",
         "nextImage": "Hình ảnh tiếp theo",
-        "originalImage": "Mở bản gốc"
+        "originalImage": "Mở bản gốc",
+        "saveImage": "Lưu ảnh",
+        "saveFailed": "Không thể lưu ảnh. Hãy thử lại."
       }
     },
     "capture": {

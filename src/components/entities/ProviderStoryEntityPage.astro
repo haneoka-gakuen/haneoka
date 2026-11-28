@@ -16,7 +16,7 @@ const titleKey = provider === "bestdori"
 const title = t(locale, titleKey);
 const rendered = renderProviderStoryShell(locale, route);
 ---
-<Base locale={locale} route={route} title={title} canonicalRoute={`/${locale}${route}/_/${player ? "story/" : ""}`} noindex>
+<Base locale={locale} route={route} title={title} canonicalRoute={`/${locale}${route}/_/${player ? "story/" : ""}`}>
   <AppShell locale={locale} route={route} title={title} entity={{ title, backHref: `/${locale}${route}/` }} appBar={rendered.appBar} contained={player}>
     <story-workspace locale={locale} origin={provider} mode={section} entity-id="_" data-provider-entity-shell data-provider-player={player ? "" : undefined} data-prerendered set:html={rendered.body}></story-workspace>
   </AppShell>

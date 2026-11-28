@@ -285,7 +285,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (isPlayerProfilePage(url.pathname)) {
-    event.respondWith(new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } }));
+    event.respondWith(new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } }));
     return;
   }
 

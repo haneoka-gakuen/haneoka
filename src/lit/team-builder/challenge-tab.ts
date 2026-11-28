@@ -1,6 +1,6 @@
 // L3 — GEB
-// Input: An account's challenge draft, release-scoped event rules and an optional event or ranking link.
-// Output: A single chart or the event totals under the selected region’s ranking rules, with a return link to the source.
+// Input: An account's challenge draft, visible events with their pinned challenge tracks, release-scoped event rules and an optional event or ranking link.
+// Output: A single chart or the event totals under the selected region's ranking rules, with a return link to the source.
 // Pos: [Map](../L2-2.md); event challenge task in the shared team workspace.
 // Effects/Dependencies: Updates the challenge draft and current URL, delegates search and saving to the existing engine and results.
 import { html, nothing } from "lit";
@@ -58,8 +58,9 @@ export class ChallengeController {
     const { catalog, data } = this.host;
     if (eventId === null || !catalog) return [];
     const regional = this.total.rankedEvent(eventId);
+    // A challenge song may debut with its event, so the event's own tracks count as visible.
     return catalog.challengeSongs(eventId).filter(track =>
-      catalog.songVisible(track.liveMusicId) && catalog.difficultyRows(track.liveMusicId).length > 0 &&
+      catalog.difficultyRows(track.liveMusicId).length > 0 &&
       (regional?.challenges.find(row => Number(row.id) === track.id)?.enabled ??
         data?.events[String(eventId)]?.musicRankingDisabled !== true));
   }

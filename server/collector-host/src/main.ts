@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: Collector callbacks on loopback, the Worker's authenticated calls, the host's secrets and local data.
+// Input: Collector callbacks on loopback, authenticated calls and publisher version notices, and local data.
 // Output: Regional collectors, authenticated staged observations, and rows for the site's D1 projection.
 // Pos: [Map](../../L2.md); entry point of the collector host.
 // Effects/Dependencies: Listens on HOST_PORT; reads and writes DATA_DIR; calls the site's internal endpoints and the local collector.
@@ -7,14 +7,18 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { OfficialRankingCollector } from "../../../worker/official-ranking-collector";
 import { maintainOfficialStorage } from "../../../worker/official-ranking-maintenance";
+import { readLegacyOfficialRankSeries, readOfficialDailyArchives, type OfficialRankingStoreBindings } from "../../../worker/official-ranking-store";
+import type { EventRankIdentity } from "../../../worker/event-rank-archive";
+import { newerOfficialClientVersion, officialClientVersionPattern } from "../../../src/lib/official-ranking";
 import * as platform from "../../../worker/official-platform-accounts";
 import * as guests from "../../../worker/official-guest-accounts";
 import { LocalStorage } from "./storage";
 import { LocalD1, clearOutbox, installOutbox, takeOutbox, type ReplicatedTable } from "./d1";
 import { RemoteBucket } from "./r2";
+import { EventRankBuffer } from "./event-rank-buffer";
 import type { HostContext } from "./containers";
 
 const REGIONS = ["jp", "tw", "en", "kr"] as const;
@@ -30,18 +34,44 @@ const dataDir = process.env.DATA_DIR ?? "/data";
 const port = Number(process.env.HOST_PORT ?? 8090);
 const siteOrigin = required("SITE_ORIGIN");
 const hostToken = required("HOST_TOKEN");
+const collectorToken = required("COLLECTOR_TOKEN");
+const collectorOrigin = process.env.COLLECTOR_ORIGIN ?? "http://127.0.0.1:8080";
+const clientVersionToken = createHmac("sha256", hostToken).update("official-collector-client-version/1").digest("hex");
 mkdirSync(join(dataDir, "objects"), { recursive: true });
 
 const d1 = new LocalD1(join(dataDir, "official.sqlite"));
+const rankBuffer = new EventRankBuffer(join(dataDir, "event-rank-buffer.sqlite"));
+const bucket = new RemoteBucket(siteOrigin, hostToken);
+d1.handle.exec("CREATE TABLE IF NOT EXISTS _collector_client_versions (resource TEXT PRIMARY KEY, client_version TEXT NOT NULL)");
+d1.handle.exec(`CREATE TABLE IF NOT EXISTS _collector_client_candidates (
+  region TEXT PRIMARY KEY, client_version TEXT NOT NULL, expires_at INTEGER NOT NULL)`);
+const readClientVersion = d1.handle.prepare("SELECT client_version AS version FROM _collector_client_versions WHERE resource=?");
+const writeClientVersion = d1.handle.prepare(`INSERT INTO _collector_client_versions(resource,client_version) VALUES(?,?)
+  ON CONFLICT(resource) DO UPDATE SET client_version=excluded.client_version`);
+const resourceServers = { jp: ["jp"], intl: ["tw", "en", "kr"] } as const;
+const readClientCandidates = d1.handle.prepare("SELECT region, client_version AS version, expires_at AS expiresAt FROM _collector_client_candidates");
+const writeClientCandidate = d1.handle.prepare(`INSERT INTO _collector_client_candidates(region,client_version,expires_at) VALUES(?,?,?)
+  ON CONFLICT(region) DO UPDATE SET client_version=excluded.client_version, expires_at=excluded.expires_at`);
+const clearClientCandidate = d1.handle.prepare("DELETE FROM _collector_client_candidates WHERE region=? AND client_version=?");
+const clientVersions: Partial<Record<Region, string>> = {};
+const clientVersionFloor = process.env.OFFICIAL_RANKING_CLIENT_VERSION ?? "";
+if (clientVersionFloor && !officialClientVersionPattern.test(clientVersionFloor)) throw new Error("invalid_collector_client_version");
+for (const region of REGIONS) {
+  const stored = (readClientVersion.get(region) ?? readClientVersion.get(region === "jp" ? "jp" : "intl")) as { version: string } | undefined;
+  const version = newerOfficialClientVersion(clientVersionFloor, stored?.version);
+  if (version) clientVersions[region] = version;
+}
 // The site writes its search backfill leases itself; everything else official is this host's.
 const replicated = new Map<string, ReplicatedTable>(installOutbox(d1.handle,
   (table) => table.startsWith("official_") && table !== "official_ranking_search_backfills").map((table) => [table.name, table]));
 
 const env: Record<string, unknown> = {
   DB: d1,
-  OFFICIAL_RANKING_DATA: new RemoteBucket(siteOrigin, hostToken),
-  OFFICIAL_COLLECTOR_REMOTE_ORIGIN: process.env.COLLECTOR_ORIGIN ?? "http://127.0.0.1:8080",
-  OFFICIAL_COLLECTOR_REMOTE_TOKEN: required("COLLECTOR_TOKEN"),
+  OFFICIAL_RANKING_DATA: bucket,
+  OFFICIAL_EVENT_RANK_BUFFER: rankBuffer,
+  OFFICIAL_COLLECTOR_REMOTE_ORIGIN: collectorOrigin,
+  OFFICIAL_COLLECTOR_REMOTE_TOKEN: collectorToken,
+  OFFICIAL_RANKING_CLIENT_VERSIONS: clientVersions,
   OFFICIAL_CALLBACK_ORIGIN: `http://127.0.0.1:${port}`,
 };
 for (const name of ["OFFICIAL_RANKING_ENABLED_REGIONS", "OFFICIAL_RANKING_READ_REGIONS", "OFFICIAL_RANKING_JP_CONFIG", "OFFICIAL_RANKING_TW_CONFIG",
@@ -107,23 +137,33 @@ const COLLECTOR_METHODS = new Set(["status", "requestDemand", "requestArenaWindo
   "platformAccountView", "platformLoginView", "requestPlatformLogin", "guestJobView", "guestAccountView", "adoptConfiguredGuests",
   "requestGuestRegistration", "requestGuestVerification", "collectorRuntimeInfo"]);
 const MODULES: Record<string, Record<string, unknown>> = {
+  history: {
+    eventRankBuffer: (bindings: OfficialRankingStoreBindings, identity: EventRankIdentity, before: number, importLegacy: boolean) => {
+      const [region, event, kind, challenge] = identity;
+      if (importLegacy) void rankBuffer.importLegacy(bucket as never, identity, (ranks, cursor) =>
+        readLegacyOfficialRankSeries(bindings, region, event, kind, challenge, ranks, cursor, true))
+        .catch((error: unknown) => log("event_rank_import_failed", { region, error: message(error) }));
+      return rankBuffer.read(identity, before);
+    },
+    dailyArchives: readOfficialDailyArchives,
+  },
   platform: Object.fromEntries(["createPlatformAccount", "updatePlatformAccount", "removePlatformAccount", "savePlatformDeviceId", "adoptPlatformSessions",
     "resolvePlatformSdkConflict", "listPlatformAccounts", "listPlatformSdkConflicts", "readPlatformBootstraps"].map((name) => [name, (platform as Record<string, unknown>)[name]])),
   guests: Object.fromEntries(["removeGuestAccount", "listGuestAccounts"].map((name) => [name, (guests as Record<string, unknown>)[name]])),
 };
 
-const authorized = (request: IncomingMessage) => {
+const authorized = (request: IncomingMessage, token = hostToken) => {
   const given = Buffer.from(String(request.headers.authorization ?? ""));
-  const expected = Buffer.from(`Bearer ${hostToken}`);
+  const expected = Buffer.from(`Bearer ${token}`);
   return given.length === expected.length && timingSafeEqual(given, expected);
 };
 
-const readBody = async (request: IncomingMessage): Promise<Buffer> => {
+const readBody = async (request: IncomingMessage, limit = 64 * 1024 * 1024): Promise<Buffer> => {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
-    if (size > 64 * 1024 * 1024) throw new Error("body_too_large");
+    if (size > limit) throw new Error("body_too_large");
     chunks.push(chunk as Buffer);
   }
   return Buffer.concat(chunks);
@@ -148,7 +188,24 @@ async function rpc(body: { object?: string; module?: string; method: string; arg
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://host");
   try {
-    if (url.pathname === "/health") return send(response, 200, { ok: true, outbox: outboxSize(), replicatedAt: lastReplication });
+    if (url.pathname === "/health") return send(response, 200, { ok: true, outbox: outboxSize(), replicatedAt: lastReplication, clientVersions });
+    if (url.pathname === "/client-version" && request.method === "POST") {
+      if (!authorized(request, clientVersionToken)) return send(response, 401, { error: "unauthorized" });
+      const notice = JSON.parse((await readBody(request, 1024)).toString()) as { resource?: unknown; version?: unknown } | null;
+      if ((notice?.resource !== "jp" && notice?.resource !== "intl")
+        || typeof notice.version !== "string" || !officialClientVersionPattern.test(notice.version))
+        return send(response, 400, { error: "invalid_client_version" });
+      const now = Date.now();
+      const candidates = new Map(clientCandidates().filter((candidate) => candidate.expiresAt > now)
+        .map((candidate) => [candidate.region, candidate.version]));
+      for (const region of resourceServers[notice.resource]) {
+        const known = newerOfficialClientVersion(clientVersions[region] ?? "", candidates.get(region));
+        if (newerOfficialClientVersion(known, notice.version) !== known)
+          writeClientCandidate.run(region, notice.version, now + 24 * 60 * 60_000);
+      }
+      verifyClientCandidates();
+      return send(response, 202, { accepted: true });
+    }
     if (url.pathname === "/staged-observation" && request.method === "GET") {
       if (!authorized(request)) return send(response, 401, { error: "unauthorized" });
       const key = url.searchParams.get("key"), hash = url.searchParams.get("hash");
@@ -189,12 +246,12 @@ const server = createServer(async (request, response) => {
 // ---------- replication to D1 ----------
 
 let lastReplication = 0;
-const outboxSize = () => Number((d1.handle.prepare("SELECT COUNT(*) AS n FROM _replica_outbox").get() as { n: number }).n);
+const outboxSize = () => Number(d1.handle.prepare("SELECT COUNT(*) AS n FROM _replica_outbox WHERE available_at<=?").get(Date.now())?.n);
 
 async function replicate(): Promise<void> {
   for (;;) {
-    const { operations, last } = takeOutbox(d1.handle, replicated, 400, 3_000_000);
-    if (!last) return;
+    const { operations, sequences } = takeOutbox(d1.handle, replicated, 400, 3_000_000);
+    if (!sequences.length) return;
     if (operations.length) {
       const response = await fetch(new URL("/api/internal/official-host/sync", siteOrigin), {
         method: "POST",
@@ -204,16 +261,17 @@ async function replicate(): Promise<void> {
       });
       if (!response.ok) throw new Error(`sync_${response.status}: ${(await response.text()).slice(0, 300)}`);
     }
-    clearOutbox(d1.handle, last);
+    clearOutbox(d1.handle, sequences);
     lastReplication = Date.now();
   }
 }
 
-let replicationDelay = 2_000;
+const REPLICATION_MS = 6_000;
+let replicationDelay = REPLICATION_MS;
 async function replicationLoop(): Promise<void> {
   try {
     await replicate();
-    replicationDelay = 2_000;
+    replicationDelay = REPLICATION_MS;
   } catch (error) {
     replicationDelay = Math.min(60_000, replicationDelay * 2);
     log("replication_failed", { error: message(error), retryMs: replicationDelay });
@@ -222,6 +280,38 @@ async function replicationLoop(): Promise<void> {
 }
 
 // ---------- schedules and the Worker's former cron ----------
+
+type ClientCandidate = { region: Region; version: string; expiresAt: number };
+const clientCandidates = () => readClientCandidates.all() as ClientCandidate[];
+const probingVersions = new Set<Region>();
+function verifyClientCandidates(): void {
+  for (const { region, version, expiresAt } of clientCandidates()) {
+    if (expiresAt <= Date.now() || newerOfficialClientVersion(clientVersions[region] ?? "", version) !== version
+      || clientVersions[region] === version) {
+      clearClientCandidate.run(region, version);
+      continue;
+    }
+    if (probingVersions.has(region)) continue;
+    probingVersions.add(region);
+    void (async () => {
+      try {
+        const response = await fetch(new URL(`/client-version/${region}/${version}`, collectorOrigin), {
+          headers: { Authorization: `Bearer ${collectorToken}` }, redirect: "error", signal: AbortSignal.timeout(18_000),
+        });
+        const accepted = response.ok && (await response.json() as { accepted?: boolean }).accepted;
+        if (!accepted || !clientCandidates().some((candidate) => candidate.region === region && candidate.version === version)) return;
+        writeClientVersion.run(region, version);
+        clientVersions[region] = version;
+        clearClientCandidate.run(region, version);
+        log("client_version_updated", { region, version });
+      } catch (error) {
+        log("client_version_probe_failed", { region, error: message(error) });
+      } finally {
+        probingVersions.delete(region);
+      }
+    })();
+  }
+}
 
 const enabled = (region: Region) =>
   String(env.OFFICIAL_RANKING_ENABLED_REGIONS ?? "").split(",").map((part) => part.trim()).includes(region);
@@ -242,6 +332,8 @@ async function maintenance(): Promise<void> {
       catch (error) { log("watchdog_failed", { region, error: message(error) }); }
     }
   }
+  try { await rankBuffer.flush(bucket as never); }
+  catch (error) { log("event_rank_archive_failed", { error: message(error) }); }
 }
 
 let stopping = false;
@@ -259,3 +351,5 @@ scheduleLoop();
 void replicationLoop();
 setInterval(() => void maintenance(), 120_000);
 void maintenance();
+setInterval(verifyClientCandidates, 60_000);
+verifyClientCandidates();

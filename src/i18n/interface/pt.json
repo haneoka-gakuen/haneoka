@@ -144,35 +144,35 @@
     "seo": {
       "homeTitle": "BanG Dream! Our Notes Banco de dados e visualizador",
       "descriptions": {
-        "home": "BanG Dream! Our Notes banco de dados e wiki com músicas, cartas de membro, Snapshots, histórias e eventos, Live2D e Spine espectadores, jogadores de gráficos e ferramentas de equipe.",
-        "catalog": "Navegue a base de dados e wiki do BanG Dream! Our Notes para músicas, cartões de membro, Snapshots, personagens, histórias e eventos, com antevisões de gráficos e espectadores do Live2D ou Spine.",
-        "catalogItem": "Explore informações detalhadas sobre {title} e suas entradas relacionadas no haneoka, o arquivo de recursos do BanG Dream! Our Notes para músicas, cartas, personagens, histórias e sistemas de jogos.",
-        "about": "Descubra o arquivo de jogos de haneoka, jogadores de histórias e gráficos, ferramentas Live2D e Spine, comunidade e APIs públicas. Aprenda como Vega, Altair, Deneb e Cassiopeia trabalham juntos, explore os repositórios de código aberto e acompanhe a tecnologia do projeto.",
-        "community": "Descobrindo BanG Dream! Our Notes Comentários e respostas, gostos ou marcadores de posts interessantes, seguindo autores e explorando músicas, personagens e histórias relacionadas.",
-        "communityTags": "Encontre BanG Dream! Our Notes Temas da comunidade e contribuições criativas por tag. Explore posts e autores relacionados, participe de discussões e salve ou compartilhe o conteúdo do jogo que lhe interessa.",
-        "communityPlaylists": "Descubra as playlists do BanG Dream! Our Notes compartilhadas pela comunidade. navegar nas capas de músicas, bandas e detalhes de rastreamento, ouvir música, listar as playlists favoritas e explorar músicas e gráficos relacionados.",
-        "communitySongs": "Explore as músicas BanG Dream! Girls Band Party! com títulos multilingües, bandas, créditos e dificuldades de gráfico. Ver informações de cobertura e lançamento, detalhes de música abertas e previsões de gráficos, e acessar níveis Sonolus.",
-        "communityStories": "Leia BanG Dream! Girls Band Party! evento, banda, principal, área, post-live e histórias de cartas. Siga o diálogo com retratos de personagens, veja a obra completa de cartas e use o conteúdo-linguagem disponível.",
-        "terms": "Leia as regras para usar haneoka e sua comunidade. Aprenda os requisitos para contas, postagens, uploads, relatórios e moderação e analise o uso de recursos, direitos autorais e termos de serviço.",
-        "privacy": "Saiba como a haneoka lida com detalhes da conta, cookies, conteúdo da comunidade, arquivos carregados e registros de visitas. Leia sobre uso de dados, armazenamento, segurança, direitos do usuário, configurações de privacidade e opções de contato.",
-        "general": "Explore {title} no haneoka, o banco de dados e wiki do BanG Dream! Our Notes. Siga informações relacionadas ao jogo e use os visualizadores de recursos e ferramentas do navegador.",
-        "announcements": "Leia anúncios do BanG Dream! Our Notes, notícias de eventos, notificações de recrutamento, atualizações de manutenção e questões conhecidas. Ver artigos completos, imagens e datas de publicação na língua disponível para o seu servidor selecionado.",
-        "stampMaker": "Crie estampas com arte de jogo ou suas próprias imagens. edite texto, fontes, outlines e layout, depois exportar um transparente PNG.",
-        "chartEditor": "Crie e edite gráficos de jogo de ritmo no editor de gráficos do navegador. Trabalhe com notas e conectores, prevê o gráfico e gerencie projetos locais.",
-        "teamBuilder": "Use a ferramenta de equipe Our Notes com cartões membros, Snapshots, ramas de personagens e itens de banda. Compare regular, GEKISO e equipes de recompensa de eventos, gerencie suas cartas e importar saldos de jogo.",
-        "songPuzzle": "Resolva puzzles de escalada usando Our Notes canções jackets. Escolha uma canção e tamanho do painel, shuffle tiles, visualizações, e rastreamento movimentos e tempo.",
-        "tools": "Ferramentas de navegador para BanG Dream! Our Notes: arquivo de equipe e o optimizador, editor de gráficos e visualizador, visualizações de modelos Live2D e Spine, player de histórias e fabricante de estampos."
+        "home": "Consulte a base de dados de BanG Dream! Our Notes com músicas, personagens, cartas, histórias, eventos e ferramentas.",
+        "catalog": "Explore o catálogo de BanG Dream! Our Notes com músicas, cartas de membro, Snapshots, personagens e histórias.",
+        "catalogItem": "Consulte informações sobre {title} e itens relacionados na base de dados de BanG Dream! Our Notes.",
+        "about": "Conheça o acervo, a comunidade e as ferramentas do haneoka para BanG Dream! Our Notes.",
+        "community": "Descubra publicações, discussões e criações da comunidade de BanG Dream! Our Notes.",
+        "communityTags": "Encontre publicações e criações da comunidade de BanG Dream! Our Notes por etiqueta.",
+        "communityPlaylists": "Explore listas de reprodução da comunidade e consulte as músicas e bandas de cada lista.",
+        "communitySongs": "Consulte as músicas de BanG Dream! Girls Band Party!, seus intérpretes e as dificuldades das partituras.",
+        "communityStories": "Leia histórias de BanG Dream! Girls Band Party!, entre capítulos de eventos, histórias de bandas e de cartas.",
+        "terms": "Consulte as regras do haneoka sobre contas, publicações, arquivos e uso dos recursos.",
+        "privacy": "Saiba como o haneoka usa dados de conta e cookies e como gerenciar sua privacidade.",
+        "general": "Explore {title} no haneoka, a base de dados e wiki de BanG Dream! Our Notes.",
+        "announcements": "Confira os avisos de BanG Dream! Our Notes sobre eventos, recrutamentos e manutenção.",
+        "stampMaker": "Crie figurinhas com ilustrações do jogo ou imagens próprias e exporte em PNG transparente.",
+        "chartEditor": "Crie e edite partituras rítmicas no navegador. Ajuste as notas e confira o resultado na prévia.",
+        "teamBuilder": "Compare equipes de BanG Dream! Our Notes para shows, GEKISO e eventos com suas cartas e Snapshots.",
+        "songPuzzle": "Resolva quebra-cabeças deslizantes com capas de músicas. Escolha o tamanho do tabuleiro e melhore o seu tempo.",
+        "tools": "Use o planejador de equipes, o editor de partituras e os visualizadores de histórias, Live2D e Spine."
       },
       "resources": {
-        "songs": "Explore BanG Dream! Our Notes créditos de música, bandas e informações de lançamento. Compare dificuldades gráficas e notas contadas, abra o jogador de gráficos ou imagem gráfica, ver classificações e acessar níveis Sonolus.",
-        "characters": "Explore BanG Dream! Our Notes personagens artwork, perfis e bandas. Navegue cartas relacionadas, vozes, modelos e histórias Live2D, e siga conexões para performances, relações e conteúdo de jogo.",
-        "member-cards": "Navegue BanG Dream! Our Notes cartão membro arte, atributos, raridade, poder e habilidades de desempenho. Compare nível e classificação progressão, revisar materiais para a atual atualização e explorar histórias de personagens.",
-        "support-cards": "Explore o BanG Dream! Our Notes suporta arte de cartas, atributos, raridade, estatísticas e habilidades. Revise a progressão de nível e classificação, materiais de atualização necessários, personagens relacionados e outras informações relacionadas ao jogo.",
-        "band-items": "Compare BanG Dream! Our Notes band item efeitos, condições de descartamento e progressão do nível. Revisar moedas e materiais para a atual atualização e explorar bandas, caracteres e itens relacionados.",
-        "live2d": "Use o visualizador BanG Dream! Our Notes Live2D para mudar movimentos e expressões, ajustar parâmetros e partes, salvar poses e capturas de tela e baixar recursos de modelo.",
-        "spine": "Use o BanG Dream! Our Notes Spine visualização de animação para personagens, cenas e decorações. ajustar a previsão, exportação transparente PNG Imagens e explorar modelos relacionados.",
-        "stories": "Explore BanG Dream! Our Notes banda, evento, relacionamento, casa e história pós-vida. leia o diálogo com retratos de personagens e mídia expandível, ou abra o player de histórias para cenas, modelos e performances.",
-        "events": "Explore BanG Dream! Our Notes Horários de eventos, jogos, recompensas e histórias relacionadas. Navegue recrutamento ligado, cartões e músicas apresentadas para entender o evento e seguir atualizações do jogo."
+        "songs": "Consulte intérpretes, créditos e dificuldades de músicas de BanG Dream! Our Notes. Abra partituras, classificações e fases do Sonolus.",
+        "characters": "Conheça os personagens e as bandas de BanG Dream! Our Notes, suas cartas, vozes e histórias.",
+        "member-cards": "Consulte as ilustrações, atributos, raridades, estatísticas e habilidades das cartas de membro.",
+        "support-cards": "Compare estatísticas, habilidades e materiais de melhoria dos Snapshots de BanG Dream! Our Notes.",
+        "band-items": "Compare efeitos, requisitos de desbloqueio e materiais de melhoria dos itens de banda.",
+        "live2d": "Explore modelos Live2D de BanG Dream! Our Notes e ajuste animações, expressões e parâmetros.",
+        "spine": "Explore personagens, cenários e animações de BanG Dream! Our Notes no visualizador Spine.",
+        "stories": "Leia histórias de bandas, eventos e cenas do cotidiano de BanG Dream! Our Notes ou abra o reprodutor de histórias.",
+        "events": "Consulte datas, regras e recompensas dos eventos de BanG Dream! Our Notes e encontre suas histórias e músicas."
       },
       "siteTitle": "BanG Dream! Our Notes Banco de dados",
       "keywords": {
@@ -1970,6 +1970,7 @@
       }
     },
     "images": {
+      "viewerTitle": "Visualizador de imagens",
       "fields": {
         "cover": "Cobrir",
         "portrait": "Retrato"
@@ -1977,7 +1978,9 @@
       "actions": {
         "previousImage": "Imagem anterior",
         "nextImage": "Próxima imagem",
-        "originalImage": "Abrir original"
+        "originalImage": "Abrir original",
+        "saveImage": "Guardar imagem",
+        "saveFailed": "Não foi possível guardar a imagem. Tente novamente."
       }
     },
     "capture": {

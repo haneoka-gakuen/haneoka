@@ -15,7 +15,6 @@ import { registerHooks } from "node:module";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import * as pagefind from "pagefind";
-import { parseFragment } from "parse5";
 import { copyCalendarStaticAssets } from "./calendar-static-assets.mjs";
 import { addModulePreloads } from "./module-preload.mjs";
 import { publishMarkdownDocuments, stageMarkdownDocument } from "./markdown-publication.mjs";
@@ -61,18 +60,8 @@ console.log("finalized browser-only public output");
 
 // Keep the complete document so Pagefind sees artwork/label metadata in head.
 // Without a searchable main, Pagefind otherwise indexes the surrounding shell.
-// robots=noindex pages (such as chart variants) also duplicate their entity.
 function indexable(html) {
-  if (!/<main\b[^>]*\bdata-pagefind-body(?:\s|=|>)/iu.test(html)) return false;
-  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head\s*>/iu)?.[1] || "";
-  for (const tag of head.match(/<meta\b(?=[^>]*\bname=["']?robots\b)[^>]*>/giu) || []) {
-    const node = parseFragment(tag).childNodes[0];
-    const name = node?.attrs?.find((attr) => attr.name === "name")?.value;
-    if (name?.toLowerCase() !== "robots") continue;
-    const content = node?.attrs?.find((attr) => attr.name === "content")?.value || "";
-    if (content.split(/[\s,]+/u).some((directive) => directive.toLowerCase() === "noindex")) return false;
-  }
-  return true;
+  return /<main\b[^>]*\bdata-pagefind-body(?:\s|=|>)/iu.test(html);
 }
 
 function withServerFilter(html, sourcePath) {
@@ -115,13 +104,15 @@ async function loadPublicStatic() {
     },
   });
   const module = await import("../../src/server/public-static-documents.ts");
+  const { readStaticVisibility, staticVisibilityTime } = await import("../../src/server/static-visibility.ts");
   const staged = [];
   const targets = new Set();
   const privatePages = new Map();
   const mediaReferences = new Map();
   const token = process.env.STATIC_CATALOG_TOKEN || "";
   const selected = module.publicStaticSelection(value);
-  const now = Date.now();
+  const now = staticVisibilityTime();
+  const settings = readStaticVisibility()?.settings;
   const build = selected && JSON.parse(readFileSync(path.join(output, "build.json"), "utf8"));
   const publicationFile = path.resolve(".output/static-inputs/publications.json");
   if (materializeOnly && !existsSync(publicationFile))
@@ -140,6 +131,7 @@ async function loadPublicStatic() {
     now,
     build: build.web || build.id,
     publications,
+    settings,
     privateData: Boolean(token),
   };
   const tokenized = carriedMaterialization.length > 0 && carriedMaterialization.every((part) => part.tokenized);

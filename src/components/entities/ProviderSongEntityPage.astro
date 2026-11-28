@@ -15,7 +15,7 @@ const title = t(locale, provider === "bestdori" ? "community.page.songsBestDori"
 const config = catalogConfig({ resource: "songs", locale, origin: provider, entityContext: true, chartPage });
 const canonicalRoute = providerEntityRoute({ locale, provider, resource: "songs", id: "_", view: chartPage ? "chart" : undefined });
 ---
-<Base locale={locale} route={route} title={title} canonicalRoute={canonicalRoute} description={title} noindex>
+<Base locale={locale} route={route} title={title} canonicalRoute={canonicalRoute} description={title}>
   <AppShell locale={locale} route={route} title={title} entity={{ title, backHref: `/${locale}${route}/` }} contained={chartPage}>
     <catalog-screen config={config}></catalog-screen>
   </AppShell>

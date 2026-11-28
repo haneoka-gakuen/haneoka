@@ -12,10 +12,10 @@ import { adoptGuestAccount, claimGuestRegistration, claimGuestVerification, crea
   readReadyGuestAccounts, saveGuestRegistration, saveGuestRequest, type GuestLease } from "./official-guest-accounts";
 import { GuestJobContractError, guestConfiguration, guestPhaseResult, type GuestConfiguration, type GuestPhaseResult } from "./official-guest-jobs";
 import type { GameRecordsRegion } from "../src/lib/game-records";
-import { OFFICIAL_EVENT_QUERY_GRACE_MS, officialEventQueryOpen, OFFICIAL_API_ORIGINS as REGION_ORIGINS, normalizeOfficialPlayerId, parseOfficialCollectorConfiguration, selectOfficialCollectorAccount,
+import { OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES, OFFICIAL_EVENT_QUERY_GRACE_MS, OFFICIAL_RANKING_DEPTH_SCALE, OFFICIAL_RANKING_HEAD_PAGES as RANKING_HEAD_PAGES, OFFICIAL_RANKING_HEAD_LAST_START as RANKING_HEAD_LAST_START, officialEventQueryOpen, OFFICIAL_API_ORIGINS as REGION_ORIGINS, newerOfficialClientVersion, normalizeOfficialPlayerId, parseOfficialCollectorConfiguration, selectOfficialCollectorAccount,
   type OfficialCollectorAccount, type OfficialCollectorAccountHealth, type OfficialCollectorPool,
-  type OfficialArenaObservation, type OfficialArenaPopulationObservation, type OfficialArenaProgress, type OfficialCatalog, type OfficialEventWindow, type OfficialCollectorFailure, type OfficialCollectorJob, type OfficialCollectorUpdate, type OfficialObservation } from "../src/lib/official-ranking";
-import { readOfficialQueryableEvent, queueOfficialFinalEventWindows, readOfficialEventWindows, flushOfficialPayloads, pruneOfficialObservations, readOfficialCatalog, takeOfficialFinalTarget, saveOfficialFinalArenaProgress, saveOfficialEventWindow, harvestOfficialPlayers, saveOfficialCardImage, saveOfficialPlayers, saveOfficialSongRanking, officialDigest, readOfficialArenaMetadata, readOfficialArenaPopulation, saveOfficialArenaObservation, saveOfficialArenaPopulation, saveOfficialCatalog, saveOfficialObservation } from "./official-ranking-store";
+  type OfficialArenaObservation, type OfficialArenaPopulationObservation, type OfficialArenaProfileRefresh, type OfficialArenaProgress, type OfficialCatalog, type OfficialEventWindow, type OfficialCollectorFailure, type OfficialCollectorJob, type OfficialCollectorUpdate, type OfficialObservation } from "../src/lib/official-ranking";
+import { readOfficialQueryableEvent, queueOfficialFinalEventWindows, readOfficialEventWindows, flushOfficialPayloads, pruneOfficialObservations, readOfficialCatalog, takeOfficialFinalTarget, saveOfficialFinalArenaProgress, saveOfficialEventWindow, harvestOfficialPlayers, saveOfficialCardImage, saveOfficialPlayers, saveOfficialSongRanking, officialDigest, readOfficialArenaMetadata, readOfficialArenaPopulation, readOfficialPlayers, saveOfficialArenaObservation, saveOfficialArenaPopulation, saveOfficialCatalog, saveOfficialObservation, recordOfficialEventRank } from "./official-ranking-store";
 
 export const OFFICIAL_RANKING_REGIONS = ["jp", "tw", "en", "kr"] as const;
 export type OfficialCollectorConfigurationBindings = Partial<Pick<Env,
@@ -25,8 +25,6 @@ const INTERVAL_MS = 300_000;
 const JOB_MS = 120_000;
 const LOOKUP_MS = 60_000;
 const WINDOW_REUSE_MS = INTERVAL_MS;
-/** Already-covered sweep pages wait this long before re-reading; missing pages stay urgent. */
-const ARENA_REFRESH_MS = 2 * INTERVAL_MS;
 /** The collector reuses counts read in the last five minutes; one more covers clock skew. */
 const ARENA_WITNESS_REUSE_MS = 360_000;
 const ARENA_POPULATION_TARGET_MS = 1_200_000;
@@ -35,16 +33,19 @@ const ARENA_INTEREST_TTL_MS = 3_600_000;
 /** Windows past the top 100 each run refreshes in turn; within the container's 40 s Arena demand budget. */
 const ARENA_SWEEP_WINDOWS = 20;
 const ARENA_PARALLEL_WINDOWS = 12;
-/** Deep pages turn over about every two hours with this pace; the top windows and demanded windows keep their own cadence. */
-const ARENA_SWEEP_INTERVAL_MS = 150_000;
+const ARENA_SWEEP_INTERVAL_MS = 30_000;
+const ARENA_OVERDUE_MS = 2 * 3_600_000;
+const TW_ARENA_CATCHUP_MS = 3_600_000;
 const ARENA_SWEEP_DURING_POPULATION = 4;
-/** Event point windows past the top 100 each run refreshes in turn. */
-const EVENT_SWEEP_WINDOWS = 9;
+const EVENT_SWEEP_WINDOWS = 14;
 /** Rejections in a row before an account is paused; each one rests it this much longer, and any success clears them. */
 const AUTH_STRIKES = 3;
 const AUTH_RETRY_MS = 900_000;
 const DEMAND_TTL_MS = 600_000;
 const DEMAND_LIMITS = { player: 64, song: 8, card: 128 };
+const PROFILE_REFRESH_LIMIT = 8;
+const PROFILE_REFRESH_RETRY_MS = 15 * 60_000;
+const LOOKUP_PLAYERS = 8;
 const CARD_FILE = /^[1-9][0-9]{0,18}_[A-Za-z0-9_.-]{1,200}$/u;
 type EventInterest = NonNullable<OfficialCollectorJob["eventWindows"]>[number] & { requestedAtMs: number; queryUntilMs?: number };
 type ArenaInterest = NonNullable<OfficialCollectorJob["arenaWindows"]>[number] & { requestedAtMs: number };
@@ -89,7 +90,6 @@ interface CollectorRun {
   sweepWindows?: Array<{ seasonId: string; bandId: string; startRank: number; endRank: number }>;
   yieldedToDemand?: boolean;
   populationBand?: string;
-  eventSweepWindows?: Array<{ eventId: string; startRank: number; endRank: number }>;
   /** Admitted requests; progress narrows these to the subset actually attempted. */
   attempted?: { player: string[]; song: string[]; card: string[] };
   songOnly?: boolean;
@@ -97,11 +97,15 @@ interface CollectorRun {
 interface DemandInterest {
   id: string;
   requestedAtMs: number;
+  observedAtMs?: number;
 }
 interface ArenaCoverage {
   seasonId: string;
   measuredAtMs: number;
-  bands: Array<{ bandId: string; expectedPages: number; observedPages: number; oldestObservedAtMs: number | null }>;
+  bands: Array<{
+    bandId: string; expectedPages: number; observedPages: number; oldestObservedAtMs: number | null;
+    headPages?: number; headObservedPages?: number; headOldestObservedAtMs?: number | null;
+  }>;
 }
 
 interface CollectorState {
@@ -136,23 +140,49 @@ interface CollectorState {
   arenaProgress?: Record<string, OfficialArenaProgress>;
   arenaCatalog?: OfficialCatalog["arena"];
   arenaCatalogIdentity?: Pick<OfficialCatalog, "masterVersion" | "resourceVersion" | "tableHashes">;
-  /** Next band to receive a background window. */
-  arenaSweep?: { band: number };
   arenaSweepRuns?: Record<string, CollectorRun>;
   arenaSweepNextAtMs?: number;
+  arenaSweepBudget?: { credits: number; atMs: number };
+  arenaSweepRetryAtMs?: number;
   arenaCoverage?: ArenaCoverage;
   arenaParallelReads?: number;
-  eventSweep?: { eventId: string; next: number; maxRank: number | null };
+  arenaParallelDeepReads?: number;
+  eventSweep?: { eventId: string; maxRank: number | null };
   eventInterests?: EventInterest[];
   strikesApplied?: boolean;
   arenaInterests?: ArenaInterest[];
   playerInterests?: DemandInterest[];
+  profileRefreshAdmissions?: DemandInterest[];
   songInterests?: DemandInterest[];
   cardInterests?: DemandInterest[];
   arenaPopulationAt?: Record<string, number>;
   arenaWarmupRuns?: number;
   nextFinalAtMs?: number;
   platformRenewals?: Record<string, PlatformRenewal>;
+}
+
+function arenaPagesPerMinute(state: CollectorState, now: number): number {
+  if (state.region !== "tw") return 40;
+  const behind = state.arenaCoverage?.bands.some(({ oldestObservedAtMs }) =>
+    oldestObservedAtMs !== null && now - oldestObservedAtMs >= TW_ARENA_CATCHUP_MS);
+  return behind ? 64 : 52;
+}
+
+function rankingRefreshMs(startRank: number): number {
+  const depth = startRank - 1;
+  return WINDOW_REUSE_MS * (1 + depth / (depth + OFFICIAL_RANKING_DEPTH_SCALE));
+}
+
+function selectRankingWindows<T extends { startRank: number; observed: number }>(windows: T[], count: number, now: number): T[] {
+  const age = (left: T, right: T) => left.observed - right.observed || left.startRank - right.startRank;
+  const weight = ({ startRank, observed }: T) =>
+    Math.min(now - observed, ARENA_OVERDUE_MS) / rankingRefreshMs(startRank) /
+    (1 + (startRank - 1) / OFFICIAL_RANKING_DEPTH_SCALE);
+  const priority = [...windows].sort((left, right) => weight(right) - weight(left) || age(left, right)).slice(0, Math.ceil(count / 3));
+  const selected = new Set(priority);
+  const overdue = ({ observed }: T) => observed === 0 ? 1 : now - observed >= ARENA_OVERDUE_MS ? 0 : 2;
+  return [...priority, ...windows.filter((window) => !selected.has(window))
+    .sort((left, right) => overdue(left) - overdue(right) || age(left, right)).slice(0, count - priority.length)];
 }
 
 export function officialRegionEnabled(value: string | undefined, region: GameRecordsRegion): boolean {
@@ -494,6 +524,10 @@ export class OfficialRankingCollector extends Container<Env> {
   override pingEndpoint = "container/health";
   /** Where the collector reports runs: the site, or the collector host itself when it runs there. */
   private get callbackOrigin(): string { return this.env.OFFICIAL_CALLBACK_ORIGIN ?? "https://haneoka.org"; }
+  private clientVersion(region: GameRecordsRegion, configured: string): string {
+    const env: Env & { OFFICIAL_RANKING_CLIENT_VERSIONS?: Partial<Record<GameRecordsRegion, string>> } = this.env;
+    return newerOfficialClientVersion(configured, env.OFFICIAL_RANKING_CLIENT_VERSIONS?.[region]);
+  }
   private mutations: Promise<void> = Promise.resolve();
 
   constructor(ctx: ConstructorParameters<typeof Container<Env>>[0], env: Env) {
@@ -946,9 +980,16 @@ export class OfficialRankingCollector extends Container<Env> {
         else {
           sdkAvailable = true;
           phase = "game";
+          const { playerProfile, sdkProfile } = prepared.config;
+          const clientVersion = this.clientVersion(region, playerProfile.client_version);
+          const gameConfig = {
+            ...prepared.config,
+            playerProfile: { ...playerProfile, client_version: clientVersion },
+            sdkProfile: { ...sdkProfile, common_params: { ...sdkProfile.common_params, app_ver: clientVersion } },
+          };
           result = platformLoginResult(await dispatchPhase("game", { contract: "haneoka:official-account-job/1", action: "game", region,
             runId: prepared.lease.runId, deadlineMs: prepared.lease.deadlineMs, expectedPlayerId: prepared.job.expectedPlayerId,
-            expectedSdkUid: sdk.sdkSession.uid, sdkSession: sdk.sdkSession, ...prepared.config }), prepared.lease.runId, region, prepared.config, sdk.sdkSession.uid);
+            expectedSdkUid: sdk.sdkSession.uid, sdkSession: sdk.sdkSession, ...gameConfig }), prepared.lease.runId, region, gameConfig, sdk.sdkSession.uid);
         }
       }
     } catch (error) {
@@ -1178,6 +1219,7 @@ export class OfficialRankingCollector extends Container<Env> {
         }
         await this.ctx.storage.put("guestJob", { ...lease, started: true });
         await this.schedule(new Date(lease.deadlineMs + 15_001), "runGuestJob", region);
+        config.guestProfile.client_version = this.clientVersion(region, config.guestProfile.client_version);
         const configuration = pending.action === "verify" ? await readGuestVerificationInput(this.env, lease) : null;
         if (pending.action === "verify" && !configuration) throw new GuestJobContractError("guest_lease_invalidated");
         const credentials = configuration ? object(object(configuration.credentials).credentials) : undefined;
@@ -1278,16 +1320,27 @@ export class OfficialRankingCollector extends Container<Env> {
     state.nextAtMs = state.nextAtMs ? Math.min(state.nextAtMs, next) : next;
   }
 
-  /** Round-robin bands. Previously unseen windows lead, then the oldest retained observations. */
+  /** Weight every due page by depth while keeping capacity for the oldest observations. */
   private async arenaSweep(
     state: CollectorState, region: GameRecordsRegion, now: number, count: number,
     reserved: ReadonlySet<string>,
   ): Promise<NonNullable<OfficialCollectorJob["arenaWindows"]>> {
     const arena = state.arenaCatalog;
-    if (!arena || count <= 0 || now < arena.startAtMs || now >= arena.rankingEndAtMs || !arena.bandIds.length) return [];
+    if (!arena || count <= 0 || now < (state.arenaSweepRetryAtMs ?? 0) || now < arena.startAtMs
+      || now >= arena.rankingEndAtMs || !arena.bandIds.length) return [];
+    const rate = arenaPagesPerMinute(state, now), budget = state.arenaSweepBudget;
+    const credits = budget ? Math.min(rate, budget.credits + Math.max(0, now - budget.atMs) * rate / 60_000) : rate;
+    count = Math.min(count, Math.floor(credits));
+    if (count <= 0) return [];
     const scheduled = activeRuns(state, now).flatMap((run) => run.sweepWindows ?? []);
     const excluded = new Set(reserved);
     for (const row of scheduled) if (row.seasonId === arena.seasonId) excluded.add(row.bandId + ":" + row.startRank);
+    for (const { window_key } of this.ctx.storage.sql.exec<{ window_key: string }>(
+      "SELECT window_key FROM collector_window_cache WHERE attempted_at_ms>? AND window_key LIKE ?",
+      now - WINDOW_REUSE_MS, `arena/${arena.seasonId}/%`).toArray()) {
+      const [, , band, start] = window_key.split("/");
+      excluded.add(band + ":" + start);
+    }
     const rows = await this.env.DB.prepare(
       `SELECT band_id AS band, start_rank AS start, max_rank AS maximum, observed_at_ms AS observed
        FROM official_arena_window_metadata WHERE region = ? AND season_id = ?`,
@@ -1297,45 +1350,47 @@ export class OfficialRankingCollector extends Container<Env> {
       const entry = byBand.get(row.band);
       if (!entry) continue;
       if (row.start === 1) entry.maximum = row.maximum ?? 0;
-      else entry.observed.set(row.start, row.observed);
+      entry.observed.set(row.start, row.observed);
     }
     const coverage: ArenaCoverage = { seasonId: arena.seasonId, measuredAtMs: now, bands: [] };
-    const queues = arena.bandIds.map((band) => {
+    type Candidate = { bandId: string; startRank: number; observed: number };
+    const windows: Candidate[] = [];
+    for (const band of arena.bandIds) {
       const entry = byBand.get(band)!;
       let observedPages = 0;
       let oldestObservedAtMs: number | null = null;
       for (const [rank, observed] of entry.observed) {
-        if (rank > entry.maximum) continue;
-        observedPages++;
-        oldestObservedAtMs = Math.min(oldestObservedAtMs ?? observed, observed);
+        if (rank > Math.max(1, entry.maximum)) continue;
+        if (rank > 1) {
+          observedPages++;
+          oldestObservedAtMs = Math.min(oldestObservedAtMs ?? observed, observed);
+        }
+        if (now - observed >= rankingRefreshMs(rank) && !excluded.has(band + ":" + rank))
+          windows.push({ bandId: band, startRank: rank, observed });
       }
-      coverage.bands.push({ bandId: band, expectedPages: Math.max(0, Math.ceil(entry.maximum / 100) - 1), observedPages, oldestObservedAtMs });
-      const starts: number[] = [];
-      for (let rank = 101; rank <= entry.maximum && starts.length < count; rank += 100) {
-        if (!entry.observed.has(rank) && !excluded.has(band + ":" + rank)) starts.push(rank);
+      const headPages = Math.min(RANKING_HEAD_PAGES, Math.max(1, Math.ceil(entry.maximum / 100)));
+      let headObservedPages = 0, headOldestObservedAtMs: number | null = null;
+      for (let page = 0; page < headPages; page++) {
+        const rank = 1 + page * 100, observed = entry.observed.get(rank) ?? 0;
+        if (observed) {
+          headObservedPages++;
+          headOldestObservedAtMs = Math.min(headOldestObservedAtMs ?? observed, observed);
+        }
       }
-      if (starts.length < count) {
-        const oldest = [...entry.observed].filter(([rank, observed]) => rank <= entry.maximum
-          && now - observed >= ARENA_REFRESH_MS && !excluded.has(band + ":" + rank))
-          .sort((left, right) => left[1] - right[1] || left[0] - right[0]);
-        for (const [rank] of oldest.slice(0, count - starts.length)) starts.push(rank);
+      coverage.bands.push({ bandId: band, expectedPages: Math.max(0, Math.ceil(entry.maximum / 100) - 1),
+        observedPages, oldestObservedAtMs, headPages, headObservedPages, headOldestObservedAtMs });
+      let missing = 0;
+      for (let rank = 1; rank <= Math.max(1, entry.maximum) && missing < count; rank += 100) {
+        if (!entry.observed.has(rank) && !excluded.has(band + ":" + rank)) {
+          windows.push({ bandId: band, startRank: rank, observed: 0 });
+          missing++;
+        }
       }
-      return { band, starts, next: 0 };
-    });
-    state.arenaCoverage = coverage;
-    const stateSweep = state.arenaSweep ??= { band: 0 };
-    const windows: NonNullable<OfficialCollectorJob["arenaWindows"]> = [];
-    let emptyTurns = 0;
-    while (windows.length < count && emptyTurns < queues.length) {
-      const queue = queues[stateSweep.band % queues.length]!;
-      stateSweep.band = (stateSweep.band + 1) % queues.length;
-      const startRank = queue.starts[queue.next];
-      if (startRank === undefined) { emptyTurns++; continue; }
-      emptyTurns = 0;
-      queue.next++;
-      windows.push({ seasonId: arena.seasonId, bandId: queue.band, startRank, endRank: startRank + 99 });
     }
-    return windows;
+    state.arenaCoverage = coverage;
+    const selected = selectRankingWindows(windows, count, now);
+    state.arenaSweepBudget = { credits: credits - selected.length, atMs: now };
+    return selected.map(({ bandId, startRank }) => ({ seasonId: arena.seasonId, bandId, startRank, endRank: startRank + 99 }));
   }
 
   private async runningEvent(region: GameRecordsRegion, now: number) {
@@ -1343,22 +1398,29 @@ export class OfficialRankingCollector extends Container<Env> {
     return event?.pointRankingEnabled && officialEventQueryOpen(event, now) ? event : null;
   }
 
-  /** The latest queryable event's top window and its next windows in turn. */
+  /** Use the same depth weighting for point boards and keep discovering uncovered ranks. */
   private async eventSweep(state: CollectorState, region: GameRecordsRegion, now: number) {
     const event = await this.runningEvent(region, now);
-    if (!event) return [];
-    if (state.eventSweep?.eventId !== event.id) state.eventSweep = { eventId: event.id, next: 101, maxRank: null };
-    const sweep = state.eventSweep, starts = [1];
-    let next = sweep.next;
-    for (let turn = 0; turn < EVENT_SWEEP_WINDOWS; turn++) {
-      if (sweep.maxRank !== null && next > sweep.maxRank) {
-        next = 101;
-        if (sweep.maxRank <= 100) break;
+    if (!event) return null;
+    if (state.eventSweep?.eventId !== event.id) state.eventSweep = { eventId: event.id, maxRank: null };
+    const metadata = await this.env.DB.prepare(`SELECT start_rank AS startRank, observed_at_ms AS observed
+      FROM official_event_window_metadata WHERE region=? AND event_id=?`)
+      .bind(region, event.id).all<{ startRank: number; observed: number }>().catch(() => null);
+    if (!metadata) return { eventId: event.id, windows: [] };
+    const { results } = metadata;
+    const known = new Set(results.map(({ startRank }) => startRank));
+    const maximum = Math.max(1, state.eventSweep.maxRank ?? Infinity);
+    const candidates = results.filter(({ startRank, observed }) => startRank <= maximum
+      && now - observed >= rankingRefreshMs(startRank));
+    let missing = 0;
+    for (let startRank = 1; startRank <= maximum && missing < EVENT_SWEEP_WINDOWS; startRank += 100) {
+      if (!known.has(startRank)) {
+        candidates.push({ startRank, observed: 0 });
+        missing++;
       }
-      starts.push(next);
-      next += 100;
     }
-    return [...new Set(starts)].map((startRank) => ({ eventId: event.id, startRank, endRank: startRank + 99 }));
+    return { eventId: event.id, windows: selectRankingWindows(candidates, EVENT_SWEEP_WINDOWS, now)
+      .map(({ startRank }) => ({ eventId: event.id, startRank, endRank: startRank + 99 })) };
   }
 
   /** Queues event point windows for the next run, as {@link requestArenaWindows} does for leagues. */
@@ -1442,25 +1504,47 @@ export class OfficialRankingCollector extends Container<Env> {
   }
 
   /** Queues reads for the next run; the queues are bounded and repeat requests collapse. */
-  async requestDemand(region: GameRecordsRegion, kind: "player" | "song" | "card", ids: string[]): Promise<{ kind: string; retryAfter: number | null }> {
+  async requestDemand(region: GameRecordsRegion, kind: "player" | "song" | "card", ids: string[],
+    refresh?: OfficialArenaProfileRefresh): Promise<{ kind: string; retryAfter: number | null }> {
     return this.serialized(async () => {
       if (ids.length > DEMAND_LIMITS[kind] || ids.some((id) => (kind === "card" ? !CARD_FILE.test(id) : !decimal(id))))
+        return { kind: "invalid_request", retryAfter: null };
+      if (refresh && (kind !== "player" || !decimal(refresh.seasonId) || refresh.profiles.length > OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES
+        || refresh.profiles.some(({ id, observedAtMs }) => !decimal(id) || !Number.isSafeInteger(observedAtMs))))
         return { kind: "invalid_request", retryAfter: null };
       const state = await this.stateFor(region), now = Date.now();
       const unavailable = await officialCollectorAvailability(this.env, region);
       if (unavailable) return { kind: unavailable, retryAfter: null };
       const field = kind === "player" ? "playerInterests" : kind === "song" ? "songInterests" : "cardInterests";
       const queue = (state[field] ?? []).filter((entry) => now - entry.requestedAtMs < DEMAND_TTL_MS);
-      const missing = ids.filter((id) => !queue.some((entry) => entry.id === id));
-      if (!missing.length) {
-        if (!state.lookup || state.lookup.complete || state.lookup.deadlineMs + 15_000 < now) {
+      const requested = new Set(ids);
+      const missing = [...requested].filter((id) => !queue.some((entry) => entry.id === id && entry.observedAtMs === undefined));
+      if (queue.filter((entry) => entry.observedAtMs === undefined).length + missing.length > DEMAND_LIMITS[kind])
+        return { kind: "queue_full", retryAfter: 60 };
+      const arena = state.arenaCatalog === undefined ? state.run?.catalog?.arena : state.arenaCatalog;
+      const rechecks: DemandInterest[] = [];
+      if (refresh && arena?.seasonId === refresh.seasonId && now >= arena.startAtMs && now < arena.rankingEndAtMs) {
+        const recent = (state.profileRefreshAdmissions ?? []).filter((entry) => now - entry.requestedAtMs < PROFILE_REFRESH_RETRY_MS);
+        const used = Math.max(recent.filter((entry) => now - entry.requestedAtMs < INTERVAL_MS).length,
+          queue.filter((entry) => entry.observedAtMs !== undefined).length);
+        const excluded = new Set([...requested, ...queue.map((entry) => entry.id), ...recent.map((entry) => entry.id)]);
+        for (const { id, observedAtMs } of refresh.profiles) {
+          if (used + rechecks.length >= PROFILE_REFRESH_LIMIT) break;
+          if (excluded.has(id)) continue;
+          excluded.add(id);
+          rechecks.push({ id, observedAtMs, requestedAtMs: now });
+        }
+        if (rechecks.length) state.profileRefreshAdmissions = [...recent, ...rechecks];
+      }
+      if (!missing.length && !rechecks.length) {
+        if (ids.length && queue.length && (!state.lookup || state.lookup.complete || state.lookup.deadlineMs + 15_000 < now)) {
           await this.queueLookup(region, now + 1_000);
           this.ctx.waitUntil(this.runLookup(region));
         }
         return { kind: "pending", retryAfter: 3 };
       }
-      if (queue.length + missing.length > DEMAND_LIMITS[kind]) return { kind: "queue_full", retryAfter: 60 };
-      state[field] = [...queue, ...missing.map((id) => ({ id, requestedAtMs: now }))];
+      state[field] = [...queue.filter((entry) => entry.observedAtMs === undefined || !requested.has(entry.id)),
+        ...missing.map((id) => ({ id, requestedAtMs: now })), ...rechecks];
       await this.ctx.storage.put("collectorState", state);
       await this.queueLookup(region, now + 1_000);
       this.ctx.waitUntil(this.runLookup(region));
@@ -1470,6 +1554,14 @@ export class OfficialRankingCollector extends Container<Env> {
 
   /** Secret/manual entries and verified regional platform sessions share selection and health. */
   private async poolFor(region: GameRecordsRegion): Promise<OfficialCollectorPool | null> {
+    const pool = await this.configuredPool(region);
+    if (pool) {
+      for (const account of pool.accounts) account.clientVersion = this.clientVersion(region, account.clientVersion);
+    }
+    return pool;
+  }
+
+  private async configuredPool(region: GameRecordsRegion): Promise<OfficialCollectorPool | null> {
     const extra = await this.ctx.storage.get<Record<string, unknown>[]>("extraAccounts") ?? [];
     const [managed, ownedPlayers] = region === "jp"
       ? await Promise.all([readReadyGuestAccounts(this.env), readGuestPlayerIds(this.env)])
@@ -1594,14 +1686,18 @@ export class OfficialRankingCollector extends Container<Env> {
       const hadRequests = Boolean(state.playerInterests?.length || state.songInterests?.length || state.cardInterests?.length);
       for (const field of ["playerInterests", "songInterests", "cardInterests"] as const)
         state[field] = (state[field] ?? []).filter((entry) => now - entry.requestedAtMs < DEMAND_TTL_MS);
-      const playerLookups = live(state.playerInterests), cardImages = live(state.cardInterests, 32);
+      const playerLookups = live(state.playerInterests?.filter((entry) => entry.observedAtMs === undefined), LOOKUP_PLAYERS);
+      const cardImages = live(state.cardInterests, 32);
       const songRankings = !playerLookups.length && !cardImages.length ? live(state.songInterests, 1) : [];
+      const rechecks = !cardImages.length && !songRankings.length
+        ? (state.playerInterests ?? []).filter((entry) => entry.observedAtMs !== undefined).slice(0, LOOKUP_PLAYERS - playerLookups.length)
+        : [];
       if (songRankings.length && (state.songLookupNextAtMs ?? 0) > now) {
         await this.ctx.storage.put("collectorState", state);
         await this.queueLookup(region, state.songLookupNextAtMs!);
         return null;
       }
-      if (!playerLookups.length && !songRankings.length && !cardImages.length) {
+      if (!playerLookups.length && !songRankings.length && !cardImages.length && !rechecks.length) {
         this.deleteSchedules("runLookup");
         if (hadRequests) await this.ctx.storage.put("collectorState", state);
         return null;
@@ -1610,7 +1706,7 @@ export class OfficialRankingCollector extends Container<Env> {
       try { pool = await this.poolFor(region); } catch { return null; }
       if (!pool) return null;
       this.synchronizePool(state, pool);
-      if (songRankings.length) {
+      if (songRankings.length || rechecks.length && !playerLookups.length) {
         const idle = pool.accounts.filter((account) => account.enabled && account.ready && !account.initialPause
           && account.availableAtMs <= now && !state.accounts?.[account.identity]?.held
           && !state.accounts?.[account.identity]?.blocked[account.authGeneration]
@@ -1634,6 +1730,23 @@ export class OfficialRankingCollector extends Container<Env> {
         await this.ctx.storage.put("collectorState", state);
         return null;
       }
+      const profileOnlyLookups: string[] = [];
+      if (rechecks.length) {
+        const current = await readOfficialPlayers(this.env, region, rechecks.map(({ id }) => id)).catch(() => null);
+        const refreshed = new Set<string>();
+        for (const { id, observedAtMs } of rechecks) {
+          const latest = current?.get(id);
+          if (latest && latest.observedAtMs > observedAtMs!) refreshed.add(id);
+          else profileOnlyLookups.push(id);
+        }
+        state.playerInterests = (state.playerInterests ?? []).filter(({ id }) => !refreshed.has(id));
+        playerLookups.push(...profileOnlyLookups);
+        if (!playerLookups.length) {
+          this.deleteSchedules("runLookup");
+          await this.ctx.storage.put("collectorState", state);
+          return null;
+        }
+      }
       const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
       const runId = crypto.randomUUID().replaceAll("-", "");
       const duration = songRankings.length ? 30_000 : LOOKUP_MS;
@@ -1651,6 +1764,7 @@ export class OfficialRankingCollector extends Container<Env> {
       await this.queueLookup(region, now + duration + 15_001);
       return { contract: "haneoka:official-ranking-job/1", mode: "lookup", region, runId, credentialGeneration: config.generation,
         capabilities: ["player-demand-v1", "demand-progress-v1"], playerLookups, songRankings, cardImages, arenaProgress: [], arenaWindows: [],
+        ...(profileOnlyLookups.length ? { profileOnlyLookups } : {}),
         clientVersion: config.clientVersion, credentials: config.credentials, masterConfig: config.masterConfig,
         callbackUrl: `${this.callbackOrigin}/api/internal/official-rankings/${region}/${runId}`, callbackToken: token, deadlineMs: now + duration };
     });
@@ -1859,6 +1973,7 @@ export class OfficialRankingCollector extends Container<Env> {
           if (state.status === "no_available_account") state.status = "ok";
           state.arenaStoredReads = (state.arenaStoredReads ?? 0) + 1;
           state.arenaParallelReads = (state.arenaParallelReads ?? 0) + 1;
+          if (observation.startRank > RANKING_HEAD_LAST_START) state.arenaParallelDeepReads = (state.arenaParallelDeepReads ?? 0) + 1;
         } else state.arenaProbeReads = (state.arenaProbeReads ?? 0) + 1;
         const health = run.accountIdentity ? state.accounts?.[run.accountIdentity] : undefined;
         if (health) {
@@ -2181,9 +2296,10 @@ export class OfficialRankingCollector extends Container<Env> {
       sampling: { arenaProbes: state.arenaProbeReads ?? 0, arenaStoredWindows: state.arenaStoredReads ?? 0,
         windowReuseSeconds: WINDOW_REUSE_MS / 1000, windowReuses: state.windowReuses ?? 0, windowDeferrals: state.windowDeferrals ?? 0,
         parallelArenaWorkers: Object.values(state.arenaSweepRuns ?? {}).filter((run) => !run.complete && run.deadlineMs > now).length,
-        arenaSweepIntervalSeconds: ARENA_SWEEP_INTERVAL_MS / 1000,
+        arenaSweepIntervalSeconds: ARENA_SWEEP_INTERVAL_MS / 1000, arenaSweepPagesPerMinute: arenaPagesPerMinute(state, now),
         arenaCoverage: state.arenaCoverage?.seasonId === state.arenaCatalog?.seasonId ? state.arenaCoverage ?? null : null,
         parallelArenaStoredWindows: state.arenaParallelReads ?? 0,
+        parallelArenaDeepWindows: state.arenaParallelDeepReads ?? 0,
         populationTargetSeconds: ARENA_POPULATION_TARGET_MS / 1000,
         populationCatchupSeconds: ARENA_POPULATION_CATCHUP_MS / 1000,
         populationProgress: Object.entries(state.arenaProgress ?? {}).map(([key, progress]) => ({
@@ -2200,19 +2316,21 @@ export class OfficialRankingCollector extends Container<Env> {
   private lookupSlotsNeeded(state: CollectorState, now: number): number {
     if ((state.lookupNextAtMs ?? 0) > now || state.lookup && !state.lookup.complete && now <= state.lookup.deadlineMs + 15_000) return 0;
     const live = (queue?: DemandInterest[]) => queue?.some((interest) => now - interest.requestedAtMs < DEMAND_TTL_MS);
-    if (live(state.playerInterests) || live(state.cardInterests)) return 1;
-    // Song lookup uses one account and requires another unleased account for the next regular sample.
-    return (state.songLookupNextAtMs ?? 0) <= now && live(state.songInterests) ? 2 : 0;
+    if (live(state.playerInterests?.filter((entry) => entry.observedAtMs === undefined)) || live(state.cardInterests)) return 1;
+    // Background lookups reserve an additional idle account for the next regular sample.
+    return live(state.playerInterests) || (state.songLookupNextAtMs ?? 0) <= now && live(state.songInterests) ? 2 : 0;
   }
 
   private async finishArenaSweep(state: CollectorState, run: CollectorRun, update?: Extract<OfficialCollectorUpdate, { type: "complete" }>) {
     if (run.complete) return;
     run.complete = true;
+    const cooldown = update?.status === "rate_limited" ? Date.now() + retryMs(update.retryAfterSeconds) : 0;
+    if (cooldown) state.arenaSweepRetryAtMs = Math.max(state.arenaSweepRetryAtMs ?? 0, cooldown);
     if (run.accountIdentity) {
       const health = state.accounts?.[run.accountIdentity];
       if (health) {
         if (health.leaseUntilMs <= run.deadlineMs + 15_000) health.leaseUntilMs = 0;
-        if (update?.status === "rate_limited") health.cooldownUntilMs = Math.max(health.cooldownUntilMs, Date.now() + retryMs(update.retryAfterSeconds));
+        if (cooldown) health.cooldownUntilMs = Math.max(health.cooldownUntilMs, cooldown);
         if (update?.status === "ok") health.failures = 0;
         if (update?.status === "auth_paused") {
           health.rejections = (health.rejections ?? 0) + 1;
@@ -2257,7 +2375,7 @@ export class OfficialRankingCollector extends Container<Env> {
     if (lookupSlots && available.length >= lookupSlots) {
       available.splice(0, lookupSlots);
       this.ctx.waitUntil(this.runLookup(state.region));
-      // The song lookup's second idle account can cover the upcoming regular round.
+      // The second idle account can cover the upcoming regular round.
       if (lookupSlots === 2) reserveRegular = false;
     }
     if (reserveRegular) available.shift();
@@ -2271,7 +2389,7 @@ export class OfficialRankingCollector extends Container<Env> {
   private async planArenaSweepJobs(state: CollectorState, accounts: OfficialCollectorAccount[],
     windows: NonNullable<OfficialCollectorJob["arenaWindows"]>, now: number): Promise<OfficialCollectorJob[]> {
     const arena = state.arenaCatalog, identity = state.arenaCatalogIdentity;
-    if (!arena || !identity) return [];
+    if (!arena || !identity || now < (state.arenaSweepRetryAtMs ?? 0)) return [];
     const runs = state.arenaSweepRuns ??= {};
     for (const [id, run] of Object.entries(runs)) {
       if (run.deadlineMs + 15_000 <= now) delete runs[id];
@@ -2285,8 +2403,8 @@ export class OfficialRankingCollector extends Container<Env> {
       .sort((a, b) => populationAge(a) - populationAge(b) || progressAge(a) - progressAge(b)).slice(0, accounts.length);
     const workers = accounts.slice(0, windows.length + populationBands.length), jobs: OfficialCollectorJob[] = [];
     // Put population work on the lightest batches so every assigned account has work.
-    const batches = workers.map((_, index) => windows.slice(Math.floor(index * windows.length / workers.length),
-      Math.floor((index + 1) * windows.length / workers.length))).sort((left, right) => left.length - right.length);
+    const batches = workers.map((_, index) => windows.filter((_, slot) => slot % workers.length === index))
+      .sort((left, right) => left.length - right.length);
     for (const [index, account] of workers.entries()) {
       const arenaWindows = batches[index]!;
       const populationBand = populationBands[index];
@@ -2332,11 +2450,13 @@ export class OfficialRankingCollector extends Container<Env> {
       if (state.arenaSweepNextAtMs && now + 1_000 < state.arenaSweepNextAtMs) return [];
       await this.queueArenaSweep(state, now);
       let jobs: OfficialCollectorJob[] = [];
-      if (state.arenaCatalogIdentity && !(region === "jp" ? await this.guestJobView() : await this.platformLoginView(region))) {
+      const upstreamWaiting = now < (state.arenaSweepRetryAtMs ?? 0) || state.nextAtMs > now
+        && (state.status === "rate_limited" || state.status === "failed" && state.lastFailure?.stage === "catalog_version");
+      if (!upstreamWaiting && state.arenaCatalogIdentity && !(region === "jp" ? await this.guestJobView() : await this.platformLoginView(region))) {
         const pool = await this.poolFor(region).catch(() => null);
         if (pool) {
           this.synchronizePool(state, pool);
-          const reserveRegular = (!state.run || state.run.complete) && state.nextAtMs <= now + ARENA_SWEEP_INTERVAL_MS;
+          const reserveRegular = (!state.run || state.run.complete) && state.nextAtMs <= now + LOOKUP_MS + 15_000;
           const accounts = this.arenaSweepAccounts(state, pool, now, reserveRegular);
           const pending = new Set((state.arenaInterests ?? []).filter((row) => row.seasonId === arena.seasonId
             && now - row.requestedAtMs < ARENA_INTEREST_TTL_MS).map((row) => row.bandId + ":" + row.startRank));
@@ -2390,9 +2510,9 @@ export class OfficialRankingCollector extends Container<Env> {
       state.nextAtMs = now + INTERVAL_MS;
       const demanded = (state.arenaInterests ?? []).filter((entry) => now - entry.requestedAtMs < ARENA_INTEREST_TTL_MS)
         .slice(0, 20).map(({ seasonId, bandId, startRank, endRank }) => ({ seasonId, bandId, startRank, endRank }));
-      const eventSwept = final ? [] : await this.eventSweep(state, region, now);
+      const pointSweep = final ? null : await this.eventSweep(state, region, now);
       const eventDemand = (state.eventInterests ?? []).filter((entry) => now - entry.requestedAtMs < ARENA_INTEREST_TTL_MS
-        && entry.eventId === eventSwept[0]?.eventId && (entry.queryUntilMs === undefined || now < entry.queryUntilMs))
+        && entry.eventId === pointSweep?.eventId && (entry.queryUntilMs === undefined || now < entry.queryUntilMs))
         .slice(0, 10).map(({ eventId, startRank, endRank }) => ({ eventId, startRank, endRank }));
       const arena = state.arenaCatalog;
       const arenaPopulationExcluded = this.activePopulationBands(state, now);
@@ -2409,15 +2529,16 @@ export class OfficialRankingCollector extends Container<Env> {
         ? this.arenaSweepAccounts(state, pool, now, false) : [];
       const sweepLimit = final ? 0 : Math.min(spare.length ? 2 : populationDue ? ARENA_SWEEP_DURING_POPULATION : ARENA_SWEEP_WINDOWS, 20 - demanded.length);
       const reserved = new Set(demanded.filter((row) => row.seasonId === arena?.seasonId).map((row) => row.bandId + ":" + row.startRank));
+      if (!final) for (const band of arena?.bandIds ?? []) reserved.add(band + ":1");
       const windows = await this.arenaSweep(state, region, now, sweepLimit + spare.length * ARENA_PARALLEL_WINDOWS, reserved).catch(() => []);
       const mainWindows = Math.min(sweepLimit, Math.max(0, windows.length - spare.length));
       const swept = windows.slice(0, mainWindows);
       sweepJobs.push(...await this.planArenaSweepJobs(state, spare, windows.slice(mainWindows), now));
       await this.queueArenaSweep(state, now);
-      state.run.eventSweepWindows = eventSwept;
       state.run.sweepWindows = swept;
-      const eventWindows = final ? eventFinal?.windows ?? [] : [...eventDemand, ...eventSwept
-        .filter((row) => !eventDemand.some((entry) => entry.eventId === row.eventId && entry.startRank === row.startRank))];
+      const pointWindows = pointSweep?.windows ?? [];
+      const eventWindows = final ? eventFinal?.windows ?? [] : [...new Map(
+        [...pointWindows.slice(0, 4), ...eventDemand, ...pointWindows.slice(4)].map((row) => [row.startRank, row])).values()].slice(0, 20);
       const arenaWindows = final ? arenaFinal?.windows ?? [] : [...demanded, ...swept
         .filter((window) => !demanded.some((row) => row.seasonId === window.seasonId && row.bandId === window.bandId && row.startRank === window.startRank))];
       let serviceToken = await this.ctx.storage.get<string>("containerToken");
@@ -2659,6 +2780,7 @@ export class OfficialRankingCollector extends Container<Env> {
           }
           await this.ctx.storage.put("collectorState", state);
           await saveOfficialObservation(this.env, update.observation);
+          recordOfficialEventRank(this.env, update.observation, event);
           if (update.observation.players) await harvestOfficialPlayers(this.env, region, update.observation.players, update.observation.observedAtMs);
           this.rememberWindow(run, update.observation, true);
           run.pendingAttempt = null;
@@ -2700,6 +2822,7 @@ export class OfficialRankingCollector extends Container<Env> {
           }
           await this.ctx.storage.put("collectorState", state);
           const windowChanged = await saveOfficialEventWindow(this.env, observation);
+          recordOfficialEventRank(this.env, observation, event);
           if (windowChanged && observation.startRank === 1) {
             const players = observation.players?.map((row) => ({ player_data: row.profile ?? {}, score: row.point ?? 0 }));
             await saveOfficialObservation(this.env, {
@@ -2715,12 +2838,10 @@ export class OfficialRankingCollector extends Container<Env> {
             state.eventInterests = (state.eventInterests ?? []).filter((entry) => entry.eventId !== observation.eventId || entry.startRank !== observation.startRank);
             const sweep = state.eventSweep;
             if (sweep?.eventId === observation.eventId) {
-              if (observation.startRank > 1 && run.eventSweepWindows?.some((window) => window.startRank === observation.startRank))
-                sweep.next = observation.startRank + 100;
               const last = observation.maxRank ?? null;
               // A full window past the known end means the board grew.
               if (last !== null) sweep.maxRank = Math.min(sweep.maxRank ?? last, last);
-              else if (sweep.maxRank !== null && observation.endRank > sweep.maxRank) sweep.maxRank = null;
+              else if (sweep.maxRank !== null && observation.endRank >= sweep.maxRank) sweep.maxRank = null;
             }
           }
           run.pendingAttempt = null;

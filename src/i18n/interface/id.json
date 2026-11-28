@@ -144,35 +144,35 @@
     "seo": {
       "homeTitle": "BanG Dream! Our Notes Basis data dan penampil",
       "descriptions": {
-        "home": "Database dan wiki BanG Dream! Our Notes dengan lagu, kartu anggota, Snapshots, cerita dan acara, penonton Live2D dan Spine, pemain grafis dan alat pembentukan tim.",
-        "catalog": "Melayari database dan wiki BanG Dream! Our Notes untuk lagu, kartu anggota, Snapshots, karakter, cerita dan acara, dengan preview grafis dan penonton Live2D atau Spine.",
-        "catalogItem": "Temukan informasi rinci tentang {title} dan entri terkait di haneoka, arsip sumber BanG Dream! Our Notes untuk lagu, kartu, karakter, cerita dan sistem game.",
-        "about": "Temukan arsip game haneoka, pemutar cerita dan bagan, Live2D dan alat Spine, API komunitas dan publik. Pelajari cara Vega, Altair, Deneb, dan Cassiopeia bekerja sama, jelajahi repositori sumber terbuka, dan ikuti teknologi proyek.",
-        "community": "Temukan BanG Dream! Our Notes Komentar dan jawaban, seperti atau buku catatan posting yang menarik, mengikuti penulis dan menjelajahi lagu, karakter dan cerita terkait.",
-        "communityTags": "Cari BanG Dream! Our Notes Temuan komunitas dan kontribusi kreatif dengan tag. eksplorasi posting terkait dan penulis, bergabung dengan diskusi, dan menyimpan atau berbagi konten game yang menarik minat Anda.",
-        "communityPlaylists": "Temukan daftar main BanG Dream! Our Notes yang dikongsi oleh komunitas. melayari lagu-lagu, band dan detail trek, mendengarkan musik, buku catatan favorit playlists dan menjelajahi lagu dan graf yang terkait.",
-        "communitySongs": "Temukan lagu BanG Dream! Girls Band Party! dengan judul, band, kredit dan kesulitan grafis. Lihat informasi penutup dan rilis, rincian lagu terbuka dan previews grafis, dan akses ke level Sonolus.",
-        "communityStories": "Baca acara, band, utama, area, post-live dan cerita kartu BanG Dream! Girls Band Party!. Ikuti dialog dengan potret karakter, lihat karya seni kartu lengkap dan gunakan konten-bahasa yang tersedia.",
-        "terms": "Baca aturan untuk penggunaan haneoka dan komunitasnya. belajar persyaratan untuk akun, posting, upload, laporan dan moderasi, dan ulasan penggunaan sumber daya, hak cipta dan ketentuan layanan.",
-        "privacy": "Pelajari bagaimana haneoka menangani detail akun, cookie, konten komunitas, file yang diunggah, dan catatan kunjungan. Baca tentang penggunaan data, penyimpanan, keamanan, hak pengguna, pengaturan privasi, dan opsi kontak.",
-        "general": "Temukan {title} di haneoka, database dan wiki BanG Dream! Our Notes. Ikuti informasi game terkait dan gunakan sumber penonton dan alat browser.",
-        "announcements": "Baca pengumuman BanG Dream! Our Notes, berita acara, pemberitahuan perekrutan, update pemeliharaan dan masalah yang diketahui. lihat artikel penuh, gambar dan tanggal publikasi dalam bahasa yang tersedia untuk server yang dipilih Anda.",
-        "stampMaker": "Buat stamps dengan karya seni game atau gambar Anda sendiri. Edit teks, font, outlines, dan layout, kemudian ekspor transparan PNG.",
-        "chartEditor": "Buat dan edit graf permainan ritme di editor graf browser. bekerja dengan catatan dan konektor, preview graf dan mengelola proyek lokal.",
-        "teamBuilder": "Gunakan alat pembangun tim Our Notes dengan kartu anggota, Snapshots, rang karakter dan item band. Bandingkan biasa, GEKISO dan tim hadiah acara, mengelola kartu Anda dan mengimport permainan simpanan.",
-        "songPuzzle": "Solve sliding puzzle menggunakan Our Notes lagu jaket. Pilih lagu dan ukuran papan, shuffle tiil, melihat petunjuk, dan track gerakan dan waktu.",
-        "tools": "Alat browser untuk BanG Dream! Our Notes: pembuat tim dan pengoptimum, editor grafis dan penonton, pemirsa model Live2D dan Spine, pemain cerita dan pencipta stamp."
+        "home": "Jelajahi basis data BanG Dream! Our Notes untuk lagu, karakter, kartu, cerita, acara, dan alat permainan.",
+        "catalog": "Telusuri katalog BanG Dream! Our Notes yang memuat lagu, kartu anggota, Snapshot, karakter, dan cerita.",
+        "catalogItem": "Lihat informasi tentang {title} dan entri terkait di basis data BanG Dream! Our Notes.",
+        "about": "Kenali arsip permainan, komunitas, dan alat haneoka untuk BanG Dream! Our Notes.",
+        "community": "Temukan unggahan, diskusi, dan karya komunitas BanG Dream! Our Notes.",
+        "communityTags": "Cari unggahan dan karya komunitas BanG Dream! Our Notes berdasarkan tag.",
+        "communityPlaylists": "Jelajahi daftar putar komunitas dan cari lagu serta grup musik di setiap daftar.",
+        "communitySongs": "Lihat lagu BanG Dream! Girls Band Party!, para penampil, dan tingkat kesulitan chart.",
+        "communityStories": "Baca cerita BanG Dream! Girls Band Party! dari bab acara, kisah grup musik, hingga cerita kartu.",
+        "terms": "Baca aturan haneoka tentang akun, unggahan, berkas, dan penggunaan sumber daya.",
+        "privacy": "Pelajari cara haneoka menggunakan data akun dan cookie serta cara mengelola privasi Anda.",
+        "general": "Jelajahi {title} di haneoka, basis data dan wiki BanG Dream! Our Notes.",
+        "announcements": "Lihat pengumuman BanG Dream! Our Notes tentang acara, rekrutmen, dan pemeliharaan.",
+        "stampMaker": "Buat stiker dengan ilustrasi permainan atau gambar sendiri, lalu ekspor sebagai PNG transparan.",
+        "chartEditor": "Buat dan edit chart ritme di peramban. Atur not dan periksa hasilnya dalam pratinjau.",
+        "teamBuilder": "Bandingkan tim BanG Dream! Our Notes untuk pertunjukan, GEKISO, dan acara dengan kartu serta Snapshot Anda.",
+        "songPuzzle": "Mainkan teka-teki geser dengan sampul lagu. Pilih ukuran papan dan catat waktu terbaik.",
+        "tools": "Gunakan penyusun tim, editor chart, pemutar cerita, dan penampil model Live2D serta Spine."
       },
       "resources": {
-        "songs": "menjelajahi BanG Dream! Our Notes Band dan informasi peluncuran. membandingkan kesulitan grafis dan catatan, buka pemain grafis atau gambar grafis, lihat peringkat dan akses Sonolus Tingkatnya",
-        "characters": "menjelajahi BanG Dream! Our Notes karakter karya seni, profil dan band. Browse kartu terkait, suara, Live2D Model dan cerita, dan mengikuti koneksi ke kinerja, hubungan dan konten game.",
-        "member-cards": "Melayari BanG Dream! Our Notes kartu anggota karya seni, atribut, kerap, kekuatan dan keterampilan kinerja. Bandingkan tingkat dan peringkat kemajuan, bahan review untuk upgrade saat ini dan menjelajahi cerita karakter.",
-        "support-cards": "Jelajahi BanG Dream! Our Notes mendukung karya seni kartu, atribut, kelangkaan, statistik, dan keterampilan. Tinjau perkembangan level dan peringkat, materi peningkatan yang diperlukan, karakter terkait, dan informasi game terkait lainnya.",
-        "band-items": "Band BanG Dream! Our Notes band item efek, kondisi delock dan tingkat progresi. ulasan koin dan bahan untuk upgrade saat ini dan menjelajahi band, karakter dan item yang terkait.",
-        "live2d": "Gunakan penglihatan BanG Dream! Our Notes Live2D untuk menukar gerakan dan ekspresi, menyesuaikan parameter dan bagian, menyimpan pos dan screenshots, dan download sumber daya model.",
-        "spine": "Gunakan yang BanG Dream! Our Notes Spine animasi penonton untuk karakter, adegan dan dekorasi. menyesuaikan preview, ekspor transparan PNG Gambar dan eksplorasi model yang terkait.",
-        "stories": "Jelajahi BanG Dream! Our Notes band, acara, hubungan, rumah dan cerita setelah konser. Baca dialog dengan potret karakter dan media yang dapat diperluas, atau buka pemutar cerita untuk adegan, model, dan pertunjukan.",
-        "events": "menjelajahi BanG Dream! Our Notes Jadual acara, gameplay, hadiah dan cerita terkait. melayari rekrutmen terhubung, kartu dan lagu yang disajikan untuk memahami acara dan mengikuti update permainan."
+        "songs": "Lihat penampil, kredit, dan tingkat kesulitan lagu BanG Dream! Our Notes. Buka chart, peringkat, dan level Sonolus.",
+        "characters": "Kenali karakter dan grup musik BanG Dream! Our Notes beserta kartu, suara, dan ceritanya.",
+        "member-cards": "Lihat ilustrasi, atribut, kelangkaan, statistik, dan skill kartu anggota BanG Dream! Our Notes.",
+        "support-cards": "Bandingkan statistik, skill, dan bahan peningkatan Snapshot BanG Dream! Our Notes.",
+        "band-items": "Bandingkan efek, syarat membuka, dan bahan peningkatan item grup musik.",
+        "live2d": "Jelajahi model Live2D BanG Dream! Our Notes dan atur animasi, ekspresi, serta parameternya.",
+        "spine": "Lihat karakter, latar, dan animasi BanG Dream! Our Notes dengan penampil Spine.",
+        "stories": "Baca cerita grup musik, acara, dan adegan sehari-hari BanG Dream! Our Notes atau buka pemutar cerita.",
+        "events": "Lihat jadwal, aturan, dan hadiah acara BanG Dream! Our Notes beserta cerita dan lagu terkait."
       },
       "siteTitle": "BanG Dream! Our Notes Basis data",
       "keywords": {
@@ -1970,6 +1970,7 @@
       }
     },
     "images": {
+      "viewerTitle": "Penampil gambar",
       "fields": {
         "cover": "Menutupi",
         "portrait": "Potret"
@@ -1977,7 +1978,9 @@
       "actions": {
         "previousImage": "Gambar sebelumnya",
         "nextImage": "Gambar berikutnya",
-        "originalImage": "Buka yang asli"
+        "originalImage": "Buka yang asli",
+        "saveImage": "Simpan gambar",
+        "saveFailed": "Gambar gagal disimpan. Coba lagi."
       }
     },
     "capture": {

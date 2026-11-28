@@ -481,12 +481,15 @@ export function formation(host: TeamBuilder, hit: EngineHit, allowGrowth = true)
   return teamFormation(host, hit.members.map((key, index) => {
     const member = cardIdOf(key);
     const snapKey = hit.snaps[index];
+    const name = catalog.characterName(catalog.member(member)?.characterId ?? 0);
+    const showPower = catalog.cardDetailsVisible("members", member) &&
+      (!snapKey || catalog.cardDetailsVisible("snaps", cardIdOf(snapKey)));
     return {
       member,
       snap: snapKey ? cardIdOf(snapKey) : null,
       memberGrowth: resultGrowth(host, hit, "members", key),
       snapGrowth: snapKey ? resultGrowth(host, hit, "snaps", snapKey) : null,
-      title: `${catalog.characterName(catalog.member(member)?.characterId ?? 0)} / ${host.t("slotPower", "Slot power")} ${format(host, hit.slotPowers[index] ?? 0)}`,
+      title: showPower ? `${name} / ${host.t("slotPower", "Slot power")} ${format(host, hit.slotPowers[index] ?? 0)}` : name,
       flag: !host.view?.members.has(member) && settings.scope === "theoretical"
         ? html`<span class="tb-slot__flag">${host.t("notOwned", "Not owned")}</span>` : undefined,
     };
@@ -1128,6 +1131,7 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
 }
 
 export function renderResultDetails(host: TeamBuilder, hit: EngineHit): TemplateResult {
+  const detailed = host.catalog?.resultDetailsVisible(hit);
   return html`
     <div class="tb-hit__detail stack stack--flex">
       ${host.results && !usesPtResults(host) && !manualResultSource(hit)
@@ -1150,7 +1154,7 @@ export function renderResultDetails(host: TeamBuilder, hit: EngineHit): Template
           { label: host.t("analysis.dropRisk", "Orders below target"), value: risk === null ? "—" : `${format(host,risk*100,1)}%` },
           { label: host.t("analysis.nextRank", "Next grade gap"), value: next ? format(host,personalRankTarget(next,room)-hit.score!.min) : "—" }]);
       })() : nothing}
-      ${distribution(host, hit, hit.song)} ${powerNeeded(host, hit, hit.song)} ${skillOrderView(host, hit)}
+      ${distribution(host, hit, hit.song)} ${powerNeeded(host, hit, hit.song)} ${detailed ? skillOrderView(host, hit) : nothing}
     </div>
   `;
 }
@@ -1311,6 +1315,7 @@ export function renderHit(
       })}`, host.server, host.locale as Locale)
     : undefined;
   const main = primary(host, hit);
+  const detailed = host.catalog?.resultDetailsVisible(hit);
   const source = resultRequest(host, hit);
   const settings = resultSettings(host, hit);
   const songs = hit.aggregate?.songs.flatMap(part => part.song ? [part.song] : []) ?? (hit.song ? [hit.song] : []);
@@ -1321,7 +1326,7 @@ export function renderHit(
   const edit = !settings.arena && hit.song && !hit.aggregate && hasPresentation ? {
     label: host.t("editCompare", "Edit and compare"), disabled: stale || host.running, run: () => host.compareTeam(hit),
   } : null;
-  const mistakes = hit.song && hit.score && settings.route !== "skip" ? {
+  const mistakes = detailed && hit.song && hit.score && settings.route !== "skip" ? {
     label: host.t("analysis.mistakes", "Mistake positions"), disabled: stale || host.running, run: () => host.analysis.openMistakes(hit),
   } : null;
   const pressure = source?.goal.kind === "gekiso" ? {
@@ -1351,7 +1356,7 @@ export function renderHit(
     source && host.analysis.canShowLuckScore({ hit, input: source }) ? {
       label: host.t("analysis.luckDistribution", "LUCK score distribution"), disabled: stale || host.running, run: () => host.analysis.openLuckScore(hit),
     } : null,
-    settings.scope !== "theoretical" && settings.goal !== "plan" && source ? {
+    detailed && settings.scope !== "theoretical" && settings.goal !== "plan" && source ? {
       label: host.t("tg.title", "Team growth comparison"), disabled: host.running, run: () => host.teamGrowth.openResult(hit),
     } : null,
   ].filter(action => action !== null);
@@ -1473,8 +1478,9 @@ export function renderHit(
   `;
 }
 
-function growthSection(host: TeamBuilder, hit: EngineHit): TemplateResult {
+function growthSection(host: TeamBuilder, hit: EngineHit): TemplateResult | typeof nothing {
   const catalog = host.catalog!;
+  if (!catalog.resultDetailsVisible(hit)) return nothing;
   const growth = host.growth?.context === host.calculationContext() ? host.growth : null;
   const upgrades = growth?.result?.upgrades.filter((row) => row.gain > 1e-9).slice(0, 8) ?? [];
   const base = growth?.result?.base ?? 0;

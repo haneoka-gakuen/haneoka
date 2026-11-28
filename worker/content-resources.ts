@@ -11,9 +11,10 @@ import {
   type CriSourceProjection,
 } from "../src/lib/asset-page-data";
 
-import { contentPublished } from "../src/lib/content-publication";
-import { contentVisible, filterContentData, type ContentReference } from "../src/lib/content-view";
-import { VISIBILITY_TYPES, visibilityType, isModelVisibilityType, type VisibilityType } from "../src/lib/content-visibility-policy";
+import { contentPublished, publicationFields } from "../src/lib/content-publication";
+import { contentListing, contentVisible, filterContentData, type ContentReference } from "../src/lib/content-view";
+import { VISIBILITY_TYPES, visibilityType, visibilityRuleFor, isCardVisibilityType, isModelVisibilityType, type VisibilityType } from "../src/lib/content-visibility-policy";
+import { cardRarityId } from "../src/lib/card-rarity";
 import { UI_MARK_NAMES } from "../src/lib/ui-marks";
 import { publicChartAsset } from "./chart-assets";
 import {
@@ -24,6 +25,7 @@ import {
   type RequestContentView,
 } from "./content-view";
 import { decodePageData } from "../src/lib/page-data-codec";
+import { homeEventDisplay } from "../src/lib/home-event-display";
 
 export interface ContentResourceIndex {
   server?: string;
@@ -35,6 +37,7 @@ export interface ContentResourceIndex {
   publications?: Record<string, Record<string, unknown>>;
   assetShards?: { prefix: string; count: number };
   eventSongReleasesPrepared?: true;
+  eventArtwork?: readonly string[];
 }
 const entityReferences = new WeakMap<ContentResourceIndex["records"], Map<string, ContentReference[]>>();
 function referencesFor(index: ContentResourceIndex | null, kind: VisibilityType, id: string): readonly ContentReference[] {
@@ -105,11 +108,12 @@ export type ContentIndexReader = (
 export const unrestricted = (view: RequestContentView, kinds: readonly VisibilityType[] = VISIBILITY_TYPES): boolean =>
   kinds.every((kind) => {
     if (isModelVisibilityType(kind)) return true;
-    const rule = view.policy.types[kind];
-    return (
-      contentVisible(view, kind, { __publicationPending: true }) &&
-      (!rule?.hide.length || (view.override && rule.allowOverride))
-    );
+    const pending = { __publicationPending: true };
+    const all = (rule: ReturnType<typeof visibilityRuleFor>, value: unknown) =>
+      contentVisible(view, kind, value) && (!rule.hide.length || (view.override && rule.allowOverride));
+    return all(visibilityRuleFor(view.policy, kind), pending) &&
+      (!isCardVisibilityType(kind) ||
+        all(visibilityRuleFor(view.policy, "special-cards"), { ...pending, rarity: cardRarityId("BD") }));
   });
 const notPublic = () =>
   new Response(JSON.stringify({ error: { code: "content_unpublished", message: "Content is not public" } }), {
@@ -121,15 +125,29 @@ const notPublic = () =>
       "Access-Control-Allow-Origin": "*",
     },
   });
+export function contentAssetPath(path: string): string {
+  return path
+    .replace(/^(assets|runtime)\/(ja|en|ko|zh-CN|zh-TW)\//u, "$1/")
+    .replace(/\((en|ko|zh-Hans|zh-Hant)\)(?=\.[^/]+$)/u, "");
+}
+/** Match the event list's own banner, background and logo in current and older releases. */
+export function eventPreviewAssetOwners(document: unknown, server: string): Map<string, string[]> {
+  const artwork = new Map<string, string[]>();
+  const entries = (document as { entries?: Record<string, Record<string, unknown>> } | null)?.entries ?? {};
+  const prefix = `/assets/${server}/`;
+  for (const [id, row] of Object.entries(entries)) {
+    for (const source of [row.image, row.backgroundImage, row.logo]) {
+      if (typeof source !== "string" || !source.startsWith(prefix)) continue;
+      const path = contentAssetPath(`assets/${decodeURIComponent(source.slice(prefix.length).split(/[?#]/u)[0]!)}`);
+      const events = artwork.get(path);
+      if (events) events.push(id);
+      else artwork.set(path, [id]);
+    }
+  }
+  return artwork;
+}
 function assetOwners(index: ContentResourceIndex, path: string): string[][] | undefined {
-  return (
-    index.assets[path] ??
-    index.assets[
-      path
-        .replace(/^(assets|runtime)\/(ja|en|ko|zh-CN|zh-TW)\//u, "$1/")
-        .replace(/\((en|ko|zh-Hans|zh-Hant)\)(?=\.[^/]+$)/u, "")
-    ]
-  );
+  return index.assets[path] ?? index.assets[contentAssetPath(path)];
 }
 function functionalDocument(request: Request): boolean {
   const source = request.headers.get("Referer");
@@ -211,21 +229,23 @@ function mayReadAsset(
         return ref && contentVisible(view, ref.kind, ref.publication, ref.id);
       }),
     );
-  const preview =
-    !allowed &&
-    view.spoilers &&
-    index.previewAssets?.includes(path) &&
-    owners.some((chain) =>
-      chain.every((id) => {
-        const ref = index.records[id];
-        return (
-          ref &&
-          (contentVisible(view, ref.kind, ref.publication, ref.id) ||
-            view.policy.types[ref.kind]?.restrictedDisplay === "unpublished")
-        );
-      }),
-    );
-  return { allowed: allowed || Boolean(preview), public: publicAsset };
+  const listedArtwork = index.eventArtwork?.some((id) => {
+    const publication = index.publications?.[`events:${id}`];
+    return publication
+      ? contentListing(view, "events", publication, id) !== "hidden"
+      : referencesFor(index, "events", id).some((ref) => contentListing(view, "events", ref.publication, id) !== "hidden");
+  });
+  const preview = (index.previewAssets?.includes(path) || index.previewAssets?.includes(contentAssetPath(path))) && owners.some((chain) =>
+    chain.every((id) => {
+      const ref = index.records[id];
+      if (!ref) return false;
+      const publication = ref.kind === "songs" && index.publications?.[`songs:${ref.id}`];
+      return contentListing(view, ref.kind, publication && publication.challengeEvents
+        ? { ...ref.publication, challengeEvents: publication.challengeEvents }
+        : ref.publication, ref.id) !== "hidden";
+    }),
+  );
+  return { allowed: allowed || Boolean(preview) || Boolean(listedArtwork), public: publicAsset };
 }
 export async function contentResourceBoundary(
   request: Request,
@@ -251,6 +271,7 @@ export async function contentResourceBoundary(
     return serve(request);
   if (sourceBrowser || (media && (url.searchParams.get("asset") === "1" || siteDocument(request)))) return serve(request);
   const tail = api?.[2] ?? "";
+  const homeEvent = url.searchParams.get("projection") === "home" ? /^events\/(\d+)$/u.exec(tail)?.[1] : undefined;
   if (imageEntity || (api && isModelVisibilityType(visibilityType(tail.split("/")[0]!)))) return serve(request);
   const componentData = api && /^(?:(?:live2d|spine)\/[^/]+|voices|options)$/u.test(tail);
   const serveFunctional = async () => {
@@ -380,7 +401,10 @@ export async function contentResourceBoundary(
       const id = decodeURIComponent(tail.split("/")[1]!);
       const index = await readIndex(server!, url.searchParams.get("release") ?? undefined);
       const refs = referencesFor(index, kind, id);
-      if (refs.length && !refs.some((ref) => contentVisible(view, kind, ref.publication, id))) return notPublic();
+      const readable = (ref: ContentReference) => homeEvent
+        ? contentListing(view, kind, ref.publication, id) !== "hidden"
+        : contentVisible(view, kind, ref.publication, id);
+      if (refs.length && !refs.some(readable)) return notPublic();
     }
   }
   if (api && /^live2d\/[^/]+$/u.test(tail) && unrestricted(view, ["live2d", "characters", "bands"]))
@@ -418,7 +442,7 @@ export async function contentResourceBoundary(
   cacheUrl.searchParams.delete("__content");
   cacheUrl.searchParams.delete("cv");
   cacheUrl.searchParams.sort();
-  cacheUrl.searchParams.set("__content-view", `${view.key}:${epoch}`);
+  cacheUrl.searchParams.set("__content-view", `catalog-v3:${view.key}:${epoch}`);
   const key = new Request(cacheUrl, { method: "GET" });
   const hit = await caches.default.match(key);
   let response = hit;
@@ -436,15 +460,20 @@ export async function contentResourceBoundary(
     )
       return notPublic();
     const index = contentIndex;
+    const homeRow = homeEvent && data && typeof data === "object" && !Array.isArray(data)
+      ? { ...homeEventDisplay(data as Record<string, unknown>), ...publicationFields(data as Record<string, unknown>), id: homeEvent }
+      : undefined;
+    if (homeEvent && !homeRow) return notPublic();
     const filtered = filterContentData(
-      data,
+      homeRow ? [homeRow] : data,
       view,
       pageData ? (url.searchParams.get("resource") ?? undefined) : api ? tail.split("/")[0] : undefined,
-      Boolean(api && !pageData && !/^[^/]+\/[^/]+$/u.test(tail)),
+      Boolean(homeRow || (api && !pageData && !/^[^/]+\/[^/]+$/u.test(tail))),
       index?.publications,
     );
-    if (filtered.value === null) return notPublic();
-    const body = JSON.stringify(filtered.value);
+    const value = homeRow && Array.isArray(filtered.value) ? filtered.value[0] : filtered.value;
+    if (value == null) return notPublic();
+    const body = JSON.stringify(value);
     const out = new Headers(input.headers);
     out.delete("Content-Encoding");
     out.delete("Content-Length");

@@ -1,8 +1,8 @@
 // L3 — GEB
-// Input: Pointer, touch and keyboard intent on same-origin page links; Astro client-router preparation events.
-// Output: The next page's document fetched before the click and handed to the router's loader.
+// Input: Pointer, touch and keyboard intent on same-origin page links, entity previous/next links; Astro client-router preparation events.
+// Output: Page documents fetched before the click, kept for revisits, and handed to the router's loader.
 // Pos: [Map](L2-2.md); page navigation latency for the shell's client router.
-// Effects/Dependencies: Fetches HTML documents early and keeps up to four for 30 s in memory; replaces the router loader only on a cache hit.
+// Effects/Dependencies: Fetches HTML documents early and keeps up to sixteen in memory for five minutes, refreshing copies older than 30 s after use; falls back to the router's own loader when no document arrives.
 import type { TransitionBeforePreparationEvent } from "astro:transitions/client";
 import { stripDocumentVersion } from "./document-address";
 
@@ -10,11 +10,14 @@ interface Prefetched {
   html: string;
   mediaType: string;
   redirected?: string;
+  /** Public documents may be shown again from memory; private ones only while fresh. */
+  shared: boolean;
 }
 
-const TTL = 30_000;
-const LIMIT = 4;
-const HOVER_INTENT = 150;
+const FRESH = 30_000;
+const TTL = 300_000;
+const LIMIT = 16;
+const HOVER_INTENT = 65;
 const pages = new Map<string, { at: number; page: Promise<Prefetched | null> }>();
 
 const cacheKey = (url: URL) => {
@@ -45,22 +48,55 @@ function target(element: EventTarget | null): URL | null {
   return url;
 }
 
-function prefetch(url: URL): void {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (connection?.saveData || !navigator.onLine) return;
+function load(url: URL, force = false): Promise<Prefetched | null> {
   const key = cacheKey(url);
   const existing = pages.get(key);
-  if (existing && Date.now() - existing.at < TTL) return;
+  if (existing && !force && Date.now() - existing.at < FRESH) return existing.page;
   const page = fetch(url.href, { credentials: "same-origin" })
     .then(async (response): Promise<Prefetched | null> => {
       const mediaType = (response.headers.get("content-type") ?? "").split(";", 1)[0]!.trim();
-      if (!response.ok || (mediaType !== "text/html" && mediaType !== "application/xhtml+xml")) return null;
-      return { html: await response.text(), mediaType, redirected: response.redirected ? response.url : undefined };
+      if (!response.ok || (mediaType !== "text/html" && mediaType !== "application/xhtml+xml")) {
+        void response.body?.cancel();
+        return null;
+      }
+      return {
+        html: await response.text(),
+        mediaType,
+        redirected: response.redirected ? response.url : undefined,
+        shared: !/\b(?:private|no-store)\b/iu.test(response.headers.get("cache-control") ?? ""),
+      };
     })
     .catch(() => null);
+  const at = Date.now();
+  void page.then((result) => {
+    if (result) return;
+    const current = pages.get(key);
+    if (current?.page !== page) return;
+    if (existing && Date.now() - existing.at < TTL) pages.set(key, existing);
+    else pages.delete(key);
+  });
   pages.delete(key);
-  pages.set(key, { at: Date.now(), page });
+  pages.set(key, { at, page });
   while (pages.size > LIMIT) pages.delete(pages.keys().next().value!);
+  return page;
+}
+
+function prefetch(url: URL): void {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (connection?.saveData || !navigator.onLine) return;
+  void load(url);
+}
+
+/** The adjacent entities are the likeliest next pages; fetch them once the current one is idle. */
+function prefetchAdjacent(): void {
+  const idle = (window as Window & { requestIdleCallback?: (run: () => void) => number }).requestIdleCallback;
+  const run = () =>
+    document.querySelectorAll<HTMLAnchorElement>("a[data-entity-navigation][href]").forEach((anchor) => {
+      const url = target(anchor);
+      if (url) prefetch(url);
+    });
+  if (idle) idle(run);
+  else window.setTimeout(run, 1000);
 }
 
 function preloadStyles(next: Document): Promise<unknown>[] {
@@ -89,6 +125,8 @@ export function installNavigationPrefetch(): void {
   installed = true;
   addEventListener("haneoka:session-changed", () => pages.clear());
   addEventListener("haneoka:spoiler-content", () => pages.clear());
+  document.addEventListener("astro:page-load", prefetchAdjacent);
+  prefetchAdjacent();
   let hover = 0;
   document.addEventListener(
     "pointerover",
@@ -119,9 +157,12 @@ export function installNavigationPrefetch(): void {
     preparation.loader = async () => {
       const key = cacheKey(preparation.to);
       const entry = pages.get(key);
-      if (!entry || Date.now() - entry.at > TTL) return fallback();
-      pages.delete(key);
-      const page = await entry.page;
+      const age = entry ? Date.now() - entry.at : Infinity;
+      let page = await (age < TTL ? entry!.page : load(preparation.to));
+      if (page && age >= FRESH && age < TTL) {
+        if (page.shared) void load(preparation.to, true);
+        else page = await load(preparation.to, true);
+      }
       if (!page || preparation.signal.aborted) return fallback();
       if (page.redirected) {
         const redirected = new URL(page.redirected);

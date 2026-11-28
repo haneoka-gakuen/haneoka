@@ -1994,6 +1994,7 @@
       }
     },
     "images": {
+      "viewerTitle": "이미지 뷰어",
       "fields": {
         "cover": "재킷",
         "portrait": "캐릭터 일러스트"
@@ -2001,7 +2002,9 @@
       "actions": {
         "previousImage": "이전 이미지",
         "nextImage": "다음 이미지",
-        "originalImage": "원본 열기"
+        "originalImage": "원본 열기",
+        "saveImage": "이미지 저장",
+        "saveFailed": "이미지를 저장하지 못했습니다. 다시 시도해 주세요."
       }
     },
     "capture": {
@@ -7316,8 +7319,8 @@
       "visibilityExceptions": "ID 예외",
       "visibilityApplyShort": "일괄 적용",
       "visibilityTypes": {
-        "cards": "멤버",
-        "support-cards": "스냅",
+        "cards": "일반 카드",
+        "special-cards": "BD / EX 카드",
         "songs": "곡",
         "characters": "캐릭터",
         "stories": "스토리",
@@ -7338,7 +7341,6 @@
         "passes": "패스",
         "challenge": "챌린지 라이브",
         "circle": "서클",
-        "real-lives": "리얼 라이브",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "도움말",

@@ -36,7 +36,7 @@ import { withMaterialStylePreloads } from "./server/material-ssr-styles";
 
 export const onRequest = defineMiddleware(async (context, next) => {
   if (isPlayerProfilePagePath(context.url.pathname))
-    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   const community = import.meta.env.DEV
     ? communityPagesEnabled(context.url.hostname, process.env.COMMUNITY_HIDDEN_HOSTS)
     : true;

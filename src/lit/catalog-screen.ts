@@ -14,7 +14,7 @@ import { isContentListed, isContentVisible, showUnreleasedContent } from "../lib
 import { prerenderViewKey } from "../lib/content-prerender";
 import { releasedCatalog } from "../lib/cross-server/releases";
 import { needsEventSongRelease, withEventSongRelease, withEventSongReleases } from "../lib/event-song-release";
-import { visibilityPolicyKey } from "../lib/content-policy-browser";
+import { ensureContentVisibility, visibilityPolicyKey } from "../lib/content-policy-browser";
 import { withEventStoryVisibility } from "../lib/content-publication";
 import { withUiMarksProjection } from "../lib/ui-marks";
 import catalogPageRollout from "../../config/catalog-page-rollout.json";
@@ -2113,7 +2113,7 @@ export class CatalogScreen extends LitElement {
         this.entityAppBarOwner,
         html`
           ${this.renderDetailLeading(item)}
-          ${this.settings.resource === "songs" && this.pageChartState === "pending" ? html`<span class="chip" role="status">${this.label("chartPending", "")}</span>` : nothing}
+          ${this.settings.resource === "songs" && this.pageChartState === "pending" ? html`<span class="top-app-bar__status" role="status">${this.label("chartPending", "")}</span>` : nothing}
         `,
       );
       setAppBarActions(
@@ -2341,11 +2341,18 @@ export class CatalogScreen extends LitElement {
       },
     });
   }
-  private itemEntityLink(item: Item, difficulty?: number): string | undefined {
+  private itemEntityId(item: Item): string {
     const entry = this.unionEntry(item);
-    const variant = entry?.perServer[entry.displayServer];
-    const id = variant?.id || (this.profile.perDifficulty ? String(item.musicId || "") : "") || this.itemId(item);
-    const server = variant?.identity.server || this.dataServer();
+    return entry?.perServer[entry.displayServer]?.id ||
+      (this.profile.perDifficulty ? String(item.musicId || "") : "") || this.itemId(item);
+  }
+  private itemDetailAvailable(item: Item): boolean {
+    return item.__contentPreview !== true && isContentVisible(this.settings.resource, item, this.itemEntityId(item));
+  }
+  private itemEntityLink(item: Item, difficulty?: number): string | undefined {
+    if (this.settings.resource !== "gacha" && !this.itemDetailAvailable(item)) return undefined;
+    const id = this.itemEntityId(item);
+    const server = this.itemSourceServer(item);
     // Restricted sources have no static entity page; open their detail in place.
     if (!isPublicReleaseServer(server)) return undefined;
     return this.entityLink(id, difficulty, server as ReleaseServer);
@@ -2727,6 +2734,13 @@ export class CatalogScreen extends LitElement {
     const signal = this.catalogRequests.begin();
     this.phase = "loading";
     this.setEntityReady(false);
+    if (this.settings.entityContext && this.settings.resource === "events" &&
+        document.getElementById(this.getAttribute("data-page-data") || "") &&
+        !document.documentElement.dataset.contentVisibilityPolicy) {
+      // Read the inline song and performer data under the initial visibility policy.
+      await ensureContentVisibility();
+      if (!this.isConnected || !this.catalogRequests.current(signal)) return;
+    }
     const inline = readPageData<EntityPayload | CatalogCollectionPayload | ProviderCollectionPayload | ProviderEntityPayload>(this);
     if (inline?.schema === "haneoka-provider-entity-v1" && "detail" in inline &&
         inline.provider === this.settings.origin && inline.id === this.selectedId) {
@@ -3111,7 +3125,7 @@ export class CatalogScreen extends LitElement {
     // result count is measured against — not the whole catalogue.
     const source = (this.hasBandRail()
       ? this.items.filter((item) => this.activeBand > 0 && Number(item.bandId) === this.activeBand)
-      : this.expandedItems()).filter((item) => isContentListed(this.settings.resource, item, this.itemId(item)));
+      : this.expandedItems()).filter((item) => isContentListed(this.settings.resource, item, this.itemEntityId(item)));
     let items = source.filter((item) => this.matchesFacets(item, "", facets) && this.queryTextMatches(item, query.text));
     if (this.settings.resource === "shop" && (facets.shopServer?.length || facets.shopPayment?.length)) {
       items = items.map((item) => {
@@ -4656,6 +4670,7 @@ export class CatalogScreen extends LitElement {
       return;
     }
 
+    if (!this.itemDetailAvailable(item)) return;
     this.selected = item;
     this.selectedId = id;
     this.detailAux = {};
@@ -5650,17 +5665,20 @@ export class CatalogScreen extends LitElement {
             `
         : this.view === "list"
           ? collectionList(
-              items.map((item) => ({
-                id: this.itemKey(item),
-                title: this.itemTitle(item),
-                titleLanguage: this.itemTitleLanguage(item),
-                subtitle: this.tileDescriptionContent(item),
-                trailing: this.itemExclusive(item),
-                image: this.image(item),
-                href: this.itemEntityLink(item),
-                onOpen: () => this.open(item),
-                itemId: this.itemKey(item),
-              })),
+              items.map((item) => {
+                const href = this.itemEntityLink(item);
+                return {
+                  id: this.itemKey(item),
+                  title: this.itemTitle(item),
+                  titleLanguage: this.itemTitleLanguage(item),
+                  subtitle: this.tileDescriptionContent(item),
+                  trailing: this.itemExclusive(item),
+                  image: this.image(item),
+                  href,
+                  onOpen: () => this.open(item),
+                  static: !href && !this.itemDetailAvailable(item),
+                };
+              }),
             )
           : html`
               <div
@@ -5745,13 +5763,14 @@ export class CatalogScreen extends LitElement {
   private renderTile(item: Item, offscreen = false) {
     const kind = this.profile.presentation;
     const href = this.itemEntityLink(item);
-    const onOpen = href ? undefined : () => this.open(item);
-    if (kind === "system") return this.renderSystemTile(item, this.settings.resource, { href, onOpen, itemId: this.itemKey(item) });
+    const locked = !href && !this.itemDetailAvailable(item);
+    const link = { href, onOpen: href || locked ? undefined : () => this.open(item), static: locked, itemId: this.itemKey(item) };
+    if (kind === "system") return this.renderSystemTile(item, this.settings.resource, link);
     const image = this.image(item);
     const title = this.itemTitle(item);
     if (kind === "member" || kind === "support")
       return tile(
-        this.unionTile({ ...this.cardTileOptions(item, kind), href, onOpen, itemId: this.itemKey(item) }, item),
+        this.unionTile({ ...this.cardTileOptions(item, kind), ...link }, item),
       );
     if (kind === "character")
       return tile(
@@ -5766,9 +5785,7 @@ export class CatalogScreen extends LitElement {
             label: title,
             image,
             placeholder: icon("person", 32),
-            href,
-            onOpen,
-            itemId: this.itemKey(item),
+            ...link,
             onImageError: this.imageError,
             style: `--entity-accent:${String(item.colorCode || "var(--md-sys-color-primary)")}`,
           },
@@ -5779,9 +5796,9 @@ export class CatalogScreen extends LitElement {
     if (kind === "song")
       return html`
         <div class="catalog-song-tile" ?data-viewport-grid-offscreen=${offscreen}>
-          ${tile(this.unionTile({ ...this.songTileOptions(item), href, onOpen, itemId: this.itemKey(item) }, item))}
+          ${tile(this.unionTile({ ...this.songTileOptions(item), ...link }, item))}
           ${
-          item.musicUrl
+          !locked && item.musicUrl
             ? iconButton({
                 className: "catalog-song-tile__play",
                 variant: "tonal",
@@ -5815,9 +5832,7 @@ export class CatalogScreen extends LitElement {
           // its indexed dimensions do not match the presentation fallback.
           fit: "contain",
           natural: kind === "background",
-          href,
-          onOpen,
-          itemId: this.itemKey(item),
+          ...link,
           onImageError: this.imageError,
           style: kind === "band" ? `--entity-accent:${String(item.color || "var(--md-sys-color-primary)")}` : undefined,
           marks: [
@@ -5844,7 +5859,7 @@ export class CatalogScreen extends LitElement {
   private renderSystemTile(
     item: Item,
     resource: string,
-    link: Pick<TileOptions, "href" | "onOpen" | "itemId">,
+    link: Pick<TileOptions, "href" | "onOpen" | "itemId" | "static">,
     pin?: { server: string; releaseId: string },
   ) {
     const asset = (value: unknown) => {
@@ -5864,7 +5879,7 @@ export class CatalogScreen extends LitElement {
       subtitle: this.systemTileSubtitle(item, resource),
       image,
       imageFallback: image,
-      media: event && item.logo ? eventArtwork(asset(item.backgroundImage) || image, asset(item.logo), title) : undefined,
+      media: event && item.logo ? eventArtwork(asset(item.backgroundImage), asset(item.logo), title, true, this.settings.locale, image) : undefined,
       aspectRatio: event ? "16 / 9" : undefined,
       placeholder: icon("image", 32),
       fit: "contain",
@@ -5903,6 +5918,7 @@ export class CatalogScreen extends LitElement {
         detailPath: this.itemEntityLink(item, difficulty >= 0 ? difficulty : undefined),
       };
     };
+    if (!this.itemDetailAvailable(item)) return;
     const requested = { ...track(item), url };
     const { AudioDock } = await import("./runtime/audio-dock");
     const dock = AudioDock.ensure();
@@ -5911,7 +5927,7 @@ export class CatalogScreen extends LitElement {
       await dock.playTrack(
         requested,
         this.filtered()
-          .filter((entry) => entry.musicUrl)
+          .filter((entry) => entry.musicUrl && this.itemDetailAvailable(entry))
           .map(track),
       );
     } else await dock.enqueueTrack(requested, true);
@@ -6183,7 +6199,7 @@ export class CatalogScreen extends LitElement {
     this.missionIconProvision = pending;
   }
   private sonolusUrl(item: Item) {
-    if (this.profile.presentation !== "song") return "";
+    if (this.profile.presentation !== "song" || !this.itemDetailAvailable(item)) return "";
     const rows = Array.isArray(item.difficulty) ? (item.difficulty as Item[]) : [];
     const selectedDetail = this.selected && this.itemKey(item) === this.itemKey(this.selected);
     const row = this.profile.perDifficulty

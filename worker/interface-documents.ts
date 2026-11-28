@@ -120,6 +120,7 @@ export async function translateInterfaceDocument(document: InterfaceDocument, so
   let titleKey: string | null = null;
   let title = "";
   let pageTitle = "";
+  let pageDescription = "";
   let structuredData = "";
   return new HTMLRewriter()
     .on("html", {
@@ -175,10 +176,17 @@ export async function translateInterfaceDocument(document: InterfaceDocument, so
         if (field === "og:url") element.setAttribute("content", link(value));
         if (field === "og:title" || field === "twitter:title")
           element.setAttribute("content", pageTitle || titleText(value, titleKey));
+        if (field === "og:image:alt") {
+          const alt = message(element.getAttribute("data-interface-title-key"));
+          if (alt !== undefined) element.setAttribute("content", alt);
+        }
         if (field === "description" || field === "og:description" || field === "twitter:description") {
           const description = message(element.getAttribute("data-interface-description-key"));
-          if (description)
-            element.setAttribute("content", interpolateMessage(description, { title: withoutSiteSuffix(pageTitle) }));
+          if (description) {
+            const translated = interpolateMessage(description, { title: withoutSiteSuffix(pageTitle) });
+            element.setAttribute("content", translated);
+            if (field === "description") pageDescription = translated;
+          }
         }
         if ((field === "og:image" || field === "twitter:image") && value.includes("/images/social/"))
           element.setAttribute("content", socialImage);
@@ -199,6 +207,7 @@ export async function translateInterfaceDocument(document: InterfaceDocument, so
         try {
           const value = JSON.parse(structuredData, (key, item) => {
             if (key === "inLanguage" && (item === "en" || item === "en-US")) return language.tag;
+            if (key === "description" && pageDescription && typeof item === "string") return pageDescription;
             if (typeof item === "string" && item.startsWith("https://")) return link(item);
             return item;
           });

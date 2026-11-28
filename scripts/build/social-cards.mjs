@@ -341,6 +341,7 @@ async function interfacePreviews() {
       const title = home
         ? label(locale, "common.seo.homeTitle")
         : `${label(locale, entry.key)} - ${label(locale, "common.seo.siteTitle")}`;
+      const description = attr(label(locale, entry.description));
       const filename = `images/social/${locale}/${id}.png`;
       const image = home
         ? localizedSiteCard(locale)
@@ -356,18 +357,20 @@ async function interfacePreviews() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, follow">
 <title>${escape(title)}</title>
+<meta name="description" content="${description}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="haneoka">
 <meta property="og:locale" content="${tag.replace("-", "_")}">
 <meta property="og:title" content="${attr(title)}">
+<meta property="og:description" content="${description}">
 <meta property="og:image" content="${src}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${attr(title)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${attr(title)}">
+<meta name="twitter:description" content="${description}">
 <meta name="twitter:image" content="${src}">
 <script>${redirect}</script>
 </head>

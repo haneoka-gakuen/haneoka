@@ -1,3 +1,4 @@
+import { maySeeUnpublishedType } from "../src/lib/content-view";
 import {
   readPrivatePageData,
   readStaticDocumentSnapshot,
@@ -6,8 +7,8 @@ import {
 } from "./static-documents";
 import { unrestricted } from "./content-resources";
 import { inheritContentView, requestContentView, type RequestContentView } from "./content-view";
-import { applySiteSettings, type DocumentContentContext } from "./site-settings";
-import { DEFAULT_VISIBILITY_RULE, VISIBILITY_TYPES, type VisibilityType } from "../src/lib/content-visibility-policy";
+import { anonymousDocument, applySiteSettings, type DocumentContentContext } from "./site-settings";
+import { VISIBILITY_TYPES, type VisibilityType } from "../src/lib/content-visibility-policy";
 import { coreStaticDocumentPath } from "../src/lib/static-documents";
 import { parseResourceRoute } from "../src/lib/resource-route";
 import { isCommunityPagePath } from "../src/lib/site-community";
@@ -46,22 +47,12 @@ export function publicStaticViewPath(path: string): boolean {
   return LOCALE.test(parts[0] || "") && parts.length > 1 && !PRIVATE_GLOBAL_SECTIONS.has(parts[1]!);
 }
 
-/** Whether this viewer may see any unpublished entry of a type. */
-function permitted(view: RequestContentView, kind: VisibilityType): boolean {
-  const rule = view.policy.types[kind] ?? DEFAULT_VISIBILITY_RULE;
-  if (view.override && rule.allowOverride) return true;
-  if (view.spoilers && rule.restrictedDisplay === "unpublished") return true;
-  if (!rule.groups.includes(view.group)) return false;
-  return rule.mode === "visible" || rule.show.length > 0 || view.spoilers;
-}
-
 function viewHeaders(view: RequestContentView, freshUntil: number | undefined): Headers {
   const ttl = freshUntil === undefined ? MAX_AGE : Math.max(0, Math.min(MAX_AGE, Math.floor((freshUntil - Date.now()) / 1000)));
   const headers = new Headers({
     "Cache-Control": `private, max-age=${ttl}`,
     Vary: "Cookie, Authorization, Accept-Encoding",
     "X-Content-Type-Options": "nosniff",
-    "X-Robots-Tag": "noindex",
     "X-Haneoka-Content-View": view.key,
     "X-Haneoka-Content-Group": view.group,
     "X-Haneoka-Content-Version": String(view.settings.version),
@@ -156,6 +147,7 @@ export async function handlePublicStaticViewRequest(
   )
     return reject(400);
   const view = await requestContentView(request, env);
+  if (anonymousDocument(request, view)) return new Response(null, { status: 204, headers: viewHeaders(view, undefined) });
   const target = new URL(path, url);
   if (spoiler !== null) target.searchParams.set("spoiler", spoiler);
   const headers = new Headers();
@@ -172,13 +164,13 @@ export async function handlePublicStaticViewRequest(
   const kinds = (types.length ? types : VISIBILITY_TYPES) as readonly VisibilityType[];
   // Content published since the public page was built is public even when nothing private is permitted.
   const published = since !== undefined && since <= view.now;
-  if (!published && !kinds.some((kind) => permitted(view, kind))) {
+  if (!published && !kinds.some((kind) => maySeeUnpublishedType(view, kind))) {
     const etag = `W/"content-view-none-${view.key}"`;
     metadata.set("ETag", etag);
     return new Response(null, { status: request.headers.get("If-None-Match") === etag ? 304 : 204, headers: metadata });
   }
   const { publicationId, webBuildId } = await staticPublicationContext(request, env);
-  if (projection === "data") {
+  if (projection === "data" && (!types.length || unrestricted(view, kinds))) {
     const build = url.searchParams.get("build");
     const entry = await readPrivatePageData(request, env, path, publicationId);
     const grant =
@@ -201,7 +193,7 @@ export async function handlePublicStaticViewRequest(
     const snapshot = await readStaticDocumentSnapshot(canonical, env, ctx, path, publicationId);
     if (!snapshot) return reject(404);
     if (!snapshot.ok) return snapshot;
-    rendered = await applySiteSettings(canonical, snapshot, webBuildId, env, context);
+    rendered = await applySiteSettings(canonical, snapshot, webBuildId, env, { ...context, authorizedView: true });
     if (rendered.status === 200 && request.method === "GET") {
       const stored = new Headers(rendered.headers);
       stored.delete("Vary");

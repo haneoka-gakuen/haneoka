@@ -564,8 +564,8 @@ export function documentPrefixResponse(
   if (target.serverPreference && !savedServer && htmlNavigation) {
     const href = JSON.stringify(target.href).replaceAll("<", "\\u003c");
     const fallback = target.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-    const body = `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><script>let s;try{s=localStorage.getItem("${RELEASE_SERVER_COOKIE}")}catch{}s=s==="jp"?"jp":"intl";try{document.cookie="${RELEASE_SERVER_COOKIE}="+s+";Path=/;Max-Age=31536000;SameSite=Lax"+(location.protocol==="https:"?";Secure":"")}catch{}const u=new URL(${href},location.href);u.pathname=u.pathname.replace(/^\\/(?:jp|intl)\\//,"/"+s+"/");u.hash=location.hash;location.replace(u.href);</script><noscript><meta http-equiv="refresh" content="0;url=${fallback}"></noscript>`;
-    return new Response(body, { headers: { ...headers, "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex" } });
+    const body = `<!doctype html><meta charset="utf-8"><script>let s;try{s=localStorage.getItem("${RELEASE_SERVER_COOKIE}")}catch{}s=s==="jp"?"jp":"intl";try{document.cookie="${RELEASE_SERVER_COOKIE}="+s+";Path=/;Max-Age=31536000;SameSite=Lax"+(location.protocol==="https:"?";Secure":"")}catch{}const u=new URL(${href},location.href);u.pathname=u.pathname.replace(/^\\/(?:jp|intl)\\//,"/"+s+"/");u.hash=location.hash;location.replace(u.href);</script><noscript><meta http-equiv="refresh" content="0;url=${fallback}"></noscript>`;
+    return new Response(body, { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
   }
   return new Response(null, { status: target.negotiated ? 302 : 308, headers: { ...headers, Location: target.href } });
 }

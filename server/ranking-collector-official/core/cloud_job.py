@@ -152,6 +152,11 @@ def validate_job(job):
     capabilities = job.get('capabilities', [])
     if not isinstance(capabilities, list) or len(capabilities) > 16 or any(not isinstance(value, str) for value in capabilities):
         raise ValueError('invalid capabilities')
+    profile_only = job.get('profileOnlyLookups', [])
+    if (not isinstance(profile_only, list) or len(profile_only) > 8
+            or profile_only and (job.get('mode') != 'lookup' or not isinstance(job.get('playerLookups'), list)
+                or any(not isinstance(profile_id, str) or profile_id not in job['playerLookups'] for profile_id in profile_only))):
+        raise ValueError('invalid profile-only lookups')
     excluded = job.get('arenaPopulationExcluded', [])
     if not isinstance(excluded, list) or len(excluded) > 32 or any(not isinstance(band, str) for band in excluded):
         raise ValueError('invalid Arena population exclusions')

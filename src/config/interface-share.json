@@ -1,40 +1,46 @@
 {
-  "home": { "key": "navigation.home", "icon": "home", "section": "home", "paths": [] },
+  "home": { "key": "navigation.home", "description": "common.seo.descriptions.home", "icon": "home", "section": "home", "paths": [] },
   "songs": {
     "key": "navigation.songs",
+    "description": "common.seo.resources.songs",
     "icon": "library_music",
     "section": "library",
     "paths": ["/songs", "/catalog/songs", "/music", "/community/gbp/songs", "/community/sekai/songs"]
   },
   "cards": {
     "key": "navigation.cards",
+    "description": "common.seo.descriptions.catalog",
     "icon": "cards",
     "section": "library",
     "paths": ["/member-cards", "/support-cards", "/catalog/member-cards", "/catalog/support-cards"]
   },
   "stories": {
     "key": "navigation.stories",
+    "description": "common.seo.resources.stories",
     "icon": "auto_stories",
     "section": "stories",
     "paths": ["/stories", "/catalog/stories", "/community/gbp/stories", "/community/sekai/stories"]
   },
   "events": {
     "key": "navigation.events",
+    "description": "common.seo.resources.events",
     "icon": "event",
     "section": "library",
     "paths": ["/events", "/catalog/events", "/calendar", "/announcements"]
   },
   "catalog": {
     "key": "navigation.catalog",
+    "description": "common.seo.descriptions.catalog",
     "icon": "category",
     "section": "library",
     "paths": ["/catalog", "/characters", "/items", "/skills"]
   },
   "tools": {
     "key": "navigation.tools",
+    "description": "common.seo.descriptions.tools",
     "icon": "construction",
     "section": "tools",
     "paths": ["/tools", "/team-builder", "/chart-editor", "/song-puzzle", "/stamp-maker", "/live2d", "/spine"]
   },
-  "community": { "key": "navigation.community", "icon": "forum", "section": "community", "paths": ["/community"] }
+  "community": { "key": "navigation.community", "description": "common.seo.descriptions.community", "icon": "forum", "section": "community", "paths": ["/community"] }
 }

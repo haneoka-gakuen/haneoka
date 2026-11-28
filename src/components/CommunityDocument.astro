@@ -28,7 +28,7 @@ const playlistPage = playlistPayload && !playlistShell ? await renderPlaylistHub
 const forum = mode === "forums" ? await renderPublicForumDirectory(locale) : undefined;
 
 ---
-<Base locale={locale} route={route} title={playlistPage?.selectedTitle || title} titleKey={playlist ? undefined : titleKey} canonicalRoute={playlist ? playlistPath(locale, playlist) : undefined} noindex={playlistShell}>
+<Base locale={locale} route={route} title={playlistPage?.selectedTitle || title} titleKey={playlist ? undefined : titleKey} canonicalRoute={playlist ? playlistPath(locale, playlist) : undefined}>
 <script slot="head-early" is:inline>
   // Start the community bootstrap read while stylesheets and the module graph
   // are still downloading. <community-workspace> adopts it only when it would

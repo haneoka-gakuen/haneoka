@@ -12,7 +12,8 @@ import type {
   GameRecordsRegion,
   SongRankingCardDto,
 } from "../src/lib/game-records";
-import { searchRankingWindows, findRankingProfileWindow, normalizeRankingQuery } from "./ranking-search";
+import { OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES, OFFICIAL_RANKING_DEPTH_SCALE } from "../src/lib/official-ranking";
+import { searchRankingWindows, findRankingProfileWindow, normalizeRankingQuery, rankingFavoriteMemberCardId } from "./ranking-search";
 import { officialProfileCard } from "./official-ranking-api";
 import { playerCard } from "./official-player-api";
 import {
@@ -37,6 +38,7 @@ const REGIONS: readonly GameRecordsRegion[] = ["jp", "tw", "en", "kr"];
 const WINDOW = 100;
 const SEARCH_DEPTH = Number.MAX_SAFE_INTEGER;
 const CARD_DEMAND = 16;
+const CARD_REFRESH_HEAD_MS = 3 * 3_600_000;
 
 class ArenaFailure extends Error {
   readonly status: number;
@@ -91,7 +93,7 @@ export function arenaRankingRow(value: unknown, fallbackRank: number, region: Ga
   const profile = object(entry.profile ?? field(entry, "playerData"));
   const favorite = object(field(profile, "favoriteMemberCard"));
   const deck = object(entry.deck ?? field(entry, "highScoreDeck"));
-  const favoriteId = positive(field(favorite, "cardId")) ?? positive(field(profile, "favoriteMemberCardMasterId"));
+  const favoriteId = rankingFavoriteMemberCardId(profile);
   return {
     rank: positive(entry.rank) ?? fallbackRank,
     tied: false,
@@ -128,16 +130,28 @@ function pending(windows: number[] = []): never { throw new ArenaFailure(503, "p
 const staleAt = (observed: number, now: number, ttl: number) => now < observed || now - observed > ttl;
 
 /** The game leaves `profile_card` empty on Arena rows; saved player records supply it. */
-export async function attachProfileCards(env: ArenaRankingBindings, ctx: ExecutionContext, region: GameRecordsRegion, rows: ArenaRankingRowDto[]) {
-  const ids = rows.flatMap((row) => row.profileId ?? []);
+export async function attachProfileCards(env: ArenaRankingBindings, ctx: ExecutionContext, region: GameRecordsRegion,
+  rows: ArenaRankingRowDto[], arenaSeasonId?: string) {
+  const ids = [...new Set(rows.flatMap((row) => row.profileId ?? []))];
   const players = await readOfficialPlayers(env, region, ids);
+  const expired = new Map<string, number>(), now = Date.now();
   for (const row of rows) {
-    const profile = row.profileId ? players.get(row.profileId)?.profile : null;
-    if (profile) row.profileCard = playerCard(region, row.profileId!, profile.profile_card);
+    if (!row.profileId) continue;
+    const record = players.get(row.profileId);
+    if (record?.profile) row.profileCard = playerCard(region, row.profileId, record.profile.profile_card);
+    if (arenaSeasonId && record) {
+      const depth = row.rank - 1;
+      const maxAge = CARD_REFRESH_HEAD_MS * (1 + 3 * depth / (depth + OFFICIAL_RANKING_DEPTH_SCALE));
+      if (now - record.observedAtMs >= maxAge) expired.set(row.profileId, record.observedAtMs);
+    }
   }
   const missing = ids.filter((id) => !players.has(id)).slice(0, CARD_DEMAND);
-  if (missing.length)
-    ctx.waitUntil(Promise.resolve(collectorFor(env, region)?.requestDemand(region, "player", missing)).catch(() => undefined));
+  const refresh = arenaSeasonId && expired.size
+    ? { seasonId: arenaSeasonId, profiles: [...expired].sort((left, right) => left[1] - right[1])
+      .slice(0, OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES).map(([id, observedAtMs]) => ({ id, observedAtMs })) }
+    : undefined;
+  if (missing.length || refresh)
+    ctx.waitUntil(Promise.resolve(collectorFor(env, region)?.requestDemand(region, "player", missing, refresh)).catch(() => undefined));
 }
 
 async function ranking(env: ArenaRankingBindings, ctx: ExecutionContext, region: GameRecordsRegion, seasonId: string,
@@ -163,7 +177,7 @@ async function ranking(env: ArenaRankingBindings, ctx: ExecutionContext, region:
     position = until + 1;
   }
   if (position <= stop) return pending([Math.floor((position - 1) / WINDOW) * WINDOW + 1]);
-  await attachProfileCards(env, ctx, region, rows);
+  await attachProfileCards(env, ctx, region, rows, seasonId);
   const now = Date.now();
   // A stale window is still shown while a run brought forward refreshes it.
   if (staleAt(observedAtMs, now, 1_200_000))

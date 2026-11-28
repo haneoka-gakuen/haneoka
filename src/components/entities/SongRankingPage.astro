@@ -38,6 +38,7 @@ const seoDescriptionValues = Object.fromEntries(
 ---
 
 <Base
+  publication={page.published ? {} : { __publicationPending: true }}
   locale={locale}
   route={page.route}
   canonicalRoute={canonicalHref}
