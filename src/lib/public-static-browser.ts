@@ -689,8 +689,11 @@ export function preparePageData(): Promise<boolean> {
   if (descriptor?.functional) {
     document.documentElement.dataset.contentVisibilityPending = "1";
     if (!INDEXER.test(navigator.userAgent)) void ensureContentVisibility(true);
-    preparation = { body, promise: Promise.resolve(false), settled: true };
-    return preparation.promise;
+    // Tool data that left out unlisted entries is opened in place for readers allowed to see them.
+    if (!descriptor.unreleased) {
+      preparation = { body, promise: Promise.resolve(false), settled: true };
+      return preparation.promise;
+    }
   }
   const eligible =
     descriptor?.unreleased &&
@@ -800,7 +803,7 @@ function decide(reason: Reason): void {
         document.querySelector<HTMLElement & { requestUpdate(): void }>("team-builder")?.requestUpdate();
       });
     }
-    return;
+    if (!descriptor.unreleased) return;
   }
   if (!descriptor?.unreleased || INDEXER.test(navigator.userAgent)) return;
   const fresh = published(descriptor);

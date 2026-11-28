@@ -289,7 +289,8 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
   const calculating = host.taskKind === "evaluation" || host.taskKind === "suggestion";
   const showSkipScore = host.settings.manualScoreMode !== "gekiso";
   const showLiveScore = stale ? resultSettings(host, manualResultHit(firstResult)).goal !== "gekiso" : showSkipScore;
-  const { eventId, manualChallengeRules } = host.settings;
+  const { eventId } = host.settings;
+  const manualChallengeRules = host.classicLayout && host.settings.manualChallengeRules;
   const challengeSongIds = showSkipScore && manualChallengeRules && eventId !== null
     ? catalog.challengeSongs(eventId).map((row) => row.liveMusicId)
     : undefined;
@@ -558,14 +559,14 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               ${
               showSkipScore
                 ? html`
-                    <label class="tb-check">
+                    ${host.classicLayout ? html`<label class="tb-check">
                       <md-checkbox
                         touch-target="wrapper"
                         .checked=${live(host.settings.manualChallengeRules)}
                         @change=${(event: Event) => host.updateSettings({ manualChallengeRules: (event.target as HTMLInputElement).checked })}
                       ></md-checkbox>
                       <span>${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}</span>
-                    </label>
+                    </label>` : nothing}
                     ${manualChallengeRules ? html`
                       ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}
                       ${eventSection(host, host.searchSettings, { manageInHeading: true })}
@@ -588,7 +589,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               <button
                 class="button tb-run__button"
                 type="button"
-                ?disabled=${!calculating && (!manualReady(host) || duplicate || !host.manualGoal().songs.length || host.running || (showSkipScore && host.settings.manualChallengeRules && host.settings.eventId === null))}
+                ?disabled=${!calculating && (!manualReady(host) || duplicate || !host.manualGoal().songs.length || host.running || (showSkipScore && manualChallengeRules && host.settings.eventId === null))}
                 @click=${() => (calculating ? host.cancel() : void evaluate(host))}
               >
                 ${calculating ? icon("close", 18) : icon("calculate", 18)}${calculating ? host.common("common.actions.cancel", "Cancel") : host.t("evaluateTeam", "Evaluate on the chosen songs")}

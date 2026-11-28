@@ -1055,7 +1055,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           : nothing
       }
       ${
-        host.tab === "build" && s.goal !== "plan"
+        host.tab === "build" && host.classicLayout && s.goal !== "plan"
           ? html`
               <section class="surface stack">
                 ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}

@@ -389,6 +389,48 @@
   .tb-header {
     min-width: 0;
   }
+  /* Section tabs and the section's page switch share one line; narrow windows put the switch under the tabs. */
+  .tb-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    container-type: inline-size;
+    box-shadow: inset 0 -1px 0 var(--md-sys-color-outline-variant);
+  }
+  .tb-nav > .tab-scroll,
+  .tb-nav > .tabs {
+    flex: 0 1 auto;
+    min-width: 0;
+    box-shadow: none;
+  }
+  .tb-nav .tb-sections {
+    box-shadow: none;
+  }
+  .tb-subnav {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-block: 4px;
+  }
+  .tb-subnav .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  @container (max-width: 720px) {
+    .tb-subnav {
+      flex-basis: 100%;
+    }
+    .tb-subnav .segmented {
+      width: 100%;
+    }
+    .tb-subnav .segmented > button {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: 8px;
+    }
+  }
   .tb-tabs .tab {
     padding-inline: 12px;
   }

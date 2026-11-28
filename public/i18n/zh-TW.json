@@ -3042,7 +3042,9 @@
         "challenge": "挑戰曲衝榜",
         "rewards": "刷取推薦",
         "teams": "已儲存隊伍",
-        "resume": "回到剛才的任務"
+        "resume": "回到剛才的任務",
+        "findShort": "找隊伍",
+        "songsShort": "選樂曲"
       },
       "tabBuild": "組隊",
       "tabBox": "我的卡牌",

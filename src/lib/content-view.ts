@@ -244,6 +244,36 @@ export interface FilteredContent {
   changed: boolean;
 }
 export type ContentPublicationsByServer = Record<string, Record<string, Record<string, unknown>>>;
+const TEAM_ROWS = [["members", "cards"], ["snapshots", "support-cards"], ["events", "events"]] as const;
+
+/**
+ * Team data keeps every listed card's native values so the engine can still
+ * score preview cards in the browser. Entries the view may not list at all
+ * leave the payload here, before it reaches the reader.
+ */
+function teamBuilderContent(value: Record<string, unknown>, view: ContentView, omitted?: ContentReference[]): FilteredContent {
+  if (value.schema === "haneoka-team-builder-page-v1") {
+    if (!Array.isArray(value.sources)) return { value, changed: false };
+    const results = value.sources.map((source) => object(source) ? teamBuilderContent(source, view, omitted) : { value: source, changed: false });
+    return results.some((result) => result.changed)
+      ? { value: { ...value, sources: results.map((result) => result.value) }, changed: true }
+      : { value, changed: false };
+  }
+  let output: Record<string, unknown> | undefined;
+  for (const [field, kind] of TEAM_ROWS) {
+    const rows = value[field];
+    if (!object(rows)) continue;
+    const kept = Object.entries(rows).filter(([id, row]) => {
+      if (!object(row) || (kind === "events" && row.kind === "planner-event")) return true;
+      if (contentListing(view, kind, row, id) !== "hidden") return true;
+      omitted?.push(contentReference(kind, row, id));
+      return false;
+    });
+    if (kept.length !== Object.keys(rows).length) (output ??= { ...value })[field] = Object.fromEntries(kept);
+  }
+  return output ? { value: output, changed: true } : { value, changed: false };
+}
+
 export function filterContentData(
   value: unknown,
   view: ContentView,
@@ -254,7 +284,7 @@ export function filterContentData(
   omitted?: ContentReference[],
 ): FilteredContent {
   if (object(value) && (value.schema === "haneoka-team-builder-page-v1" || value.schema === "haneoka-team-builder-data-v1"))
-    return { value, changed: false };
+    return teamBuilderContent(value, view, omitted);
   const sourceServer = (node: Record<string, unknown>, inherited?: string): string | undefined => {
     const identity = object(node.identity) ? node.identity : undefined;
     return typeof identity?.server === "string" ? identity.server : typeof node.server === "string" ? node.server : inherited;
@@ -341,7 +371,11 @@ export function filterContentData(
         return result === drop ? [] : [result];
       });
     let input = node as Record<string, unknown>;
-    if (input.schema === "haneoka-team-builder-page-v1" || input.schema === "haneoka-team-builder-data-v1") return input;
+    if (input.schema === "haneoka-team-builder-page-v1" || input.schema === "haneoka-team-builder-data-v1") {
+      const team = teamBuilderContent(input, view, omitted);
+      if (team.changed) changed = true;
+      return team.value;
+    }
     const server = sourceServer(input,
       publicationsByServer && key && Object.hasOwn(publicationsByServer, key) ? key : inheritedServer);
     if (object(input.value) && typeof input.id === "string" && row) {

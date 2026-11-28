@@ -3042,7 +3042,9 @@
         "challenge": "挑战曲冲榜",
         "rewards": "刷取推荐",
         "teams": "已保存队伍",
-        "resume": "回到刚才的任务"
+        "resume": "回到刚才的任务",
+        "findShort": "找队伍",
+        "songsShort": "选乐曲"
       },
       "tabBuild": "配队",
       "tabBox": "我的卡牌",

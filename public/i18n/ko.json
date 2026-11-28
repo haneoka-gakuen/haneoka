@@ -3042,7 +3042,9 @@
         "challenge": "챌린지 곡 랭킹",
         "rewards": "이벤트 파밍 추천",
         "teams": "저장한 팀",
-        "resume": "이전 작업으로 돌아가기"
+        "resume": "이전 작업으로 돌아가기",
+        "findShort": "팀 찾기",
+        "songsShort": "곡 선택"
       },
       "tabBuild": "편성",
       "tabBox": "보유 카드",

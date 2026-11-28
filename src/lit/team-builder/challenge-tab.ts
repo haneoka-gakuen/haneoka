@@ -13,6 +13,7 @@ import { countChallengeSongs } from "../../lib/team-builder/challenge-total";
 import { ChallengeTotal, totalControls, totalResults } from "./challenge-total";
 import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { icon } from "../ui/icon";
+import { coverRail } from "../ui/cover-rail";
 
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
   const raw = params.get(name);
@@ -199,11 +200,17 @@ export function renderChallengeTab(host: TeamBuilder) {
             { value: "all", label: host.t("challenge.all", "All challenge songs") }],
           onSelect: value => challenge.select(event!.id, undefined, undefined, value === "all"),
         }) : nothing}
-        ${!total ? choiceField({ type: "select", label: host.t("planChallengeSongs", "Challenge songs"), value: String(track?.id ?? ""),
-          options: [...(track ? [] : [{ value: "", label: (!tracks.length || challenge.wantedChart) ? unavailable : host.t("addSongs", "Choose songs"), disabled: true }]),
-            ...tracks.map(row => ({ value: String(row.id), label: catalog!.songTitle(row.liveMusicId) }))],
-          onSelect: value => challenge.select(event!.id, Number(value)),
-        }) : nothing}
+        ${!total ? tracks.length ? coverRail({
+          locale: host.locale,
+          label: host.t("planChallengeSongs", "Challenge songs"),
+          idPrefix: "tb-challenge-song",
+          selected: track?.id ?? null,
+          onSelect: (id) => challenge.select(event!.id, id),
+          items: tracks.map((row) => {
+            const band = catalog!.bandIcon(catalog!.songBands(row.liveMusicId)[0] ?? 0);
+            return { id: row.id, options: catalog!.songOptions(row.liveMusicId), band: band || undefined };
+          }),
+        }) : html`<span class="tb-results__meta">${unavailable}</span>` : nothing}
         ${total ? totalControls(host) : track ? choiceField({ type: "buttons", label: host.t("difficulty", "Difficulty"), value: String(song?.difficulty),
           options: catalog!.difficultyRows(track.liveMusicId).map(row => ({
             value: String(row.difficulty), label: catalog!.difficultyLabel(track.liveMusicId, Number(row.difficulty)),

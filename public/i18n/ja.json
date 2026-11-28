@@ -3042,7 +3042,9 @@
         "challenge": "チャレンジ楽曲ランキング",
         "rewards": "周回おすすめ",
         "teams": "保存した編成",
-        "resume": "元の作業に戻る"
+        "resume": "元の作業に戻る",
+        "findShort": "編成を探す",
+        "songsShort": "楽曲を選ぶ"
       },
       "tabBuild": "編成",
       "tabBox": "所持カード",

@@ -3042,7 +3042,9 @@
         "challenge": "Challenge song ranking",
         "rewards": "Farming recommendations",
         "teams": "Saved teams",
-        "resume": "Return to task"
+        "resume": "Return to task",
+        "findShort": "Find a team",
+        "songsShort": "Choose songs"
       },
       "tabBuild": "Build",
       "tabBox": "My cards",

@@ -1391,14 +1391,15 @@ export class TeamBuilder extends LitElement {
     if (config) config.scrollTop = saved?.config ?? 0;
     if (focusPanel) this.querySelector<HTMLElement>(".tb-tabpanel")?.focus({ preventScroll: true });
   }
-  renderBuildMode() {
+  renderBuildMode(compact = false) {
     const current = this.tab === "live" ? "automatic" : this.buildMode;
     return segmented({
       label: this.t("buildMode", "Team building"),
       value: current,
+      ...(compact ? { grow: false } : {}),
       options: [
-        { value: "automatic", label: this.t("automaticTeam", "Find a team"), icon: "auto_awesome" },
-        { value: "manual", label: this.t("manualTeam", "Build a team by hand"), icon: "edit_square" },
+        { value: "automatic", label: this.t("automaticTeam", "Find a team"), ...(compact ? {} : { icon: "auto_awesome" }) },
+        { value: "manual", label: this.t("manualTeam", "Build a team by hand"), ...(compact ? {} : { icon: "edit_square" }) },
       ],
       onSelect: (mode) => {
         if (mode === current) return;
@@ -1416,18 +1417,6 @@ export class TeamBuilder extends LitElement {
         this.requestUpdate();
         void this.restoreScroll();
       },
-    });
-  }
-  /** GEKISO Live: find a team for songs, or songs for a team; the same place as Free build's mode. */
-  renderLiveMode() {
-    return segmented({
-      label: this.t("nav.live", "GEKISO Live"),
-      value: this.tab === "song-comparison" ? "song-comparison" : "live",
-      options: [
-        { value: "live", label: this.t("automaticTeam", "Find a team"), icon: "auto_awesome" },
-        { value: "song-comparison", label: this.t("nav.pickSong", "Choose songs for a team"), icon: "queue_music" },
-      ],
-      onSelect: (tab) => this.setTab(tab as Tab, { keepPanel: true }),
     });
   }
   setTab(tab: Tab, { focusPanel = true, writeHistory = true, keepPanel = false } = {}) {
@@ -1634,7 +1623,7 @@ export class TeamBuilder extends LitElement {
   }
   manualGoal(): Extract<Goal, { kind: "score" | "gekiso" }> {
     const s = this.compatibleSettings(
-      { ...this.settings, challengeRules: this.settings.manualChallengeRules },
+      { ...this.settings, challengeRules: this.classicLayout && this.settings.manualChallengeRules },
       this.settings.manualScoreMode,
     );
     if (this.settings.manualScoreMode === "gekiso")
@@ -1705,11 +1694,13 @@ export class TeamBuilder extends LitElement {
           ? farmingSettings(this.settings)
           : this.settings;
     if (this.tab === "teams" || (this.tab === "build" && this.buildMode === "manual"))
-      return { ...settings, goal: settings.manualScoreMode, challengeRules: settings.manualChallengeRules };
+      return { ...settings, goal: settings.manualScoreMode, challengeRules: this.classicLayout && settings.manualChallengeRules };
     return this.tab === "pt" ? { ...settings, goal: settings.rewardMode === "plan" ? "plan" : "event" } : settings;
   }
   get searchSettings(): BuildSettings {
-    return this.compatibleSettings(this.workspaceSettings);
+    const settings = this.compatibleSettings(this.workspaceSettings);
+    // Event challenge scoring lives in its own workspace; Free build scores ordinary lives.
+    return this.tab === "build" && !this.classicLayout && settings.challengeRules ? { ...settings, challengeRules: false } : settings;
   }
   get settlementMaster() {
     const s = this.searchSettings;
@@ -2793,16 +2784,32 @@ export class TeamBuilder extends LitElement {
         id => id === current ? this.tab : id === "build" ? this.classicBuildTab : id)}
         ${current === "pt" ? eventTabs() : nothing}${returnToTask}`;
     }
-    const room = this.t("nav.live", "GEKISO Live");
     return html`
-      ${row(groups, section, this.t("title", "Team builder"), id => this.sectionTabs.get(id) ?? id, true)}
-      ${section === "live" ? row([[this.roomTab, room], ["room", this.t("onlineRoom.title", "Co-op room")], ["arena", this.t("arena.tab", "GEKISO Arena")]],
-        this.tab === "arena" || this.tab === "room" ? this.tab : this.roomTab, label) : nothing}
-      ${section === "challenge" ? eventTabs() : nothing}
-      ${section === "box" ? row([["box", this.t("tabBox", "My cards")],
-        ["account", this.t("tabAccount", "Account bonuses")], ["teams", this.t("nav.teams", "Saved teams")]], this.tab, label) : nothing}
+      <div class="tb-nav">
+        ${row(groups, section, this.t("title", "Team builder"), id => this.sectionTabs.get(id) ?? id, true)}
+        <div class="tb-subnav">${this.renderSubnav(section)}</div>
+      </div>
       ${returnToTask}
     `;
+  }
+  /** Each section's pages, and Free build's two ways to build, as one compact switch beside the section tabs. */
+  private renderSubnav(section: Tab) {
+    const pages: Partial<Record<Tab, readonly (readonly [Tab, string])[]>> = {
+      live: [["live", this.t("nav.findShort", "Find a team")], ["song-comparison", this.t("nav.songsShort", "Choose songs")],
+        ["room", this.t("onlineRoom.title", "Co-op room")], ["arena", this.t("arena.tab", "GEKISO Arena")]],
+      challenge: [["challenge", this.t("nav.challenge", "Challenge song ranking")], ["pt", this.t("nav.rewards", "Farming recommendations")]],
+      box: [["box", this.t("tabBox", "My cards")], ["account", this.t("tabAccount", "Account bonuses")], ["teams", this.t("nav.teams", "Saved teams")]],
+    };
+    if (section === "build") return this.renderBuildMode(true);
+    const options = pages[section];
+    if (!options) return nothing;
+    return segmented({
+      label: this.t("title", "Team builder"),
+      value: this.tab,
+      grow: false,
+      options: options.map(([value, label]) => ({ value, label })),
+      onSelect: (tab) => this.setTab(tab as Tab),
+    });
   }
   /** Register the team builder actions and card search with the shared app bar. */
   private syncAppBar() {
