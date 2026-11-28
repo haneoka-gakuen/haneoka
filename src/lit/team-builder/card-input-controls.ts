@@ -45,7 +45,7 @@ export function cardScopeControl(
       ...(manual ? { manualFullGrowth: value === "all-max" } : {}),
     }),
   };
-  return choiceField({ type: "select", ...control });
+  return manual || !host.classicLayout ? choiceField({ type: "select", ...control }) : segmented(control);
 }
 
 export function unknownGrowthControl(host: TeamBuilder, value: UnknownPolicy, change: (value: UnknownPolicy) => void) {

@@ -3033,8 +3033,8 @@
       "nav": {
         "switchClassic": "이전 화면으로 전환",
         "switchModern": "새 화면으로 전환",
-        "free": "자유 편성",
-        "gekiso": "격주",
+        "free": "프리 라이브",
+        "gekiso": "격주 라이브",
         "event": "이벤트",
         "profile": "내 자료",
         "live": "격주 라이브",
@@ -4197,7 +4197,8 @@
         "manageEvents": "이벤트 관리",
         "manageCards": "가상 카드 관리",
         "bonusDetails": "보너스 수치 및 조건"
-      }
+      },
+      "gekisoRequirements": "편성 조건"
     },
     "calendar": {
       "title": "달력",

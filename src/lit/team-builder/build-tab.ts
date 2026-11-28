@@ -139,6 +139,26 @@ export function missionMembersControl(host: TeamBuilder): TemplateResult {
   </div>`;
 }
 
+/** Optional team requirements for GEKISO searches, folded until opened; the count shows how many apply. */
+export function gekisoRequirements(host: TeamBuilder): TemplateResult {
+  const s = host.searchSettings;
+  const active = s.minMissionMembers.filter((count) => count > 0).length +
+    Number(host.hasComboSongs() && s.minComboBonus > 1) +
+    Number(host.hasMission("JustCount", s.songs) && s.justWindowMode !== "off");
+  return accordion({
+    id: "tb-gekiso-requirements",
+    label: host.t("gekisoRequirements", "Team requirements"),
+    expanded: host.expanded.has("gekiso-requirements"),
+    metadata: active ? String(active) : undefined,
+    onExpandedChange: (open) => {
+      if (open) host.expanded.add("gekiso-requirements");
+      else host.expanded.delete("gekiso-requirements");
+      host.requestUpdate();
+    },
+    content: html`<div class="stack">${missionMembersControl(host)}${comboBonusControl(host)}${justWindowControl(host)}</div>`,
+  });
+}
+
 export function gekisoSamplingAdvanced(host: TeamBuilder): TemplateResult | typeof nothing {
   const s = host.searchSettings;
   if (s.arena?.objective === "sections") return accordion({ id: "tb-section-sampling", label: host.t("arena.sections.sampling", "Random sampling"),
@@ -800,11 +820,6 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
           : nothing
       }
       ${
-        s.scope === "box" && (!activity || s.rewardMode === "plan")
-          ? unknownGrowthControl(host, s.unknownPolicy, unknownPolicy => set({ unknownPolicy }))
-          : nothing
-      }
-      ${
         activity && s.rewardMode !== "plan" && s.scope === "box"
           ? html`
               ${recordedGrowthControl(host, farmingConditions(s.farming).requireGrowth ? "required" : s.unknownPolicy,
@@ -812,6 +827,8 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
             `
           : nothing
       }
+      ${host.classicLayout && s.scope === "box" && (!activity || s.rewardMode === "plan")
+        ? unknownGrowthControl(host, s.unknownPolicy, unknownPolicy => set({ unknownPolicy })) : nothing}
       <div class="row row--between tb-input-summary">
         <span class="tb-results__meta">
           ${host.t("candidateSummary", "{members} member cards / {snaps} Snapshots", { members: cards.members.length, snaps: cards.snaps.length })}${required ? ` / ${host.t("requiredCount", "{count} fixed", { count: required })}` : ""}
@@ -842,7 +859,9 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
         label: host.t("candidates", "Cards and limits"),
         metadata: s.scope === "theoretical" && (s.theoreticalExcluded.members.length || s.theoreticalExcluded.snaps.length)
           ? host.t("excludedCount", "{count} excluded", { count: s.theoreticalExcluded.members.length + s.theoreticalExcluded.snaps.length }) : undefined,
-        content: activity ? ptField(host, "constraints", content) : content,
+        content: html`${!host.classicLayout && s.scope === "box" && (!activity || s.rewardMode === "plan")
+          ? unknownGrowthControl(host, s.unknownPolicy, unknownPolicy => set({ unknownPolicy })) : nothing}
+          ${activity ? ptField(host, "constraints", content) : content}`,
         expanded: host.expanded.has("candidates"),
         onExpandedChange: (expanded) => {
           if (expanded) host.expanded.add("candidates");
@@ -953,6 +972,22 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
     s.goal === "plan" ||
     (s.goal === "event" && s.route !== "skip") ||
     (s.goal === "power" && s.powerSong);
+  const songsSection = () => html`${needsSongs
+          ? html`
+              <section class="surface stack">
+                ${sectionHeading({ icon: "library_music", label: challenge ? host.t("planChallengeSongs", "Challenge songs") : s.goal === "plan" ? host.t("planNormalSongs", "Normal-live songs") : host.t("songs", "Songs"), count: s.songs.length || undefined })}
+                ${songList(host, s.goal === "power" ? s.songs : host.settings.songs, (songs) => set({ songs }),
+                  s.goal === "power", allowedSongIds, "tb-songs", undefined, {
+                    challengeEventId: challenge ? s.eventId ?? undefined : undefined,
+                    poolAction: challenge && !s.manualEventEnabled
+                      ? useChallengeSongsButton(host, challengeSongs, (songs) => set({ songs: s.goal === "power" ? songs.slice(0, 1) : songs }), s.goal === "power")
+                      : nothing,
+                  })}
+                ${multiSongControl(host)}
+              ${songRulesControl(host)}
+              </section>
+            `
+          : nothing}`;
   return toolLayout(
     host,
     () => html`
@@ -962,9 +997,33 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           ? html`
               <section class="surface stack">
                 ${sectionHeading({ icon: "flag", label: host.t("goal", "Goal") })}
-                ${host.tab === "build" || host.classicLayout ? segmented({
+                ${host.classicLayout ? html`<div
+                  class="cluster tb-goals"
+                  role="radiogroup"
+                  aria-label=${host.t("goal", "Goal")}
+                  @keydown=${rovingKeydown(
+                    goals.map(({ id }) => id as GoalKind),
+                    s.goal,
+                    selectGoal,
+                  )}
+                >
+                  ${goals.map(
+                    ({ id, icon: name }) => html`
+                      <button
+                        class="chip"
+                        type="button"
+                        role="radio"
+                        aria-checked=${String(s.goal === id)}
+                        tabindex=${s.goal === id ? "0" : "-1"}
+                        @click=${() => selectGoal(id)}
+                      >
+                        ${icon(s.goal === id ? "check" : name, 18)}<span class="chip__label">${goalText(host, id)}</span>
+                      </button>
+                    `,
+                  )}
+                </div>` : host.tab === "build" ? segmented({
                   label: host.t("goal", "Goal"),
-                  value: s.goal === "gekiso" && !host.classicLayout ? "score" : s.goal,
+                  value: s.goal === "gekiso" ? "score" : s.goal,
                   grow: true,
                   options: goals.map(({ id }) => ({ value: id as GoalKind, label: goalText(host, id) })),
                   onSelect: (goal) => selectGoal(goal as GoalKind),
@@ -1002,7 +1061,9 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                 ${
                   s.goal === "gekiso"
                     ? html`
-                        ${missionMembersControl(host)} ${skillRoleControls(host)} ${comboBonusControl(host)} ${justWindowControl(host)} ${placementControl(host)}
+                        ${host.classicLayout
+                          ? html`${missionMembersControl(host)} ${skillRoleControls(host)} ${comboBonusControl(host)} ${justWindowControl(host)} ${placementControl(host)}`
+                          : html`${placementControl(host)} ${gekisoRequirements(host)} ${skillRoleControls(host)}`}
                       `
                     : nothing
                 }
@@ -1036,24 +1097,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
             `
           : nothing
       }
-      ${
-        needsSongs
-          ? html`
-              <section class="surface stack">
-                ${sectionHeading({ icon: "library_music", label: challenge ? host.t("planChallengeSongs", "Challenge songs") : s.goal === "plan" ? host.t("planNormalSongs", "Normal-live songs") : host.t("songs", "Songs"), count: s.songs.length || undefined })}
-                ${songList(host, s.goal === "power" ? s.songs : host.settings.songs, (songs) => set({ songs }),
-                  s.goal === "power", allowedSongIds, "tb-songs", undefined, {
-                    challengeEventId: challenge ? s.eventId ?? undefined : undefined,
-                    poolAction: challenge && !s.manualEventEnabled
-                      ? useChallengeSongsButton(host, challengeSongs, (songs) => set({ songs: s.goal === "power" ? songs.slice(0, 1) : songs }), s.goal === "power")
-                      : nothing,
-                  })}
-                ${multiSongControl(host)}
-              ${songRulesControl(host)}
-              </section>
-            `
-          : nothing
-      }
+      ${host.classicLayout ? nothing : songsSection()}
       ${
         host.tab === "build" && host.classicLayout && s.goal !== "plan"
           ? html`
@@ -1112,6 +1156,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           : nothing
       }
       ${renderCandidates(host)}
+      ${host.classicLayout ? songsSection() : nothing}
     `,
     renderBuildRun(host),
     renderResults(host),

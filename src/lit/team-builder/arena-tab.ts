@@ -23,8 +23,9 @@ import { multiSongSettings, songRuleFields, songRuleSummary } from "./song-rules
 import { toolLayout } from "./tool-layout";
 import { choiceField, sectionHeading } from "./catalog";
 import {
-  comboBonusControl,
+  gekisoRequirements,
   missionMembersControl,
+  comboBonusControl,
   justWindowControl,
   gekisoSamplingAdvanced,
   playConditions,
@@ -371,7 +372,9 @@ export function renderArenaTab(host: TeamBuilder) {
                 </div>
               `
         }
-        ${missionMembersControl(host)}${skillRoleControls(host)}${comboBonusControl(host)}${justWindowControl(host)}${gekisoSamplingAdvanced(host)}
+        ${host.classicLayout
+          ? html`${missionMembersControl(host)}${skillRoleControls(host)}${comboBonusControl(host)}${justWindowControl(host)}`
+          : html`${gekisoRequirements(host)}${skillRoleControls(host)}`}${gekisoSamplingAdvanced(host)}
       </section>
       ${renderCandidates(host)}
       <section class="surface stack">

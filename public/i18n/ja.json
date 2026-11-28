@@ -2161,7 +2161,7 @@
       "performanceLive2d": "Live2D演出",
       "performanceUnavailable": "ライブ演出を読み込めません",
       "lightweightMode": "軽量モード",
-      "gekisouEffectMode": "激奏エフェクト",
+      "gekisouEffectMode": "撃奏エフェクト",
       "gekisouEffectOff": "オフ",
       "gekisouEffectLight": "軽量",
       "gekisouEffectStandard": "標準",
@@ -3033,11 +3033,11 @@
       "nav": {
         "switchClassic": "旧表示に切り替え",
         "switchModern": "新表示に切り替え",
-        "free": "自由編成",
-        "gekiso": "激奏",
+        "free": "フリーライブ",
+        "gekiso": "撃奏ライブ",
         "event": "イベント",
         "profile": "マイデータ",
-        "live": "激奏ライブ",
+        "live": "撃奏ライブ",
         "pickSong": "この編成で選曲",
         "challenge": "チャレンジ楽曲ランキング",
         "rewards": "周回おすすめ",
@@ -3742,7 +3742,7 @@
       "farm": {
         "rewardConditions": "イベント報酬の条件　ALL PERFECT・各区間1位",
         "replaceCharts": "このイベントで使用できる譜面を選択",
-        "tuneTeam": "この編成で激奏を調整",
+        "tuneTeam": "この編成で撃奏を調整",
         "teamRewards": "この編成のイベント報酬を見る",
         "fixedTeam": "固定編成",
         "releaseTeam": "所持カードから選ぶ",
@@ -4197,7 +4197,8 @@
         "manageEvents": "イベント管理",
         "manageCards": "仮想カード管理",
         "bonusDetails": "ボーナスの数値と条件"
-      }
+      },
+      "gekisoRequirements": "編成条件"
     },
     "calendar": {
       "title": "カレンダー",
@@ -6409,13 +6410,13 @@
         {
           "eyebrow": "楽曲と譜面",
           "title": "譜面を知ってから、挑もう。",
-          "body": "譜面プレビューとプレイヤー、難易度推定、激奏区間、ランキング。Sonolus でそのまま遊べます。",
+          "body": "譜面プレビューとプレイヤー、難易度推定、撃奏区間、ランキング。Sonolus でそのまま遊べます。",
           "cta": "楽曲を見る"
         },
         {
           "eyebrow": "編成ツール",
           "title": "最強の編成を、数秒で。",
-          "body": "ゲームクライアントと同じ計算式で総合力とスコアを正確に算出。最高スコア、激奏、イベント報酬、リソース計画に対応し、所持カードはアップロードやスクリーンショット認識で取り込み、端末間で同期します。",
+          "body": "ゲームクライアントと同じ計算式で総合力とスコアを正確に算出。最高スコア、撃奏、イベント報酬、リソース計画に対応し、所持カードはアップロードやスクリーンショット認識で取り込み、端末間で同期します。",
           "cta": "編成をはじめる"
         },
         {

@@ -3033,8 +3033,8 @@
       "nav": {
         "switchClassic": "切回旧版界面",
         "switchModern": "切换到新版界面",
-        "free": "自由配队",
-        "gekiso": "激奏",
+        "free": "自由演出",
+        "gekiso": "激奏演出",
         "event": "活动",
         "profile": "我的资料",
         "live": "激奏演出",
@@ -4197,7 +4197,8 @@
         "manageEvents": "管理活动",
         "manageCards": "管理假想卡牌",
         "bonusDetails": "加成数值与条件"
-      }
+      },
+      "gekisoRequirements": "队伍要求"
     },
     "calendar": {
       "title": "日历",

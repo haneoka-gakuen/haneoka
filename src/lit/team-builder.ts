@@ -69,7 +69,6 @@ import { clearAppBarActions, setAppBarActions, setAppBarSearch } from "../lib/ap
 import { modal } from "./ui/modal";
 import { LazyImages } from "./ui/lazy-images";
 import { icon } from "./ui/icon";
-import { actionMenu } from "./ui/action-menu";
 import {
   type BoxFilters,
   type BuildSettings,
@@ -130,7 +129,7 @@ import {
 import { setGameToolAccountAction } from "./game-tool-account-picker";
 
 const sectionFor = {
-  build: "build", live: "live", "song-comparison": "live", arena: "live", room: "live",
+  build: "build", arena: "arena", live: "live", "song-comparison": "live", room: "live",
   challenge: "challenge", pt: "challenge", box: "box", account: "box", teams: "box",
 } as const satisfies Record<Tab, Tab>;
 
@@ -2236,6 +2235,11 @@ export class TeamBuilder extends LitElement {
     return issues;
   }
   async focusInput(field: string) {
+    if (["tb-mission-members", "tb-combo", "tb-just-window", "tb-just-coverage"].includes(field) && this.tab !== "pt") {
+      this.expanded.add("gekiso-requirements");
+      this.requestUpdate();
+      await this.updateComplete;
+    }
     if (field === "tb-min-bonus" || field === "tb-candidates-trigger") {
       this.expanded.add("candidates");
       this.requestUpdate();
@@ -2746,7 +2750,8 @@ export class TeamBuilder extends LitElement {
   private renderTabs(): TemplateResult {
     const section = sectionFor[this.tab];
     const groups = [
-      ["build", this.t("nav.free", "Free build")], ["live", this.t("nav.gekiso", "GEKISO")],
+      ["build", this.t("nav.free", "Free LIVE")], ["arena", this.t("arena.tab", "GEKISO Arena")],
+      ["live", this.t("nav.gekiso", "GEKISO LIVE")],
       ["challenge", this.t("nav.event", "Event")], ["box", this.t("nav.profile", "My profile")],
     ] as const;
     const label = groups.find(([id]) => id === section)![1];
@@ -2773,7 +2778,6 @@ export class TeamBuilder extends LitElement {
       const classic = [
         ["build", this.t("tabBuild", "Build"), icon("groups", 20)],
         ["arena", this.t("arena.tab", "GEKISO Arena"), icon("swords", 20)],
-        ["room", this.t("onlineRoom.title", "Co-op room"), icon("groups", 20)],
         ["song-comparison", this.t("sc.tab", "GEKISO songs"), icon("music_note", 20)],
         ["pt", this.t("pt.tab", "Event rewards"), icon("emoji_events", 20)],
         ["box", this.t("tabBox", "My cards"), icon("style", 20), this.view!.members.size + this.view!.snaps.size],
@@ -2796,7 +2800,7 @@ export class TeamBuilder extends LitElement {
   private renderSubnav(section: Tab) {
     const pages: Partial<Record<Tab, readonly (readonly [Tab, string])[]>> = {
       live: [["live", this.t("nav.findShort", "Find a team")], ["song-comparison", this.t("nav.songsShort", "Choose songs")],
-        ["room", this.t("onlineRoom.title", "Co-op room")], ["arena", this.t("arena.tab", "GEKISO Arena")]],
+        ["room", this.t("onlineRoom.title", "Co-op room")]],
       challenge: [["challenge", this.t("nav.challenge", "Challenge song ranking")], ["pt", this.t("nav.rewards", "Farming recommendations")]],
       box: [["box", this.t("tabBox", "My cards")], ["account", this.t("tabAccount", "Account bonuses")], ["teams", this.t("nav.teams", "Saved teams")]],
     };
@@ -2874,31 +2878,21 @@ export class TeamBuilder extends LitElement {
       this,
       SYNC_OWNER,
       html`
-        ${actionMenu({
-          id: "tb-more",
-          label: html`${icon("more_vert", 24)}<span class="sr-only">${this.common("common.actions.moreActions", "More")}</span>`,
-          items: [
-            {
-              label: this.classicLayout ? this.t("nav.switchModern", "Switch to new layout") : this.t("nav.switchClassic", "Switch to classic layout"),
-              icon: "view_quilt",
-              run: () => {
-                this.classicLayout = !this.classicLayout;
-                try {
-                  localStorage.setItem(LAYOUT_KEY, this.classicLayout ? "classic" : "modern");
-                } catch { /* The switch still applies to this visit. */ }
-                this.requestUpdate();
-              },
-            },
-            {
-              label: this.t("resetOptions", "Restore default settings"),
-              icon: "restart_alt",
-              disabled: !this.view,
-              run: () => {
-                this.confirmReset = true;
-                this.requestUpdate();
-              },
-            },
-          ],
+        <button class="button button--text" type="button" data-tb-layout-switch @click=${() => {
+          this.classicLayout = !this.classicLayout;
+          try {
+            localStorage.setItem(LAYOUT_KEY, this.classicLayout ? "classic" : "modern");
+          } catch { /* The switch still applies to this visit. */ }
+          this.requestUpdate();
+        }}>${this.classicLayout ? this.t("nav.switchModern", "Switch to new layout") : this.t("nav.switchClassic", "Switch to classic layout")}</button>
+        ${iconButton({
+          icon: "restart_alt",
+          label: this.t("resetOptions", "Restore default settings"),
+          disabled: !this.view,
+          onClick: () => {
+            this.confirmReset = true;
+            this.requestUpdate();
+          },
         })}
         <span class=${`tb-sync tb-sync--${status}`} ?data-app-bar-keep=${this.tab !== "box" || !signedOut}>
           ${
@@ -3005,7 +2999,7 @@ export class TeamBuilder extends LitElement {
                   ? renderSongComparisonTab(this)
                   : renderTeamsTab(this);
     return html`
-      <div class=${`team-builder tb${this.tab === "box" && this.boxQuickEntry ? " tb--quick-entry" : ""}`}>
+      <div class=${`team-builder tb${this.classicLayout ? " tb--classic" : ""}${this.tab === "box" && this.boxQuickEntry ? " tb--quick-entry" : ""}`}>
         <header class="tb-header">${this.renderTabs()}</header>
         <section
           id="tb-panel"

@@ -370,6 +370,9 @@
     display: block;
     min-width: 0;
   }
+  .team-builder.tb.tb--classic {
+    --tb-config-width: clamp(340px, 30vw, 400px);
+  }
   .team-builder.tb {
     --tb-config-width: clamp(360px, 32vw, 420px);
     display: grid;
@@ -1158,8 +1161,27 @@
     justify-content: center;
     gap: 0;
   }
-  .tb-slot__leader[aria-pressed="true"] {
+  .tb-slot__tools:not(.tb-slot__tools--classic) .tb-slot__leader[aria-pressed="true"] {
     color: var(--md-sys-color-primary);
+  }
+  .tb-slot__tools--classic {
+    display: grid;
+    justify-content: normal;
+    gap: 2px;
+  }
+  .tb-slot__tools--classic > :is(.chip, .button) {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    gap: 4px;
+    padding-inline: 4px;
+    font-size: var(--md-sys-typescale-label-medium-size);
+  }
+  .tb-slot__tools--classic .chip__label,
+  .tb-slot__tools--classic .button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   @media (max-width: 599px) {
     .tb-formation {
@@ -1168,9 +1190,15 @@
     .tb-formation--edit .tb-slot {
       padding: 2px;
     }
-    .tb-slot__tools {
+    .tb-slot__tools:not(.tb-slot__tools--classic) {
       flex-direction: column;
       align-items: center;
+    }
+    .tb-slot__tools--classic .material-icon {
+      display: none;
+    }
+    .tb-slot__tools--classic > :is(.chip, .button) {
+      font-size: var(--md-sys-typescale-label-small-size);
     }
   }
   .tb-suggest {

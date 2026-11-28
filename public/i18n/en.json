@@ -3033,11 +3033,11 @@
       "nav": {
         "switchClassic": "Switch to classic layout",
         "switchModern": "Switch to new layout",
-        "free": "Free build",
-        "gekiso": "GEKISO",
+        "free": "Free LIVE",
+        "gekiso": "GEKISO LIVE",
         "event": "Event",
         "profile": "My profile",
-        "live": "GEKISO Live",
+        "live": "GEKISO LIVE",
         "pickSong": "Choose songs for this team",
         "challenge": "Challenge song ranking",
         "rewards": "Farming recommendations",
@@ -4197,7 +4197,8 @@
         "manageEvents": "Manage events",
         "manageCards": "Manage hypothetical cards",
         "bonusDetails": "Bonus values and conditions"
-      }
+      },
+      "gekisoRequirements": "Team requirements"
     },
     "calendar": {
       "title": "Calendar",
