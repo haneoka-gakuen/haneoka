@@ -1802,16 +1802,18 @@
         "penalty_rate": "{value}%"
       },
       "ranking": {
+        "jump": "Go to rank",
+        "go": "Go",
         "window": "{start}–{end}",
         "top": "Back to top",
         "previous": "Previous 100",
         "next": "Next 100",
         "points": "Arena pt",
         "playerId": "Player ID",
+        "playerSearch": "Player ID or username",
         "searchResults": "Matching players",
         "find": "Find",
-        "notFound": "Not in the top {count}",
-        "findRankOrPlayer": "Rank, player ID or name"
+        "notFound": "Not in the top {count}"
       },
       "resetKept": "Kept"
     },

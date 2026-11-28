@@ -1802,16 +1802,18 @@
         "penalty_rate": "{value}%"
       },
       "ranking": {
+        "jump": "跳轉到名次",
+        "go": "前往",
         "window": "{start}–{end}",
         "top": "回到榜首",
         "previous": "上 100 名",
         "next": "下 100 名",
         "points": "舞台 pt",
         "playerId": "玩家 ID",
+        "playerSearch": "玩家 ID 或使用者名稱",
         "searchResults": "符合的玩家",
         "find": "查詢",
-        "notFound": "前 {count} 名中未找到",
-        "findRankOrPlayer": "排名、玩家 ID 或使用者名稱"
+        "notFound": "前 {count} 名中未找到"
       },
       "resetKept": "保留"
     },

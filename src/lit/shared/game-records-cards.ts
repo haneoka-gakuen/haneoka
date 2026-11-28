@@ -16,6 +16,59 @@ import { cardGrowth } from "./card-growth";
 import { cardGrowthIcons } from "../../lib/ui-marks";
 import { defaultProfileCardUrl } from "../../lib/profile-card-default";
 type RankingEntry = SongRankingRowDto;
+let deckObserver: IntersectionObserver | undefined;
+
+class RankingDeck extends LitElement {
+  static properties = {
+    slots: { type: Number },
+    renderCards: { attribute: false },
+    visible: { state: true },
+  };
+  declare slots: number;
+  declare renderCards?: () => TemplateResult[];
+  declare private visible: boolean;
+
+  constructor() {
+    super();
+    this.slots = 0;
+    this.visible = false;
+  }
+
+  createRenderRoot() { return this; }
+
+  connectedCallback() {
+    super.connectedCallback();
+    if (this.visible) return;
+    if (typeof IntersectionObserver === "undefined") {
+      this.reveal();
+      return;
+    }
+    deckObserver ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) if (entry.isIntersecting) (entry.target as RankingDeck).reveal();
+    }, { rootMargin: "240px 0px" });
+    deckObserver.observe(this);
+  }
+
+  disconnectedCallback() {
+    deckObserver?.unobserve(this);
+    super.disconnectedCallback();
+  }
+
+  private reveal() {
+    deckObserver?.unobserve(this);
+    this.visible = true;
+  }
+
+  render() {
+    return this.visible ? this.renderCards?.() : Array.from({ length: this.slots }, () => html`
+      <span class="song-ranking__deck-slot" aria-hidden="true">
+        <span class="song-ranking__card-media"></span>
+        <span class="song-ranking__card-media song-ranking__card-media--support"></span>
+      </span>
+    `);
+  }
+}
+if (!customElements.get("ranking-deck")) customElements.define("ranking-deck", RankingDeck);
 
 export interface RankingRowView {
   rank: number;
@@ -194,33 +247,6 @@ export abstract class GameRecordsCardsElement extends LitElement {
     });
   }
 
-  /** Rows whose deck, profile card and actions are open, by rank and player. */
-  protected expandedRows: ReadonlySet<string> = new Set();
-
-  private rowKey(row: RankingRowView) {
-    return `${row.rank}:${row.profileId ?? row.name}`;
-  }
-
-  private toggleRow(key: string) {
-    const next = new Set(this.expandedRows);
-    if (!next.delete(key)) next.add(key);
-    this.expandedRows = next;
-    this.requestUpdate();
-  }
-
-  /** The five lead member cards, drawn small beside the score. */
-  private renderLineup(cards: NonNullable<RankingRowView["cards"]>) {
-    return cards.map((card) => {
-      const artwork = this.cardArtwork(card.memberCardId, false);
-      const name = artwork ? localizedText(artwork.name, this.locale) : this.label("unavailableCard", "Card unavailable");
-      return html`
-        <span class="song-ranking__lineup-card" title=${name}>
-          ${artwork?.image ? html`<img src=${artwork.image} alt=${name} loading="lazy" decoding="async" />` : nothing}
-        </span>
-      `;
-    });
-  }
-
   /** One leaderboard row: every ranking draws this same template on the same grid. */
   protected renderRankingRow(row: RankingRowView) {
     const name = row.name || this.label("privatePlayer", "Unknown player");
@@ -236,10 +262,6 @@ export abstract class GameRecordsCardsElement extends LitElement {
     ]
       .filter(Boolean)
       .join(" / ");
-    const key = this.rowKey(row);
-    const expandable = !row.bare && Boolean(row.cards?.length || row.scoreAction || image);
-    const expanded = expandable && this.expandedRows.has(key);
-    const detailsId = `ranking-details-${row.rank}-${(row.profileId ?? name).replace(/[^\w-]/gu, "")}`;
     const identity = html`
       <strong>${name}</strong>
       <small class="song-ranking__player-stats">
@@ -248,75 +270,59 @@ export abstract class GameRecordsCardsElement extends LitElement {
       </small>
     `;
     return html`
-      <li class="song-ranking__entry" data-rank=${row.rank} data-profile=${row.profileId ?? nothing}
-        data-target=${row.target ? "true" : nothing} data-expanded=${expanded ? "true" : nothing}>
-        <div class=${`song-ranking__row${row.bare ? " song-ranking__row--bare" : ""}`}>
-          <span class="song-ranking__rank" data-podium=${row.rank <= 3 ? String(row.rank) : nothing}
-            aria-label=${`${this.label("rank", "Rank")} ${row.rank}`}>${row.rank}</span>
+      <li class="song-ranking__entry" data-rank=${row.rank} data-profile=${row.profileId ?? nothing} data-target=${row.target ? "true" : nothing}>
+        <div class=${`song-ranking__row${row.cards ? "" : " song-ranking__row--points"}${row.bare ? " song-ranking__row--bare" : ""}`}>
+          <span class="song-ranking__rank" aria-label=${`${this.label("rank", "Rank")} ${row.rank}`}>${row.rank}</span>
+          ${
+            row.bare
+              ? nothing
+              : image
+                ? html`
+                    <a class="song-ranking__namecard" href=${image} target="_blank" rel="noopener" title=${cardTitle} aria-label=${cardTitle || this.label("profileCard", "Profile card")}>
+                      ${this.profileMedia(name, image, false)}
+                    </a>
+                  `
+                : html`
+                    <span class="song-ranking__namecard" aria-label=${this.label("noProfileCard", "No profile card")}>
+                      ${this.profileMedia(name, defaultImage, false)}
+                    </span>
+                  `
+          }
           <span class="song-ranking__avatar">
             ${favorite?.avatar ? this.profileMedia(name, favorite.avatar) : html`<span class="song-ranking__initial" aria-hidden="true">${this.initials(name)}</span>`}
           </span>
           ${
             row.href
-              ? html`<a class="song-ranking__player-copy" href=${row.href} data-profile-id=${row.profileId ?? nothing}>${identity}</a>`
+              ? html`<a class="song-ranking__player-copy state-layer" href=${row.href} data-profile-id=${row.profileId ?? nothing}>${identity}</a>`
               : html`<span class="song-ranking__player-copy">${identity}</span>`
           }
-          ${row.cards?.length && !row.bare ? html`<span class="song-ranking__lineup" aria-hidden="true">${this.renderLineup(row.cards)}</span>` : nothing}
           <span class="song-ranking__score" aria-label=${`${row.scoreLabel} ${row.score}`}>
-            <strong>${row.score}</strong>
+            ${row.scoreAction ? html`<button class="button button--text ranking-team-trigger" type="button" @click=${row.scoreAction.onClick}>
+              <strong>${row.score}</strong><small>${row.scoreAction.label}</small></button>` : html`<strong>${row.score}</strong>`}
             ${row.tied ? html`<small>${this.label("tied", "Tied rank")}</small>` : nothing}
             ${row.detail ?? nothing}
           </span>
           ${
-            expandable
+            row.cards
               ? html`
-                  <button class="icon-button song-ranking__toggle" type="button" aria-expanded=${String(expanded)}
-                    aria-controls=${detailsId} aria-label=${`${this.label("cards", "Cards")} / ${name}`}
-                    @click=${() => this.toggleRow(key)}>${icon("expand_more", 24)}</button>
+                  <ranking-deck class="song-ranking__deck-preview" aria-label=${this.label("cards", "Cards")}
+                    .slots=${row.cards.length}
+                    .renderCards=${() => row.cards!.map(
+                      (card) => html`
+                        <span class="song-ranking__deck-slot">
+                          ${this.renderCard(card)}${
+                            card.supportCardId != null
+                              ? this.renderCard(card, true)
+                              : html`<span class="song-ranking__card-media song-ranking__card-media--support song-ranking__card-empty" aria-label=${this.label("noSupportCard", "No support card")}></span>`
+                          }
+                        </span>
+                      `,
+                    )}
+                  ></ranking-deck>
                 `
               : nothing
           }
         </div>
-        ${
-          expanded
-            ? html`
-                <div class="song-ranking__details" id=${detailsId}>
-                  <a class="song-ranking__namecard" href=${image || defaultImage} target="_blank" rel="noopener"
-                    title=${cardTitle || nothing} aria-label=${cardTitle || this.label("profileCard", "Profile card")}>
-                    ${this.profileMedia(name, image || defaultImage, false)}
-                  </a>
-                  ${
-                    row.cards?.length
-                      ? html`
-                          <div class="song-ranking__deck-cards" aria-label=${this.label("cards", "Cards")}>
-                            ${row.cards.map((card) => html`
-                              <span class="song-ranking__deck-slot">
-                                ${this.renderCard(card)}${
-                                  card.supportCardId != null
-                                    ? this.renderCard(card, true)
-                                    : html`<span class="song-ranking__card-media song-ranking__card-media--support song-ranking__card-empty" aria-label=${this.label("noSupportCard", "No support card")}></span>`
-                                }
-                              </span>
-                            `)}
-                          </div>
-                        `
-                      : nothing
-                  }
-                  ${
-                    row.scoreAction
-                      ? html`
-                          <div class="song-ranking__detail-actions">
-                            <button class="button button--tonal" type="button" @click=${row.scoreAction.onClick}>
-                              ${icon("insights", 18)}${row.scoreAction.label}
-                            </button>
-                          </div>
-                        `
-                      : nothing
-                  }
-                </div>
-              `
-            : nothing
-        }
       </li>
     `;
   }
