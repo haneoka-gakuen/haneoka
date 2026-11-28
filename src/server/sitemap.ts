@@ -138,7 +138,8 @@ export const sitemapIndexXml = (entries: SitemapDocument[]) => {
   const names = entries.flatMap(({ name }) => /^en-[1-9]\d*$/u.test(name)
     ? [name, ...interfaceLanguages.map(({ value }) => `${value}${name.slice(2)}`)]
     : [name]);
-  return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${names.map((name) => `<sitemap><loc>${ORIGIN}/sitemap-${name}.xml</loc></sitemap>`).join("")}</sitemapindex>`;
+  // Community posts and charts change by the minute; the Worker lists them from the database.
+  return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...names, "community"].map((name) => `<sitemap><loc>${ORIGIN}/sitemap-${name}.xml</loc></sitemap>`).join("")}</sitemapindex>`;
 };
 export const sitemapUrlXml = (entry: SitemapDocument) =>
   `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entry.entries.join("")}</urlset>`;

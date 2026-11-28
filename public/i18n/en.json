@@ -1815,7 +1815,14 @@
         "find": "Find",
         "notFound": "Not in the top {count}"
       },
-      "resetKept": "Kept"
+      "resetKept": "Kept",
+      "tiers": {
+        "beginner": "Beginner {n}",
+        "bronze": "Bronze {n}",
+        "silver": "Silver {n}",
+        "gold": "Gold {n}",
+        "platinum": "Platinum {n}"
+      }
     },
     "comics": {
       "numbered": "Comic {number}"

@@ -1815,7 +1815,14 @@
         "find": "検索",
         "notFound": "上位{count}位内に見つかりません"
       },
-      "resetKept": "引き継ぎ"
+      "resetKept": "引き継ぎ",
+      "tiers": {
+        "beginner": "ビギナー{n}",
+        "bronze": "ブロンズ{n}",
+        "silver": "シルバー{n}",
+        "gold": "ゴールド{n}",
+        "platinum": "プラチナ{n}"
+      }
     },
     "comics": {
       "numbered": "第{number}話"

@@ -189,7 +189,11 @@ export class SongRanking extends GameRecordsCardsElement {
   }
 
   connectedCallback() {
-    if (this.hasAttribute("data-static-initial")) this.preparePage(readPageData<typeof this.cardCatalogs>(this) || {});
+    if (this.hasAttribute("data-static-initial")) {
+      this.preparePage(readPageData<typeof this.cardCatalogs>(this) || {});
+      const source = this.dataset.rankingSnapshot ? document.getElementById(this.dataset.rankingSnapshot)?.textContent : undefined;
+      if (source) this.seedSnapshot(JSON.parse(source) as GameRankingDto);
+    }
     super.connectedCallback();
     this.lifetime = new AbortController();
     addEventListener("haneoka:locale-ready", this.onLocale, { signal: this.lifetime.signal });
@@ -203,6 +207,24 @@ export class SongRanking extends GameRecordsCardsElement {
     this.cardCatalogs = cards;
     this.region = defaultRegion(this.server, this.locale);
     this.phase = "loading";
+  }
+  /** The ranking as published at build time: shown at once and refreshed on load. */
+  seedSnapshot(value: GameRankingDto) {
+    const rows = value.rows.slice(0, 100);
+    this.cache.set(this.rankingUrl(this.region), {
+      data: value,
+      rows,
+      snapshotId: value.snapshotId,
+      provider: value.provider,
+      storedAt: 0,
+      reportedAt: value.observedAtMs ?? value.fetchedAtMs ?? 0,
+      stale: true,
+      maxRank: (value as Partial<ArenaRankingDto>).maxRank ?? null,
+    });
+    this.rows = rows;
+    this.phase = "ready";
+    this.stale = true;
+    this.rankingLoaded(value);
   }
   adoptPageData(): boolean {
     const cards = readPageData<typeof this.cardCatalogs>(this);

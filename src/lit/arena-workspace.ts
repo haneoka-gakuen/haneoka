@@ -34,7 +34,7 @@ import { catalogUrl, fetchJson, gameDateTime, localizedText, preferredLocale } f
 import { renderDetailSectionHeading as heading } from "./shared/detail-section-heading";
 import { defaultGameRecordsRegion, gameRecordsRegionPicker } from "./shared/game-records";
 import { rankingCardMedia } from "./shared/game-records-cards";
-import { arenaAttribute, arenaAttributeLabel, arenaMission, arenaMissionLabel, arenaRuleMarks, arenaRuleText, type ArenaRuleContext, type ArenaRuleView } from "./shared/arena-rule";
+import { arenaAttribute, arenaAttributeLabel, arenaMission, arenaRankName, arenaMissionLabel, arenaRuleMarks, arenaRuleText, type ArenaRuleContext, type ArenaRuleView } from "./shared/arena-rule";
 import { collectionTable } from "./ui/collection-view";
 import { emptyState, errorState, loadingState } from "./ui/state";
 import { LazyImages } from "./ui/lazy-images";
@@ -48,6 +48,7 @@ import "../styles/arena.css";
 import { formatDate, formatDateRange } from "../lib/date-format";
 
 import { separator } from "../lib/natural-text";
+import { snackbar } from "../lib/snackbar";
 type Tab = "overview" | "ranking" | "schedule" | "songs" | "ranks" | "rules";
 const TABS: readonly Tab[] = ["overview", "ranking", "schedule", "songs", "ranks", "rules"];
 /** MasterParameter `arena_*` values the rules tab names, in reading order. */
@@ -228,11 +229,14 @@ export class ArenaWorkspace extends LitElement {
     if (!source) {
       this.sourceRequest?.abort();
       const request = (this.sourceRequest = new AbortController());
-      if (!refresh || !this.catalog) this.phase = "loading";
+      // The shown season stays in place while another region's release loads.
+      if (!this.catalog) this.phase = "loading";
       try {
         source = await this.fetchSource(server, request.signal);
       } catch {
-        if (!request.signal.aborted && (!refresh || !this.catalog)) this.phase = "error";
+        if (request.signal.aborted) return;
+        if (this.catalog) snackbar(clientText(this.locale, "common.states.unavailable", "Unavailable"));
+        else this.phase = "error";
         return;
       }
       if (request.signal.aborted) return;
@@ -252,6 +256,20 @@ export class ArenaWorkspace extends LitElement {
     this.phase = "ready";
     if (!refresh || missingSeason) this.writeState();
     this.schedule();
+    this.prefetchOtherRelease();
+  }
+  /** Loads the other release once the page is idle, so switching region is immediate. */
+  private prefetchOtherRelease() {
+    const other = this.dataServer === "jp" ? "intl" : "jp";
+    if (this.sources.has(other) || !this.regions().some((region) => this.regionServer(region) === other)) return;
+    const load = () => {
+      if (!this.isConnected || this.sources.has(other)) return;
+      void this.fetchSource(other, new AbortController().signal)
+        .then((source) => { if (!this.sources.has(other)) this.sources.set(other, source); })
+        .catch(() => {});
+    };
+    if ("requestIdleCallback" in globalThis) requestIdleCallback(load, { timeout: 4000 });
+    else setTimeout(load, 1500);
   }
   private schedule() {
     clearTimeout(this.timer);
@@ -326,7 +344,7 @@ export class ArenaWorkspace extends LitElement {
     return clientText(this.locale, `catalog.arena.${key}`, key, params);
   }
   private name(value: unknown) {
-    return localizedText(value, this.locale);
+    return arenaRankName(value, this.locale);
   }
   private time(at: number) {
     return html`

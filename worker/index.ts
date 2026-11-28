@@ -5,6 +5,7 @@
 // Effects/Dependencies: HTML 更新基准与 ASSETS 发布绑定；连接 D1、R2、缓存、认证、外部服务与队列／容器。
 import { handleImageRendition } from "./image-derivatives";
 import { handleReleaseHistory } from "./release-history";
+import { describeCommunityDocument, serveCommunitySitemap } from "./community-seo";
 import { rejectedResourceClient } from "./resource-clients";
 import { stripDocumentVersion } from "../src/lib/document-address.ts";
 import { serveMarkdownEntity } from "./markdown-documents";
@@ -125,7 +126,7 @@ import {
   cleanupCommunityCharts,
 } from "./community-charts";
 import type { ChartMediaRef } from "../src/lib/chart-creation/community-types";
-import { handleCommunityForumsRequest } from "./community-forums";
+import { forumPermissionSql, handleCommunityForumsRequest } from "./community-forums";
 import { handleCommunityEntityRequest, publicEntityDiscussion, readPublicEntityCommentPage, submitSonolusEntityComment } from "./community-entities";
 import type { CommunityEntityTarget } from "./community-entity-guard";
 import { createCommunityEntityResolver } from "./community-entity-catalog";
@@ -4908,6 +4909,12 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
       } })
       .transform(response);
   }
+  // Community posts and charts are client-rendered; their shells describe the item a guest would see.
+  const shell = response;
+  response = await describeCommunityDocument(url, response, async (path) => {
+    const read = await handleRequest(new Request(new URL(path, url.origin), { headers: { accept: "application/json" } }), env, ctx);
+    return read.ok ? ((await read.json()) as Record<string, unknown>) : null;
+  }).catch(() => shell);
   if (isSiteHostname(url.hostname) && origin !== CANONICAL_ORIGIN && response.headers.get("Content-Type")?.includes("text/html")) {
     const metadata: HTMLRewriterElementContentHandlers = { element(element) {
       const attribute = element.tagName === "link" ? "href" : "content";
@@ -5049,6 +5056,8 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   if (isSiteHostname(url.hostname) && url.protocol !== "https:") return redirectToHttps(url);
   const dynamicHost = isSiteHostname(url.hostname) || isLocalHostname(url.hostname);
   if (dynamicHost) {
+    const communitySitemap = await serveCommunitySitemap(request, env, siteOrigin(url), forumPermissionSql("post.forum_id", "?", "read"));
+    if (communitySitemap) return communitySitemap;
     const discovery = await serveSiteDiscovery(request, env);
     if (discovery) return discovery;
     const registration = await handleAccountRegistrationRequest(request, env);

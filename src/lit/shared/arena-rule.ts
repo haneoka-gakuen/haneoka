@@ -11,6 +11,7 @@ import { gameGlyph } from "../ui/icon";
 import "../../styles/components/arena-rule.css";
 
 import { separator } from "../../lib/natural-text";
+import { localizedText } from "./catalog";
 export interface ArenaRuleView {
   musicType: number;
   missions: readonly number[];
@@ -111,3 +112,18 @@ export function arenaRuleMarks(context: ArenaRuleContext, rule: ArenaRuleView | 
   `;
 }
 
+
+const ARENA_TIERS: Record<string, string> = { ビギナー: "beginner", ブロンズ: "bronze", シルバー: "silver", ゴールド: "gold", プラチナ: "platinum" };
+
+/**
+ * A GEKISO Arena rank in the reader's language. Only the global release ships
+ * translated rank names, so both servers' ranks are read by their Japanese name
+ * and named from the shared catalogue.
+ */
+export function arenaRankName(value: unknown, locale: string): string {
+  const native = localizedText(value, "ja").trim();
+  const match = /^(ビギナー|ブロンズ|シルバー|ゴールド|プラチナ)\s*([0-9０-９]*)$/u.exec(native);
+  if (!match) return localizedText(value, locale);
+  const number = match[2]!.replace(/[０-９]/gu, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
+  return clientText(locale, `catalog.arena.tiers.${ARENA_TIERS[match[1]!]}`, native).replace("{n}", number).trim();
+}

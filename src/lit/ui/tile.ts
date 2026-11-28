@@ -92,7 +92,7 @@ export interface TileOptions {
    * can act on.
    */
   selected?: boolean;
-  onOpen?: () => void;
+  onOpen?: (event: MouseEvent) => void;
   /** Entity id for the catalogue screen's delegated opening fallback. */
   itemId?: string;
   onImageError?: (event: Event) => void;
@@ -220,6 +220,19 @@ export function tileMedia(options: TileOptions): TemplateResult {
   `;
 }
 
+/**
+ * Click handling for an entity link that can also open in place: a plain click
+ * runs the opener, modified clicks (new tab, new window) follow the link.
+ */
+export function linkOpener(open?: (event: MouseEvent) => void) {
+  if (!open) return nothing;
+  return (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    open(event);
+  };
+}
+
 export function tile(options: TileOptions): TemplateResult {
   const label = [options.label, options.serverMark?.image ? options.serverMark.label : ""].filter(Boolean).join(separator());
   const classes = [
@@ -259,7 +272,8 @@ export function tile(options: TileOptions): TemplateResult {
         ${media}
       </div>
     `;
-  if (options.href)
+  if (options.href) {
+    const follow = linkOpener(options.onOpen);
     return html`
       <a
         id=${options.id || nothing}
@@ -272,11 +286,12 @@ export function tile(options: TileOptions): TemplateResult {
         aria-selected=${options.selected === undefined ? nothing : String(options.selected)}
         aria-label=${label}
         style=${options.style || nothing}
-        @click=${options.onOpen ?? nothing}
+        @click=${follow}
       >
         ${media}
       </a>
     `;
+  }
   return html`
     <button
       id=${options.id || nothing}

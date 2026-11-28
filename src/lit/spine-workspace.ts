@@ -22,7 +22,7 @@ import { EXPANDED, matches, watchMedia } from "./ui/media";
 import { LazyImages } from "./ui/lazy-images";
 import { PaneFocus } from "./ui/pane";
 import { errorState, loadingState } from "./ui/state";
-import { entityHref, parseEntitySelection, returnStateFromLocation } from "../lib/resource-route";
+import { entityHref, parseEntitySelection, resourcePath, returnStateFromLocation } from "../lib/resource-route";
 import { readReleaseServer } from "../lib/release-server";
 import { fetchCrossServerCatalog } from "../lib/cross-server/fetch";
 import { crossCatalogPresentation, type CrossCatalogPresentation } from "../lib/cross-server/presentation";
@@ -312,6 +312,12 @@ export class SpineWorkspace extends LitElement {
   }
   private url(id = "") {
     return catalogUrl("spine", id);
+  }
+  /** The model's own page, so the collection links every entity it lists. */
+  private modelHref(model: Value) {
+    const entry = this.unionModels?.entries.get(model);
+    const variant = entry?.perServer[entry.displayServer];
+    return resourcePath({ server: variant?.identity.server || readReleaseServer(), locale: preferredLocale(this.locale) as Locale, kind: "spine", id: variant?.id || String(model.id) });
   }
   private selectModel(model: Value) {
     const entry = this.unionModels?.entries.get(model);
@@ -855,6 +861,7 @@ export class SpineWorkspace extends LitElement {
       model,
       locale: this.locale,
       serverMark: catalogServerMark(this.unionModels?.entries.get(model), this.locale),
+      href: this.modelHref(model),
       onOpen: () => this.selectModel(model),
     }));
   }
@@ -862,6 +869,7 @@ export class SpineWorkspace extends LitElement {
     return collectionList(
       models.map((model) => ({
         id: String(model.id),
+        href: this.modelHref(model),
         title: this.modelTitle(model),
         subtitle: this.familyName(model.family || model.spineVersion || "Spine"),
         image: this.preview(model),

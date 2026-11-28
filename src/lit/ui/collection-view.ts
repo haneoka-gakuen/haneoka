@@ -4,6 +4,7 @@ import { segmented } from "./controls";
 import { icon } from "./icon";
 import { nextImageCandidate } from "./lazy-images";
 
+import { linkOpener } from "./tile";
 export type CollectionView = "grid" | "list" | "table";
 export const collectionView = (value: string | null): CollectionView =>
   value === "list" || value === "table" ? value : "grid";
@@ -67,6 +68,7 @@ export function collectionList(entries: readonly CollectionListEntry[]) {
                       class=${`${layout} list-item--interactive`}
                       href=${entry.href}
                       data-open-item=${entry.id}
+                      @click=${linkOpener(entry.onOpen)}
                     >
                       ${body}
                     </a>

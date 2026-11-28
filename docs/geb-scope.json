@@ -90,6 +90,8 @@
     "src/lit/ui/scrollable-tabs.ts",
     "src/lit/ui/cover-rail.ts",
     "src/server/page-content.ts",
+    "src/server/ranking-snapshot.ts",
+    "worker/community-seo.ts",
     "src/lib/natural-text.ts",
     "src/lit/ui/image-viewer.ts",
     "src/lit/ui/entity-discussion.ts",

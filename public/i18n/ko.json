@@ -1815,7 +1815,14 @@
         "find": "찾기",
         "notFound": "상위 {count}위 안에 없음"
       },
-      "resetKept": "유지"
+      "resetKept": "유지",
+      "tiers": {
+        "beginner": "비기너 {n}",
+        "bronze": "브론즈 {n}",
+        "silver": "실버 {n}",
+        "gold": "골드 {n}",
+        "platinum": "플래티넘 {n}"
+      }
     },
     "comics": {
       "numbered": "제{number}화"

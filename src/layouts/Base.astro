@@ -5,7 +5,7 @@ import "@fontsource-variable/noto-sans/wght.css";
 import { ClientRouter } from "astro:transitions";
 import { uiFontStyles } from "../lib/ui-fonts";
 import { localeFromPath, localePath, localeTag, type Locale } from "../i18n/locales";
-import { t } from "../i18n/messages";
+import { group, t } from "../i18n/messages";
 import { createServerI18nContext, serializeI18nSeed } from "../i18n/server";
 import { renderUnavailableContent } from "../server/render-workspace";
 import { themeCharacters } from "../server/theme-characters";
@@ -14,10 +14,10 @@ import { contentPublished, publicationFields } from "../lib/content-publication"
 import { staticVisibilityTime } from "../server/static-visibility";
 import { communityVisibilityCss, DEFAULT_COMMUNITY_HIDDEN_HOSTS } from "../lib/site-community";
 import { canonicalPath, pageDescriptionKey, pageSummary, pageTitle, pageKeywords, pageStructuredData, resourceIntroduction, socialCardPath } from "../lib/seo";
-import { parseResourceRoute } from "../lib/resource-route";
+import { parseResourceRoute, STORY_MODES } from "../lib/resource-route";
 import { contentSummary, pageContent } from "../server/page-content";
 import { publicationDate } from "../lib/content-publication";
-import { joinNatural, separator } from "../lib/natural-text";
+import { joinNatural, labelled, separator } from "../lib/natural-text";
 interface Props {
   locale: Locale;
   title: string;
@@ -33,6 +33,8 @@ interface Props {
   searchImage?: string;
   searchTitle?: string;
   publication?: Record<string, unknown>;
+  /** Videos the page plays outside an image gallery, such as a song's music video. */
+  videos?: { url: string; label: string; width?: number; height?: number; thumbnail?: string }[];
 }
 const {
   locale,
@@ -80,15 +82,37 @@ const clip = (value: string) => {
   const at = Math.max(cut.lastIndexOf(separator(locale)), cut.lastIndexOf("、"), cut.lastIndexOf("。"));
   return `${at > 120 ? cut.slice(0, at) : cut}…`;
 };
-// The page's own text is in the reader's language; catalogue summaries can list more facts.
-const summary = clip(resource?.id && shows && described.length >= 40 && described.length >= (supplied?.length ?? 0) * 0.6
-  ? described
-  : supplied && supplied !== localizedTitle
-    ? supplied
-    : shows && described.length >= 80
+// Sentences from the catalogue describe a kind of page; "{title}" templates are filled with this page's name.
+const catalogueSentences = new Set<string>();
+const collect = (value: unknown) => {
+  if (typeof value === "string")
+    for (const name of [localizedTitle, title, rawParts[0] ?? ""]) catalogueSentences.add(value.replaceAll("{title}", name).trim());
+  else if (value && typeof value === "object") for (const child of Object.values(value)) collect(child);
+};
+collect(group(locale, "common.seo"));
+const template = pageSummary(locale, route, localizedTitle);
+const own = supplied && supplied !== localizedTitle && supplied !== template ? supplied : undefined;
+const fromCatalogue = Boolean(own && catalogueSentences.has(own));
+const listMark = /^(?:zh|ja)/u.test(locale) ? "、" : ", ";
+const listed = content.items.length >= 3
+  ? labelled(`${titleParts[0] ?? localizedTitle} (${content.items.length})`, content.items.slice(0, 12).map((item) => item.name).join(listMark), locale)
+  : "";
+const written = content.paragraphs.join(" ");
+const visible = content.text.length >= 80 ? content.text : "";
+// Story modes share the entity route shape but list stories.
+const entity = Boolean(resource?.id) && !(resource?.kind === "stories" && (STORY_MODES as readonly string[]).includes(resource.id!));
+// An entity is described by its own text and facts; any other page by what it lists or says.
+const summary = clip(entity
+  ? (shows && described.length >= 40 && described.length >= ((fromCatalogue ? 0 : own?.length) ?? 0) * 0.6
       ? described
-      : pageSummary(locale, route, localizedTitle));
-const generic = summary === pageSummary(locale, route, localizedTitle);
+      : (!fromCatalogue && own) || (shows ? described : written || visible || own || template))
+  : (route === "/" ? "" : listed)
+    || (!fromCatalogue && own)
+    || (written.length >= 40 ? written : "")
+    || (resource ? visible : "")
+    || own
+    || (shows && described.length >= 40 ? described : visible || template));
+const generic = summary === template;
 const interfaceDescriptionKey = locale === "en" && generic ? pageDescriptionKey(locale, route) : undefined;
 const keywords = pageKeywords(locale, route, localizedTitle);
 // Each locale's page canonicalizes to itself on whichever site serves it; language
@@ -106,7 +130,7 @@ const structuredData = JSON.stringify(
       alternateNames: otherName ? [otherName] : undefined,
       items: content.items,
       images: content.images,
-      videos: content.videos,
+      videos: [...(Astro.props.videos ?? []), ...content.videos],
       published: publicationDate(Astro.props.publication),
     }),
 ).replaceAll("<", "\\u003c");
@@ -314,6 +338,8 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
     <audio-dock transition:persist="haneoka-audio"></audio-dock>
     <script>
       import "@lit-labs/ssr-client/lit-element-hydrate-support.js";
+      // Server text for client-rendered documents gives way once the page renders its own.
+      document.addEventListener("astro:page-load", () => document.querySelectorAll("[data-document-fallback]").forEach((node) => node.remove()));
       import { installI18nDom } from "../i18n/dom";
       import { installUiFonts } from "../lib/ui-fonts";
       import { installUpdateCheck } from "../lib/update-check";

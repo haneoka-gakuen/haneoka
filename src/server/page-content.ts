@@ -24,6 +24,8 @@ export interface PageContent {
   items: { href: string; name: string }[];
   images: PageMedia[];
   videos: PageMedia[];
+  /** Paragraphs of running text, in order. */
+  paragraphs: string[];
   /** Readable text in the main region, for pages whose meaning is the text itself. */
   text: string;
 }
@@ -60,7 +62,7 @@ function parseMedia(value: string | undefined): { images: PageMedia[]; videos: P
 
 /** Reads the `<main>` region of rendered page HTML. */
 export function pageContent(html: string): PageContent {
-  const content: PageContent = { facts: [], items: [], images: [], videos: [], text: "" };
+  const content: PageContent = { facts: [], items: [], images: [], videos: [], paragraphs: [], text: "" };
   const document = parse(html);
   let main: Element | undefined;
   const find = (node: Node) => {
@@ -82,6 +84,12 @@ export function pageContent(html: string): PageContent {
     if (!content.name && node.tagName === "article" && attr(node, "data-detail-pane") !== undefined)
       content.name = clean(attr(node, "aria-label") ?? "") || undefined;
     if (!content.lead && names.includes("detail-description")) content.lead = clean(textOf(node)) || undefined;
+    // Loading, empty and error states are interface, not content.
+    if (names.some((name) => name === "state" || name.startsWith("state__") || name.startsWith("loading"))) return;
+    if ((node.tagName === "p" || names.includes("detail-copy")) && content.paragraphs.length < 6) {
+      const value = clean(textOf(node));
+      if (value.length >= 16 && !content.paragraphs.includes(value)) content.paragraphs.push(value);
+    }
     if (node.tagName === "dl") {
       for (const row of node.childNodes) {
         const cells = "tagName" in row && row.tagName === "div" ? row.childNodes : [row];

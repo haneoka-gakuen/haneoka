@@ -65,8 +65,8 @@ export function modelTileOptions(options: ModelTileOptions): TileOptions {
     natural: false,
     fit: "cover",
     href: options.href,
-    serverMark: options.serverMark,
     onOpen: options.onOpen,
+    serverMark: options.serverMark,
     onImageError: nextImageCandidate,
   };
 }
@@ -98,6 +98,7 @@ export function spineTileOptions(options: ModelTileOptions): TileOptions {
     fit: "contain",
     serverMark: options.serverMark,
     referrerPolicy: options.referrerPolicy,
+    href: options.href,
     onOpen: options.onOpen,
   };
 }

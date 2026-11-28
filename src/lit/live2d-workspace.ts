@@ -22,7 +22,7 @@ import { EXPANDED, matches, watchMedia } from "./ui/media";
 import { LazyImages } from "./ui/lazy-images";
 import { PaneFocus } from "./ui/pane";
 import { errorState, loadingState } from "./ui/state";
-import { entityHref, parseEntitySelection, returnStateFromLocation } from "../lib/resource-route";
+import { entityHref, parseEntitySelection, resourcePath, returnStateFromLocation } from "../lib/resource-route";
 import { readReleaseServer } from "../lib/release-server";
 import { compareLive2dModelKeys } from "../lib/model-name";
 import { fetchCrossServerCatalogs } from "../lib/cross-server/fetch";
@@ -551,6 +551,12 @@ export class Live2DWorkspace extends LitElement {
   }
   private url(path = "") {
     return catalogUrl("live2d", path);
+  }
+  /** The model's own page, so the collection links every entity it lists. */
+  private modelHref(model: Value) {
+    const entry = this.unionModels?.entries.get(model);
+    const variant = entry?.perServer[entry.displayServer];
+    return resourcePath({ server: variant?.identity.server || readReleaseServer(), locale: preferredLocale(this.locale) as Locale, kind: "live2d", id: variant?.id || this.key(model) });
   }
   private selectModel(model: Value) {
     const entry = this.unionModels?.entries.get(model);
@@ -1644,7 +1650,7 @@ export class Live2DWorkspace extends LitElement {
   private renderModelGrid(models: Value[]) {
     return html`
       <div class="collection collection--model">
-        ${models.map((model) => modelTile({ model, character: this.character(Number(model.characterId || 0)), locale: this.locale, serverMark: catalogServerMark(this.unionModels?.entries.get(model), this.locale), onOpen: () => this.selectModel(model) }))}
+        ${models.map((model) => modelTile({ model, character: this.character(Number(model.characterId || 0)), locale: this.locale, href: this.modelHref(model), serverMark: catalogServerMark(this.unionModels?.entries.get(model), this.locale), onOpen: () => this.selectModel(model) }))}
       </div>
     `;
   }
@@ -1652,6 +1658,7 @@ export class Live2DWorkspace extends LitElement {
     return collectionList(
       models.map((model) => ({
         id: this.key(model),
+        href: this.modelHref(model),
         title: this.modelTitle(model),
         subtitle: this.characterName(model),
         image: this.preview(model),

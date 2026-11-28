@@ -1815,7 +1815,14 @@
         "find": "查詢",
         "notFound": "前 {count} 名中未找到"
       },
-      "resetKept": "保留"
+      "resetKept": "保留",
+      "tiers": {
+        "beginner": "新手{n}",
+        "bronze": "青銅{n}",
+        "silver": "白銀{n}",
+        "gold": "黃金{n}",
+        "platinum": "白金{n}"
+      }
     },
     "comics": {
       "numbered": "第{number}話"
