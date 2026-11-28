@@ -5,10 +5,11 @@ import { FRIENDSHIP_SELF_SLOTS, FRIENDSHIP_OTHER_SLOTS } from "../lib/friendship
 import Icon from "./Icon.astro";
 import type { HubVisual } from "../config/destination-hubs";
 import type { HubMedia } from "../server/destination-hub-data";
+import { imageRendition } from "../lib/image-rendition";
 const { visual, media, icon, limit = 3, locale } = Astro.props as { visual: HubVisual; media?: HubMedia; icon: string; limit?: number; locale: Locale };
 const offsets = [[0, 0, -2], [-1, -1, -12], [1, -2, 10], [-2, -3, -18], [2, -4, 18], [1.5, -5, 24]];
 const friendship = media?.friendship;
-const images = (media?.images ?? []).slice(0, limit);
+const images = (media?.images ?? []).slice(0, limit).map((src) => imageRendition(src, 320));
 const photographic = ["portraits", "landscape", "jackets", "banners", "models", "stamps"];
 ---
 <div class={`destination-hub__art destination-hub__art--${visual}`} aria-hidden="true">
@@ -26,11 +27,11 @@ const photographic = ["portraits", "landscape", "jackets", "banners", "models", 
   </div>}
   {visual === "team" && <div class="destination-hub__team">
     <div class="destination-hub__formation">{media?.team?.map(slot => <div class:list={["destination-hub__slot", {"destination-hub__slot--leader":slot.leader}]}>
-      <div class="destination-hub__member"><img src={slot.member.image} alt="" loading="lazy" />
+      <div class="destination-hub__member"><img src={imageRendition(slot.member.image, 160)} alt="" loading="lazy" />
         {slot.member.attribute && <img class="destination-hub__attribute" src={slot.member.attribute} alt="" loading="lazy" />}
         {slot.member.rarity && <img class="destination-hub__rarity" src={slot.member.rarity} alt="" loading="lazy" />}
       </div>
-      {slot.snap && <div class="destination-hub__snap"><img src={slot.snap.image} alt="" loading="lazy" />
+      {slot.snap && <div class="destination-hub__snap"><img src={imageRendition(slot.snap.image, 320)} alt="" loading="lazy" />
         {slot.snap.attribute && <img class="destination-hub__attribute" src={slot.snap.attribute} alt="" loading="lazy" />}
         {slot.snap.rarity && <img class="destination-hub__rarity" src={slot.snap.rarity} alt="" loading="lazy" />}
       </div>}

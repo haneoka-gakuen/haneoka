@@ -16,6 +16,7 @@ import { appBarOwnerKind as kind, captureAppBar } from "../lib/app-bar";
 import { unpublishedState } from "../lit/ui/unpublished-state";
 import { withPrerenderView } from "../lib/content-prerender";
 import { withDocumentUrl } from "../lib/document-url";
+import { RENDITION_SIZES, renditionSrcset } from "../lib/image-rendition";
 import { staticContentMarkup, staticPreview, staticVisibilityTime } from "./static-visibility";
 import type { ContentReference } from "../lib/content-view";
 
@@ -28,6 +29,13 @@ function materialBooleanProperties(node: Node): void {
     materialBooleanProperties((node as DefaultTreeAdapterMap["template"]).content);
   if ("childNodes" in node) for (const child of node.childNodes) materialBooleanProperties(child);
 }
+/** Prerendered lazy artwork names its renditions; the browser picks one for the drawn size. */
+function addRenditions(node: DefaultTreeAdapterMap["element"]): void {
+  const source = node.attrs.find((attr) => attr.name === "src")?.value;
+  const srcset = source && !node.attrs.some((attr) => attr.name === "srcset") ? renditionSrcset(source) : undefined;
+  if (!srcset) return;
+  node.attrs.push({ name: "srcset", value: srcset }, { name: "sizes", value: RENDITION_SIZES });
+}
 function lightDom(node: Node): void {
   if ("tagName" in node && node.tagName.startsWith("md-")) {
     materialBooleanProperties(node);
@@ -38,6 +46,7 @@ function lightDom(node: Node): void {
     if (source && !node.attrs.some(attr => attr.name === "src")) node.attrs.push({ name: "src", value: source.value });
     if (source) node.attrs = node.attrs.filter(attr => attr !== source);
     if (!node.attrs.some(attr => attr.name === "loading")) node.attrs.push({ name: "loading", value: "lazy" });
+    addRenditions(node);
   }
   if (!("childNodes" in node)) return;
   const children = [];

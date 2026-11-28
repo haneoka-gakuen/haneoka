@@ -22,7 +22,8 @@ import { fetchJson, localizedText } from "./shared/catalog";
 import { icon } from "./ui/icon";
 import { modal } from "./ui/modal";
 import { accordion } from "./ui/accordion";
-import { loadingState } from "./ui/state";
+import { emptyState, errorState, loadingState } from "./ui/state";
+import { iconButton } from "./ui/controls";
 import "../styles/event-team-analysis.css";
 
 interface Options {
@@ -77,6 +78,7 @@ class EventTeamAnalysisElement extends LitElement {
   private instrumentRadius = "10";
   private allowGrowth = false;
   private rangeExpanded = false;
+  private openBands: ReadonlySet<number> = new Set();
   private characterLevels = new Map<number, string>();
   private instrumentLevels = new Map<number, string>();
   private related: Group[] = [];
@@ -274,7 +276,7 @@ class EventTeamAnalysisElement extends LitElement {
     this.dirty = false;
     this.calculate();
     if (matchMedia("(max-width: 599px)").matches)
-      void this.updateComplete.then(() => this.querySelector(".ranking-team-analysis__output")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+      void this.updateComplete.then(() => this.querySelector(".ranking-team-analysis__result")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
   private clearRange = () => {
     this.draftMin = this.draftMax = this.draftVip = "";
@@ -348,28 +350,39 @@ class EventTeamAnalysisElement extends LitElement {
   private renderControls() {
     const bonuses = [...new Set([0, ...(this.data?.runtimeRules?.tables.vipRankBonuses.rows ?? [])
       .filter((row) => row.vipBonusType === 7).map((row) => Number(row.value))])].sort((a, b) => a - b);
-    return html`<form class="surface stack ranking-team-analysis__filter" novalidate @submit=${this.applyRange}>
-      <h3 class="detail-section-title">${this.text("expectedGrowth")}</h3>
-      <md-outlined-select label=${this.text("vipBonus")} .value=${this.draftVip}
-        @change=${(event: Event) => this.edit("vip", (event.currentTarget as HTMLInputElement).value)}>
-        <md-select-option value="" ?selected=${this.draftVip === ""}><div slot="headline">${this.text("allBonuses")}</div></md-select-option>
-        ${bonuses.map((bonus) => html`<md-select-option value=${String(bonus)} ?selected=${this.draftVip === String(bonus)}>
-          <div slot="headline">${this.percent.format(bonus / 10000)}</div></md-select-option>`)}
-      </md-outlined-select>
-      <div class="ranking-team-analysis__fields">
-        ${this.field("defaultCharacter", this.text("characterLevel"), this.defaultCharacter, 10, 1000)}
-        ${this.field("defaultInstrument", this.text("instrumentTotal"), this.defaultInstrument, 40, 1000)}
-      </div>
-      <div class="ranking-team-analysis__related stack">
-        ${this.related.map((group) => html`<section class="stack">
-          <h4 class="detail-section-title">${this.band(group.band!)}</h4>
+    return html`<form class="ranking-team-analysis__filter" novalidate @submit=${this.applyRange}>
+      <section class="stack">
+        <h3 class="detail-section-title">${this.text("expectedGrowth")}</h3>
+        <md-outlined-select label=${this.text("vipBonus")} .value=${this.draftVip}
+          @change=${(event: Event) => this.edit("vip", (event.currentTarget as HTMLInputElement).value)}>
+          <md-select-option value="" ?selected=${this.draftVip === ""}><div slot="headline">${this.text("allBonuses")}</div></md-select-option>
+          ${bonuses.map((bonus) => html`<md-select-option value=${String(bonus)} ?selected=${this.draftVip === String(bonus)}>
+            <div slot="headline">${this.percent.format(bonus / 10000)}</div></md-select-option>`)}
+        </md-outlined-select>
+        <div class="ranking-team-analysis__fields">
+          ${this.field("defaultCharacter", this.text("characterLevel"), this.defaultCharacter, 10, 1000)}
+          ${this.field("defaultInstrument", this.text("instrumentTotal"), this.defaultInstrument, 40, 1000)}
+        </div>
+      </section>
+      ${this.related.map((group) => accordion({
+        id: `${this.coverageId}-band-${group.band}`,
+        label: html`${this.band(group.band!)}<small class="ranking-team-analysis__band-summary">
+          ${this.instrumentLevels.get(group.band!) ?? this.defaultInstrument}</small>`,
+        expanded: this.openBands.has(group.band!),
+        onExpandedChange: (open) => {
+          const next = new Set(this.openBands);
+          if (open) next.add(group.band!); else next.delete(group.band!);
+          this.openBands = next;
+          this.requestUpdate();
+        },
+        content: html`<div class="stack">
           ${this.field(`instrument-${group.band}`, this.text("instrumentTotal"), this.instrumentLevels.get(group.band!) ?? this.defaultInstrument, 40, 1000)}
           <div class="ranking-team-analysis__fields">
             ${group.characters.map((id) => this.field(`character-${id}`, this.character(id).name,
               this.characterLevels.get(id) ?? this.defaultCharacter, 10, 1000))}
           </div>
-        </section>`)}
-      </div>
+        </div>`,
+      }))}
       ${accordion({
         id: `${this.coverageId}-range`, label: this.text("searchRange"), expanded: this.rangeExpanded,
         onExpandedChange: (expanded) => { this.rangeExpanded = expanded; this.requestUpdate(); },
@@ -390,25 +403,28 @@ class EventTeamAnalysisElement extends LitElement {
           </div>
         </div>`,
       })}
-      <div class="ranking-team-analysis__validation" role="status">
-        ${this.rangeError ? html`<span>${this.text("rangeInvalid")}</span>
-          ${[...this.invalidFields].map((key) => html`<a href=${`#${this.coverageId}-${key}`} @click=${(event: Event) => {
-            event.preventDefault(); const field = this.querySelector<HTMLElement>(`#${this.coverageId}-${key}`);
-            if (key === "min" || key === "max" || key.endsWith("Radius")) this.rangeExpanded = true;
-            this.requestUpdate(); void this.updateComplete.then(() => field?.focus());
-          }}>${key.startsWith("character-") ? this.character(Number(key.slice(10))).name
-            : key.startsWith("instrument-") ? this.band(Number(key.slice(11)))
-            : this.text(({ min: "rankMin", max: "rankMax", defaultCharacter: "characterLevel", defaultInstrument: "instrumentTotal" } as Record<string, string>)[key] ?? key)}</a>`)}
-        ` : nothing}
+      ${this.rangeError ? html`<div class="ranking-team-analysis__validation" role="alert">
+        <span>${this.text("rangeInvalid")}</span>
+        ${[...this.invalidFields].map((key) => html`<a href=${`#${this.coverageId}-${key}`} @click=${(event: Event) => {
+          event.preventDefault(); const field = this.querySelector<HTMLElement>(`#${this.coverageId}-${key}`);
+          if (key === "min" || key === "max" || key.endsWith("Radius")) this.rangeExpanded = true;
+          if (key.startsWith("character-") || key.startsWith("instrument-")) {
+            const band = key.startsWith("instrument-") ? Number(key.slice(11)) : this.character(Number(key.slice(10))).band;
+            this.openBands = new Set([...this.openBands, band]);
+          }
+          this.requestUpdate(); void this.updateComplete.then(() => field?.focus());
+        }}>${key.startsWith("character-") ? this.character(Number(key.slice(10))).name
+          : key.startsWith("instrument-") ? this.band(Number(key.slice(11)))
+          : this.text(({ min: "rankMin", max: "rankMax", defaultCharacter: "characterLevel", defaultInstrument: "instrumentTotal" } as Record<string, string>)[key] ?? key)}</a>`)}
+      </div>` : nothing}
+      <div class="ranking-team-analysis__submit">
+        <button class="button button--filled button--full" type="submit" ?disabled=${!this.ready}>${icon("search", 18)}${this.text("search")}</button>
+        <button class="button button--text" type="button" @click=${this.clearRange}>${this.text("resetGrowth")}</button>
       </div>
-      <button class="button button--full" type="submit" ?disabled=${!this.ready}>${this.text("search")}</button>
-      <button class="button button--text" type="button" @click=${this.clearRange}>${this.text("resetGrowth")}</button>
     </form>`;
   }
   private failure(key: string) {
-    return html`<div class="row row--between ranking-team-analysis__failure">
-      <p class="md-body-medium" role="status">${this.text(key)}</p>
-      <button class="button button--tonal" type="button" @click=${this.retry}>${this.text("refresh")}</button></div>`;
+    return errorState(this.text(key), this.text("refresh"), this.retry);
   }
   private groups(configuration: EventTeamConfiguration): Group[] {
     const groups: Group[] = configuration.instruments.map((band) => ({ band: band.id, characters: [] }));
@@ -505,6 +521,11 @@ class EventTeamAnalysisElement extends LitElement {
         <span class="md-label-medium truncate">${this.text(rows[0]!.matchedTotal ? rows[0]!.matchedChallenges.length ? "matchedWithTotal" : "matchedTotal" : "matched")
           .replace("{n}", rows[0]!.matchedChallenges.length.toLocaleString(this.locale))}</span>
         <span class="md-label-large ranking-team-analysis__status truncate" role="status">${this.text(result.complete ? "complete" : result.awaitingPage ? "pageReady" : "searching")}</span>
+        <span class="ranking-team-analysis__pages">
+          ${iconButton({ icon: "chevron_left", label: this.text("previousPage"), disabled: this.paging || result.page === 0, onClick: () => void this.page(result.page - 1) })}
+          <span class="md-label-large tabular">${this.text("page").replace("{n}", (result.page + 1).toLocaleString(this.locale))}</span>
+          ${iconButton({ icon: "chevron_right", label: this.text("nextPage"), disabled: this.paging || !result.hasMore, onClick: () => void this.page(result.page + 1) })}
+        </span>
       </div>
       <div class="table-scroll ranking-team-analysis__scroll">
         <table class="data-table data-table--numeric ranking-team-analysis__table">
@@ -539,34 +560,29 @@ class EventTeamAnalysisElement extends LitElement {
   }
   render() {
     if (!this.options) return nothing;
+    const row = this.options.row;
+    const score = row.scoreExact ? BigInt(row.scoreExact).toLocaleString(this.locale) : row.score?.toLocaleString(this.locale);
     return html`
       <dialog class="dialog ranking-team-analysis" ${modal(this.close)} aria-label=${this.text("title")}>
         <div class="dialog__surface">
-          <header class="dialog__header"><h2 class="row row--between"><span class="truncate" title=${this.options.row.name}>${this.options.row.name}</span>
-            <span class="md-label-large ranking-team-analysis__kind">${this.text("title")}</span></h2></header>
-          <div class="dialog__body ranking-team-analysis__workspace">
-            ${this.renderControls()}
-            <div class="ranking-team-analysis__output stack">
-              <div class="row ranking-team-analysis__controls">${this.renderCoverage()}</div>
-              <div class="ranking-team-analysis__result" aria-busy=${this.paging ? "true" : "false"}>
-                ${this.error ? this.failure(this.error)
-                  : !this.ready ? loadingState(this.text("reading"))
-                  : this.busy ? loadingState(this.text("loading"))
-                  : this.result ? this.renderResult()
-                  : html`<span class="md-label-large ranking-team-analysis__status">${this.text("waiting")}</span>`}
-              </div>
+          <header class="ranking-team-analysis__header">
+            ${iconButton({ icon: "close", label: clientText(this.locale, "common.actions.close", "Close"), onClick: this.close })}
+            <div class="ranking-team-analysis__title">
+              <h2>${this.text("title")}</h2>
+              <span class="truncate" title=${row.name}>${[row.name, score].filter(Boolean).join(" / ")}</span>
             </div>
+            ${this.renderCoverage()}
+          </header>
+          <div class="ranking-team-analysis__workspace">
+            <div class="ranking-team-analysis__result" aria-busy=${this.paging ? "true" : "false"}>
+              ${this.error ? this.failure(this.error)
+                : !this.ready ? loadingState(this.text("reading"), { local: true })
+                : this.busy ? loadingState(this.text("loading"), { local: true })
+                : this.result ? this.renderResult()
+                : emptyState({ icon: "query_stats", title: this.text("waiting") })}
+            </div>
+            ${this.renderControls()}
           </div>
-          <footer class="dialog__actions">
-            ${this.result?.rows.length ? html`
-              <button class="button button--text button--icon" type="button" aria-label=${this.text("previousPage")}
-                ?disabled=${this.paging || this.result.page === 0} @click=${() => void this.page(this.result!.page - 1)}>${icon("chevron_left")}</button>
-              <span class="md-label-large">${this.text("page").replace("{n}", (this.result.page + 1).toLocaleString(this.locale))}</span>
-              <button class="button button--text button--icon" type="button" aria-label=${this.text("nextPage")}
-                ?disabled=${this.paging || !this.result.hasMore} @click=${() => void this.page(this.result!.page + 1)}>${icon("chevron_right")}</button>` : nothing}
-            <span class="row__spacer"></span>
-            <button class="button button--text" type="button" @click=${this.close}>
-            ${clientText(this.locale, "common.actions.close", "Close")}</button></footer>
         </div>
       </dialog>`;
   }

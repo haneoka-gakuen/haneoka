@@ -6,9 +6,8 @@
 import { html, nothing } from "lit";
 import "@material/web/textfield/outlined-text-field.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
-import "@material/web/button/filled-tonal-button.js";
-import "@material/web/button/text-button.js";
 import { accordion } from "../ui/accordion";
+import { icon } from "../ui/icon";
 import type { EventCardAnalysis } from "../../lib/event-card-analysis";
 import "./event-card-analysis";
 import type { CardInfo } from "./event-card-analysis";
@@ -58,46 +57,70 @@ const timestamp = (value: number, view: View) =>
 const signed = (value: bigint, view: View) =>
   new Intl.NumberFormat(view.locale, { signDisplay: "exceptZero" }).format(value);
 
+/** The headline numbers: top, cutoffs and spread, each with its change since the earlier observation. */
+function overview(view: View, data: Board) {
+  const { t } = view;
+  const changes = new Map(view.changes.map((change) => [change.rank, change.delta]));
+  const tiles: { label: string; value: bigint; delta?: bigint | null }[] = [
+    ...data.cuts.filter((cut) => [1, 10, 100].includes(cut.rank))
+      .map((cut) => ({ label: `#${cut.rank}`, value: cut.score, delta: changes.get(cut.rank) })),
+    ...(data.scores ? [
+      { label: t("median", "Median"), value: data.scores.median },
+      { label: "P90", value: data.scores.p90 },
+    ] : []),
+  ];
+  return html`<dl class="statistics-tiles">
+    ${tiles.map((tile) => html`<div class="statistics-tile">
+      <dt>${tile.label}</dt>
+      <dd>${tile.value.toLocaleString(view.locale)}</dd>
+      ${tile.delta != null ? html`<dd class="statistics-tile__delta" data-trend=${tile.delta > 0n ? "up" : "flat"}>
+        ${tile.delta > 0n ? icon("trending_up", 16) : nothing}${signed(tile.delta, view)}</dd>` : nothing}
+    </div>`)}
+  </dl>`;
+}
+
+/** Where a score lands on this board and how far the next cutoffs are. */
+function position(view: View, data: Board) {
+  const { t } = view;
+  const goal = parseStatsScore(view.goal);
+  if (goal === null || view.place === null) return nothing;
+  const next = data.cuts.filter((cut) => cut.score > goal).at(-1);
+  return html`<div class="statistics-position" role="status">
+    <span class="statistics-position__rank">${view.place === 101 ? t("outside", "Outside the top 100") : `#${view.place}`}</span>
+    ${next ? html`<span>#${next.rank} / ${t("needed", "Points needed")} ${(next.score - goal).toLocaleString(view.locale)}</span>` : nothing}
+  </div>`;
+}
+
 function cutoffPanel(view: View, data: Board) {
   const { t } = view;
   const goal = parseStatsScore(view.goal);
   const changes = new Map(view.changes.map(change => [change.rank, change.delta]));
-  return html`<section class="surface stack stack--tight">
-    <div class="row row--between statistics-cutoff-heading">
+  const trend = view.trendPhase === "ready";
+  return html`<section class="surface statistics-card">
+    <header class="statistics-card__header">
       ${heading(t("cutoffs", "Rank cutoffs"), "stats")}
-      <md-outlined-text-field class="statistics-score" label=${t("myScore", "My score")} inputmode="numeric"
-        .value=${view.goal} @input=${(event: Event) => view.onGoal((event.currentTarget as MdOutlinedTextField).value)}>
-      </md-outlined-text-field>
-    </div>
-    <output class="tabular" aria-live="polite">${goal !== null && view.place !== null
-        ? `${t("position", "Rank at this score")} · ${view.place === 101 ? t("outside", "Outside the top 100") : `#${view.place}`}` : nothing}</output>
-    <div class="table-scroll"><table class="data-table data-table--numeric">
+      <button class="button button--text" type="button" @click=${view.onHistory}>${icon("show_chart", 18)}${t("history", "Rank history")}</button>
+    </header>
+    <div class="table-scroll"><table class="data-table data-table--numeric statistics-cutoffs">
       <thead><tr>
         <th scope="col">${t("rank", "Rank")}</th><th scope="col" class="is-numeric">${t("score", "Score")}</th>
+        ${trend ? html`<th scope="col" class="is-numeric">${t("trend", "Cutoff change")}</th>` : nothing}
         ${goal !== null ? html`<th scope="col" class="is-numeric">${t("needed", "Points needed")}</th>` : nothing}
-        ${view.trendPhase === "ready" ? html`<th scope="col" class="is-numeric">${t("trend", "Cutoff change")}</th>` : nothing}
       </tr></thead>
       <tbody>${data.cuts.map(cut => {
         const delta = changes.get(cut.rank);
-        return html`<tr><th scope="row">#${cut.rank}</th><td class="is-numeric">${cut.score.toLocaleString(view.locale)}</td>
-          ${goal !== null ? html`<td class="is-numeric">${(goal >= cut.score ? 0n : cut.score - goal).toLocaleString(view.locale)}</td>` : nothing}
-          ${view.trendPhase === "ready" ? html`<td class="is-numeric">${delta == null ? "—" : signed(delta, view)}</td>` : nothing}
+        const reached = goal !== null && goal >= cut.score;
+        return html`<tr data-reached=${reached ? "true" : nothing}>
+          <th scope="row">#${cut.rank}</th><td class="is-numeric">${cut.score.toLocaleString(view.locale)}</td>
+          ${trend ? html`<td class="is-numeric statistics-delta">${delta == null ? "—" : signed(delta, view)}</td>` : nothing}
+          ${goal !== null ? html`<td class="is-numeric">${reached ? icon("check", 18) : (cut.score - goal).toLocaleString(view.locale)}</td>` : nothing}
         </tr>`;
       })}</tbody>
     </table></div>
-    <div class="cluster">
-      ${view.trendPhase !== "ready" ? html`<md-filled-tonal-button type="button" ?disabled=${view.trendPhase === "loading"} @click=${view.onTrend}>
-        ${view.trendPhase === "loading" ? t("loading", "Loading") : view.trendPhase === "error" ? t("retry", "Retry") : t("trend", "Cutoff change")}
-      </md-filled-tonal-button>` : nothing}
-      <md-text-button type="button" @click=${view.onHistory}>${t("history", "Rank history")}</md-text-button>
-    </div>
-    ${view.trendPhase === "ready" ? html`<small class="statistics-caption">${view.trendAtMs
-      ? html`${t("baseline", "Compared with")} <time datetime=${new Date(view.trendAtMs).toISOString()}>${timestamp(view.trendAtMs, view)}</time>
-          ${data.observedAtMs !== null ? html` · ${new Intl.NumberFormat(view.locale, {
-            style: "unit", unit: "hour", unitDisplay: "long", maximumFractionDigits: 1,
-          }).format((data.observedAtMs - view.trendAtMs) / 3_600_000)}` : nothing}`
+    ${trend ? html`<small class="statistics-caption">${view.trendAtMs
+      ? html`${t("baseline", "Compared with")} <time datetime=${new Date(view.trendAtMs).toISOString()}>${timestamp(view.trendAtMs, view)}</time>`
       : t("noBaseline", "No earlier cutoff observation")}</small>` : nothing}
-    ${view.trendPhase === "error" ? html`<p role="alert">${t("trendError", "Trend unavailable")}</p>` : nothing}
+    ${view.trendPhase === "error" ? html`<small class="statistics-caption">${t("trendError", "Trend unavailable")}</small>` : nothing}
   </section>`;
 }
 
@@ -105,22 +128,27 @@ function distributionPanel(view: View, data: Board) {
   const values = data.scores;
   if (!values) return nothing;
   const { t } = view;
+  const goal = parseStatsScore(view.goal);
   const maxCount = Math.max(1, ...data.histogram.map(bin => bin.count));
   const compact = new Intl.NumberFormat(view.locale, { notation: "compact", maximumFractionDigits: 1 });
-  return html`<section class="surface stack stack--tight">
-    ${heading(t("distribution", "Score distribution"), "difficulty")}
-    <dl class="statistics-metrics">
-      ${([[t("median", "Median"), values.median], ["P90", values.p90], [t("max", "Maximum"), values.max]] as const)
-        .map(([label, value]) => html`<div><dt>${label}</dt><dd>${value.toLocaleString(view.locale)}</dd></div>`)}
-    </dl>
+  return html`<section class="surface statistics-card">
+    <header class="statistics-card__header">${heading(t("distribution", "Score distribution"), "difficulty")}</header>
     <div class="statistics-plot" role="img" aria-label=${t("distribution", "Score distribution")}>
-      ${data.histogram.map(bin => html`<div class="statistics-bin" title=${`${bin.from.toLocaleString(view.locale)}–${bin.to.toLocaleString(view.locale)} · ${bin.count}`}>
-        <span>${bin.count}</span><i style=${`height:${60 * bin.count / maxCount}px`}></i>
-      </div>`)}
+      ${data.histogram.map(bin => {
+        const mine = goal !== null && goal >= bin.from && goal <= bin.to;
+        return html`<div class="statistics-bin" data-mine=${mine ? "true" : nothing}
+          title=${`${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)} / ${bin.count}`}>
+          <span>${bin.count || ""}</span><i style=${`block-size:${Math.max(2, 100 * bin.count / maxCount)}%`}></i>
+        </div>`;
+      })}
     </div>
-    <div class="row row--between statistics-axis"><span>${compact.format(values.min)}</span><span>${compact.format(values.max)}</span></div>
+    <div class="statistics-axis tabular">
+      <span>${compact.format(values.min)}</span>
+      <span>${t("median", "Median")} ${compact.format(values.median)}</span>
+      <span>${compact.format(values.max)}</span>
+    </div>
     ${accordion({ id: "statistics-intervals", label: t("intervals", "Score ranges"), expanded: view.expanded.has("intervals"),
-      onExpandedChange: open => view.onExpand("intervals", open), content: html`<div class="table-scroll"><table class="data-table"><thead><tr>
+      onExpandedChange: open => view.onExpand("intervals", open), content: html`<div class="table-scroll"><table class="data-table data-table--numeric"><thead><tr>
         <th scope="col">${t("interval", "Score range")}</th><th scope="col" class="is-numeric">${t("players", "Players")}</th>
       </tr></thead><tbody>${data.histogram.map(bin => html`<tr>
         <td>${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)}</td><td class="is-numeric">${bin.count}</td>
@@ -171,15 +199,19 @@ function comparison(view: View, data: Board) {
 export function renderEventRankingStatistics(view: View) {
   const { data, t } = view;
   return html`<div class="ranking-statistics stack">
-    <div class="cluster statistics-controls">
+    <div class="statistics-toolbar">
       ${historySelect(t("board", "Board"), view.board, view.boards, view.onBoard)}
+      <md-outlined-text-field class="statistics-score" label=${t("myScore", "My score")} inputmode="numeric"
+        .value=${view.goal} @input=${(event: Event) => view.onGoal((event.currentTarget as MdOutlinedTextField).value)}>
+      </md-outlined-text-field>
       ${data?.observedAtMs && view.phase === "ready" ? html`<time class="statistics-caption" datetime=${new Date(data.observedAtMs).toISOString()}>${timestamp(data.observedAtMs, view)}</time>` : nothing}
     </div>
     ${view.phase === "loading" ? loadingState(t("loading", "Loading"), { local: true })
       : view.phase === "error" ? errorState(t("error", "Statistics unavailable"), t("retry", "Retry"), view.onRetry)
       : !data?.scores ? emptyState({ title: t("empty", "No rankings yet") })
-      : html`<div class="grid grid--fit statistics-overview">${cutoffPanel(view, data)}${distributionPanel(view, data)}</div>
-        ${renderEventRankingTrend(view)}
+      : html`${overview(view, data)}${position(view, data)}
+        <div class="statistics-overview">${cutoffPanel(view, data)}${distributionPanel(view, data)}</div>
+        ${view.trend ? html`<section class="surface statistics-card">${renderEventRankingTrend(view)}</section>` : nothing}
         ${view.board.startsWith("challenges/") ? accordion({ id: "statistics-cards", label: t("cardAnalysis", "Card analysis"), expanded: view.expanded.has("cards"),
           onExpandedChange: open => {
             view.onExpand("cards", open);

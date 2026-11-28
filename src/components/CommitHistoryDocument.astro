@@ -42,12 +42,14 @@ for (const entry of entries) {
               <h2 class="detail-section-title" id={`changelog-${day}`}>
                 <time datetime={day}>{dayFormat.format(new Date(`${day}T00:00:00Z`))}</time>
               </h2>
-              <ol class="detail-object-list">
+              <ol class="list list--divided">
                 {commits.map((commit) => (
-                  <li class="stack">
-                    <a class="detail-object" href={`https://github.com/haneoka-gakuen/haneoka/commit/${commit.sha}`} title={commit.subject}>
-                      <span class="truncate">{commit.subject}</span>
-                      <code class="shrink-0">{commit.sha.slice(0, 7)}</code>
+                  <li>
+                    <a class="list-item list-item--three-line list-item--interactive" href={`https://github.com/haneoka-gakuen/haneoka/commit/${commit.sha}`}>
+                      <span class="list-item__body">
+                        <span class="list-item__headline">{commit.subject}</span>
+                        <code class="list-item__supporting">{commit.sha.slice(0, 7)}</code>
+                      </span>
                     </a>
                   </li>
                 ))}

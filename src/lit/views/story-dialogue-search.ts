@@ -6,7 +6,7 @@ import { segmented } from "../ui/controls";
 import { dialogueRow } from "../ui/dialogue-row";
 import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
-import { loadingState } from "../ui/state";
+import { emptyState, loadingState } from "../ui/state";
 
 type Option = { value: string; label: string };
 type Mode = "text" | "regex" | "semantic";
@@ -75,19 +75,23 @@ export function renderStoryDialogueSearch(view: StoryDialogueSearchView) {
   return html`
     <div class="page stack" aria-busy=${view.phase === "loading"}>
       ${view.phase === "loading" ? loadingState(t("storySearch.loading", "Searching")) : nothing}
-      ${status ? html`<p role="status">${status}</p>` : nothing}
+      ${status
+        ? emptyState({ icon: failed ? "error" : "search_off", title: status })
+        : view.phase === "idle"
+          ? emptyState({ icon: "manage_search", title: t("storySearch.idle", "Every story line") })
+          : nothing}
       ${!failed && view.results.length ? html`<div class="dialogue-list" aria-label=${t("storySearch.results", "Results")}>
         ${view.results.map((r) => html`<section class="surface stack">
           <div class="row">
             <a href=${r.href}>${r.title}</a>
-            <a class="icon-button" href=${r.playHref} aria-label=${`${play} · ${r.title}`} title=${play}>${icon("play_circle")}</a>
+            <a class="icon-button" href=${r.playHref} aria-label=${`${play} / ${r.title}`} title=${play}>${icon("play_circle")}</a>
           </div>
           ${dialogueRow({
             key: r.key, className: `story-transcript__entry story-transcript__entry--${r.kind ?? "dialogue"}`,
             avatar: r.avatars?.length ? html`<span class="dialogue-row__avatar-stack">${r.avatars.map((avatar) =>
               html`<img loading="lazy" width="32" height="32" src=${avatar.src} alt=${avatar.name}>`)}</span>` : nothing,
             speaker: r.speaker, text: advText(r.text), textLanguage: r.textLanguage ?? view.locale,
-            meta: r.matchedText ? html`<small>${r.matchedLocale ? languages.of(r.matchedLocale) : t("storySearch.matched", "Match")} · <span lang=${r.matchedLocale ?? nothing}>${advText(r.matchedText)}</span></small>` : nothing,
+            meta: r.matchedText ? html`<small>${r.matchedLocale ? languages.of(r.matchedLocale) : t("storySearch.matched", "Match")} / <span lang=${r.matchedLocale ?? nothing}>${advText(r.matchedText)}</span></small>` : nothing,
             action: r.voices?.length ? html`<div class="story-transcript__voices">${r.voices.map((url, index) => {
               const playing = url === view.playingVoice;
               const label = [playing ? view.pauseLabel : view.playVoiceLabel, r.speaker, r.voices!.length > 1 ? index + 1 : ""].filter(Boolean).join(" / ");

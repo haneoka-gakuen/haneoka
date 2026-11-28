@@ -1,4 +1,5 @@
 import "@lit-labs/ssr/lib/install-global-dom-shim.js";
+import { RENDITION_SIZES, renditionSrcset } from "../lib/image-rendition";
 import { render } from "@lit-labs/ssr";
 import { collectResultSync } from "@lit-labs/ssr/lib/render-result.js";
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from "parse5";
@@ -66,6 +67,9 @@ export async function renderHome(server: ReleaseServer, locale: Locale) {
           if (!node.attrs.some((attribute) => attribute.name === "loading"))
             node.attrs.push({ name: "loading", value: "lazy" });
         }
+        const src = node.attrs.find((attribute) => attribute.name === "src")?.value;
+        const srcset = src && !node.attrs.some((attribute) => attribute.name === "srcset") ? renditionSrcset(src) : undefined;
+        if (srcset) node.attrs.push({ name: "srcset", value: srcset }, { name: "sizes", value: RENDITION_SIZES });
         // SSR has a real source: deferred-media CSS must not wait for client load hooks.
         if (node.attrs.some((attribute) => attribute.name === "src" && attribute.value))
           node.attrs = node.attrs.filter((attribute) => !["data-src", "data-loading"].includes(attribute.name));

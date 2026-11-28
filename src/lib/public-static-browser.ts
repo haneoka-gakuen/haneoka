@@ -68,7 +68,7 @@ interface FullView {
 type Reason = "load" | "interaction" | "refresh";
 
 const METADATA_TTL = 6 * 60 * 60 * 1000;
-const VIEW_REUSE_MS = 30_000;
+const VIEW_REUSE_MS = 300_000;
 const SWAP = "haneoka:public-static-swap";
 const HOLD_LIMIT = 1500;
 const HYDRATION_LIMIT = 3000;
@@ -174,7 +174,7 @@ const payloadOf = (grant: Grant): string => grant.scripts.map((script) => script
 function remember(view: FullView): void {
   views.delete(view.descriptor.path);
   views.set(view.descriptor.path, view);
-  if (views.size > 4) views.delete(views.keys().next().value!);
+  if (views.size > 8) views.delete(views.keys().next().value!);
 }
 
 const bytes = (value: string): Uint8Array<ArrayBuffer> =>

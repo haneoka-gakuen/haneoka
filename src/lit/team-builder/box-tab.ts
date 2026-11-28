@@ -5,6 +5,8 @@
 // Effects/Dependencies: Permanent edits use BoxStore; temporary edits stay in the workspace overlay until explicitly saved. Public skill details are loaded by card-editor-preview.
 import { CARD_SKILL_FACETS } from "../../lib/catalog-filters";
 import { matchesCardFilters, renderCardFilters } from "./card-filters";
+import { plannerMetadata } from "../../lib/team-builder/planner-data";
+import { cardRarityName, cardRarityRank } from "../../lib/card-rarity";
 import { ptField } from "./pt-fields";
 /** My cards: quick ownership entry, participation and growth, with filters and bulk edits. */
 import { html, nothing, type TemplateResult } from "lit";
@@ -178,6 +180,42 @@ function clearOwnershipDialog(host: TeamBuilder) {
   `;
 }
 
+/** Owned out of released cards, overall and per rarity, for the kind on show. */
+function renderCollection(host: TeamBuilder, kind: Kind) {
+  const catalog = host.catalog!;
+  const owned = kind === "members" ? host.view!.members : host.view!.snaps;
+  const ids = Object.keys(kind === "members" ? catalog.data.members : catalog.data.snapshots).map(Number)
+    .filter((id) => {
+      const card = kind === "members" ? catalog.member(id) : catalog.snap(id);
+      return card && plannerMetadata(card).active !== false;
+    });
+  const groups = new Map<number, { total: number; owned: number }>();
+  for (const id of ids) {
+    const rarity = Number((kind === "members" ? catalog.member(id) : catalog.snap(id))!.rarity);
+    const group = groups.get(rarity) ?? { total: 0, owned: 0 };
+    group.total += 1;
+    if (owned.has(id)) group.owned += 1;
+    groups.set(rarity, group);
+  }
+  const total = ids.length, have = ids.filter((id) => owned.has(id)).length;
+  const percent = new Intl.NumberFormat(host.locale, { style: "percent", maximumFractionDigits: 0 });
+  const meter = (label: unknown, value: number, max: number) => html`
+    <div class="tb-collection__item">
+      <span class="tb-collection__label">${label}</span>
+      <span class="tb-collection__count tabular">${value} / ${max}</span>
+      <span class="tb-collection__bar" role="meter" aria-valuemin="0" aria-valuemax=${max} aria-valuenow=${value}>
+        <i style=${`inline-size:${max ? (100 * value) / max : 0}%`}></i>
+      </span>
+    </div>`;
+  return html`<section class="tb-collection" aria-label=${host.t("collection", "Collection")}>
+    ${meter(html`<strong>${host.t("collection", "Collection")}</strong> ${percent.format(total ? have / total : 0)}`, have, total)}
+    ${[...groups].sort(([a], [b]) => cardRarityRank(b) - cardRarityRank(a)).map(([rarity, group]) => {
+      const image = catalog.rarityIcon(rarity);
+      return meter(image ? html`<img src=${image} alt=${cardRarityName(rarity)} height="20" />` : cardRarityName(rarity), group.owned, group.total);
+    })}
+  </section>`;
+}
+
 export function renderBoxTab(host: TeamBuilder): TemplateResult {
   const view = host.view!;
   const f = host.filters;
@@ -285,6 +323,7 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
               ],
             })}
       </div>
+      ${host.boxQuickEntry ? nothing : renderCollection(host, f.kind)}
       ${clearOwnershipDialog(host)}
       ${temporaryPicker(host)}
       ${rows.length

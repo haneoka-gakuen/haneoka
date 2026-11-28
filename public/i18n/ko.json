@@ -1819,6 +1819,21 @@
     },
     "comics": {
       "numbered": "제{number}화"
+    },
+    "versions": {
+      "title": "버전 기록",
+      "comparing": "파일 비교 중",
+      "error": "변경 내용을 불러올 수 없음",
+      "added": "추가",
+      "changed": "변경",
+      "removed": "삭제",
+      "folder": "폴더",
+      "unchanged": "파일 변경 없음",
+      "loading": "버전 불러오는 중",
+      "listError": "버전 기록을 불러올 수 없음",
+      "empty": "아직 버전이 없음",
+      "current": "현재",
+      "client": "클라이언트"
     }
   },
   "story": {
@@ -1839,7 +1854,8 @@
       "speaker": "화자",
       "mode": "검색 방식",
       "matched": "일치한 대사",
-      "loading": "검색 중"
+      "loading": "검색 중",
+      "idle": "모든 스토리 대사"
     },
     "share": {
       "exportVideo": "등장 영상 저장",
@@ -4073,7 +4089,8 @@
         "manageEvents": "이벤트 관리",
         "manageCards": "가상 카드 관리",
         "bonusDetails": "보너스 수치 및 조건"
-      }
+      },
+      "collection": "수집"
     },
     "calendar": {
       "title": "달력",
@@ -4118,7 +4135,8 @@
         "all": "전체 기간",
         "earlier": "이전 기간",
         "later": "다음 기간",
-        "empty": "이 기간에 랭킹이 없습니다"
+        "empty": "이 기간에 랭킹이 없습니다",
+        "ranks": "순위"
       },
       "stats": {
         "unnamedSong": "챌린지 곡 {index}",

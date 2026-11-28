@@ -1819,6 +1819,21 @@
     },
     "comics": {
       "numbered": "Comic {number}"
+    },
+    "versions": {
+      "title": "Version history",
+      "comparing": "Comparing files",
+      "error": "Changes unavailable",
+      "added": "Added",
+      "changed": "Changed",
+      "removed": "Removed",
+      "folder": "Folder",
+      "unchanged": "No file changes",
+      "loading": "Loading versions",
+      "listError": "Versions unavailable",
+      "empty": "No versions yet",
+      "current": "Current",
+      "client": "Client"
     }
   },
   "story": {
@@ -1839,7 +1854,8 @@
       "speaker": "Speaker",
       "mode": "Match",
       "matched": "Matched text",
-      "loading": "Searching"
+      "loading": "Searching",
+      "idle": "Every story line"
     },
     "share": {
       "exportVideo": "Export entrance video",
@@ -4073,7 +4089,8 @@
         "manageEvents": "Manage events",
         "manageCards": "Manage hypothetical cards",
         "bonusDetails": "Bonus values and conditions"
-      }
+      },
+      "collection": "Collection"
     },
     "calendar": {
       "title": "Calendar",
@@ -4118,7 +4135,8 @@
         "all": "All time",
         "earlier": "Earlier",
         "later": "Later",
-        "empty": "No rankings in this range"
+        "empty": "No rankings in this range",
+        "ranks": "Ranks"
       },
       "stats": {
         "unnamedSong": "Challenge song {index}",

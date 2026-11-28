@@ -80,6 +80,7 @@ export const INFORMATION_DESTINATIONS = [
   { route: "/terms", icon: "description", label: "legal.terms.title" },
   { route: "/privacy", icon: "privacy_tip", label: "legal.privacy.title" },
   { route: "/changelog", icon: "history", label: "navigation.changelog" },
+  { route: "/catalog/versions", icon: "update", label: "catalog.versions.title" },
 ] as const;
 
 export const PRIMARY_DESTINATIONS: PrimaryDestination[] = [
@@ -90,7 +91,7 @@ export const PRIMARY_DESTINATIONS: PrimaryDestination[] = [
     icon: "category",
     label: "navigation.catalog",
     match: ["/catalog"],
-    exclude: ["/catalog/stories", "/catalog/live2d", "/catalog/spine", "/catalog/assets", "/catalog/help"],
+    exclude: ["/catalog/stories", "/catalog/live2d", "/catalog/spine", "/catalog/assets", "/catalog/versions", "/catalog/help"],
   },
   {
     id: "stories",

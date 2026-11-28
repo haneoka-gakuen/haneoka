@@ -1,5 +1,6 @@
 import { html, nothing } from "lit";
 import { localeTaggedCandidates, nextImageCandidate, retryImageCandidates } from "./lazy-images";
+import { imageRendition, renditionOriginal, sizedCandidates } from "../../lib/image-rendition";
 import "../../styles/event-artwork.css";
 
 /** The game's authored home banner, shared by event list and table thumbnails. */
@@ -7,7 +8,7 @@ export function eventBanner(image: string, label = "", deferred = true) {
   return html`
     <img
       class="event-banner"
-      src=${deferred ? nothing : image}
+      src=${deferred ? nothing : imageRendition(image, 420)}
       data-src=${deferred ? image : nothing}
       alt=${label}
       width="420"
@@ -31,11 +32,11 @@ export function eventArtwork(
   const banners = banner
     ? localeTaggedCandidates(banner, locale).filter((source) => !illustrations.includes(source))
     : [];
-  const backgrounds = [...illustrations, ...banners];
-  const logos = localeTaggedCandidates(logo, locale);
+  const backgrounds = deferred ? [...illustrations, ...banners] : sizedCandidates([...illustrations, ...banners], 960);
+  const logos = deferred ? localeTaggedCandidates(logo, locale) : sizedCandidates(localeTaggedCandidates(logo, locale), 480);
   const markBanner = (event: Event) => {
     const element = event.currentTarget as HTMLImageElement;
-    element.toggleAttribute("data-event-banner", banners.includes(element.getAttribute("src") || ""));
+    element.toggleAttribute("data-event-banner", banners.includes(renditionOriginal(element.getAttribute("src") || "")));
   };
   const eagerError = (event: Event) => {
     const element = event.currentTarget as HTMLImageElement;
@@ -49,7 +50,7 @@ export function eventArtwork(
         src=${deferred ? nothing : backgrounds[0] || nothing}
         data-src=${deferred && primary ? primary : nothing}
         data-fallbacks=${deferred && illustration && banners.length ? JSON.stringify(banners) : nothing}
-        ?data-event-banner=${banners.includes(backgrounds[0])}
+        ?data-event-banner=${banners.includes(renditionOriginal(backgrounds[0] ?? ""))}
         alt=""
         decoding="async"
         @load=${markBanner}

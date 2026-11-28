@@ -1,0 +1,28 @@
+---
+import { staticBuildPaths } from "../../../../server/static-build";
+import Base from "../../../../layouts/Base.astro";
+import AppShell from "../../../../components/AppShell.astro";
+import { findRoute, titleOf } from "../../../../config/routes";
+import { LOCALES, type Locale } from "../../../../i18n/locales";
+import { RELEASE_SERVERS, type ReleaseServer } from "../../../../lib/release-server";
+import { resourceCollectionHref } from "../../../../lib/resource-route";
+
+export const prerender = true;
+
+export function getStaticPaths() {
+  return staticBuildPaths("src/pages/[server]/[locale]/versions/index.astro", RELEASE_SERVERS.flatMap((server) =>
+    LOCALES.map((locale) => ({ params: { server, locale } })),
+  ));
+}
+const { server, locale } = Astro.params as { server: ReleaseServer; locale: Locale };
+const entry = findRoute("/catalog/versions")!;
+const title = titleOf(entry, locale);
+---
+<Base locale={locale} route={entry.route} title={title} titleKey={entry.titleKey} canonicalRoute={resourceCollectionHref(entry.route, server, locale)}>
+  <AppShell locale={locale} route={entry.route} title={title} titleKey={entry.titleKey} server={server}>
+    <release-history class="page" locale={locale} server={server}></release-history>
+  </AppShell>
+</Base>
+<script>
+  import "../../../../lit/release-history";
+</script>

@@ -25,10 +25,31 @@ function compact(row: CrossCatalogRow, resource: HomeResource): CrossCatalogRow 
   if (images?.thumbnail !== undefined) result.images = { thumbnail: images.thumbnail };
   return structuredClone(result);
 }
+/** The home shows the newest 24 songs and 12 cards; twice that leaves room for entries a reader's view hides. */
+const HOME_RECENT = { songs: 48, cards: 48, "support-cards": 48 } as Partial<Record<CrossCatalogResource, number>>;
+/** Release times are a number, a date string or one slot per region; the latest counts. */
+function releaseTime(value: unknown): number {
+  if (Array.isArray(value)) return Math.max(0, ...value.map(releaseTime));
+  const time = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isFinite(time) ? time : 0;
+}
+/** Keeps every not-yet-released entry and the newest released ones; older history is never on the home page. */
+function recentEntries(dto: CrossCatalogDTO, now = Date.now()): CrossCatalogDTO {
+  const limit = HOME_RECENT[dto.resource];
+  if (!limit || dto.entries.length <= limit) return dto;
+  const dated = dto.entries.map((entry) => ({
+    entry,
+    time: Math.max(0, ...Object.values(entry.perServer).map((variant) => releaseTime(variant?.releasedAt))),
+  }));
+  const upcoming = dated.filter(({ time }) => time > now);
+  const released = dated.filter(({ time }) => time <= now).sort((a, b) => b.time - a.time).slice(0, limit);
+  const kept = new Set([...upcoming, ...released].map(({ entry }) => entry));
+  return { ...dto, entries: dto.entries.filter((entry) => kept.has(entry)) };
+}
 /** Home projections retain merged entries and their per-server rows. */
 export function compactCrossServerHomeCatalog(dto: CrossCatalogDTO): CrossCatalogDTO {
   if (!Object.hasOwn(HOME_FIELDS, dto.resource)) throw new Error("Resource has no compact home projection");
-  const output = structuredClone({ ...dto, documents: {} }), resource = dto.resource as HomeResource;
+  const output = structuredClone({ ...recentEntries(dto), documents: {} }), resource = dto.resource as HomeResource;
   for (const entry of output.entries) {
     for (const variant of Object.values(entry.perServer)) if (variant) {
       variant.row = compact(variant.row, resource);

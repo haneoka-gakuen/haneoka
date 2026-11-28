@@ -52,6 +52,7 @@
       "/*/community-stories/*",
       "/artifacts/*",
       "/assets/*",
+      "/img/*",
       "/catalog/assets/*",
       "/intl-test/*",
       "/jp-test-*",
@@ -123,6 +124,8 @@
   ],
 
   "browser": { "binding": "BROWSER" },
+
+  "images": { "binding": "IMAGES" },
 
   "ai": {
     "binding": "AI",

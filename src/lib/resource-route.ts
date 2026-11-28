@@ -388,7 +388,7 @@ export function resourceCollectionHref(route: string, server: ReleaseServer, loc
     return parts.length === 2 ? `/${server}/${locale}/skills/${source.search}` : undefined;
   }
   if (collection === "studio") return parts.length === 2 ? `/${server}/${locale}/studio/${source.search}` : undefined;
-  if (collection === "player-ranks" || collection === "friendship-ranks" || collection === "band-rating" || collection === "high-score-rating")
+  if (collection === "player-ranks" || collection === "friendship-ranks" || collection === "band-rating" || collection === "high-score-rating" || collection === "versions")
     return parts.length === 2 ? `/${server}/${locale}/${collection}/${source.search}` : undefined;
   if (collection === "song-meta") {
     if (parts.length !== 2) return undefined;
@@ -466,7 +466,7 @@ export function legacyCollectionRedirectTarget(pathname: string, search = ""): s
   if (collection === "skills") return parts.length === 3 ? `${prefix}/skills/${suffix()}` : undefined;
   if (collection === "song-meta") return parts.length === 3 ? `${prefix}/song-meta/${suffix()}` : undefined;
   if (collection === "studio") return parts.length === 3 ? `${prefix}/studio/${suffix()}` : undefined;
-  if (collection === "player-ranks" || collection === "friendship-ranks" || collection === "band-rating" || collection === "high-score-rating")
+  if (collection === "player-ranks" || collection === "friendship-ranks" || collection === "band-rating" || collection === "high-score-rating" || collection === "versions")
     return parts.length === 3 ? `${prefix}/${collection}/${suffix()}` : undefined;
   if (collection === "anon-tokyo") {
     return parts.length === 4 && isAnonTokyoMode(parts[3]) ? `${prefix}/anon-tokyo/${parts[3]}/${suffix()}` : undefined;
@@ -489,7 +489,7 @@ export function legacyCollectionRedirectTarget(pathname: string, search = ""): s
 const SERVER_DOCUMENT_ROOTS = new Set<string>([
   ...RESOURCE_KINDS,
   "cards", "catalog", "assets", "song-meta", "studio", "announcements", "calendar", "anon-tokyo",
-  "player-ranks", "friendship-ranks", "band-rating", "high-score-rating",
+  "player-ranks", "friendship-ranks", "band-rating", "high-score-rating", "versions",
 ]);
 const LOCALE_DOCUMENT_ROOTS = new Set([
   "account", "settings", "tools", "games", "community", "search", "team-builder", "saves", "song-progress",

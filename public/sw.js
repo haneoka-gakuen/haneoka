@@ -12,6 +12,8 @@
 // - Game media: public bytes are shared, restricted bytes use the current
 //   display scope. Pinned releases are immutable; current media lasts six hours.
 //   Complete audio responses also satisfy subsequent byte-range requests.
+// - Image renditions (/img/*): cache-first when pinned or content-addressed,
+//   otherwise fresh for six hours and then revalidated in the background.
 // - Other images: cache-first with an entry cap, evicting the oldest first.
 // - Build-time entity payloads (/entity-data/v1/*): content-addressed, cache-first
 //   with an entry cap.
@@ -240,6 +242,21 @@ const staleWhileRevalidate = async (event, request, cacheName, limit, freshMs = 
   return refresh;
 };
 
+// An original served in place of a rendition (while transforms are unavailable)
+// is not kept, so the rendition replaces it once the Worker can make it.
+const rendition = async (event, request, immutable) => {
+  const { cache, cached } = await readCache(request, IMAGES_CACHE);
+  if (cached && (immutable || fresh(cached, IMAGE_FRESH_MS))) return cached;
+  const network = fetch(request, cached ? { cache: "no-cache" } : undefined).then((response) => {
+    if (/^w\d+$/.test(response.headers.get("X-Haneoka-Rendition") ?? ""))
+      cacheResponse(event, request, response, cache, IMAGES_CACHE, MAX_IMAGES);
+    return response;
+  });
+  if (!cached) return network;
+  event.waitUntil(network.catch(() => {}));
+  return cached;
+};
+
 // A cached page answers when the network has not within this time; the
 // network keeps going and refreshes the copy for next time.
 const NETWORK_GRACE_MS = 4000;
@@ -311,6 +328,11 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.pathname.startsWith("/entity-data/v1/")) {
     event.respondWith(cacheFirst(event, request, DATA_CACHE, MAX_DATA));
+    return;
+  }
+  // Renditions of pinned or content-addressed artwork never change; current artwork is rechecked after six hours.
+  if (url.pathname.startsWith("/img/")) {
+    event.respondWith(rendition(event, request, url.searchParams.has("release") || url.pathname.includes("/public-media/")));
     return;
   }
   if (/^\/(?:assets|runtime|objects|public-media)\//.test(url.pathname)) {

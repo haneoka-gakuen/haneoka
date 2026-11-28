@@ -49,6 +49,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .gacha-hero__status.gacha-hero__status--idle {
+    display: contents;
+  }
+  .gacha-hero__account:not(:has(.gacha-account-button)) .gacha-hero__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
   .gacha-hero__meta {
     display: flex;
     flex-wrap: wrap;

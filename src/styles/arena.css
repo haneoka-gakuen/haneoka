@@ -285,11 +285,10 @@
     gap: 4px;
   }
   .arena-population__divisions > span {
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
+    display: grid;
+    justify-items: center;
     min-inline-size: 0;
-    padding: 2px 8px;
+    padding: 4px 8px;
     border-radius: var(--md-sys-shape-corner-small);
     background: var(--md-sys-color-surface-container);
     font: var(--md-sys-typescale-label-small-weight) var(--md-sys-typescale-label-small-size) /
@@ -643,11 +642,6 @@
     }
     .arena-population__divisions {
       grid-column: 1 / -1;
-    }
-    .arena-population__divisions > span {
-      flex-direction: column;
-      align-items: center;
-      gap: 0;
     }
   }
 }

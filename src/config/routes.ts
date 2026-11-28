@@ -2,7 +2,7 @@ import type { Locale } from "../i18n/locales";
 import { group, t } from "../i18n/messages";
 
 export type PageKind =
-  "hub" | "arena" | "download" | "home" | "index" | "catalog" | "tgw-card" | "studio" | "level-exp" | "band-rating" | "high-score-rating" | "missions" | "event-tracker" | "song-puzzle" | "stamp-maker" | "changelog" | "legal" | "notice";
+  "hub" | "arena" | "download" | "home" | "index" | "catalog" | "tgw-card" | "studio" | "level-exp" | "band-rating" | "high-score-rating" | "versions" | "missions" | "event-tracker" | "song-puzzle" | "stamp-maker" | "changelog" | "legal" | "notice";
 export interface RouteDefinition {
   route: string;
   kind: PageKind;
@@ -127,6 +127,7 @@ export const ROUTES: RouteDefinition[] = [
   { route: "/catalog/friendship-ranks", kind: "level-exp", key: "friendship-ranks", titleKey: "catalog.progression.friendshipRank" },
   { route: "/catalog/band-rating", kind: "band-rating", key: "band-rating", titleKey: "catalog.progression.bandRating" },
   { route: "/catalog/high-score-rating", kind: "high-score-rating", key: "high-score-rating", titleKey: "catalog.progression.highScoreRating" },
+  { route: "/catalog/versions", kind: "versions", key: "versions", titleKey: "catalog.versions.title" },
   {
     route: "/catalog/missions",
     kind: "missions",
