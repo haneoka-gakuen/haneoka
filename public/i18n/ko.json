@@ -4247,7 +4247,23 @@
         "bonusDetails": "보너스 수치 및 조건"
       },
       "collection": "수집",
-      "gekisoRequirements": "편성 조건"
+      "gekisoRequirements": "편성 조건",
+      "assume": {
+        "title": "육성 가정",
+        "enabled": "보유 카드를 현재 상한 레벨로 계산",
+        "on": "켜짐",
+        "needed": "필요한 육성",
+        "none": "필요 없음",
+        "keep": "유지"
+      },
+      "bestSong": {
+        "title": "채보별 랭크",
+        "safe": "모든 스킬 순서에서 {rank}: {total}개 채보 중 {count}개",
+        "chart": "채보",
+        "safeRank": "안정 랭크",
+        "chance": "{rank} 확률",
+        "margin": "최저 점수와 {rank} 차이"
+      }
     },
     "calendar": {
       "title": "달력",

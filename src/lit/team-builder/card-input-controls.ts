@@ -1,9 +1,10 @@
 // L3 — GEB
 // Input: Card scope, growth policy and the owning workspace's update callbacks.
-// Output: Shared card/account presets, unfilled-growth and recorded-growth requirement controls.
+// Output: Shared card/account presets, unfilled-growth, recorded-growth requirement and assumed-upgrade controls.
 // Pos: [Map](../L2-2.md); identical card input controls for search, manual teams and parking.
 // Effects/Dependencies: Changes only through supplied callbacks; reuses the shared Material controls.
-import { html } from "lit";
+import { html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import type { TeamBuilder } from "../team-builder";
 import type { UnknownPolicy } from "../../lib/team-builder/engine/box";
 import { segmented } from "../ui/controls";
@@ -60,4 +61,63 @@ export function recordedGrowthControl(host: TeamBuilder, value: UnknownPolicy | 
     options: [{ value: "required" as const, label: host.t("farm.requireGrowth", "Complete before calculating") }, ...growthOptions(host).reverse()]
       .map(option => ({ ...option, disabled })), onSelect: change,
   });
+}
+
+const ASSUMED_RARITIES = [[4, "SSR"], [20, "BD"], [3, "SR"], [2, "R"]] as const;
+const ASSUMED_SNAP_RARITIES = [[4, "SSR"], [10, "EX"], [3, "SR"], [2, "R"]] as const;
+
+/** Owned cards at their level cap, and per rarity at chosen Training and skill levels; unset fields keep their value. */
+export function assumedGrowthControls(host: TeamBuilder, settings: BuildSettings, change: (value: Partial<BuildSettings>) => void) {
+  const terms = (key: string, fallback: string) => host.t(`editorPreview.terms.${key}`, fallback);
+  const columns = [terms("training", "Training"), terms("liveSkill", "LIVE Skill"), terms("gekisouSkill", "GEKISO Skill")];
+  const target = (rarity: number, index: number, value: number | null) => {
+    const next = [...(settings.assumeTargets[rarity] ?? [null, null, null])] as [number | null, number | null, number | null];
+    next[index] = value;
+    change({ assumeTargets: { ...settings.assumeTargets, [rarity]: next } });
+  };
+  return html`
+    <label class="tb-check">
+      <md-checkbox touch-target="wrapper" .checked=${live(settings.assumeGrowth)}
+        @change=${(event: Event) => change({ assumeGrowth: (event.target as HTMLInputElement).checked })}></md-checkbox>
+      <span>${host.t("assume.enabled", "Owned cards at their level cap")}</span>
+    </label>
+    ${settings.assumeGrowth ? html`
+      <div class="tb-assume" role="table" aria-label=${host.t("assume.title", "Assumed upgrades")}>
+        <div class="tb-assume__row" role="row">
+          <span role="columnheader"></span>${columns.map((label) => html`<span class="tb-assume__head" role="columnheader">${label}</span>`)}
+        </div>
+        ${ASSUMED_RARITIES.map(([rarity, name]) => html`
+          <div class="tb-assume__row" role="row">
+            <span class="tb-assume__rarity" role="rowheader">${name}</span>
+            ${columns.map((label, index) => html`<span role="cell">${choiceField({
+              type: "select",
+              label: `${name} ${label}`,
+              hideLabel: true,
+              displayText: { keep: "—" },
+              value: String(settings.assumeTargets[rarity]?.[index] ?? "keep"),
+              options: [{ value: "keep", label: host.t("assume.keep", "Current") }, ...[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: String(value) }))],
+              onSelect: (value) => target(rarity, index, value === "keep" ? null : Number(value)),
+            })}</span>`)}
+          </div>`)}
+      </div>
+      <div class="tb-assume tb-assume--snaps" role="table" aria-label=${host.t("snapshots", "Snapshots")}>
+        <div class="tb-assume__row" role="row">
+          <span class="tb-assume__head" role="columnheader">${host.t("snapshots", "Snapshots")}</span>
+          <span class="tb-assume__head" role="columnheader">${terms("limitBreak", "Limit Break")}</span>
+        </div>
+        ${ASSUMED_SNAP_RARITIES.map(([rarity, name]) => html`
+          <div class="tb-assume__row" role="row">
+            <span class="tb-assume__rarity" role="rowheader">${name}</span>
+            <span role="cell">${choiceField({
+              type: "select",
+              label: `${name} ${terms("limitBreak", "Limit Break")}`,
+              hideLabel: true,
+              displayText: { keep: "—" },
+              value: String(settings.assumeSnapTargets?.[rarity] ?? "keep"),
+              options: [{ value: "keep", label: host.t("assume.keep", "Current") }, ...[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: String(value) }))],
+              onSelect: (value) => change({ assumeSnapTargets: { ...settings.assumeSnapTargets, [rarity]: value === "keep" ? null : Number(value) } }),
+            })}</span>
+          </div>`)}
+      </div>` : nothing}
+  `;
 }

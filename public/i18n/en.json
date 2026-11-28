@@ -4247,7 +4247,23 @@
         "bonusDetails": "Bonus values and conditions"
       },
       "collection": "Collection",
-      "gekisoRequirements": "Team requirements"
+      "gekisoRequirements": "Team requirements",
+      "assume": {
+        "title": "Assumed upgrades",
+        "enabled": "Owned cards at their level cap",
+        "on": "On",
+        "needed": "Upgrades needed",
+        "none": "None",
+        "keep": "Current"
+      },
+      "bestSong": {
+        "title": "Ranks by chart",
+        "safe": "{rank} on every skill order: {count} of {total} charts",
+        "chart": "Chart",
+        "safeRank": "Safe rank",
+        "chance": "{rank} per play",
+        "margin": "Worst vs {rank}"
+      }
     },
     "calendar": {
       "title": "Calendar",

@@ -17,7 +17,8 @@ import { improvementPercent } from "../../lib/team-builder/engine/execution";
 /** Search results: ranked team cards, per-song rankings, plan summary, comparison. */
 import { html, nothing, render, type TemplateResult } from "lit";
 import type { EngineHit, OrderTiming, SongRef, SongResult, Timeline, TimingGuide, TimingGuideAction, TimingWindow } from "../../lib/team-builder/engine/api";
-import { cardIdOf } from "../../lib/team-builder/sync/box-view";
+import { cardIdOf, engineInputs } from "../../lib/team-builder/sync/box-view";
+import { neededUpgrades } from "../../lib/team-builder/assumed-growth";
 import { downloadBlob } from "../../lib/canvas-capture";
 import { accordion } from "../ui/accordion";
 import { collectionList } from "../ui/collection-view";
@@ -47,6 +48,7 @@ import { isPublicReleaseServer } from "../../lib/temporary-public-routing";
 import "../runtime/timing-chart-preview";
 
 import { separator } from "../../lib/natural-text";
+import { collectionTable } from "../ui/collection-view";
 const RANK_NAMES: Record<string, string> = { "1": "E", "2": "D", "3": "C", "4": "B", "5": "A", "6": "S", "7": "SS" };
 export function justWindowValue(host: TeamBuilder, window: NonNullable<EngineHit["justWindow"]>): TemplateResult {
   const before = format(host, window.beforeMs, 2), after = format(host, window.afterMs, 2);
@@ -1131,6 +1133,86 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
   `;
 }
 
+/**
+ * One team over several charts: how each chart's thresholds sit against the
+ * team's scores, easiest first, so the chart that reaches the target rank most
+ * reliably is the obvious pick.
+ */
+function songRanks(host: TeamBuilder, hit: EngineHit) {
+  const parts = hit.aggregate?.songs.filter((part) => part.song && part.score) ?? [];
+  const master = host.master;
+  if (parts.length < 2 || !master) return nothing;
+  const target = host.analysis.targetRank;
+  const room = resultRoom(host, hit);
+  const rows = parts.map((part) => {
+    const score = part.score!;
+    const thresholds = (master.scoreRanks.get(master.songs.get(part.song!.songId)?.rankGroup ?? 0) ?? [])
+      .filter((row) => !room || row.battleRequired !== 0)
+      .map((row) => ({ rank: row.rank, required: personalRankTarget(row, room) }));
+    const reached = (value: number) => Math.max(0, ...thresholds.filter((row) => row.required <= value).map((row) => row.rank));
+    const line = thresholds.find((row) => row.rank === target)?.required ?? null;
+    const counts = Object.entries(score.ranks);
+    const total = counts.reduce((sum, [, count]) => sum + count, 0);
+    const chance = total ? counts.reduce((sum, [rank, count]) => sum + (Number(rank) >= target ? count : 0), 0) / total : null;
+    return { part, score, safe: reached(score.min), typical: reached(score.mean), chance, margin: line ? (score.min - line) / line : null };
+  }).sort((a, b) => (b.margin ?? -Infinity) - (a.margin ?? -Infinity));
+  const rankName = RANK_NAMES[String(target)] ?? String(target);
+  const safe = rows.filter((row) => row.safe >= target).length;
+  const percent = (value: number | null, signed = false) =>
+    value === null ? "—" : `${signed && value > 0 ? "+" : ""}${format(host, value * 100, 1)}%`;
+  return html`<div class="stack">
+    <h4 class="detail-section-title">${host.t("bestSong.title", "Ranks by chart")}</h4>
+    <span class="tb-results__meta">${host.t("bestSong.safe", "{rank} on every order: {count} of {total} charts", { rank: rankName, count: safe, total: rows.length })}</span>
+    ${collectionTable(host.t("bestSong.title", "Ranks by chart"), [
+      host.t("bestSong.chart", "Chart"),
+      host.t("mean", "mean"),
+      host.t("bestSong.safeRank", "Safe rank"),
+      host.t("bestSong.chance", "{rank} per play", { rank: rankName }),
+      host.t("bestSong.margin", "Worst vs {rank}", { rank: rankName }),
+    ], rows.map((row) => [
+      html`<span lang=${host.catalog!.songTitleLanguage(row.part.song!.songId)}>${host.catalog!.songTitle(row.part.song!.songId)}</span> ${host.catalog!.difficultyLabel(row.part.song!.songId, row.part.song!.difficulty)}`,
+      format(host, row.score.mean),
+      RANK_NAMES[String(row.safe)] ?? "—",
+      percent(row.chance),
+      percent(row.margin, true),
+    ]), { numeric: true })}
+  </div>`;
+}
+
+/** With assumed upgrades on, what this team asks of the recorded Box, card by card. */
+function upgradesNeeded(host: TeamBuilder, hit: EngineHit) {
+  const settings = host.resultSettings ?? host.searchSettings;
+  if (!settings.assumeGrowth || settings.scope !== "box" || !host.view || !host.catalog || manualResultSource(hit)) return nothing;
+  const recorded = engineInputs(host.view, true);
+  const members = new Set(hit.members.map(cardIdOf));
+  const snaps = new Set(hit.snaps.flatMap((key) => (key ? [cardIdOf(key)] : [])));
+  const team = {
+    members: recorded.members.filter((row) => members.has(row.cardId)),
+    snaps: recorded.snaps.filter((row) => snaps.has(row.cardId)),
+  };
+  const needed = neededUpgrades(team, host.assumedInputs(team, settings));
+  const label = host.t("assume.needed", "Upgrades needed");
+  if (!needed.length) return specList([{ label, value: host.t("assume.none", "None") }]);
+  const names: Record<string, string> = {
+    level: host.t("editorPreview.terms.level", "Level"),
+    rank: host.t("editorPreview.terms.training", "Training"),
+    liveSkillLevel: host.t("editorPreview.terms.liveSkill", "LIVE Skill"),
+    gekisoSkillLevel: host.t("editorPreview.terms.gekisouSkill", "GEKISO Skill"),
+  };
+  const cards = [...new Set(needed.map((row) => `${row.kind}:${row.cardId}`))];
+  return html`<div class="stack">
+    <h4 class="detail-section-title">${label}</h4>
+    ${specList(cards.map((key) => {
+      const [kind, id] = key.split(":") as ["members" | "snaps", string];
+      return {
+        label: host.catalog!.cardName(kind, Number(id)),
+        value: needed.filter((row) => row.kind === kind && row.cardId === Number(id))
+          .map((row) => `${row.kind === "snaps" && row.field === "rank" ? host.t("editorPreview.terms.limitBreak", "Limit Break") : names[row.field]} ${row.from} → ${row.to}`).join(separator()),
+      };
+    }))}
+  </div>`;
+}
+
 export function renderResultDetails(host: TeamBuilder, hit: EngineHit): TemplateResult {
   const detailed = host.catalog?.resultDetailsVisible(hit);
   return html`
@@ -1155,7 +1237,7 @@ export function renderResultDetails(host: TeamBuilder, hit: EngineHit): Template
           { label: host.t("analysis.dropRisk", "Orders below target"), value: risk === null ? "—" : `${format(host,risk*100,1)}%` },
           { label: host.t("analysis.nextRank", "Next grade gap"), value: next ? format(host,personalRankTarget(next,room)-hit.score!.min) : "—" }]);
       })() : nothing}
-      ${distribution(host, hit, hit.song)} ${powerNeeded(host, hit, hit.song)} ${detailed ? skillOrderView(host, hit) : nothing}
+      ${distribution(host, hit, hit.song)} ${powerNeeded(host, hit, hit.song)} ${songRanks(host, hit)} ${upgradesNeeded(host, hit)} ${detailed ? skillOrderView(host, hit) : nothing}
     </div>
   `;
 }

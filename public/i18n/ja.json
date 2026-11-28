@@ -4247,7 +4247,23 @@
         "bonusDetails": "ボーナスの数値と条件"
       },
       "collection": "コレクション",
-      "gekisoRequirements": "編成条件"
+      "gekisoRequirements": "編成条件",
+      "assume": {
+        "title": "育成の仮定",
+        "enabled": "所持カードを今の上限レベルで計算",
+        "on": "オン",
+        "needed": "必要な育成",
+        "none": "育成不要",
+        "keep": "そのまま"
+      },
+      "bestSong": {
+        "title": "譜面ごとの評価",
+        "safe": "すべてのスキル順で {rank}：{total} 譜面中 {count}",
+        "chart": "譜面",
+        "safeRank": "確実な評価",
+        "chance": "{rank} の確率",
+        "margin": "最低点と {rank} の差"
+      }
     },
     "calendar": {
       "title": "カレンダー",

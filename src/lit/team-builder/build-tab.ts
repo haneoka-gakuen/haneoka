@@ -8,7 +8,7 @@ import { songMissions } from "../../lib/catalog-filters";
 import { multiSongControl, songRulesControl } from "./song-rules";
 import { arenaSongView } from "../../lib/team-builder/arena";
 import { boostControl, challengeCostControl } from "./boost-control";
-import { cardScopeControl, recordedGrowthControl, unknownGrowthControl } from "./card-input-controls";
+import { assumedGrowthControls, cardScopeControl, recordedGrowthControl, unknownGrowthControl } from "./card-input-controls";
 /** Team search: goal, songs, play, candidates and constraints; results beside them. */
 import { html, nothing, type TemplateResult } from "lit";
 import { includeDifficulties, includeDifficultySelect } from "./song-picker";
@@ -870,6 +870,20 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
           host.requestUpdate();
         },
       })}
+      ${s.scope === "box" && !(activity && s.rewardMode === "plan") ? accordion({
+        id: "tb-assumed-growth",
+        className: "tb-accordion",
+        leading: icon("upgrade", 20),
+        label: host.t("assume.title", "Assumed upgrades"),
+        metadata: s.assumeGrowth ? host.t("assume.on", "On") : undefined,
+        content: assumedGrowthControls(host, s, set),
+        expanded: host.expanded.has("assumed-growth"),
+        onExpandedChange: (expanded) => {
+          if (expanded) host.expanded.add("assumed-growth");
+          else host.expanded.delete("assumed-growth");
+          host.requestUpdate();
+        },
+      }) : nothing}
     </section>
     ${requiredPicker(host)}
   `;

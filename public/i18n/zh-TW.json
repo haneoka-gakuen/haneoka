@@ -4247,7 +4247,23 @@
         "bonusDetails": "加成數值與條件"
       },
       "collection": "收集進度",
-      "gekisoRequirements": "隊伍要求"
+      "gekisoRequirements": "隊伍要求",
+      "assume": {
+        "title": "假定培養",
+        "enabled": "已持有卡依目前可達的最高等級計算",
+        "on": "已開啟",
+        "needed": "需要培養",
+        "none": "無需培養",
+        "keep": "保持"
+      },
+      "bestSong": {
+        "title": "各譜面評級",
+        "safe": "所有技能順序都達到 {rank}：{count}/{total} 首譜面",
+        "chart": "譜面",
+        "safeRank": "穩定評級",
+        "chance": "每次 {rank} 機率",
+        "margin": "最差與 {rank} 線"
+      }
     },
     "calendar": {
       "title": "日曆",

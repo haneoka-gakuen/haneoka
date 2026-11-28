@@ -1201,6 +1201,36 @@
       font-size: var(--md-sys-typescale-label-small-size);
     }
   }
+  /* Assumed upgrades: one row per rarity, one select per growth field. */
+  .tb-assume {
+    display: grid;
+    gap: var(--md-sys-spacing-2);
+  }
+  .tb-assume__row {
+    display: grid;
+    grid-template-columns: 3.5rem repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+  }
+  .tb-assume md-outlined-select {
+    width: 100%;
+    min-width: 0;
+  }
+  .tb-assume--snaps .tb-assume__row {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+  .tb-assume [role="cell"] {
+    min-width: 0;
+  }
+  .tb-assume__head {
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-label-medium-weight) var(--md-sys-typescale-label-medium-size) /
+      var(--md-sys-typescale-label-medium-line-height) var(--app-font);
+  }
+  .tb-assume__rarity {
+    font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
+      var(--md-sys-typescale-title-small-line-height) var(--app-font);
+  }
   .tb-suggest {
     padding: var(--md-sys-spacing-3);
     border-radius: var(--md-sys-shape-corner-medium);

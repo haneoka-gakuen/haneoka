@@ -129,6 +129,8 @@ import {
 import { setGameToolAccountAction } from "./game-tool-account-picker";
 
 import { separator } from "../lib/natural-text";
+import { assumeMember, assumeSnap } from "../lib/team-builder/assumed-growth";
+import type { MemberInput, SnapInput } from "../lib/team-builder/engine/box";
 const sectionFor = {
   build: "build", arena: "arena", live: "live", "song-comparison": "live", room: "live",
   challenge: "challenge", pt: "challenge", box: "box", account: "box", teams: "box",
@@ -1517,7 +1519,7 @@ export class TeamBuilder extends LitElement {
               ...maxSnapGrowth(this.master!, card),
             })),
           }
-        : engineInputs(this.view);
+        : this.assumedInputs(engineInputs(this.view), s);
     const master = this.master;
     const memberOk = (cardId: number) => {
       const card = master.members.get(cardId);
@@ -1575,6 +1577,14 @@ export class TeamBuilder extends LitElement {
               arenaReleased(this.data!.snapshots[String(row.cardId)]?.catalogMetadata ?? {}))) &&
           (fixedSnaps.has(row.cardId) || snapOk(row.cardId)),
       ),
+    };
+  }
+  /** Owned cards as a Box search sees them: recorded growth, raised to the assumed targets when asked. */
+  assumedInputs(inputs: { members: MemberInput[]; snaps: SnapInput[] }, s: Pick<BuildSettings, "assumeGrowth" | "assumeTargets" | "assumeSnapTargets">) {
+    if (!s.assumeGrowth || !this.master) return inputs;
+    return {
+      members: inputs.members.map((row) => assumeMember(this.master!, row, s.assumeTargets)),
+      snaps: inputs.snaps.map((row) => assumeSnap(this.master!, row, s.assumeSnapTargets ?? {})),
     };
   }
   playerInput(settings = this.searchSettings) {

@@ -72,6 +72,10 @@ export interface BuildSettings {
   k: number;
   unknownPolicy: "max" | "min";
   scope: "box" | "theoretical";
+  /** Box searches count owned cards at their level cap and, per rarity, at the chosen Training and skill levels. */
+  assumeGrowth: boolean;
+  assumeTargets: Record<string, [number | null, number | null, number | null]>;
+  assumeSnapTargets: Record<string, number | null>;
   maxAccountBonuses: boolean;
   manualFullGrowth: boolean;
   leader: number | null;
@@ -173,6 +177,9 @@ export const DEFAULT_SETTINGS: BuildSettings = {
   k: 1,
   unknownPolicy: "max",
   scope: "box",
+  assumeGrowth: false,
+  assumeTargets: {},
+  assumeSnapTargets: {},
   maxAccountBonuses: false,
   manualFullGrowth: false,
   leader: null,
