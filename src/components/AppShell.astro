@@ -642,6 +642,7 @@ const publicForumsDataId = "shell-public-forums";
   document.addEventListener("astro:page-load", initializeShell);
   document.addEventListener("astro:after-swap", initializeShell);
   persistentQuery.addEventListener("change", () => setModal(false));
+  document.addEventListener("astro:before-preparation", () => setModal(false));
   document.addEventListener("astro:before-swap", (event) => {
     const next = (event as Event & { newDocument: Document }).newDocument;
     next.documentElement.toggleAttribute("data-nav-indicator-static", !indicatorVisible(document));

@@ -4,6 +4,7 @@
 // Pos: [Map](L2-2.md)；集合工作区的通用浏览模式。
 // Effects/Dependencies: 生成 Lit 模板并连接应用栏／交互；依赖宿主状态和浏览器生命周期。
 import { html, nothing, type TemplateResult } from "lit";
+import { directive, Directive } from "lit/directive.js";
 import { knownImageSize } from "../../lib/image-dimensions";
 import { appBarControls } from "../../lib/app-bar";
 import { icon } from "./icon";
@@ -11,6 +12,16 @@ import { iconButton, rovingKeydown } from "./controls";
 import { tile } from "./tile";
 import { scrollableTabBar } from "./scrollable-tabs";
 import { nextImageCandidate } from "./lazy-images";
+
+/** Renders the filter body from the first opening on, so closed sheets stay out of the document. */
+class OnceOpened extends Directive {
+  private opened = false;
+  render(open: boolean, body: unknown) {
+    if (open) this.opened = true;
+    return this.opened ? body : nothing;
+  }
+}
+const onceOpened = directive(OnceOpened);
 
 /**
  * The browse screen.
@@ -328,7 +339,7 @@ export function renderBrowse(options: BrowseOptions): TemplateResult {
                     })}
                   </span>
                 </header>
-                <div class="browse__filters-body">${filters.body}</div>
+                <div class="browse__filters-body">${onceOpened(filters.open, filters.body)}</div>
               </aside>
             `
           : nothing
