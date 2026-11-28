@@ -169,6 +169,7 @@ export class EventRankingStatistics extends LitElement {
       this.snapshot = snapshot;
       this.data = summarizeEventBoard(snapshot);
       this.phase = "ready";
+      void this.loadTrend();
     } catch {
       if (this.primary.current(signal)) this.phase = "error";
     }

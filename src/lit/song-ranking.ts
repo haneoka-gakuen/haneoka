@@ -418,43 +418,17 @@ export class SongRanking extends GameRecordsCardsElement {
         ${rows.map(
           () => html`
             <li class="song-ranking__entry" aria-hidden="true">
-              <div
-                class=${`song-ranking__row${this.skeletonDecks ? "" : " song-ranking__row--points"}${this.limit ? " song-ranking__row--bare" : ""}`}
-              >
+              <div class=${`song-ranking__row${this.limit ? " song-ranking__row--bare" : ""}`}>
                 <span class="song-ranking__rank"><span class="skeleton-line">00</span></span>
-                ${
-                  this.limit
-                    ? nothing
-                    : html`
-                        <span class="song-ranking__namecard song-ranking__namecard--empty"></span>
-                      `
-                }
                 <span class="song-ranking__avatar"><span class="song-ranking__initial"></span></span>
                 <span class="song-ranking__player-copy">
-                  <strong><span class="skeleton-line"> </span></strong>
-                  <small class="song-ranking__player-stats"><span class="skeleton-line"> </span></small>
+                  <strong><span class="skeleton-line"> </span></strong>
+                  <small class="song-ranking__player-stats"><span class="skeleton-line"> </span></small>
                 </span>
-                <span class="song-ranking__score">
-                  <strong><span class="skeleton-line">00,000,000</span></strong>
-                </span>
-                ${
-                  !this.skeletonDecks
-                    ? nothing
-                    : html`
-                        <span class="song-ranking__deck-preview">
-                          ${[0, 1, 2, 3, 4].map(
-                            () => html`
-                              <span class="song-ranking__deck-slot">
-                                <span class="song-ranking__card"><span class="song-ranking__card-media"></span></span>
-                                <span class="song-ranking__card">
-                                  <span class="song-ranking__card-media song-ranking__card-media--support"></span>
-                                </span>
-                              </span>
-                            `,
-                          )}
-                        </span>
-                      `
-                }
+                ${this.skeletonDecks
+                  ? html`<span class="song-ranking__lineup">${[0, 1, 2, 3, 4].map(() => html`<span class="song-ranking__lineup-card"></span>`)}</span>`
+                  : nothing}
+                <span class="song-ranking__score"><strong><span class="skeleton-line">00,000,000</span></strong></span>
               </div>
             </li>
           `,
@@ -474,7 +448,7 @@ export class SongRanking extends GameRecordsCardsElement {
   }
 
   protected rowRenderContext(): readonly unknown[] {
-    return [this.locale, this.region, this.cardCatalogs, this.target, this.points, this.summary, Boolean(this.analysisEvent)];
+    return [this.locale, this.region, this.cardCatalogs, this.target, this.points, this.summary, Boolean(this.analysisEvent), this.expandedRows];
   }
 
   private renderRanking() {
@@ -857,67 +831,44 @@ export class SongRanking extends GameRecordsCardsElement {
     const t = (key: string, fallback: string) => clientText(this.locale, `catalog.arena.ranking.${key}`, fallback);
     return html`
       <div class="ranking-controls">
-        <div class="ranking-search cluster">
-          <form
-            class="ranking-jump ranking-jump--rank"
-            @submit=${(event: SubmitEvent) => {
-              event.preventDefault();
-              const rank = Number(new FormData(event.currentTarget as HTMLFormElement).get("rank"));
-              if (Number.isSafeInteger(rank) && rank > 0) this.jump(rank);
+        <form
+          class="ranking-find"
+          role="search"
+          @submit=${(event: SubmitEvent) => {
+            event.preventDefault();
+            const value = this.query.trim();
+            if (!value) return;
+            // Up to six digits is a rank; player IDs are longer.
+            const rank = /^\d{1,6}$/u.test(value) ? Number(value) : 0;
+            if (rank > 0 && (!maximum || rank <= maximum)) this.jump(rank);
+            else if (!this.searching) void this.search(value);
+          }}
+        >
+          <md-outlined-text-field
+            name="query"
+            type="search"
+            .value=${this.query}
+            label=${t("findRankOrPlayer", "Rank, player ID or name")}
+            @input=${(event: InputEvent) => {
+              const input = event.currentTarget as HTMLInputElement;
+              this.query = input.value.slice(0, 100);
+              if (input.value !== this.query) input.value = this.query;
+              this.searchRequests.cancel();
+              this.searching = false;
             }}
           >
-              <md-outlined-text-field
-                name="rank"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max=${maximum || nothing}
-                step="1"
-                required
-                label=${this.label("rank", "Rank")}
-                aria-label=${t("jump", "Go to rank")}
-              ></md-outlined-text-field>
-            <button
-              class="icon-button icon-button--tonal"
-              type="submit"
-              aria-label=${t("go", "Go")}
-              title=${t("go", "Go")}
-            >
-              ${icon("arrow_forward")}
-            </button>
-          </form>
-          <form
-            class="ranking-jump"
-            @submit=${(event: SubmitEvent) => {
-              event.preventDefault();
-              const value = String(new FormData(event.currentTarget as HTMLFormElement).get("query") ?? "").trim();
-              if (value && !this.searching) void this.search(value);
-            }}
+            <span slot="leading-icon">${icon("search", 20)}</span>
+          </md-outlined-text-field>
+          <button
+            class="icon-button icon-button--tonal"
+            type="submit"
+            aria-label=${t("find", "Find")}
+            title=${t("find", "Find")}
+            ?disabled=${this.searching || (!this.windowed && this.phase !== "ready")}
           >
-              <md-outlined-text-field
-                name="query"
-                type="search"
-                required
-                .value=${this.query}
-                label=${t("playerSearch", "Player ID or username")}
-                aria-label=${t("playerSearch", "Player ID or username")}
-                @input=${(event: InputEvent) => {
-                  const input = event.currentTarget as HTMLInputElement;
-                  this.query = input.value.slice(0, 100);
-                  if (input.value !== this.query) input.value = this.query;
-                  this.searchRequests.cancel();
-                  this.searching = false;
-                }}
-              ></md-outlined-text-field>
-            <button
-              class="button button--tonal"
-              type="submit"
-              ?disabled=${this.searching || (!this.windowed && this.phase !== "ready")}
-            >
-              ${icon("search")}${t("find", "Find")}
-            </button>
-          </form>
-        </div>
+            ${icon("arrow_forward")}
+          </button>
+        </form>
         <div class="ranking-secondary">
           ${this.renderPagination()}
           <span class="ranking-status">

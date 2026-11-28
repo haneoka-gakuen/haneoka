@@ -1,42 +1,57 @@
 @layer pages {
+  /* A full working surface: results on the leading side, growth settings on the trailing side. */
   .ranking-team-analysis {
-    width: min(1200px, calc(100vw - 24px));
-    height: min(92dvh, 900px);
+    width: min(1280px, calc(100vw - 24px));
+    height: min(92dvh, 960px);
     max-height: 92dvh;
   }
   .ranking-team-analysis[open] {
     grid-template-rows: minmax(0, 1fr);
   }
   .ranking-team-analysis .dialog__surface {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     height: 100%;
+    padding: 0;
   }
-  .ranking-team-analysis .dialog__body {
-    gap: 8px;
-    overflow: hidden;
-  }
-  .ranking-team-analysis__kind {
-    flex: none;
-    white-space: nowrap;
-  }
-  .ranking-team-analysis__controls {
-    min-height: 48px;
-    flex-wrap: wrap;
+  .ranking-team-analysis__header {
+    display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 64px;
+    padding: 8px 16px 8px 8px;
+    border-block-end: 1px solid var(--md-sys-color-outline-variant);
+  }
+  .ranking-team-analysis__title {
+    display: grid;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ranking-team-analysis__title h2 {
+    margin: 0;
+    font: var(--md-sys-typescale-title-large-weight) var(--md-sys-typescale-title-large-size) /
+      var(--md-sys-typescale-title-large-line-height) var(--app-font);
+  }
+  .ranking-team-analysis__title > span {
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) /
+      var(--md-sys-typescale-body-medium-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
   }
   .ranking-team-analysis__workspace {
     display: grid;
-    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-    align-items: stretch;
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+    min-height: 0;
   }
   .ranking-team-analysis__filter {
+    display: grid;
+    align-content: start;
+    gap: 12px;
     min-width: 0;
     padding: 16px;
     overflow-y: auto;
-    align-content: start;
-    grid-auto-rows: max-content;
-    gap: 16px;
+    border-inline-start: 1px solid var(--md-sys-color-outline-variant);
+    background: var(--md-sys-color-surface-container-low);
   }
   .ranking-team-analysis__filter :where(md-outlined-text-field, md-outlined-select) {
     width: 100%;
@@ -47,19 +62,21 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .ranking-team-analysis__related {
-    gap: 24px;
+  .ranking-team-analysis__band-summary {
+    margin-inline-start: 8px;
+    color: var(--md-sys-color-on-surface-variant);
+    font-variant-numeric: tabular-nums;
   }
-  .ranking-team-analysis__related:empty {
-    display: none;
-  }
-  .ranking-team-analysis__output {
-    grid-template-rows: auto minmax(0, 1fr);
-    min-width: 0;
-    min-height: 0;
+  .ranking-team-analysis__submit {
+    position: sticky;
+    bottom: -16px;
+    display: grid;
+    gap: 4px;
+    margin: 0 -16px -16px;
+    padding: 12px 16px 16px;
+    background: var(--md-sys-color-surface-container-low);
   }
   .ranking-team-analysis__validation {
-    min-height: 24px;
     display: flex;
     flex-wrap: wrap;
     gap: 4px 8px;
@@ -69,6 +86,12 @@
   }
   .ranking-team-analysis__validation a {
     color: inherit;
+  }
+  .ranking-team-analysis__pages {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: auto;
   }
   .ranking-team-analysis__coverage {
     inset: 0;
@@ -91,13 +114,20 @@
   }
   .ranking-team-analysis__result {
     display: grid;
-    flex: 1;
     grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
     gap: 8px;
+    min-width: 0;
     min-height: 0;
+    padding: 12px 16px;
+  }
+  .ranking-team-analysis__result > :is(.state, haneoka-loading-state) {
+    grid-row: 1 / -1;
+    align-self: center;
   }
   .ranking-team-analysis__toolbar {
-    min-height: 32px;
+    flex-wrap: wrap;
+    min-height: 48px;
     gap: 8px 16px;
   }
   .ranking-team-analysis__status {
@@ -227,37 +257,38 @@
     object-fit: cover;
   }
 
-  .ranking-team-analysis__failure {
-    flex-wrap: wrap;
-    gap: 8px 16px;
-  }
-  .ranking-team-analysis__failure > p {
-    margin: 0;
-  }
 
-  @media (max-width: 599px) {
-    .ranking-team-analysis .dialog__body {
-      overflow-y: auto;
+  @media (max-width: 839px) {
+    .ranking-team-analysis {
+      width: 100vw;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
     }
     .ranking-team-analysis__workspace {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      overflow-y: auto;
     }
     .ranking-team-analysis__filter {
+      grid-row: 1;
       overflow: visible;
-      padding: 12px;
+      border-inline-start: 0;
+      border-block-end: 1px solid var(--md-sys-color-outline-variant);
     }
-    .ranking-team-analysis__output {
-      min-height: 260px;
+    .ranking-team-analysis__submit {
+      position: static;
+      margin: 0;
+      padding: 0;
+    }
+    .ranking-team-analysis__result {
+      min-height: 320px;
     }
     .ranking-team-analysis__scroll {
-      max-height: 65dvh;
+      max-height: 70dvh;
     }
     .ranking-team-analysis__table :where(th, td) {
       padding-inline: 8px;
-    }
-    .ranking-team-analysis__table :where(th, td).is-sticky {
-      position: sticky;
-      min-width: 0;
     }
   }
 }
