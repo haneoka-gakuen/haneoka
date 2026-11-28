@@ -41,7 +41,9 @@ function publicRoutes() {
     .filter((route) => route !== "/404" && !route.endsWith("/detail"));
   return [...new Set([...ROUTES.map((entry) => entry.route), ...standalone,
     ...NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.route))])]
-    .filter((route) => !redirects.has(route) && !isTemporarilyHiddenRoute(route) && !isRemovedCatalogPagePath(route)).sort();
+    // Club and challenge collections are not built as pages; listing them would submit missing addresses.
+    .filter((route) => !redirects.has(route) && !isTemporarilyHiddenRoute(route) && !isRemovedCatalogPagePath(route)
+      && route !== "/catalog/circle" && route !== "/catalog/challenge").sort();
 }
 
 export function sitemapDocuments(): Promise<SitemapDocument[]> {
