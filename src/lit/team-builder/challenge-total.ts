@@ -20,6 +20,7 @@ import { stoppedSearchLabel } from "./score-goal";
 import { saveTeam, teamFormation } from "./results";
 import { cardIdOf } from "../../lib/team-builder/sync/box-view";
 
+import { separator } from "../../lib/natural-text";
 const difficultyNames = ["EASY", "NORMAL", "HARD", "EXPERT", "SPECIAL"];
 
 export class ChallengeTotal {
@@ -272,7 +273,7 @@ export function totalControls(host: TeamBuilder) {
     ${choiceField({type:"select", label:host.t("challenge.teamMode", "Team selection"),
       value:total.shared ? "shared" : "individual", options:[
         {value:"individual", label:host.t("challenge.individual","Best single play per song")},
-        {value:"shared", label:host.t("challenge.shared","One team · highest mean across selected charts")}],
+        {value:"shared", label:host.t("challenge.shared","One team, highest mean across selected charts")}],
       onSelect:value => host.updateSettings({challengeShared: value === "shared"})})}`;
 }
 
@@ -297,17 +298,17 @@ export function totalResults(host: TeamBuilder) {
     ${sectionHeading({ icon:"emoji_events", label:t("estimated","Estimated song total") })}
     <div class="cluster">
       <strong>${counted.covered === counted.songs.length && counted.covered ? t("current","Current total") : t("subtotal","Subtotal")}
-        · ${fmt(counted.total)}</strong>
+        ${separator()}${fmt(counted.total)}</strong>
       <span>${host.t("challenge.covered","{done}/{total} songs with a score",{ done:counted.covered,total:counted.songs.length })}</span>
       ${total.result?.stopped && !stale && !counted.complete ? html`<span>${state.stopReason
         ? stoppedSearchLabel(host, state.stopReason, counted.covered > 0) : t("paused", "Paused")}</span>` : nothing}
       ${stale ? html`<span>${host.t("recomputeNeeded","Recalculation needed")}</span>` : counted.complete ? html`<span>${host.t("search.optimal", "Optimal within the selected search")}</span>` : nothing}
     </div>
     ${stale && original ? html`<span>${[
-      cardScopeLabel(host, original), original.difficulties.map(d => difficultyNames[d]).join(" / "),
+      cardScopeLabel(host, original), original.difficulties.map(d => difficultyNames[d]).join(separator()),
       original.playMode === "ap" ? host.t("playAp", "All Perfect") : host.t("playCustom", "Custom"),
-    ].join(" · ")}</span>` : nothing}
-    ${state.shared ? html`<span>${t("shared","One team · highest mean across selected charts")}${state.sharedKey !== null ? " · " + fmt(state.sharedKey) : ""}</span>` : nothing}
+    ].join(separator())}</span>` : nothing}
+    ${state.shared ? html`<span>${t("shared","One team, highest mean across selected charts")}${state.sharedKey !== null ? ", " + fmt(state.sharedKey) : ""}</span>` : nothing}
     ${counted.songs.map(song => {
       const best = song.best, value = best?.candidate;
       const status = stale ? host.t("recomputeNeeded", "Recalculation needed") : !song.charts.length ? t("missing","No selected chart available")

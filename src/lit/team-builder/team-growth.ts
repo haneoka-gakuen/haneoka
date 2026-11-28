@@ -32,6 +32,7 @@ import { resultRequest, resultSettings, usesPtResults } from "./score-goal";
 import { resultMetric } from "./result-metric";
 import { TeamTrainingPlan } from "./training-plan";
 
+import { separator } from "../../lib/natural-text";
 interface Source {
   input: EngineRequest;
   hit: EngineHit;
@@ -597,7 +598,7 @@ export class TeamGrowthComparison {
     const actions = teamGrowthActions(choice.kind);
     const title = (key: string) => host.t(actionLabels[key as keyof typeof actionLabels], key);
     const stepText = (steps: typeof change.steps) =>
-      steps.map((step) => `${title(step.action)} ${step.from === null ? "—" : stageDisplay(step.action, step.from)} → ${stageDisplay(step.action, step.to)}`).join(" / ");
+      steps.map((step) => `${title(step.action)} ${step.from === null ? "—" : stageDisplay(step.action, step.from)} → ${stageDisplay(step.action, step.to)}`).join(separator());
     const cardHref = (kind: "members" | "snaps", id: number) => {
       const server =
         host.data!.crossServer?.owners[kind === "members" ? "members" : "snapshots"]?.[String(id)] ??
@@ -816,7 +817,7 @@ export class TeamGrowthComparison {
               <dl class="spec-list supporting-text">
                 <div>
                   <dt>${t("pool")}</dt>
-                  <dd>${source.input.members.length} / ${source.input.snaps.length}</dd>
+                  <dd>${source.input.members.length}${separator()}${source.input.snaps.length}</dd>
                 </div>
                 <div>
                   <dt>${host.t("unknownPolicy", "Growth not entered")}</dt>

@@ -63,6 +63,7 @@ import {
   type GachaRecordedHit,
 } from "../lib/gacha-history-statistics";
 
+import { separator } from "../lib/natural-text";
 type Axis = "category" | "pool" | "kind" | "rarity" | "pickup";
 type Tab = "overview" | "pools" | "collection" | "timeline" | "records" | "trends" | "settings";
 const TABS: readonly Tab[] = ["overview", "pools", "collection", "timeline", "records", "trends", "settings"];
@@ -466,7 +467,7 @@ export class GachaHistory extends LitElement {
   }
   private rateText(sample?: GachaRateSample) {
     return sample?.draws
-      ? `${this.percent(sample.hits, sample.draws)} / ${this.t("officialRate")} ${this.percent(sample.expected, sample.draws)}`
+      ? `${this.percent(sample.hits, sample.draws)}${separator()}${this.t("officialRate")} ${this.percent(sample.expected, sample.draws)}`
       : "—";
   }
   private luckSummary(poolId?: string): GachaLuckSummary | undefined {
@@ -623,13 +624,13 @@ export class GachaHistory extends LitElement {
     );
     if (this.from)
       applied.push(
-        inputChip(`${this.t("from")} / ${this.from}`, this.t("remove"), () => {
+        inputChip(`${this.t("from")}${separator()}${this.from}`, this.t("remove"), () => {
           this.from = "";
         }),
       );
     if (this.to)
       applied.push(
-        inputChip(`${this.t("to")} / ${this.to}`, this.t("remove"), () => {
+        inputChip(`${this.t("to")}${separator()}${this.to}`, this.t("remove"), () => {
           this.to = "";
         }),
       );
@@ -750,10 +751,10 @@ export class GachaHistory extends LitElement {
     const selected = this.accounts.filter(row => this.mergeKeys.has(row.key) && row.canMerge);
     const enabled = (row: GachaHistoryAccount) => row.canMerge && !this.busy && selected.every(other => row.server === other.server);
     const identities = new Set(selected.flatMap(row => row.identity ? [row.identity] : []));
-    const label = (row: GachaHistoryAccount) => [row.serverLabel, row.label].filter(Boolean).join(" / ");
+    const label = (row: GachaHistoryAccount) => [row.serverLabel, row.label].filter(Boolean).join(separator());
     const subtitle = (row: GachaHistoryAccount) => html`<span class="stack stack--flush">
       ${row.range ? html`<span>${row.range}</span>` : nothing}
-      <span>${[row.batches === undefined ? "" : this.t("batches", { count: row.batches }), row.local === undefined ? "" : this.t(row.local ? "localRecords" : "cloudRecords")].filter(Boolean).join(" / ")}</span>
+      <span>${[row.batches === undefined ? "" : this.t("batches", { count: row.batches }), row.local === undefined ? "" : this.t(row.local ? "localRecords" : "cloudRecords")].filter(Boolean).join(separator())}</span>
     </span>`;
     const active = this.accounts.find(row => row.key === this.selectedAccountKey);
     return html`<dialog class="dialog" aria-label=${this.t(this.mergingAccounts ? "mergeRecords" : "savedSource")} ${modal(() => { this.accountsOpen = false; })}>
@@ -762,7 +763,7 @@ export class GachaHistory extends LitElement {
       <div class="dialog__body">
         ${this.mergingAccounts ? html`<ul class="list">${this.accounts.map(row => html`<li><label class=${`list-item list-item--three-line list-item--interactive${this.mergeKeys.has(row.key) ? " is-selected" : ""}`}>
           <span class="list-item__leading"><md-checkbox touch-target="wrapper" .checked=${this.mergeKeys.has(row.key)}
-            ?disabled=${!enabled(row)} aria-label=${[label(row), row.range, row.batches === undefined ? "" : this.t("batches", { count: row.batches })].filter(Boolean).join(" / ")} @change=${() => { const keys = new Set(this.mergeKeys); if (keys.has(row.key)) keys.delete(row.key); else keys.add(row.key); this.mergeKeys = keys; }}></md-checkbox></span>
+            ?disabled=${!enabled(row)} aria-label=${[label(row), row.range, row.batches === undefined ? "" : this.t("batches", { count: row.batches })].filter(Boolean).join(separator())} @change=${() => { const keys = new Set(this.mergeKeys); if (keys.has(row.key)) keys.delete(row.key); else keys.add(row.key); this.mergeKeys = keys; }}></md-checkbox></span>
           <span class="list-item__body"><strong class="list-item__headline">${label(row)}</strong><span class="list-item__supporting">${subtitle(row)}</span></span>
         </label></li>`)}</ul>` : collectionList(this.accounts.map(row => ({
           id: row.key, title: label(row), subtitle: subtitle(row), threeLine: true, media: icon("person", 24),
@@ -803,8 +804,8 @@ export class GachaHistory extends LitElement {
       <section class="gacha-hero surface stack" aria-label=${this.t("account")}>
         <div class="gacha-hero__account">
           ${this.accounts.length && (!this.scopedGameAccount || this.accounts.length > 1) ? html`<button class="button button--tonal gacha-account-button" type="button"
-            aria-label=${[this.t("savedSource"), account?.serverLabel, account?.label].filter(Boolean).join(" / ")} ?disabled=${!this.accounts.length || this.busy} @click=${() => this.openAccountPicker()}>
-            ${icon("history", 24)}<span>${account ? [account.serverLabel, account.label].filter(Boolean).join(" / ") : this.t("savedSource")}</span>${icon("swap_horiz", 20)}
+            aria-label=${[this.t("savedSource"), account?.serverLabel, account?.label].filter(Boolean).join(separator())} ?disabled=${!this.accounts.length || this.busy} @click=${() => this.openAccountPicker()}>
+            ${icon("history", 24)}<span>${account ? [account.serverLabel, account.label].filter(Boolean).join(separator()) : this.t("savedSource")}</span>${icon("swap_horiz", 20)}
           </button>` : nothing}
           <div class="gacha-hero__actions">
             ${
@@ -908,7 +909,7 @@ export class GachaHistory extends LitElement {
                     icon: icon("casino", 24),
                     label: this.t("total"),
                     value: this.number(stats.total),
-                    supporting: `${this.t("member")} ${this.number(stats.member)} / ${this.t("support")} ${this.number(stats.support)}`,
+                    supporting: `${this.t("member")} ${this.number(stats.member)}${separator()}${this.t("support")} ${this.number(stats.support)}`,
                     tone: "primary",
                   })}
                   ${this.stat({
@@ -1075,8 +1076,8 @@ export class GachaHistory extends LitElement {
             (row.count > 0 && row.rarity !== "item" && row.rarity !== "unknown"),
         );
         return this.chart(
-          `${this.t(kind.kind)} / ${this.t("rarityDistribution")}`,
-          rows.map((row) => `${row.rarity} / ${this.percent(row.count, kind.total)}`),
+          `${this.t(kind.kind)}${separator()}${this.t("rarityDistribution")}`,
+          rows.map((row) => `${row.rarity}${separator()}${this.percent(row.count, kind.total)}`),
           (["nonPickup", "pickup"] as const).map((key) => ({ name: this.t(key), values: rows.map((row) => row[key]) })),
           {
             caption: `${this.t(kind.kind)} ${this.number(kind.total)} / SSR+ ${this.percent(kind.high, kind.total)}`,
@@ -1179,7 +1180,7 @@ export class GachaHistory extends LitElement {
       pool === undefined ? "" : this.poolName(pool),
       entry.pulledAt ? this.serverTime(entry.pulledAt, "dateTime") : this.t("unknownTime"),
       entry.position === null ? "" : `#${this.number(entry.position)}`,
-    ].filter(Boolean).join(" / ");
+    ].filter(Boolean).join(separator());
   }
 
   private hitGap(entry: GachaRecordedHit) {
@@ -1288,7 +1289,7 @@ export class GachaHistory extends LitElement {
 
   private poolPeriod(pool?: GachaHistoryPool) {
     const period = pool?.startAt && pool.endAt ? `${this.serverTime(pool.startAt, "date")} – ${this.serverTime(pool.endAt, "date")}` : "";
-    return [pool?.category, period].filter(Boolean).join(" / ");
+    return [pool?.category, period].filter(Boolean).join(separator());
   }
 
   private timelinePools(scoped: readonly GachaHistoryBatch[]) {
@@ -1382,7 +1383,7 @@ export class GachaHistory extends LitElement {
                     label: this.t("pullsPerHigh"),
                     value: pool.high ? this.number((pool.total - pool.unknown - pool.unknownRarity) / pool.high, 1) : "—",
                     supporting: expected
-                      ? `${this.t("expected")} ${this.number(expected.expected, 2)} / ${this.t("difference")} ${new Intl.NumberFormat(this.locale, { maximumFractionDigits: 2, signDisplay: "always" }).format(expected.observed - expected.expected)}`
+                      ? `${this.t("expected")} ${this.number(expected.expected, 2)}${separator()}${this.t("difference")} ${new Intl.NumberFormat(this.locale, { maximumFractionDigits: 2, signDisplay: "always" }).format(expected.observed - expected.expected)}`
                       : "",
                   })}
                 </div>
@@ -1409,7 +1410,7 @@ export class GachaHistory extends LitElement {
                                       return html`
                                         <span class="gacha-pool__featured-card" data-owned=${String(!!got)}>
                                           ${gachaPrizeCard({
-                                      label: `${card.name} / ${got ? `×${got.count}` : this.t("notObtained")}`,
+                                      label: `${card.name}${separator()}${got ? `×${got.count}` : this.t("notObtained")}`,
                                       kind: card.kind,
                                       rarity: card.rarity,
                                       href: card.href,
@@ -1578,7 +1579,7 @@ export class GachaHistory extends LitElement {
                     this.number(card.count),
                     this.number(card.pickup),
                     this.number(card.converted),
-                    [...card.pools].map((pool) => this.poolName(pool)).join(" / "),
+                    [...card.pools].map((pool) => this.poolName(pool)).join(separator()),
                   ]),
                 )
               : this.view === "list"
@@ -1594,7 +1595,7 @@ export class GachaHistory extends LitElement {
                         card.last ? this.serverTime(card.last, "date") : "",
                       ]
                         .filter(Boolean)
-                        .join(" / "),
+                        .join(separator()),
                       href: card.prize.href,
                       media: card.prize.imageUrl
                         ? html`
@@ -1628,7 +1629,7 @@ export class GachaHistory extends LitElement {
                               .filter((card) => card.prize.kind === kind)
                               .map((card) =>
                                 gachaPrizeCard({
-                                  label: `${card.prize.name} / ×${card.count} / ${this.t("pickup")} ${card.pickup}`,
+                                  label: `${card.prize.name}${separator()}×${card.count}${separator()}${this.t("pickup")} ${card.pickup}`,
                                   kind,
                                   rarity: card.prize.rarity,
                                   href: card.prize.href,
@@ -1753,11 +1754,11 @@ export class GachaHistory extends LitElement {
           months.map((row) => monthLabel(row.month)),
           composition(months),
           {
-            details: months.map((row) => `SSR+ ${row.high} / ${this.t("pickup")} ${row.pickup}`),
+            details: months.map((row) => `SSR+ ${row.high}${separator()}${this.t("pickup")} ${row.pickup}`),
           },
         )}
         ${this.chart(
-          `SSR+ / ${this.t("monthlyTrend")}`,
+          `SSR+${separator()}${this.t("monthlyTrend")}`,
           months.map((row) => monthLabel(row.month)),
           [
             { name: this.t("nonPickup"), values: months.map((row) => row.high - Math.min(row.high, row.pickup)) },
@@ -1768,7 +1769,7 @@ export class GachaHistory extends LitElement {
           this.t("dailyTrend"),
           stats.days.map((day) => day.day ?? this.t("unknownTime")),
           composition(stats.days),
-          { details: stats.days.map((day) => `SSR+ ${day.high} / ${this.t("pickup")} ${day.pickup}`), wide: true },
+          { details: stats.days.map((day) => `SSR+ ${day.high}${separator()}${this.t("pickup")} ${day.pickup}`), wide: true },
         )}
         ${this.chart(
           this.t("poolComposition"),
@@ -1858,8 +1859,8 @@ export class GachaHistory extends LitElement {
     const luck = summary?.combined?.variable ? summary.combined : null;
     const metrics = [
       { label: this.t("total"), value: this.number(stats.total) },
-      { label: `SSR+ / ${this.t("luckActualExpected")}`, value: summary?.high ? `${this.number(summary.high.observed)} / ${this.number(summary.high.expected, 2)}` : `${this.number(stats.high)} / —` },
-      { label: `${this.t("luckPickupHigh")} / ${this.t("luckActualExpected")}`, value: summary?.pickup ? `${this.number(summary.pickup.observed)} / ${this.number(summary.pickup.expected, 2)}` : `${this.number(stats.pickup)} / —` },
+      { label: `SSR+${separator()}${this.t("luckActualExpected")}`, value: summary?.high ? `${this.number(summary.high.observed)} / ${this.number(summary.high.expected, 2)}` : `${this.number(stats.high)} / —` },
+      { label: `${this.t("luckPickupHigh")}${separator()}${this.t("luckActualExpected")}`, value: summary?.pickup ? `${this.number(summary.pickup.observed)} / ${this.number(summary.pickup.expected, 2)}` : `${this.number(stats.pickup)} / —` },
       {
         label: this.t("luckCombined"),
         value: luck ? this.luckRating(luck) : this.luckState(summary),
@@ -2036,14 +2037,14 @@ export class GachaHistory extends LitElement {
                     ? html`
                         <md-linear-progress
                           .value=${target.pointCost === 0 ? 1 : Math.min(1, target.pointBalance / target.pointCost)}
-                          aria-label=${`${this.t("pointBalance")} ${number(target.pointBalance)} / ${this.t("pointCost")} ${number(target.pointCost)}`}
+                          aria-label=${`${this.t("pointBalance")} ${number(target.pointBalance)}${separator()}${this.t("pointCost")} ${number(target.pointCost)}`}
                         ></md-linear-progress>
                       `
                     : nothing
                 }
                 ${fold(
                   `exchange-targets-${pool!.id}-${target.exchangeProductId}`,
-                  `${this.t("exchangeTargets")} / ${number(group.length)}`,
+                  `${this.t("exchangeTargets")}${separator()}${number(group.length)}`,
                   group.map((entry) => {
                     const reward = entry.reward;
                     const name = String(reward.name ?? reward.resourceId ?? "");
@@ -2075,7 +2076,7 @@ export class GachaHistory extends LitElement {
                           {
                             id: entry.exchangeProductId,
                             title: name,
-                            subtitle: details[0].join(" / "),
+                            subtitle: details[0].join(separator()),
                             href: typeof reward.href === "string" ? reward.href : undefined,
                             media: html`
                               <span style="display:block;width:56px;height:56px">
@@ -2159,7 +2160,7 @@ export class GachaHistory extends LitElement {
           ${(["freeUnitGemPrice", "paidUnitGemPrice"] as const).map(
             (key) => html`
               <label class="field">
-                <span>${this.t(key)} / ${conversion.currencyCode}</span>
+                <span>${this.t(key)}${separator()}${conversion.currencyCode}</span>
                 <input
                   name=${key}
                   type="number"
@@ -2311,7 +2312,7 @@ export class GachaHistory extends LitElement {
       unknown ? this.t("unknownDraws", { count: unknown }) : "",
     ]
       .filter(Boolean)
-      .join(" / ");
+      .join(separator());
   }
   private renderPrizes(prizes: readonly GachaHistoryPrize[]) {
     const subtitle = (prize: GachaHistoryPrize) =>
@@ -2323,7 +2324,7 @@ export class GachaHistory extends LitElement {
         prize.converted ? this.t("converted") : "",
       ]
         .filter(Boolean)
-        .join(" / ");
+        .join(separator());
     if (this.view === "table")
       return collectionTable(
         this.t("records"),
@@ -2357,7 +2358,7 @@ export class GachaHistory extends LitElement {
       );
     return html`
       <div class="gacha-pulls__cards">
-        ${prizes.map((prize) => gachaPrizeCard({ label: `${prize.name} / ${subtitle(prize)}`, kind: prize.kind, rarity: prize.rarity, href: prize.href, image: prize.imageUrl, attribute: prize.attributeImageUrl, rarityMark: prize.rarityImageUrl, count: prize.quantity, pickup: prize.pickup === true }))}
+        ${prizes.map((prize) => gachaPrizeCard({ label: `${prize.name}${separator()}${subtitle(prize)}`, kind: prize.kind, rarity: prize.rarity, href: prize.href, image: prize.imageUrl, attribute: prize.attributeImageUrl, rarityMark: prize.rarityImageUrl, count: prize.quantity, pickup: prize.pickup === true }))}
       </div>
     `;
   }

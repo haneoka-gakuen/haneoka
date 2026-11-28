@@ -39,6 +39,7 @@ import type { CubismTextureVariant } from "@haneoka/vega-plugin-cubism";
 import { loadingIndicator } from "./ui/loading-indicator";
 import { StageFullscreen, StageGestures } from "./ui/stage-fullscreen";
 
+import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   band: "catalog.fields.band",
@@ -1468,7 +1469,7 @@ export class Live2DWorkspace extends LitElement {
           ? uiText(this.locale, "media.models.labels.visualAssets")
           : uiText(this.locale, "media.models.labels.downloadModel");
     const count = progress.total == null ? String(progress.completed) : `${progress.completed}/${progress.total}`;
-    const bytes = progress.loadedBytes > 0 ? ` / ${this.formatBytes(progress.loadedBytes)}` : "";
+    const bytes = progress.loadedBytes > 0 ? `${separator()}${this.formatBytes(progress.loadedBytes)}` : "";
     return `${uiText(this.locale, "common.fields.progress")}: ${stage} ${count}${bytes}`;
   }
   private renderCatalogWorkspace() {

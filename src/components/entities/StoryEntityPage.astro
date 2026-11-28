@@ -13,6 +13,7 @@ import { resolveLocalizedText } from "../../lib/localized-text";
 import { episodeArtwork, spotArtwork } from "../../lib/story-artwork";
 import { serializePageData } from "../../lib/page-data";
 import { renderStoryPage } from "../../server/render-catalog";
+import { transcriptLines } from "../../server/page-content";
 import "../../lit/story-workspace";
 import "../../styles/story.css";
 
@@ -38,9 +39,9 @@ const seoTitleValues = Object.fromEntries(
   LOCALES.map((target) => {
     const chapter = page.chapterNames[target];
     const parts = [page.titles[target], chapter && chapter !== page.titles[target] ? chapter : "", modeLabel(target)];
-    return [target, parts.filter(Boolean).join(" / ")];
+    return [target, parts.filter(Boolean)];
   }),
-) as Record<Locale, string>;
+) as Record<Locale, string[]>;
 const payload = await catalogEntityData(server, "stories", page.storyId) as StoryPayload | undefined;
 if (!payload) throw new Error(`Missing story page data: ${server}/${page.storyId}`);
 const displayTitle = page.titles[locale];
@@ -69,6 +70,8 @@ const storyArtwork = (() => {
 const pageDataId = `story-page-${page.storyId}`;
 const rendered = await renderStoryPage(payload, locale, player);
 const body = rendered.body;
+// The player draws the story on a canvas; its text alternative is the detail page's transcript.
+const transcript = player ? transcriptLines((await renderStoryPage(payload, locale, false)).body) : [];
 ---
 
 <Base
@@ -105,6 +108,13 @@ const body = rendered.body;
   >
     <script type="application/json" id={pageDataId} set:html={serializePageData(payload)}></script>
     <story-workspace locale={locale} mode={page.mode} entity-id={page.storyId} data-prerendered data-page-data={pageDataId} set:html={body}></story-workspace>
+    {transcript.length > 0 && (
+      <section class="sr-only" aria-label={t(locale, "navigation.storyText")}>
+        {transcript.map((line) => line.heading
+          ? <h2>{line.text}</h2>
+          : <p lang={line.lang}>{line.speaker && <strong>{line.speaker}</strong>} {line.text}</p>)}
+      </section>
+    )}
   </AppShell>
 </Base>
 <script>

@@ -18,6 +18,7 @@ import { snackbar } from "../lib/snackbar";
 import { clientText } from "../i18n/client";
 import "../styles/sonolus-hub.css";
 
+import { separator } from "../lib/natural-text";
 type Row = Record<string, unknown>;
 interface Item {
   name: string;
@@ -130,7 +131,7 @@ export class SonolusHub extends LitElement {
     return html`
       <section class="detail-section">
         ${renderDetailSectionHeading(
-          `${type === "levels" ? this.text("levels", "Charts") : this.text("playlists", "Playlists")} / ${this.sectionLabel(section.title)}`,
+          `${type === "levels" ? this.text("levels", "Charts") : this.text("playlists", "Playlists")}${separator()}${this.sectionLabel(section.title)}`,
           type === "levels" ? "songs" : "works",
         )}
         <div class="collection collection--song">

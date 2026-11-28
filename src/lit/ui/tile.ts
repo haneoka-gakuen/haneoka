@@ -8,6 +8,7 @@ import { knownImageSize, rememberImageSize } from "../../lib/image-dimensions";
 import { publicMediaAddress } from "../../lib/document-address";
 import "@material/web/progress/circular-progress.js";
 
+import { separator } from "../../lib/natural-text";
 /** Media loading state: the Expressive loading indicator while waiting, native determinate progress once a value is known. */
 export function mediaProgress(options: { label?: string; value?: number } = {}): TemplateResult {
   const value = typeof options.value === "number" && Number.isFinite(options.value)
@@ -220,7 +221,7 @@ export function tileMedia(options: TileOptions): TemplateResult {
 }
 
 export function tile(options: TileOptions): TemplateResult {
-  const label = [options.label, options.serverMark?.image ? options.serverMark.label : ""].filter(Boolean).join(" / ");
+  const label = [options.label, options.serverMark?.image ? options.serverMark.label : ""].filter(Boolean).join(separator());
   const classes = [
     "tile",
     "tile--interactive",

@@ -47,6 +47,7 @@ import { icon } from "../ui/icon";
 import type { TeamBuilder } from "../team-builder";
 import { catalogServerMark, exclusiveServer, type FormalCatalogServer } from "../shared/server-availability";
 
+import { separator } from "../../lib/natural-text";
 type Visuals = Awaited<ReturnType<typeof fetchCatalogVisuals>>;
 const COLORS = ["", "Red", "Blue", "Green", "Yellow", "Purple"];
 type GrowthValues = {
@@ -304,7 +305,7 @@ export class Catalog {
         title: title.text,
         titleLanguage: title.locale,
         subtitle: names,
-        label: [title.text, names, rarity, attribute].filter(Boolean).join(" / "),
+        label: [title.text, names, rarity, attribute].filter(Boolean).join(separator()),
         image: card.image,
         avatars: [...new Set(characters)].map((character) => ({
           image: this.characterFace(character),

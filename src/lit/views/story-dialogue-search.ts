@@ -8,6 +8,7 @@ import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
 import { emptyState, loadingState } from "../ui/state";
 
+import { separator } from "../../lib/natural-text";
 type Option = { value: string; label: string };
 type Mode = "text" | "regex" | "semantic";
 type Result = {
@@ -84,7 +85,7 @@ export function renderStoryDialogueSearch(view: StoryDialogueSearchView) {
         ${view.results.map((r) => html`<section class="surface stack">
           <div class="row">
             <a href=${r.href}>${r.title}</a>
-            <a class="icon-button" href=${r.playHref} aria-label=${`${play} / ${r.title}`} title=${play}>${icon("play_circle")}</a>
+            <a class="icon-button" href=${r.playHref} aria-label=${`${play}${separator()}${r.title}`} title=${play}>${icon("play_circle")}</a>
           </div>
           ${dialogueRow({
             key: r.key, className: `story-transcript__entry story-transcript__entry--${r.kind ?? "dialogue"}`,
@@ -94,7 +95,7 @@ export function renderStoryDialogueSearch(view: StoryDialogueSearchView) {
             meta: r.matchedText ? html`<small>${r.matchedLocale ? languages.of(r.matchedLocale) : t("storySearch.matched", "Match")} / <span lang=${r.matchedLocale ?? nothing}>${advText(r.matchedText)}</span></small>` : nothing,
             action: r.voices?.length ? html`<div class="story-transcript__voices">${r.voices.map((url, index) => {
               const playing = url === view.playingVoice;
-              const label = [playing ? view.pauseLabel : view.playVoiceLabel, r.speaker, r.voices!.length > 1 ? index + 1 : ""].filter(Boolean).join(" / ");
+              const label = [playing ? view.pauseLabel : view.playVoiceLabel, r.speaker, r.voices!.length > 1 ? index + 1 : ""].filter(Boolean).join(separator());
               return html`<button class="icon-button dialogue-row__play" type="button" aria-label=${label} title=${label}
                 aria-pressed=${String(playing)} @click=${() => view.onVoice?.(url)}>${icon(playing ? "pause" : "play_arrow", 24)}</button>`;
             })}</div>` : nothing,

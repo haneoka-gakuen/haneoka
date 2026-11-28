@@ -46,6 +46,7 @@ import "./admin-comments";
 import type { StoryAssetReviews } from "./story-asset-reviews";
 import type { SponsorAdmin } from "./sponsor-admin";
 
+import { separator } from "../lib/natural-text";
 type Value = Record<string, unknown>;
 interface PlatformRole {
   id: string; label: string; email: string; version: number; createdAtMs: number;
@@ -895,7 +896,7 @@ export class AdminWorkspace extends LitElement {
                     aria-label=${this.label("visibilityApplyAll", "Apply groups to all categories")}
                     @click=${() => this.applyVisibilityGroups()}>${this.label("visibilityApplyShort", "Apply to all")}</button>
                 </th>
-                ${USER_GROUPS.map((group) => checkbox(`${bulkLabel} / ${role(group)}`, this.visibilityBulkGroups.includes(group),
+                ${USER_GROUPS.map((group) => checkbox(`${bulkLabel}${separator()}${role(group)}`, this.visibilityBulkGroups.includes(group),
                   (checked) => { this.visibilityBulkGroups = toggled(this.visibilityBulkGroups, group, checked); }))}
                 <td colspan="4"></td>
               </tr>
@@ -905,18 +906,18 @@ export class AdminWorkspace extends LitElement {
                 const invalid = this.visibilityInvalid && !parseVisibilityPolicy({ eventChallengeSongs: true, cardRulesVersion: 2, types: { [kind]: rule } });
                 return html`<tr class=${this.visibilityEditing === kind ? "is-selected" : ""}>
                   <th class="is-sticky" scope="row">${title}</th>
-                  ${USER_GROUPS.map((group) => checkbox(`${title} / ${role(group)}`, rule.groups.includes(group),
+                  ${USER_GROUPS.map((group) => checkbox(`${title}${separator()}${role(group)}`, rule.groups.includes(group),
                     (checked) => this.changeVisibilityRule(kind, { groups: toggled(this.visibilityRule(kind).groups, group, checked) })))}
-                  ${toggle(`${title} / ${modeLabel}`, rule.mode === "visible",
+                  ${toggle(`${title}${separator()}${modeLabel}`, rule.mode === "visible",
                     (selected) => this.changeVisibilityRule(kind, { mode: selected ? "visible" : "spoiler" }))}
-                  ${toggle(`${title} / ${entryLabel}`, rule.restrictedDisplay === "unpublished",
+                  ${toggle(`${title}${separator()}${entryLabel}`, rule.restrictedDisplay === "unpublished",
                     (selected) => this.changeVisibilityRule(kind, { restrictedDisplay: selected ? "unpublished" : "hidden" }))}
-                  ${toggle(`${title} / ${overrideLabel}`, rule.allowOverride,
+                  ${toggle(`${title}${separator()}${overrideLabel}`, rule.allowOverride,
                     (selected) => this.changeVisibilityRule(kind, { allowOverride: selected }))}
                   <td>
                     <button class=${`button button--text admin-visibility__exceptions${invalid ? " is-invalid" : ""}`} type="button" aria-haspopup="dialog"
                       title=${detailsLabel}
-                      aria-label=${`${title} / ${detailsLabel}: ${showLabel} ${rule.show.length}, ${hideLabel} ${rule.hide.length}`}
+                      aria-label=${`${title}${separator()}${detailsLabel}: ${showLabel} ${rule.show.length}, ${hideLabel} ${rule.hide.length}`}
                       @click=${() => { this.visibilityEditing = kind; }}>
                       ${icon("visibility", 18)}<span>${rule.show.length}</span>${icon("visibility_off", 18)}<span>${rule.hide.length}</span>
                     </button>
@@ -1081,8 +1082,8 @@ export class AdminWorkspace extends LitElement {
               ${[...reasons].map(([reason, count]) => html`<span class="admin-comment__status admin-comment__status--error">${this.valueLabel(reason)}${count > 1 ? ` ×${count}` : ""}</span>`)}
             </span>
             <blockquote class="admin-appeal__content md-body-medium">${text}</blockquote>
-            ${details.length ? html`<small>${details.slice(0, 3).join(" / ")}</small>` : nothing}
-            <small>${reporters.slice(0, 4).join("、")}${reporters.length > 4 ? ` +${reporters.length - 4}` : ""} / ${this.date(reports.at(-1)!.createdAt)}</small>
+            ${details.length ? html`<small>${details.slice(0, 3).join(separator())}</small>` : nothing}
+            <small>${reporters.slice(0, 4).join("、")}${reporters.length > 4 ? ` +${reporters.length - 4}` : ""}${separator()}${this.date(reports.at(-1)!.createdAt)}</small>
           </span>
           <div class="admin-record-actions">
             ${
@@ -1645,7 +1646,7 @@ export class AdminWorkspace extends LitElement {
     const time = new Intl.DateTimeFormat(preferredLocale(), { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tokyo" });
     return html`<dialog class="dialog admin-archive-dialog" data-kind=${archive.mode} aria-labelledby="admin-archive-title" ${modal(this.closeArchives)}>
       <header class="dialog__header">
-        <h2 id="admin-archive-title">${archive.mode === "final" ? this.label("archives.final", "Final archives") : this.label("archives.title", "Daily archive")} · ${archive.region.toUpperCase()}</h2>
+        <h2 id="admin-archive-title">${archive.mode === "final" ? this.label("archives.final", "Final archives") : this.label("archives.title", "Daily archive")}${separator()}${archive.region.toUpperCase()}</h2>
       </header>
       <div class="dialog__body stack">
         <form class="cluster" @submit=${(event: SubmitEvent) => {
@@ -1658,7 +1659,7 @@ export class AdminWorkspace extends LitElement {
               ${archive.targets.map((target) => {
                 const label = this.label(`archives.${target.kind}Target`, target.kind);
                 const compact = target.id.length > 12 ? `${target.id.slice(0, 6)}…${target.id.slice(-4)}` : target.id;
-                return html`<md-select-option value=${`${target.kind}/${target.id}`} display-text=${label.replace("{id}", compact)} ?selected=${archive.selected === `${target.kind}/${target.id}`}><div slot="headline">${label.replace("{id}", target.id)} · ${target.completed}/${target.total}</div></md-select-option>`;
+                return html`<md-select-option value=${`${target.kind}/${target.id}`} display-text=${label.replace("{id}", compact)} ?selected=${archive.selected === `${target.kind}/${target.id}`}><div slot="headline">${label.replace("{id}", target.id)}${separator()}${target.completed}/${target.total}</div></md-select-option>`;
               })}
             </md-outlined-select>`)}
           <button class="button button--tonal" type="submit">${this.label("archives.view", "View")}</button>
@@ -1689,7 +1690,7 @@ export class AdminWorkspace extends LitElement {
           return this.disclosure({
             id: `admin-pool-${region}`,
             className: "admin-resource-servers",
-            label: `${region.toUpperCase()} / ${this.label(`pool.status.${String(pool.status)}`, String(pool.status))} / ${accounts.filter((row) => row.status === "ready" || row.status === "working").length}/${accounts.length}`,
+            label: `${region.toUpperCase()}${separator()}${this.label(`pool.status.${String(pool.status)}`, String(pool.status))}${separator()}${accounts.filter((row) => row.status === "ready" || row.status === "working").length}/${accounts.length}`,
             content: html`
               <div class="cluster"><button class="button button--tonal admin-archive-launch" @click=${() => void this.loadArchives(region)}>${this.label("archives.title", "Daily archive")}</button><button class="button button--tonal admin-archive-launch" @click=${() => void this.loadArchives(region, { mode: "final" })}>${this.label("archives.final", "Final archives")}</button></div>
               <div class="table-scroll"><table class="data-table">
@@ -2101,8 +2102,8 @@ export class AdminWorkspace extends LitElement {
                       @click=${() => this.previewStoryRevision(revision)}>${this.label("creations.preview", "Preview")}</button>
                   </section>`)}
                   ` : html`
-                  <h3>${this.label("creations.tracks", "Tracks")} / ${details.length}</h3>
-                  <ol>${details.map(track => html`<li><a href=${track.provider === "bestdori" ? providerSongRoute("bestdori", preferredLocale(), String(track.musicId)) : ["jp", "intl"].includes(String(track.server)) ? `/${track.server}/${preferredLocale()}/songs/${encodeURIComponent(String(track.musicId))}/` : `/catalog/songs?song=${encodeURIComponent(String(track.musicId))}`}>${String(track.provider)} / ${String(track.server)} / ${String(track.musicId)}</a></li>`)}</ol>`}
+                  <h3>${this.label("creations.tracks", "Tracks")}${separator()}${details.length}</h3>
+                  <ol>${details.map(track => html`<li><a href=${track.provider === "bestdori" ? providerSongRoute("bestdori", preferredLocale(), String(track.musicId)) : ["jp", "intl"].includes(String(track.server)) ? `/${track.server}/${preferredLocale()}/songs/${encodeURIComponent(String(track.musicId))}/` : `/catalog/songs?song=${encodeURIComponent(String(track.musicId))}`}>${String(track.provider)}${separator()}${String(track.server)}${separator()}${String(track.musicId)}</a></li>`)}</ol>`}
               </main>
               <aside class="admin-review-context">
                 <dl class="spec-list">
@@ -3111,7 +3112,7 @@ export class AdminWorkspace extends LitElement {
                     [this.label("userDetails.actorUid", "Actor account ID"), record.actorUserId],
                     [
                       this.label("columns.target", "Target"),
-                      `${this.valueLabel(record.targetKind)} / ${String(record.targetId || "—")}`,
+                      `${this.valueLabel(record.targetKind)}${separator()}${String(record.targetId || "—")}`,
                     ],
                     [this.label("columns.createdAt", "Created"), this.fullDate(record.createdAt)],
                     [this.label("userDetails.completed", "Completed"), this.fullDate(record.completedAt)],
@@ -3406,7 +3407,7 @@ export class AdminWorkspace extends LitElement {
                     </strong>
                     <small>
                       ${restriction.expiresAt === null ? this.label("durations.permanent", "Permanent") : this.fullDate(restriction.expiresAt)}
-                      / ${String(restriction.reasonCode || "")}
+                      ${separator()}${String(restriction.reasonCode || "")}
                     </small>
                   </span>
                   <button
@@ -3556,10 +3557,10 @@ export class AdminWorkspace extends LitElement {
               ${String(target.title || target.body || target.displayName || target.id || "—")}
             </strong>
             ${this.statusBadge(record.status)}
-            <small>${this.valueLabel(record.reasonCode)}${record.detail ? ` / ${record.detail}` : ""}</small>
+            <small>${this.valueLabel(record.reasonCode)}${record.detail ? `${separator()}${record.detail}` : ""}</small>
             <small>
               ${String((record.reporter as Value | undefined)?.displayName || (record.reporter as Value | undefined)?.accountName || "")}
-              / ${this.date(record.createdAt)}
+              ${separator()}${this.date(record.createdAt)}
             </small>
           </span>
           <div class="admin-record-actions">
@@ -3613,7 +3614,7 @@ export class AdminWorkspace extends LitElement {
             </span>
             ${record.entityText ? html`<blockquote class="admin-appeal__content md-body-medium">${String(record.entityText)}</blockquote>` : nothing}
             <span class="admin-appeal__statement md-body-medium">${icon("chat", 18)}${String(record.statement || "")}</span>
-            <small>${String(record.appellantName || "")} / ${this.date(record.createdAt)}</small>
+            <small>${String(record.appellantName || "")}${separator()}${this.date(record.createdAt)}</small>
           </span>
           ${
             record.status === "pending" && this.can("appeals.write")
@@ -3647,8 +3648,8 @@ export class AdminWorkspace extends LitElement {
             ${this.label(`operations.actions.${String(record.action || "").replace(/[._-]([a-z])/g, (_match, letter: string) => letter.toUpperCase())}`, String(record.action || ""))}
           </strong>
           ${this.statusBadge(record.status)}
-          <small>${this.valueLabel(record.targetKind)} / ${String(record.targetId || "")}</small>
-          <small>${String(record.actorName || "")} / ${this.date(record.createdAt)}</small>
+          <small>${this.valueLabel(record.targetKind)}${separator()}${String(record.targetId || "")}</small>
+          <small>${String(record.actorName || "")}${separator()}${this.date(record.createdAt)}</small>
         </span>
         ${
           record.errorCode
@@ -4018,10 +4019,10 @@ export class AdminWorkspace extends LitElement {
                 ${icon(forumIcon(forum.icon), 20)}
                 <span class="admin-forum-row__body">
                   <strong>${this.forumName(forum)}</strong>
-                  <small>${forum.slug} / ${forum.sortOrder}</small>
+                  <small>${forum.slug}${separator()}${forum.sortOrder}</small>
                   <small>
                     ${this.label(forum.enabled ? "forum.enabled" : "forum.disabled", forum.enabled ? "Enabled" : "Disabled")}
-                    / ${this.label(`forum.audience.${forum.permissions.read}`, forum.permissions.read)}
+                    ${separator()}${this.label(`forum.audience.${forum.permissions.read}`, forum.permissions.read)}
                   </small>
                 </span>
               </button>
@@ -4518,7 +4519,7 @@ export class AdminWorkspace extends LitElement {
                                   <h4>${String(entry.title || "")}</h4>
                                   ${this.renderPostBody(entry.body)} ${this.renderAttachments(entry.attachments)}
                                   <small>
-                                    ${String((entry.editor as Value | undefined)?.displayName || (entry.editor as Value | undefined)?.accountName || "")}${entry.editReason ? ` / ${entry.editReason}` : ""}
+                                    ${String((entry.editor as Value | undefined)?.displayName || (entry.editor as Value | undefined)?.accountName || "")}${entry.editReason ? `${separator()}${entry.editReason}` : ""}
                                   </small>
                                   ${this.disclosure({
                                     id: `admin-revision-audit-${this.reviewPostId}-${entry.revisionNumber}`,
@@ -4740,7 +4741,7 @@ export class AdminWorkspace extends LitElement {
           (revision) => html`
             <article class="admin-history-card">
               ${this.renderPostBody(revision.body)}
-              <small>${String(revision.userAgent || "—")} / ${this.date(revision.createdAt)}</small>
+              <small>${String(revision.userAgent || "—")}${separator()}${this.date(revision.createdAt)}</small>
               ${this.renderIpAudit(revision)}
             </article>
           `,

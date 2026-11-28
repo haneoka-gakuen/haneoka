@@ -128,6 +128,7 @@ import {
 } from "../lib/game-tool-account-store";
 import { setGameToolAccountAction } from "./game-tool-account-picker";
 
+import { separator } from "../lib/natural-text";
 const sectionFor = {
   build: "build", arena: "arena", live: "live", "song-comparison": "live", room: "live",
   challenge: "challenge", pt: "challenge", box: "box", account: "box", teams: "box",
@@ -484,7 +485,7 @@ export class TeamBuilder extends LitElement {
             ? this.t("preparingEngine", "Preparing")
             : this.t("sc.running", "Calculating"),
       )
-      .join(" / ");
+      .join(separator());
   }
   running = false;
   progress: { done: number; total: number; started: number; proof?: ProofProgress } | null = null;

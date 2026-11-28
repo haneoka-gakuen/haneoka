@@ -54,15 +54,15 @@ export const SCORE_GOALS = {
     unproven: ["unprovenMax", "Single-run maximum: best found so far"],
   },
   "max-best-timing": {
-    label: ["criterionMaxBestTiming", "Maximum score · best timing"],
-    help: ["criterionMaxBestTiming", "Maximum score · best timing"],
+    label: ["criterionMaxBestTiming", "Maximum score, best timing"],
+    help: ["criterionMaxBestTiming", "Maximum score, best timing"],
     metric: ["bestTimingScore", "Best-timing score"],
     proven: ["provenMax", "Single-run maximum proven optimal within this search"],
     unproven: ["unprovenMax", "Single-run maximum: best found so far"],
   },
   "max-worst-timing": {
-    label: ["criterionMaxWorstTiming", "Maximum score · worst timing"],
-    help: ["criterionMaxWorstTiming", "Maximum score · worst timing"],
+    label: ["criterionMaxWorstTiming", "Maximum score, worst timing"],
+    help: ["criterionMaxWorstTiming", "Maximum score, worst timing"],
     metric: ["worstTimingScore", "Worst-timing score"],
     proven: ["provenMax", "Single-run maximum proven optimal within this search"],
     unproven: ["unprovenMax", "Single-run maximum: best found so far"],
@@ -204,11 +204,11 @@ export function scoreText(host: TeamBuilder, message: readonly [string, string])
 
 export function stoppedSearchLabel(host: TeamBuilder, reason: "budget" | "cancelled", hasCandidate: boolean): string {
   if (reason === "budget") return hasCandidate
-    ? host.t("search.timedCandidate", "Time limit reached · candidate found")
-    : host.t("search.timedEmpty", "Time limit reached · no candidate yet");
+    ? host.t("search.timedCandidate", "Time limit reached, candidate found")
+    : host.t("search.timedEmpty", "Time limit reached, no candidate yet");
   return hasCandidate
-    ? host.t("search.stoppedCandidate", "Stopped · candidate retained")
-    : host.t("search.stoppedEmpty", "Stopped · no candidate yet");
+    ? host.t("search.stoppedCandidate", "Stopped, candidate retained")
+    : host.t("search.stoppedEmpty", "Stopped, no candidate yet");
 }
 
 export function scoreProof(host: TeamBuilder, proven: boolean, sampled: boolean, hasCandidate: boolean): string {

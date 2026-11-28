@@ -18,6 +18,7 @@ import { memberEventPercent, snapEventPercent } from "../../lib/team-builder/eng
 import { resultSong } from "./results";
 import { playerState } from "../../lib/team-builder/engine/api";
 
+import { separator } from "../../lib/natural-text";
 export const COMPARISON_TEXT = {
   title: "GEKISO song comparison",
   tab: "GEKISO songs",
@@ -139,24 +140,24 @@ function conditions(host: TeamBuilder) {
     { label: t("rankTotal"), value: resolved.totalRank, recorded: team.player.characterTotalRank !== null },
     { label: t("vip"), value: resolved.vipRank, recorded: team.player.vipRank !== null },
     ...[...master.characters.keys()].map((id) => ({
-      label: `${host.catalog!.characterName(id)} / ${t("characterRank")}`,
+      label: `${host.catalog!.characterName(id)}${separator()}${t("characterRank")}`,
       value: resolved.characterRanks.get(id) ?? 1,
       recorded: team.player.characterRanks[String(id)] != null,
     })),
     ...[...master.characters.keys()].map((id) => ({
-      label: `${host.catalog!.characterName(id)} / ${t("characterMemory")}`,
+      label: `${host.catalog!.characterName(id)}${separator()}${t("characterMemory")}`,
       value: resolved.characterMemory.get(id) ?? 0,
       recorded: team.player.characterMemory[String(id)] != null,
     })),
     ...s.songs
       .filter((song, index, all) => all.findIndex((row) => row.songId === song.songId) === index)
       .map((song) => ({
-        label: html`<span lang=${host.catalog!.songTitleLanguage(song.songId)}>${host.catalog!.songTitle(song.songId)}</span> / ${t("songMemory")}`,
+        label: html`<span lang=${host.catalog!.songTitleLanguage(song.songId)}>${host.catalog!.songTitle(song.songId)}</span>${separator()}${t("songMemory")}`,
         value: resolved.musicMemory.get(song.songId) ?? 0,
         recorded: team.player.musicMemory[String(song.songId)] != null,
       })),
     ...[...master.bandItems.keys()].map((id) => ({
-      label: `${host.catalog!.text(host.data!.bandItems[String(id)]?.name) || "#" + id} / ${t("facilities")}`,
+      label: `${host.catalog!.text(host.data!.bandItems[String(id)]?.name) || "#" + id}${separator()}${t("facilities")}`,
       value: resolved.bandItems.get(id) ?? 0,
       recorded: team.player.bandItems[String(id)] != null,
     })),
@@ -377,7 +378,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
               }}
             >
               ${t("coverage", { done: group.charts.filter((chart) => chart.status === "complete").length, total: group.charts.length })}
-              / ${t("details")}
+              ${separator()}${t("details")}
             </button>
             <div id=${`sc-mobile-${group.id}`} class="stack" ?hidden=${!open}>
               ${group.charts.map((chart) => {
@@ -446,7 +447,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
           type="button"
           @click=${() => c.choose()}
         >
-          ${t("choose")} / ${c.rows.length}
+          ${t("choose")}${separator()}${c.rows.length}
         </button>
         ${songRulesControl(host, s.songRules, songRules => c.update({songRules}), true)}
         ${select(
@@ -525,7 +526,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                               void host.focusInput(issue.field);
                             }}
                           >
-                            ${issue.slot === undefined ? "" : t("slot", { slot: issue.slot + 1 }) + " / "}${t(issue.reason as keyof typeof COMPARISON_TEXT)}
+                            ${issue.slot === undefined ? "" : t("slot", { slot: issue.slot + 1 }) + separator()}${t(issue.reason as keyof typeof COMPARISON_TEXT)}
                           </a>
                         </li>
                       `,
@@ -656,7 +657,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                                         ?.gekisoMissions.map(
                                           (id) => ({ 1: "COMBO", 2: "LUCK", 3: "JUST" })[id as 1 | 2 | 3] ?? "—",
                                         )
-                                        .join(" / ");
+                                        .join(separator());
                                       return html`
                                         <tr>
                                           <th>${catalog.difficultyLabel(group.id, chart.song.difficulty)}</th>
@@ -673,7 +674,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                                               <dt>${t("score")}</dt>
                                               <dd>${chart.hit?.score ? format(chart.hit.score.mean) : "—"}</dd>
                                               <dt>${t("rank")}</dt>
-                                              <dd>${missions} / ${result.rank ?? "—"}</dd>
+                                              <dd>${missions}${separator()}${result.rank ?? "—"}</dd>
                                             </dl>
                                             ${
                                               chart.status === "failed" || chart.status === "cancelled"

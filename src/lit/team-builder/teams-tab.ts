@@ -27,6 +27,7 @@ import { compareHits } from "../../lib/team-builder/engine/merge";
 import type { TeamBuilder } from "../team-builder";
 import { readFormation } from "../../lib/team-builder/song-comparison";
 
+import { separator } from "../../lib/natural-text";
 const format = (host: TeamBuilder, value: number, digits = 0) =>
   new Intl.NumberFormat(host.locale, { maximumFractionDigits: digits }).format(value);
 export function manualReady(host: TeamBuilder, team = host.manual) {
@@ -514,8 +515,8 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                               </strong>
                               <span class="list-item__supporting">
                                 ${snapKey ? catalog.cardName("snaps", cardIdOf(snapKey)) : host.t("noSnap", "No snap")}
-                                / ${host.t("power", "Power")}
-                                ${format(host, hit.power)}${hit.score ? ` / ${format(host, hit.score.mean)}` : ""}${hit.event ? ` / ${format(host, hit.event.mean, 1)} pt` : ""}
+                                ${separator()}${host.t("power", "Power")}
+                                ${format(host, hit.power)}${hit.score ? `${separator()}${format(host, hit.score.mean)}` : ""}${hit.event ? `${separator()}${format(host, hit.event.mean, 1)} pt` : ""}
                               </span>
                             </span>
                             <span class="list-item__trailing">

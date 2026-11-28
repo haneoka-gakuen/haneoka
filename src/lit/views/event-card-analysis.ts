@@ -24,6 +24,7 @@ import { specList } from "../ui/spec";
 import { emptyState } from "../ui/state";
 import "../ui/scrollable-tabs";
 
+import { separator } from "../../lib/natural-text";
 type Kind = "member" | "support";
 type Tab = "lineups" | "partners" | "tiers" | "lookup";
 export type CardInfo = (kind: Kind, id: number) => {
@@ -211,7 +212,7 @@ class EventStatisticsCards extends LitElement {
     if (!list.length) return emptyState({ title: t("noTeams", "No public teams") });
     const options = list.map((line, index) => ({
       value: String(index),
-      label: `#${index + 1} · ${this.percent(line.count, board.teamCount)}`,
+      label: `#${index + 1}${separator()}${this.percent(line.count, board.teamCount)}`,
     }));
     const ai = Math.min(this.first, list.length - 1),
       bi = Math.min(this.second, list.length - 1);
@@ -458,7 +459,7 @@ class EventStatisticsCards extends LitElement {
           "lookup-ranks",
           t("appearanceRanks", "Appearance ranks"),
           html`
-            <p class="tabular">${card?.ranks.map((r) => `#${r}`).join(" · ") || "—"}</p>
+            <p class="tabular">${card?.ranks.map((r) => `#${r}`).join(separator()) || "—"}</p>
           `,
         )}
               ${this.fold("lookup-partners", t("partners", "Pairings"), this.pairs(id))}
@@ -524,7 +525,7 @@ class EventStatisticsCards extends LitElement {
               ...tiers.map((ti) => ti.power?.median.toLocaleString(this.locale) ?? "—"),
             ],
             [t("powerP90", "P90 power"), ...tiers.map((ti) => ti.power?.p90.toLocaleString(this.locale) ?? "—")],
-            [t("powerMin", "Lowest power"), ...tiers.map(ti=>ti.power ? `${ti.power.min.toLocaleString(this.locale)} · #${ti.power.lowest.rank}` : "—")],
+            [t("powerMin", "Lowest power"), ...tiers.map(ti=>ti.power ? `${ti.power.min.toLocaleString(this.locale)}${separator()}#${ti.power.lowest.rank}` : "—")],
             [t("powerMax", "Highest power"), ...tiers.map(ti=>ti.power?.max.toLocaleString(this.locale) ?? "—")],
             ...(["awaken", "supportRanks"] as const).flatMap((field) => {
               const levels = [...new Set(tiers.flatMap((ti) => ti[field].map((v) => v.level)))].sort((a, b) => b - a);
@@ -564,7 +565,7 @@ class EventStatisticsCards extends LitElement {
         ${
         this.data.unavailable.length
           ? html`
-              <small>${t("unavailableSongs", "Unavailable songs")} · ${this.data.unavailable.join(" · ")}</small>
+              <small>${t("unavailableSongs", "Unavailable songs")}${separator()}${this.data.unavailable.join(separator())}</small>
             `
           : nothing
       }

@@ -17,6 +17,7 @@ import { manualResultHit } from "./manual-results";
 import { resultMetric, sampledLuck, type ResultMetric } from "./result-metric";
 import { cardScopeLabel } from "./card-input-controls";
 
+import { separator } from "../../lib/natural-text";
 export interface ComparisonEntry {
   id: string;
   source: string;
@@ -245,15 +246,15 @@ export class ResultComparison {
   }
   title(host: TeamBuilder, item: ComparisonEntry) {
     return item.hit.song
-      ? `${host.catalog!.songTitle(item.hit.song.songId)} / ${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}`
+      ? `${host.catalog!.songTitle(item.hit.song.songId)}${separator()}${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}`
       : item.metric.label;
   }
   private titleView(host: TeamBuilder, item: ComparisonEntry) {
-    return item.hit.song ? html`<span lang=${host.catalog!.songTitleLanguage(item.hit.song.songId)}>${host.catalog!.songTitle(item.hit.song.songId)}</span> / ${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}` : item.metric.label;
+    return item.hit.song ? html`<span lang=${host.catalog!.songTitleLanguage(item.hit.song.songId)}>${host.catalog!.songTitle(item.hit.song.songId)}</span>${separator()}${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}` : item.metric.label;
   }
   compareAction(host: TeamBuilder) {
     return {
-      label: `${host.t("compareTeams", "Compare teams")} / ${this.items.length}/3`,
+      label: `${host.t("compareTeams", "Compare teams")}${separator()}${this.items.length}/3`,
       disabled: this.items.length < 2,
       run: () => { this.open = true; host.requestUpdate(); },
     };
@@ -266,13 +267,13 @@ export class ResultComparison {
             <div class="cluster">
               ${this.items.map((item) =>
                 inputChip(
-                  `#${this.items.indexOf(item) + 1} / ${this.title(host, item)}`,
+                  `#${this.items.indexOf(item) + 1}${separator()}${this.title(host, item)}`,
                   host.common("common.actions.remove", "Remove"),
                   () => {
                     this.remove(item.id);
                     host.requestUpdate();
                   },
-                  html`#${this.items.indexOf(item) + 1} / ${this.titleView(host, item)}`,
+                  html`#${this.items.indexOf(item) + 1}${separator()}${this.titleView(host, item)}`,
                 ),
               )}
             </div>
@@ -370,7 +371,7 @@ export class ResultComparison {
                 .filter((item) => item.id !== base.id)
                 .map(
                   (item) => html`
-                    <md-select-option value=${item.id}><div slot="headline">#${this.items.indexOf(item) + 1} / ${this.titleView(host, item)} / ${host.catalog!.cardName("members", cardIdOf(item.hit.members[0]!))}</div></md-select-option>
+                    <md-select-option value=${item.id}><div slot="headline">#${this.items.indexOf(item) + 1}${separator()}${this.titleView(host, item)}${separator()}${host.catalog!.cardName("members", cardIdOf(item.hit.members[0]!))}</div></md-select-option>
                   `,
                 )}
             </md-outlined-select>
@@ -383,7 +384,7 @@ export class ResultComparison {
                   (item) => html`
                     <th scope="col" class=${side(item)}>
                       <span class="tb-comparison-title">
-                        #${this.items.indexOf(item) + 1} / ${this.titleView(host, item)}
+                        #${this.items.indexOf(item) + 1}${separator()}${this.titleView(host, item)}
                       </span>
                       <button
                         class="button button--text"
@@ -473,7 +474,7 @@ export class ResultComparison {
                       ? html`
                           <span>
                             ${host.t("gekisoPlacements", "Scoring placements")}:
-                            ${item.input.goal.opponents ? (item.placements?.join(" / ") ?? "—") : item.input.goal.ranks?.join(" / ") ?? item.input.goal.rank}
+                            ${item.input.goal.opponents ? (item.placements?.join(separator()) ?? "—") : item.input.goal.ranks?.join(separator()) ?? item.input.goal.rank}
                           </span>
                           <span>
                             GREAT ${format(item.input.goal.accuracy.great * 100, 2)}% / JUST

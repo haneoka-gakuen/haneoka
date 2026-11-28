@@ -31,6 +31,7 @@ import { farmingConditions, missionSummary, parseOpponents } from "./workspace-s
 import { ptField, ptFieldInvalid } from "./pt-fields";
 import { MAX_GEKISO_COUNT, validGekisoCount } from "../../lib/team-builder/constraint-feasibility";
 
+import { separator } from "../../lib/natural-text";
 const GOALS = [
   { id: "score", icon: "music_note" },
   { id: "gekiso", icon: "local_fire_department" },
@@ -124,7 +125,7 @@ export function missionMembersControl(host: TeamBuilder): TemplateResult {
         <div class="row row--between">
           <span class="tb-field__label">${label}</span>
           <span class="cluster"><span class="tb-results__meta tabular">${host.t("constraintUpperBound", "Upper limit: {value}", { value: limits?.members[index] == null ? "—" : Math.min(limits.members[index]!, 5 - total + s.minMissionMembers[index]) })}</span><button class="button button--text" type="button" data-tb-role-reset ?disabled=${s.minMissionMembers[index] === 0}
-            aria-label=${`${label} / ${host.t("unlimitedCombo", "No minimum")}`} @click=${() => set(index, 0)}>${host.t("unlimitedCombo", "No minimum")}</button>
+            aria-label=${`${label}${separator()}${host.t("unlimitedCombo", "No minimum")}`} @click=${() => set(index, 0)}>${host.t("unlimitedCombo", "No minimum")}</button>
           </span>
         </div>
         ${segmented({
@@ -419,7 +420,7 @@ export function songList(
                       <span class="list-item__body">
                         <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
                         <span class="list-item__supporting">
-                          ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? ` / ${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? ` / ${host.t("unavailable", "Unavailable")}` : ""}
+                          ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? `${separator()}${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? `${separator()}${host.t("unavailable", "Unavailable")}` : ""}
                         </span>
                       </span>
                       ${options?.removable !== false ? html`<span class="list-item__trailing">
@@ -733,7 +734,7 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
           { value: "auto", label: host.t("leaderAuto", "Best leader (automatic)") },
           ...ownedMembers.map(id => ({
             value: String(id),
-            label: `${catalog.cardName("members", id)} / ${catalog.characterName(catalog.member(id)?.characterId ?? 0)}`,
+            label: `${catalog.cardName("members", id)}${separator()}${catalog.characterName(catalog.member(id)?.characterId ?? 0)}`,
           })),
         ],
         onSelect: value => set({ leader: value === "auto" ? null : Number(value) }),
@@ -831,7 +832,7 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
         ? unknownGrowthControl(host, s.unknownPolicy, unknownPolicy => set({ unknownPolicy })) : nothing}
       <div class="row row--between tb-input-summary">
         <span class="tb-results__meta">
-          ${host.t("candidateSummary", "{members} member cards / {snaps} Snapshots", { members: cards.members.length, snaps: cards.snaps.length })}${required ? ` / ${host.t("requiredCount", "{count} fixed", { count: required })}` : ""}
+          ${host.t("candidateSummary", "{members} member cards / {snaps} Snapshots", { members: cards.members.length, snaps: cards.snaps.length })}${required ? `${separator()}${host.t("requiredCount", "{count} fixed", { count: required })}` : ""}
         </span>
         ${
           !view.members.size
@@ -1182,7 +1183,7 @@ export function renderBuildRun(host: TeamBuilder, showTimeLimit = true): Templat
     else if (proof.unit === "shards")
       status = host.t("provenShardProgress", "Search parts proven {done}/{total}", counts);
     if (proof.checkedTeams !== undefined)
-      status += " / " + host.t("teamChecks", "{count} team checks", {
+      status += separator() + host.t("teamChecks", "{count} team checks", {
         count: new Intl.NumberFormat(host.locale).format(proof.checkedTeams),
       });
   }

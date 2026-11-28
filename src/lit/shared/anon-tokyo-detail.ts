@@ -5,6 +5,7 @@ import { resolveLocalizedText } from "../../lib/localized-text";
 import { recordValues, readPath } from "./catalog";
 import { formatDate } from "../../lib/date-format";
 
+import { separator } from "../../lib/natural-text";
 type Value = Record<string, unknown>;
 interface Context {
   item: Value;
@@ -263,7 +264,7 @@ export function renderAnonTokyoDetails(c: Context): TemplateResult {
     ["discardCoinCounts", "discardCoinCounts"],
   ]) {
     const rows = sale[key!] as unknown[] | undefined;
-    if (Array.isArray(rows) && rows.length) economy.push({ label: label(title!), value: rows.map(amount).join(" / ") });
+    if (Array.isArray(rows) && rows.length) economy.push({ label: label(title!), value: rows.map(amount).join(separator()) });
   }
   if (sale.itemId != null && Number(sale.count) > 0)
     economy.push({ label: label("sellPrice"), value: object("currency", sale.itemId, sale.count) });

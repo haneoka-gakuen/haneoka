@@ -54,6 +54,7 @@ import "../styles/settings.css";
 import "../styles/song-ranking.css";
 import { snackbar } from "../lib/snackbar";
 
+import { separator } from "../lib/natural-text";
 type Region = GameRecordsRegion;
 type RankingView = "total" | "challenge" | "points" | "history" | "stats" | "pace";
 let trackerSequence = 0;
@@ -661,7 +662,7 @@ export class EventTracker extends LitElement {
                     <a
                       class="browse__heading-art-link"
                       href=${eventHref}
-                      aria-label=${`${this.label("event", "Event")} / ${this.eventTitle()}`}
+                      aria-label=${`${this.label("event", "Event")}${separator()}${this.eventTitle()}`}
                     >
                       ${eventArt}
                     </a>

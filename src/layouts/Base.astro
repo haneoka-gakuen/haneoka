@@ -4,10 +4,8 @@ import "@fontsource-variable/roboto/wght.css";
 import "@fontsource-variable/noto-sans/wght.css";
 import { ClientRouter } from "astro:transitions";
 import { uiFontStyles } from "../lib/ui-fonts";
-import { LOCALES, localeFromPath, localePath, localeTag, type Locale } from "../i18n/locales";
+import { localeFromPath, localePath, localeTag, type Locale } from "../i18n/locales";
 import { t } from "../i18n/messages";
-import { interfaceLanguages } from "../i18n/interface-language-options";
-import { interfaceHref } from "../i18n/interface-route.ts";
 import { createServerI18nContext, serializeI18nSeed } from "../i18n/server";
 import { renderUnavailableContent } from "../server/render-workspace";
 import { themeCharacters } from "../server/theme-characters";
@@ -16,6 +14,10 @@ import { contentPublished, publicationFields } from "../lib/content-publication"
 import { staticVisibilityTime } from "../server/static-visibility";
 import { communityVisibilityCss, DEFAULT_COMMUNITY_HIDDEN_HOSTS } from "../lib/site-community";
 import { canonicalPath, pageDescriptionKey, pageSummary, pageTitle, pageKeywords, pageStructuredData, resourceIntroduction, socialCardPath } from "../lib/seo";
+import { parseResourceRoute } from "../lib/resource-route";
+import { contentSummary, pageContent } from "../server/page-content";
+import { publicationDate } from "../lib/content-publication";
+import { joinNatural, separator } from "../lib/natural-text";
 interface Props {
   locale: Locale;
   title: string;
@@ -24,7 +26,8 @@ interface Props {
   route: string;
   /** Public canonical path when the logical page route is server-first. */
   canonicalRoute?: string;
-  seoTitleValues?: Partial<Record<Locale, string>>;
+  /** Title parts, most specific first; a part may itself contain the game's own slashes. */
+  seoTitleValues?: Partial<Record<Locale, string | readonly string[]>>;
   seoDescriptionValues?: Partial<Record<Locale, string>>;
   /** Entity artwork used by Pagefind result cards. Empty pages clear its automatic image. */
   searchImage?: string;
@@ -48,31 +51,64 @@ const communityHiddenHosts = process.env.COMMUNITY_HIDDEN_HOSTS ?? DEFAULT_COMMU
 const isLocalizedRoute = canonicalRoute
   ? localeFromPath(canonicalRoute) !== undefined
   : localeFromPath(Astro.url.pathname) !== undefined;
-const localizedTitle = seoTitleValues?.[locale] ?? (titleKey ? t(locale, titleKey, title) : title);
-const fullTitle = pageTitle(locale, route, localizedTitle);
-const summary = pageSummary(locale, route, localizedTitle, seoDescriptionValues?.[locale] ?? description);
-const interfaceDescriptionKey = locale === "en" ? pageDescriptionKey(locale, route) : undefined;
-const keywords = pageKeywords(locale, route, localizedTitle);
 const publicRoute = canonicalRoute ?? (isLocalizedRoute ? localePath(route, locale) : route);
-// Each locale's page canonicalizes to itself and points at its language
-// siblings, so every language can rank on its own URL.
+const resource = parseResourceRoute(publicRoute);
+// The body is rendered first so the head describes exactly what the page shows.
+const body = await Astro.slots.render("default");
+const content = pageContent(body);
+const suppliedTitle = seoTitleValues?.[locale] ?? (titleKey ? t(locale, titleKey, title) : title);
+const rawParts = (typeof suppliedTitle === "string" ? [suppliedTitle] : suppliedTitle)
+  .map((part) => part.split("\n")[0]!.trim()).filter(Boolean);
+// Detail panes carry the reader's language; catalogue titles can be the server's own text.
+const nativeName = rawParts[0];
+const localName = resource?.id && resource.kind !== "songs" && content.name && content.name !== nativeName ? content.name : undefined;
+// The server's own name is worth keeping only when it is not the local name with a prefix.
+const otherName = localName && nativeName && !nativeName.includes(localName) && !localName.includes(nativeName) ? nativeName : undefined;
+const titleParts = (localName ? [localName, ...rawParts.slice(1)] : rawParts)
+  .filter((part, index, parts) => !parts.slice(0, index).some((earlier) => earlier.includes(part)))
+  // A sentence-long subtitle, or one that is the page's lead text, belongs in the description.
+  .filter((part, index, parts) => index === 0 || index === parts.length - 1 || (part.length <= 40 && !content.lead?.includes(part)));
+const localizedTitle = joinNatural(titleParts, locale) || title;
+const fullTitle = pageTitle(locale, route, titleParts.length ? titleParts : localizedTitle);
+const supplied = (seoDescriptionValues?.[locale] ?? description)?.trim();
+const subject = resource?.id ? [...titleParts.slice(0, Math.max(1, titleParts.length - 1)), ...(otherName ? [otherName] : [])] : [];
+const described = contentSummary(content, locale, subject);
+const shows = Boolean(content.lead || content.facts.length);
+const clip = (value: string) => {
+  if (value.length <= 320) return value;
+  const cut = value.slice(0, 300);
+  const at = Math.max(cut.lastIndexOf(separator(locale)), cut.lastIndexOf("、"), cut.lastIndexOf("。"));
+  return `${at > 120 ? cut.slice(0, at) : cut}…`;
+};
+// The page's own text is in the reader's language; catalogue summaries can list more facts.
+const summary = clip(resource?.id && shows && described.length >= 40 && described.length >= (supplied?.length ?? 0) * 0.6
+  ? described
+  : supplied && supplied !== localizedTitle
+    ? supplied
+    : shows && described.length >= 80
+      ? described
+      : pageSummary(locale, route, localizedTitle));
+const generic = summary === pageSummary(locale, route, localizedTitle);
+const interfaceDescriptionKey = locale === "en" && generic ? pageDescriptionKey(locale, route) : undefined;
+const keywords = pageKeywords(locale, route, localizedTitle);
+// Each locale's page canonicalizes to itself on whichever site serves it; language
+// alternates live in the sitemaps, which each site serves with its own origin.
 const canonicalHref = isLocalizedRoute
   ? `${origin}${canonicalPath(publicRoute)}`
   : `${origin}${canonicalPath(route)}`;
-const languageAlternates = isLocalizedRoute
-  ? LOCALES.flatMap((target) => {
-      const href = `${origin}${canonicalPath(canonicalRoute ? localePath(publicRoute, target) : localePath(route, target))}`;
-      const base = { locale: target, tag: localeTag(target), href };
-      return target === "en"
-        ? [base, ...interfaceLanguages.map(({ value, tag }) => ({ locale: value, tag, href: interfaceHref(href, value, origin) }))]
-        : [base];
-    })
-  : [];
 const entityImage = await localizedSocialImage(searchImage, locale, origin);
 const socialImage = entityImage ?? `${origin}${socialCardPath(publicRoute, locale)}`;
 const introduction = resourceIntroduction(locale, publicRoute, titleKey);
 const structuredData = JSON.stringify(
-  pageStructuredData(origin, route, locale, fullTitle, summary, isLocalizedRoute, publicRoute, entityImage, keywords),
+  pageStructuredData("", route, locale, fullTitle, summary, isLocalizedRoute, publicRoute,
+    entityImage?.startsWith(origin) ? entityImage.slice(origin.length) : entityImage, keywords, {
+      entityName: localName ?? (resource?.id ? nativeName : undefined),
+      alternateNames: otherName ? [otherName] : undefined,
+      items: content.items,
+      images: content.images,
+      videos: content.videos,
+      published: publicationDate(Astro.props.publication),
+    }),
 ).replaceAll("<", "\\u003c");
 const i18nSeed = serializeI18nSeed(createServerI18nContext(locale, route).seed());
 // Birthday themes read [character, colour, month, day, avatar].
@@ -244,7 +280,6 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
       data-interface-description-key={interfaceDescriptionKey}
 
     />
-    <meta property="og:url" content={canonicalHref} />
     <meta property="og:image" content={socialImage} />
     <meta property="og:image:alt" content={searchTitle || localizedTitle} />
     <!-- Pagefind's automatic image is the first image after an h1 (often a UI icon or scene background). -->
@@ -264,16 +299,6 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="max-image-preview:large" />
     <link rel="canonical" href={canonicalHref} />
-    {languageAlternates.map((alternate) => (
-        <link rel="alternate" hreflang={alternate.tag} href={alternate.href} />
-      ))}
-    {languageAlternates.length > 0 && (
-      <link
-        rel="alternate"
-        hreflang="x-default"
-        href={languageAlternates.find((alternate) => alternate.locale === "en")?.href}
-      />
-    )}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/site.webmanifest" />
     <slot name="head" />
@@ -285,7 +310,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
   </head>
   <body>
     <script type="application/json" id="haneoka-birthdays" set:html={JSON.stringify(birthdays)} />
-    <slot />
+    <Fragment set:html={body} />
     <audio-dock transition:persist="haneoka-audio"></audio-dock>
     <script>
       import "@lit-labs/ssr-client/lit-element-hydrate-support.js";

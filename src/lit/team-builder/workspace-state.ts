@@ -12,6 +12,7 @@ import { legacyRewardPlan } from "../../lib/team-builder/reward-plan";
 import type { Goal, SongRef, JustWindowPolicy } from "../../lib/team-builder/engine/api";
 import { CUSTOM_ACCURACY, DEFAULT_FARMING, DEFAULT_SETTINGS, type BuildSettings, type FarmingSettings } from "./types";
 
+import { separator } from "../../lib/natural-text";
 export const chartKey = (song: SongRef) => `${song.songId}:${song.difficulty}`;
 export const uniqueCharts = (songs: readonly SongRef[]): SongRef[] =>
   [...new Map(songs.map(song => [chartKey(song), { ...song }])).values()];
@@ -19,7 +20,7 @@ export const uniqueCharts = (songs: readonly SongRef[]): SongRef[] =>
 export function missionSummary(missions: readonly string[]): string {
   const labels = missions.map(value => value === "Combo" ? "COMBO" : value === "Luck" ? "LUCK" : value === "JustCount" ? "JUST" : "—");
   if (!labels.length || labels.every(value => value === "—")) return "";
-  return labels.every(value => value === labels[0]) ? `${labels[0]} ×${labels.length}` : labels.join(" / ");
+  return labels.every(value => value === labels[0]) ? `${labels[0]} ×${labels.length}` : labels.join(separator());
 }
 
 export function parseOpponents(drafts: readonly string[]) {

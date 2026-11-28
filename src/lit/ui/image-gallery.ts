@@ -10,6 +10,7 @@ import { publicMediaAddress } from "../../lib/document-address";
 import { createImageViewer, type ImageViewer } from "./image-viewer";
 import "../../styles/image-gallery.css";
 
+import { separator } from "../../lib/natural-text";
 export interface GalleryClip {
   url: string;
   label: string;
@@ -475,6 +476,24 @@ export class ImageGallery extends LitElement {
       if (generation === this.generation) this.busy = false;
     }
   }
+  /** The entity name with the view's label, so the artwork is named by what it shows. */
+  private describe(entry: GalleryImage): string {
+    const title = this.title?.trim();
+    return title && entry.label && !title.includes(entry.label) ? `${title}${separator()}${entry.label}` : title || entry.label;
+  }
+
+  /** Every still and clip the gallery can show, for search engines that read the page's media. */
+  private mediaList(): string {
+    return JSON.stringify({
+      images: this.images.map((entry) => ({ url: publicMediaAddress(entry.candidates?.[0] || entry.source), label: this.describe(entry) })),
+      videos: this.images.flatMap((entry) => [
+        ...(entry.videoSequence?.clips ?? []),
+        ...(entry.animatedOverlay ? [entry.animatedOverlay] : []),
+      ].map((clip) => ({ url: publicMediaAddress(clip.url), label: `${this.title || entry.label}${separator()}${clip.label}`, width: clip.width, height: clip.height,
+        thumbnail: publicMediaAddress(entry.candidates?.[0] || entry.source) }))),
+    });
+  }
+
   private picture(entry: GalleryImage, thumbnail = false) {
     const source = thumbnail
       ? entry.thumbnail || entry.candidates?.[0] || entry.source
@@ -507,7 +526,7 @@ export class ImageGallery extends LitElement {
         src=${candidates[0]}
         data-candidates=${JSON.stringify(candidates)}
         data-candidate-index="0"
-        alt=${thumbnail ? "" : entry.label}
+        alt=${thumbnail ? "" : this.describe(entry)}
         decoding="async"
         loading=${thumbnail || this.lazy ? "lazy" : "eager"}
         @error=${nextImageCandidate}
@@ -528,7 +547,7 @@ export class ImageGallery extends LitElement {
     if (active.videoSequence || (active.animatedOverlay && this.animated)) {
       const overlay = active.animatedOverlay;
       return html`
-        <section class="image-gallery" aria-label=${this.title || uiText(this.locale, "image")}>
+        <section class="image-gallery" aria-label=${this.title || uiText(this.locale, "image")} data-media=${this.mediaList()}>
           <div class="image-gallery__stage image-gallery__stage--cinema">
             <img
               class="image-gallery__cinema-poster${this.movieReady ? "" : " is-visible"}"
@@ -623,7 +642,7 @@ export class ImageGallery extends LitElement {
       `;
     }
     return html`
-      <section class="image-gallery" aria-label=${this.title || uiText(this.locale, "image")}>
+      <section class="image-gallery" aria-label=${this.title || uiText(this.locale, "image")} data-media=${this.mediaList()}>
         <div class="image-gallery__stagewrap">
           <a
             class="image-gallery__stage"
@@ -631,7 +650,7 @@ export class ImageGallery extends LitElement {
             href=${publicMediaAddress(candidates[0] || active.source)}
             target="_blank"
             rel="noopener"
-            aria-label=${`${uiText(this.locale, "media.models.labels.zoom")} / ${active.label}`}
+            aria-label=${`${uiText(this.locale, "media.models.labels.zoom")}${separator()}${active.label}`}
             @click=${(event: MouseEvent) => this.open(index, event)}
           >
             ${this.picture(active)}

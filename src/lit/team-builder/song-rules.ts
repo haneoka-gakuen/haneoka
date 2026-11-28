@@ -11,6 +11,7 @@ import { accordion } from "../ui/accordion";
 import { gameGlyph, icon } from "../ui/icon";
 import { choiceField } from "./catalog";
 
+import { separator } from "../../lib/natural-text";
 export function songRuleSummary(host: TeamBuilder, rule: SongRules) {
   const catalog = host.catalog!,
     image = catalog.attributeIcon(rule.musicType);
@@ -30,7 +31,7 @@ export function songRuleSummary(host: TeamBuilder, rule: SongRules) {
       ${same
         ? html`<span class="cluster">${missionIcon(rule.missions[0])}<strong>${label(rule.missions[0])} ×3</strong></span>`
         : rule.missions.map((value, index) => html`
-          <span class="cluster" aria-label=${`${host.t("arena.range", "Range {count}", { count: index + 1 })} · ${label(value)}`}>
+          <span class="cluster" aria-label=${`${host.t("arena.range", "Range {count}", { count: index + 1 })}${separator()}${label(value)}`}>
             ${missionIcon(value)}<span>${label(value)}</span>
           </span>
         `)}

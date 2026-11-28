@@ -12,6 +12,7 @@ import { accordion } from "../ui/accordion";
 import { renderLevelSwitch } from "../ui/level-switch";
 import type { ScreenshotCrop } from "../../lib/team-builder/screenshot-image";
 
+import { separator } from "../../lib/natural-text";
 export interface ScreenshotImportDialogState {
   phase: "select" | "preparing" | "preview" | "uploading" | "queued" | "processing" | "review" | "failed";
   localImages?: { url: string; crop: ScreenshotCrop }[];
@@ -149,7 +150,7 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
                 </div>
                 ${!proposal.observedLevels.length ? html`<small>${t("levelUnknown", "Level not recognized")}</small>` : nothing}
                 ${Object.keys(proposal.observedPractice).length ? html`<small>${Object.entries(proposal.observedPractice)
-                  .map(([field, value]) => `${t(`practice_${field}`, field)} ${value}`).join(" / ")}</small>` : nothing}
+                  .map(([field, value]) => `${t(`practice_${field}`, field)} ${value}`).join(separator())}</small>` : nothing}
                 ${conflict && choice?.include && choice.level === undefined ? html`<small role="status">${t("chooseLevel", "Choose level")}</small>` : nothing}
                 ${accordion({ id: `team-screenshot-${proposal.key}`, label: t("sourceImages", "Screenshots"),
                   expanded: actions.expandedSource?.(proposal.key) ?? false,

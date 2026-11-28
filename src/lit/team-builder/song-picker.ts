@@ -26,6 +26,7 @@ import { chartKey, uniqueCharts } from "./workspace-state";
 import type { TeamBuilder } from "../team-builder";
 import { renderResourceSort, sortedCharts, songMetricSort } from "./catalog-sort";
 
+import { separator } from "../../lib/natural-text";
 export interface SongPickerState {
   songs: SongRef[];
   single: boolean;
@@ -465,9 +466,9 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     if (values.length)
       applied.push({
         label:
-          [...new Set(values)].map(label).join(" / ") +
+          [...new Set(values)].map(label).join(separator()) +
           (key === "gekisouType"
-            ? ` / ${missionMode === "contains" ? host.common("catalog.songs.gekisou.contains", "Contains a selected type") : host.common("catalog.songs.gekisou.only", "Only selected types")}`
+            ? `${separator()}${missionMode === "contains" ? host.common("catalog.songs.gekisou.contains", "Contains a selected type") : host.common("catalog.songs.gekisou.only", "Only selected types")}`
             : ""),
         clear: () => clearDimension(key === "gekisouType" ? [key, "gekisouMatch"] : [key], patch),
       });
@@ -492,7 +493,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     searchLabel: host.common("common.actions.search", "Search"),
     query: state.query,
     search: (query) => update({ query }),
-    filterLabel: `${host.t("filters", "Filters")}${applied.length ? ` / ${applied.length}` : ""}`,
+    filterLabel: `${host.t("filters", "Filters")}${applied.length ? `${separator()}${applied.length}` : ""}`,
     filtersOpen: state.filtersOpen,
     layout: "grid",
     filterCount: applied.length,

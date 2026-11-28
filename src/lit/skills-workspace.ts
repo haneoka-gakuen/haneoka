@@ -34,6 +34,7 @@ import { entityDiscussion } from "./ui/entity-discussion";
 import "./ui/image-gallery";
 import { emptyState } from "./ui/state";
 
+import { separator } from "../lib/natural-text";
 /**
  * Skills, as a catalogue collection: grid, list and table views linking to
  * one canonical page per skill, the shared browse bar and filter sheet, and
@@ -150,7 +151,7 @@ export class SkillsWorkspace extends LitElement {
     return this.text(FAMILY_LABELS[family], family);
   }
   private effectNames(entry: SkillCatalogEntry) {
-    return entry.effects.map((effect) => this.name(effect.name) || String(effect.id)).join(" / ");
+    return entry.effects.map((effect) => this.name(effect.name) || String(effect.id)).join(separator());
   }
   private levelRange(entry: SkillCatalogEntry) {
     const levels = entry.levels.map((level) => level.level);
@@ -249,7 +250,7 @@ export class SkillsWorkspace extends LitElement {
               rows.map((entry) => ({
                 id: entry.key,
                 title: this.skillTitle(entry),
-                subtitle: [this.familyLabel(entry.family), this.effectNames(entry)].filter(Boolean).join(" / "),
+                subtitle: [this.familyLabel(entry.family), this.effectNames(entry)].filter(Boolean).join(separator()),
                 image: entry.image,
                 trailing: count(entry) ? cardCount(entry) : nothing,
                 href: canOpen(entry) ? this.skillHref(entry) : undefined,
@@ -383,7 +384,7 @@ export class SkillsWorkspace extends LitElement {
               titleLanguage: title.locale,
               subtitle: relation.content,
               adornment: relation.adornment,
-              label: [title.text, relation.label, rarity, attribute].filter(Boolean).join(" / "),
+              label: [title.text, relation.label, rarity, attribute].filter(Boolean).join(separator()),
               image: card.image,
               attributeIcon: data.marks[`CardType-${color}.png`] || "",
               attributeLabel: attribute,

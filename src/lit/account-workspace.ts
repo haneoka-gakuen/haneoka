@@ -32,6 +32,7 @@ import { hasUserCapability } from "../lib/user-roles";
 import { formatDate } from "../lib/date-format";
 import "./web-game-save-reader";
 
+import { separator } from "../lib/natural-text";
 const ACCOUNT_LABEL_KEYS: Readonly<Record<string, string>> = {
   close: "common.actions.close",
   save: "account.page.save",
@@ -48,7 +49,7 @@ function deviceLabel(agent: unknown) {
   const find = (rules: Array<[RegExp, string]>) => rules.find(([pattern]) => pattern.test(text))?.[1];
   const browser = find([[/Edg\//u, "Edge"], [/SamsungBrowser/u, "Samsung Internet"], [/Firefox\//u, "Firefox"], [/Chrome\//u, "Chrome"], [/Safari\//u, "Safari"]]);
   const system = find([[/Android/u, "Android"], [/iPhone|iPad/u, "iOS"], [/Windows/u, "Windows"], [/Mac OS/u, "macOS"], [/Linux/u, "Linux"]]);
-  return [browser, system].filter(Boolean).join(" / ");
+  return [browser, system].filter(Boolean).join(separator());
 }
 const API_SCOPES = ["team:read", "team:write", "gacha:read", "games:read", "profile:read", "resources:read"];
 type AuthMode = "signIn" | "signUp" | "forgotPassword" | "verifyEmail";
@@ -759,10 +760,10 @@ export class AccountWorkspace extends LitElement {
                 <span slot="start" class="provider-mark">${icon("key", 20)}</span>
                 <span slot="headline">${String(token.name)}</span>
                 <span slot="supporting-text">
-                  ${(token.scopes as string[]).map((scope) => this.apiScopeLabel(scope)).join(" / ")}
+                  ${(token.scopes as string[]).map((scope) => this.apiScopeLabel(scope)).join(separator())}
                   <br />
                   ${this.label("apiTokenExpires", "Expires")} ${this.date(token.expiresAt)}
-                  / ${this.label("apiTokenUsed", "Last used")}
+                  ${separator()}${this.label("apiTokenUsed", "Last used")}
                   ${token.lastUsedAt ? this.date(token.lastUsedAt) : this.label("apiTokenNeverUsed", "Never")}
                 </span>
                 <md-text-button slot="end" ?disabled=${this.busy} @click=${() => (this.apiTokenRevoking = token)}>
@@ -784,7 +785,7 @@ export class AccountWorkspace extends LitElement {
                         <span slot="headline">${String(entry.tokenName)}</span>
                         <span slot="supporting-text">
                           ${this.label("apiTokenEventChanged", "Box entries changed")}: ${Number(entry.changed).toLocaleString(preferredLocale())}
-                          / ${String(entry.server).toUpperCase()} / ${this.date(entry.createdAt)}
+                          ${separator()}${String(entry.server).toUpperCase()}${separator()}${this.date(entry.createdAt)}
                         </span>
                       </md-list-item>
                     `,
@@ -1363,7 +1364,7 @@ export class AccountWorkspace extends LitElement {
                                 save.profileId,
                                 save.rank === null ? "" : clientText(locale, "account.page.gameRank", "Rank {value}", { value: number(save.rank) }),
                                 save.savedAt === null ? "" : formatDate(locale, save.savedAt),
-                              ].filter(Boolean).join(" / ")}
+                              ].filter(Boolean).join(separator())}
                             </small>
                           </span>
                         </button>
@@ -1429,7 +1430,7 @@ export class AccountWorkspace extends LitElement {
                                 String(account.playerUid),
                                 typeof summary.rank === "number" ? clientText(locale, "account.page.gameRank", "Rank {value}", { value: number(summary.rank) }) : "",
                                 typeof summary.rating === "number" ? clientText(locale, "account.page.gameRating", "Rating {value}", { value: number(summary.rating) }) : "",
-                              ].filter(Boolean).join(" / ")}
+                              ].filter(Boolean).join(separator())}
                             </small>
                           </span>
                         </a>
@@ -1444,7 +1445,7 @@ export class AccountWorkspace extends LitElement {
                                 String(account.playerUid),
                                 typeof summary.rank === "number" ? clientText(locale, "account.page.gameRank", "Rank {value}", { value: number(summary.rank) }) : "",
                                 typeof summary.rating === "number" ? clientText(locale, "account.page.gameRating", "Rating {value}", { value: number(summary.rating) }) : "",
-                              ].filter(Boolean).join(" / ")}
+                              ].filter(Boolean).join(separator())}
                             </small>
                           </span>
                         </div>
@@ -1563,7 +1564,7 @@ export class AccountWorkspace extends LitElement {
             ? specList(
                 this.appeals.map((appeal) => ({
                   label: appeal.entityKind === "profile-name" ? this.label("displayName", "Display name") : appeal.entityKind === "attachment" ? this.label("avatar", "Avatar") : this.label("appeal", "Appeal"),
-                  value: `${this.label(`appealStatus.${appeal.status}`, String(appeal.status))} / ${this.date(appeal.updatedAt)}`,
+                  value: `${this.label(`appealStatus.${appeal.status}`, String(appeal.status))}${separator()}${this.date(appeal.updatedAt)}`,
                 })),
               )
             : html`<p class="md-body-medium account-empty">${this.label("listEmpty", "None")}</p>`
@@ -1993,7 +1994,7 @@ export class AccountWorkspace extends LitElement {
                     <strong title=${String(session.userAgent || "")}>${deviceLabel(session.userAgent) || this.label("sessionUnknown", "Unknown device")}</strong>
                     <small>
                       ${session.token === current ? `${this.label("currentSession", "Current session")} / ` : ""}${String(session.ipAddress || "—")}
-                      / ${this.date(session.createdAt)}
+                      ${separator()}${this.date(session.createdAt)}
                     </small>
                   </div>
                   ${

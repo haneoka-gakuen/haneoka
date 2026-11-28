@@ -24,6 +24,7 @@ import { accordion } from "../ui/accordion";
 import { ANDROID_CHANNELS } from "@haneoka/game-data-exporter";
 import { importSourceRow } from "./import-source-row";
 
+import { separator } from "../../lib/natural-text";
 export interface BoxImportDialogState {
   ownedKeys?: readonly string[];
   usbReady?: boolean;
@@ -246,7 +247,7 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
         `
       : html`
           <span>
-            ${actions.fieldName(row.field)} / ${sourceLabel(row.source)}${row.value === null ? "" : `: ${row.value}`}
+            ${actions.fieldName(row.field)}${separator()}${sourceLabel(row.source)}${row.value === null ? "" : `: ${row.value}`}
           </span>
         `;
   };
@@ -294,7 +295,7 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
         state.phase === "parsing"
           ? html`
               <p role="status">
-                ${actions.sourceStatus || t("parsing", "Reading Box")}${state.progress ? ` / ${state.progress.completed}/${state.progress.total}` : ""}
+                ${actions.sourceStatus || t("parsing", "Reading Box")}${state.progress ? `${separator()}${state.progress.completed}/${state.progress.total}` : ""}
               </p>
             `
           : nothing
@@ -403,7 +404,7 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
                   : pick ?? (value.values.length ? value.defaultValue : value.value);
               return `${actions.fieldName(value.field)} ${shown ?? "—"}`;
             })
-            .join(" / ");
+            .join(separator());
           return html`
             <div
               class="team-builder__owned-card"
@@ -527,7 +528,7 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
                       <ul class="list">
                         ${notices.map(
                           (row) => html`
-                            <li>${actions.noticeName(row.path)} / ${t(`notice.${row.code}`, "Needs review")}</li>
+                            <li>${actions.noticeName(row.path)}${separator()}${t(`notice.${row.code}`, "Needs review")}</li>
                           `,
                         )}
                       </ul>
@@ -567,7 +568,7 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
                               : issue.field === "row"
                               ? t("listRowCheck", "Check the card ID, name, type and training values in this row.")
                               : html`
-                                  ${actions.fieldName(issue.field)} / ${t("review", "Needs review")}
+                                  ${actions.fieldName(issue.field)}${separator()}${t("review", "Needs review")}
                                 `
                           }
                         </li>

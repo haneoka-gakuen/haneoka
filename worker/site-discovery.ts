@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 当前请求域名与已发布 sitemap／robots 静态资产。
-// Output: 同域 robots、sitemap 索引和语言分片，以及对应的缓存验证器。
+// Output: 同域 robots、sitemap 索引和语言分片（含语言版本与主图地址），以及对应的缓存验证器。
 // Pos: [Map](L2.md)；公开搜索发现文档的 Worker 适配器。
 // Effects/Dependencies: 读取共享 ASSETS；扩展语言从英文分片流式派生。
 import { CANONICAL_ORIGIN, siteOrigin } from "../src/lib/site-origin.ts";
@@ -26,7 +26,10 @@ function rewriteSitemap(body: ReadableStream<Uint8Array>, origin: string, locale
                 /<loc>(https:\/\/[^/<]+)(\/[^<]*)<\/loc>/gu,
                 (match, source: string, path: string) => source === CANONICAL_ORIGIN
                   ? `<loc>${origin}${locale ? interfacePath(path, locale) : path}${close}` : match,
-              ),
+              )
+              // Language alternates and artwork stay on the site that serves the sitemap.
+              .replaceAll(`href="${CANONICAL_ORIGIN}/`, `href="${origin}/`)
+              .replaceAll(`<image:loc>${CANONICAL_ORIGIN}/`, `<image:loc>${origin}/`),
           );
           pending = pending.slice(length);
         },
@@ -62,7 +65,7 @@ export async function serveSiteDiscovery(request: Request, env: Env): Promise<Re
   for (const name of ["Content-Encoding", "Content-Length", "ETag", "Last-Modified", "Accept-Ranges", "Content-Range"])
     headers.delete(name);
   const sourceTag = /^(?:W\/)?"([^"]+)"$/u.exec(source.headers.get("ETag") ?? "")?.[1];
-  const tag = sourceTag && `"${sourceTag}:discovery-v2:${origin}:${language?.value ?? ""}"`;
+  const tag = sourceTag && `"${sourceTag}:discovery-v3:${origin}:${language?.value ?? ""}"`;
   if (tag) headers.set("ETag", `W/${tag}`);
   if (request.headers.get("If-None-Match")?.split(",").some((value) => {
     const candidate = value.trim();

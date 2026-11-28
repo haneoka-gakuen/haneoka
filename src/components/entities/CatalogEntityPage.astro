@@ -54,10 +54,10 @@ const seoTitleValues = Object.fromEntries(
     const subtitle = page.subtitles[target];
     return [
       target,
-      [page.titles[target], subtitle !== page.titles[target] && subtitle, localizedSection].filter(Boolean).join(" / "),
+      [page.titles[target], subtitle !== page.titles[target] && subtitle, localizedSection].filter((part): part is string => Boolean(part)),
     ];
   }),
-) as Record<Locale, string>;
+) as Record<Locale, string[]>;
 const payload = await eventStoryPayload(await eventSongPayload(await catalogPageData(server, page.resource, page.id, locale, "full")));
 const pageDataId=`catalog-page-${page.resource}-${page.id}`;
 const nativeMetaReference = process.env.NATIVE_META_REFERENCE_RECEIPTS_JSON && page.resource === "songs"

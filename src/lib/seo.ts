@@ -21,7 +21,7 @@ export function canonicalPath(route: string): string {
   return `${clean === "/" ? "/" : `${clean}/`}${suffix}`;
 }
 
-export function pageTitle(locale: Locale, route: string, title: string): string {
+export function pageTitle(locale: Locale, route: string, title: string | readonly string[]): string {
   const site = serverText(locale, "common.seo.siteTitle", undefined, "BanG Dream! Our Notes Database");
   return formatDocumentTitle(route === "/" ? "" : title, site);
 }
@@ -74,6 +74,44 @@ export function resourceIntroduction(locale: Locale, canonicalRoute: string, tit
   };
 }
 
+/** The schema.org type of each entity kind's main subject. */
+const ENTITY_TYPES: Partial<Record<string, string>> = {
+  songs: "MusicRecording",
+  characters: "Person",
+  bands: "MusicGroup",
+  "member-cards": "VisualArtwork",
+  "support-cards": "VisualArtwork",
+  stickers: "VisualArtwork",
+  stamps: "VisualArtwork",
+  backgrounds: "VisualArtwork",
+  comics: "VisualArtwork",
+  "chat-customizations": "VisualArtwork",
+  live2d: "VisualArtwork",
+  spine: "VisualArtwork",
+  stories: "CreativeWork",
+  help: "Article",
+  announcements: "Article",
+};
+
+/** What the rendered page shows, beyond its name and summary. */
+export interface StructuredContent {
+  entityName?: string;
+  alternateNames?: string[];
+  items?: { href: string; name: string }[];
+  images?: { url: string; label: string }[];
+  videos?: { url: string; label: string; width?: number; height?: number; thumbnail?: string }[];
+  published?: string;
+}
+
+const GAME = {
+  "@type": "VideoGame",
+  "@id": "/#game",
+  name: "BanG Dream! Our Notes",
+  alternateName: ["バンドリ！ アワーノーツ", "Our Notes"],
+  gamePlatform: ["Android", "iOS"],
+  applicationCategory: "Game",
+};
+
 export function pageStructuredData(
   origin: string,
   route: string,
@@ -84,6 +122,7 @@ export function pageStructuredData(
   canonicalRoute = route,
   image?: string,
   keywords = pageKeywords(locale, route, name),
+  content: StructuredContent = {},
 ) {
   const serverPrefix = canonicalRoute.split("/")[1];
   const server = isReleaseServer(serverPrefix) ? serverPrefix : undefined;
@@ -105,18 +144,83 @@ export function pageStructuredData(
     inLanguage: LOCALES.map(localeTag),
     ...(route === "/" ? { description, keywords } : {}),
   };
+  const resource = parseResourceRoute(canonicalRoute);
+  const language = localeTag(locale);
+  const absolute = (value: string) => (/^https?:\/\//u.test(value) ? value : `${origin}${value}`);
+  const images = (content.images ?? []).slice(0, 12).map((entry, index) => ({
+    "@type": "ImageObject",
+    "@id": `${url}#image-${index + 1}`,
+    contentUrl: absolute(entry.url),
+    url: absolute(entry.url),
+    caption: entry.label,
+    name: entry.label,
+  }));
+  const videos = content.published
+    ? (content.videos ?? []).slice(0, 8).map((entry, index) => ({
+        "@type": "VideoObject",
+        "@id": `${url}#video-${index + 1}`,
+        name: entry.label,
+        description,
+        contentUrl: absolute(entry.url),
+        thumbnailUrl: absolute(entry.thumbnail || content.images?.[0]?.url || image || ""),
+        uploadDate: content.published,
+        ...(entry.width && entry.height ? { width: entry.width, height: entry.height } : {}),
+        inLanguage: language,
+      }))
+    : [];
+  const entityType = resource?.id ? ENTITY_TYPES[resource.kind] ?? "Thing" : undefined;
+  const entityName = content.entityName || withoutSiteSuffix(name).split(" - ")[0]!;
+  const entity = entityType
+    ? {
+        "@type": entityType,
+        "@id": `${url}#subject`,
+        name: entityName,
+        ...(content.alternateNames?.length ? { alternateName: content.alternateNames } : {}),
+        description,
+        url,
+        ...(image || images[0] ? { image: image ?? images[0]!.contentUrl } : {}),
+        ...(content.published && entityType !== "Person" && entityType !== "MusicGroup" && entityType !== "Thing"
+          ? { datePublished: content.published }
+          : {}),
+        ...(entityType === "Article" || entityType === "CreativeWork"
+          ? { headline: entityName.slice(0, 110), inLanguage: language }
+          : {}),
+        ...(entityType === "VisualArtwork" || entityType === "CreativeWork" || entityType === "Article"
+          ? { about: { "@id": GAME["@id"] }, isPartOf: { "@id": GAME["@id"] } }
+          : {}),
+        ...(videos.length ? { video: videos.map((video) => ({ "@id": video["@id"] })) } : {}),
+      }
+    : undefined;
+  const items = !resource?.id && content.items?.length
+    ? {
+        "@type": "ItemList",
+        "@id": `${url}#items`,
+        numberOfItems: content.items.length,
+        itemListElement: content.items.slice(0, 200).map((item, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          url: absolute(item.href),
+          name: item.name,
+        })),
+      }
+    : undefined;
   const page = {
-    "@type": "WebPage",
+    "@type": entity ? "ItemPage" : items ? "CollectionPage" : "WebPage",
     "@id": `${url}#page`,
     url,
     name,
     description,
     keywords,
-    inLanguage: localeTag(locale),
+    inLanguage: language,
     isPartOf: { "@id": website["@id"] },
+    about: entity ? [{ "@id": entity["@id"] }, { "@id": GAME["@id"] }] : { "@id": GAME["@id"] },
+    ...(entity ? { mainEntity: { "@id": entity["@id"] } } : items ? { mainEntity: { "@id": items["@id"] } } : {}),
     ...(image ? { primaryImageOfPage: { "@type": "ImageObject", url: image } } : {}),
+    ...(images.length ? { image: images.map((entry) => ({ "@id": entry["@id"] })) } : {}),
+    ...(videos.length ? { video: videos.map((entry) => ({ "@id": entry["@id"] })) } : {}),
   };
-  if (route === "/") return { "@context": "https://schema.org", "@graph": [website, page] };
+  const nodes = [GAME, ...(entity ? [entity] : []), ...(items ? [items] : []), ...images, ...videos];
+  if (route === "/") return { "@context": "https://schema.org", "@graph": [website, page, ...nodes] };
   const parent = PRIMARY_DESTINATIONS.find((destination) => isDestinationActive(destination, route));
   const canonicalResource = parseResourceRoute(canonicalRoute);
   const collectionUrl = canonicalResource?.id
@@ -145,6 +249,7 @@ export function pageStructuredData(
     "@context": "https://schema.org",
     "@graph": [
       page,
+      ...nodes,
       {
         "@type": "BreadcrumbList",
         "@id": `${url}#breadcrumb`,

@@ -13,6 +13,7 @@ import { disambiguateTitles } from "./title-disambiguation";
 import type { ReleaseServer } from "./release-server";
 
 import { storyModeOf, type StoryMode } from "./resource-route";
+import { separator } from "./natural-text";
 export type { StoryMode } from "./resource-route";
 
 export interface SearchableStoryPage {
@@ -127,7 +128,7 @@ async function buildSearchableStoryPages(server: ReleaseServer): Promise<Searcha
         );
         const firstLine = text(excerpt, locale);
         if (firstLine) parts.push(firstLine);
-        return [locale, [...new Set(parts)].join(" / ").slice(0, 300)];
+        return [locale, [...new Set(parts)].join(separator(locale)).slice(0, 300)];
       }),
     ) as Record<Locale, string>;
     const storyId = String(episode.storyId ?? key);

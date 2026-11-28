@@ -19,6 +19,7 @@ import { GAME_TOOL_ACCOUNTS_CHANGED, gameToolOwner, refreshGameToolAccounts } fr
 import { saveRecords, type StoredSave } from "../lib/save-workspace/snapshot";
 import { listCloudGameSaves, openCloudGameSave, storeImportedGameSave, uploadCloudGameSave, type CloudGameSave } from "../lib/save-workspace/cloud";
 
+import { separator } from "../lib/natural-text";
 export class WebGameSaveReader extends LitElement {
   static properties = { native: { type: Boolean }, deviceSaves: { attribute: false } };
   declare native: boolean;
@@ -161,7 +162,7 @@ export class WebGameSaveReader extends LitElement {
             <span class="account-avatar">${icon(cloud ? "cloud_done" : "save", 20)}</span>
             <span>${profile?.name || cloud?.label || local?.label || title}<small class="md-body-small">
               ${[profile?.region || (server === "jp" ? "JP" : "Global"), profile?.rank ? `RANK ${profile.rank}` : "",
-                profile?.uid ? `UID ${profile.uid}` : ""].filter(Boolean).join(" / ")}</small></span>
+                profile?.uid ? `UID ${profile.uid}` : ""].filter(Boolean).join(separator())}</small></span>
           </button>
           ${!this.native && !cloud && local && gameToolOwner() ? iconButton({ icon: "cloud_upload", label: this.t("syncSave", "Sync game save"),
             disabled: this.busy, onClick: () => void this.run(async () => {

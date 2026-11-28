@@ -11,6 +11,7 @@ import "./community-comment-actions";
 import "../ui/comment-editor";
 import "../community-sticker";
 
+import { separator } from "../../lib/natural-text";
 export type CommentLabel = (key: string, fallback: string, params?: MessageParams) => string;
 export interface CommentRecord {
   id?: unknown;
@@ -302,7 +303,7 @@ export function renderCommentComposer(view: CommentComposerView) {
         view.replyName
           ? html`
               <div class="community-reply-banner">
-                <span>${label("replyingTo", "Replying to")} / ${view.replyName}</span>
+                <span>${label("replyingTo", "Replying to")}${separator()}${view.replyName}</span>
                 <button
                   class="icon-button"
                   type="button"

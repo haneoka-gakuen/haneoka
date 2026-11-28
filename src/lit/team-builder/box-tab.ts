@@ -30,6 +30,7 @@ import { resourcePath } from "../../lib/resource-route";
 import { isPublicReleaseServer } from "../../lib/temporary-public-routing";
 import type { Locale } from "../../i18n/locales";
 
+import { separator } from "../../lib/natural-text";
 type Kind = "members" | "snaps";
 interface Row {
   kind: Kind;
@@ -546,7 +547,7 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
         <div class="tb-editor__heading">
           <h2 id="tb-editor-title" class="tb-editor__title" lang=${options.titleLanguage || nothing}>${options.title}</h2>
           <span class="tb-editor__subtitle">${options.subtitle}</span>
-          ${temporary ? html`<span class="badge badge--primary tb-editor__state">${host.t("temporaryBadge", "Temporary")} / ${host.t("temporaryLifetime", "Cleared when leaving this page")}</span>` : nothing}
+          ${temporary ? html`<span class="badge badge--primary tb-editor__state">${host.t("temporaryBadge", "Temporary")}${separator()}${host.t("temporaryLifetime", "Cleared when leaving this page")}</span>` : nothing}
           ${owned ? nothing : html`<span class="badge badge--primary tb-editor__state">${host.t("notOwned", "Not owned")}</span>`}
         </div>
         ${iconButton({ icon: "close", label: host.common("common.actions.close", "Close"), onClick: close })}

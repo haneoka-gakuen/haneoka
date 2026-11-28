@@ -17,6 +17,7 @@ import { historySelect } from "../ui/history-select";
 import { emptyState, errorState, loadingState } from "../ui/state";
 import { renderEventRankingTrend } from "./event-ranking-trend";
 
+import { separator } from "../../lib/natural-text";
 type Board = EventBoardStatistics;
 type Phase = "loading" | "ready" | "error";
 export type EventRankingStatisticsView = {
@@ -87,7 +88,7 @@ function position(view: View, data: Board) {
   const next = data.cuts.filter((cut) => cut.score > goal).at(-1);
   return html`<div class="statistics-position" role="status">
     <span class="statistics-position__rank">${view.place === 101 ? t("outside", "Outside the top 100") : `#${view.place}`}</span>
-    ${next ? html`<span>#${next.rank} / ${t("needed", "Points needed")} ${(next.score - goal).toLocaleString(view.locale)}</span>` : nothing}
+    ${next ? html`<span>#${next.rank}${separator()}${t("needed", "Points needed")} ${(next.score - goal).toLocaleString(view.locale)}</span>` : nothing}
   </div>`;
 }
 
@@ -137,7 +138,7 @@ function distributionPanel(view: View, data: Board) {
       ${data.histogram.map(bin => {
         const mine = goal !== null && goal >= bin.from && goal <= bin.to;
         return html`<div class="statistics-bin" data-mine=${mine ? "true" : nothing}
-          title=${`${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)} / ${bin.count}`}>
+          title=${`${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)}${separator()}${bin.count}`}>
           <span>${bin.count || ""}</span><i style=${`block-size:${Math.max(2, 100 * bin.count / maxCount)}%`}></i>
         </div>`;
       })}

@@ -36,6 +36,7 @@ import { iconButton, segmented } from "./ui/controls";
 import { modal } from "./ui/modal";
 import "../styles/game-tool-account.css";
 
+import { separator } from "../lib/natural-text";
 const shape = Array.from({ length: 96 }, (_, index) => {
   const angle = (index / 96) * 2 * Math.PI;
   const radius = 46 * (1 + 0.085 * Math.cos(8 * angle));
@@ -547,7 +548,7 @@ export class GameToolAccountPicker extends LitElement {
         class="button button--tonal tool-account__trigger"
         type="button"
         aria-haspopup="dialog"
-        aria-label=${`${title} / ${this.name(selected)}`}
+        aria-label=${`${title}${separator()}${this.name(selected)}`}
         @click=${() => {
               this.opened = true;
               this.requestUpdate();

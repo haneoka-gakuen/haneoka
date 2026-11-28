@@ -27,6 +27,7 @@ import { tile } from "../ui/tile";
 import { accordion } from "../ui/accordion";
 import { choiceField, sectionHeading } from "./catalog";
 
+import { separator } from "../../lib/natural-text";
 type Host = TeamBuilder;
 const text = (host: Host, key: string) => host.t(`planner.${key}`, key);
 const update = (host: Host) => host.requestUpdate();
@@ -175,7 +176,7 @@ function cardChoices(host: Host, kind: PlannerCard["kind"], publicOnly = false) 
           host.catalog!.characterName(id),
         ),
         cardRarityName(row.rarity),
-      ].join(" / "),
+      ].join(separator()),
     }));
 }
 
@@ -282,7 +283,7 @@ function cardEditor(host: Host) {
                 value: Number(id),
                 label: [catalog.text(row.skillName) || catalog.text(row.description), catalog.text(card.name)]
                   .filter(Boolean)
-                  .join(" / "),
+                  .join(separator()),
               },
             ];
           });
@@ -1004,7 +1005,7 @@ function library(host: Host) {
                       <span class="list-item__body">
                         <strong class="list-item__headline">${card.name}</strong>
                         <span class="list-item__supporting">
-                          ${card.characterIds.map((id) => catalog.characterName(id)).join(" / ")}
+                          ${card.characterIds.map((id) => catalog.characterName(id)).join(separator())}
                         </span>
                       </span>
                       <span class="list-item__trailing">

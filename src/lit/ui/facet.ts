@@ -8,6 +8,7 @@ import { focusedValue } from "./focused-value";
 import "@material/web/checkbox/checkbox.js";
 import "@material/web/textfield/outlined-text-field.js";
 
+import { separator } from "../../lib/natural-text";
 export interface FacetOption {
   id?: string | number;
   value: string;
@@ -72,7 +73,7 @@ export class FilterFacet extends LitElement {
                   class="filter-facet__search is-search"
                   type="search"
                   .value=${focusedValue(this.query)}
-                  aria-label=${`${uiText(this.locale, "common.actions.search")} / ${this.label}`}
+                  aria-label=${`${uiText(this.locale, "common.actions.search")}${separator()}${this.label}`}
                   label=${uiText(this.locale, "common.actions.search")}
                   @input=${(event: Event) => {
                     this.query = (event.currentTarget as HTMLInputElement).value;

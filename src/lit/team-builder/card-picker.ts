@@ -13,6 +13,7 @@ import { renderResourceSort, sortedCards } from "./catalog-sort";
 import { segmented } from "../ui/controls";
 import { chooserGroup } from "../ui/chooser-filters";
 
+import { separator } from "../../lib/natural-text";
 export function renderCardPicker(host: TeamBuilder): TemplateResult | typeof nothing {
   const picker = host.slotPicker;
   if (!picker) return nothing;
@@ -127,7 +128,7 @@ export function renderCardPicker(host: TeamBuilder): TemplateResult | typeof not
           const cards = picker.ids.map(cardId => draft[kind].find(row => row.cardId === cardId) ?? {cardId, tier: profiles[0]!.key});
           host.updateSettings({manualEvent: {...draft, [kind]: cards}});
           close();
-        }}>${host.common("common.actions.confirm", "Confirm")} / ${host.t("cardCount", "{count} cards", {count: picker.ids.length})}</button>`
+        }}>${host.common("common.actions.confirm", "Confirm")}${separator()}${host.t("cardCount", "{count} cards", {count: picker.ids.length})}</button>`
       : "slot" in picker && kind === "snaps"
         ? html`
             <button

@@ -26,6 +26,7 @@ import { emptyState, errorState, loadingState } from "./ui/state";
 import { iconButton } from "./ui/controls";
 import "../styles/event-team-analysis.css";
 
+import { separator } from "../lib/natural-text";
 interface Options {
   locale: string;
   region: GameRecordsRegion;
@@ -569,7 +570,7 @@ class EventTeamAnalysisElement extends LitElement {
             ${iconButton({ icon: "close", label: clientText(this.locale, "common.actions.close", "Close"), onClick: this.close })}
             <div class="ranking-team-analysis__title">
               <h2>${this.text("title")}</h2>
-              <span class="truncate" title=${row.name}>${[row.name, score].filter(Boolean).join(" / ")}</span>
+              <span class="truncate" title=${row.name}>${[row.name, score].filter(Boolean).join(separator())}</span>
             </div>
             ${this.renderCoverage()}
           </header>

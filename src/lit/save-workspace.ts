@@ -46,6 +46,7 @@ import { formatDate } from "../lib/date-format";
 import { appBarElement, setAppBarActions } from "../lib/app-bar";
 import { songProgressProfile } from "../lib/song-progress-profile";
 
+import { separator } from "../lib/natural-text";
 const SAVE_SECTIONS = ["overview", "_characters", "_characterFriendships", "collection", "records", "saveData"] as const;
 type SaveSection = (typeof SAVE_SECTIONS)[number];
 const COLLECTION_FIELDS = [
@@ -467,7 +468,7 @@ export class SaveWorkspace extends LitElement {
                                 <small class="md-body-small">
                                   ${
                                     device.state === "device"
-                                      ? device.releases.map((r) => this.releaseName(r)).join(" / ") || this.t("noSave")
+                                      ? device.releases.map((r) => this.releaseName(r)).join(separator()) || this.t("noSave")
                                       : this.t("unauthorized")
                                   }
                                 </small>
@@ -559,7 +560,7 @@ export class SaveWorkspace extends LitElement {
                                         backup.date === null ? "" : formatDate(this.locale, backup.date),
                                       ]
                                         .filter(Boolean)
-                                        .join(" / ")}
+                                        .join(separator())}
                                     </small>
                                   </span>
                                 </button>
@@ -683,7 +684,7 @@ export class SaveWorkspace extends LitElement {
                             height="64"
                           />
                         `,
-                        subtitle: columns.map((k, i) => `${this.t(k)} ${this.value(values(row)[i])}`).join(" / "),
+                        subtitle: columns.map((k, i) => `${this.t(k)} ${this.value(values(row)[i])}`).join(separator()),
                       })),
                     )
                   : html`
@@ -696,7 +697,7 @@ export class SaveWorkspace extends LitElement {
                             subtitle: columns
                               .slice(1)
                               .map((k, i) => `${this.t(k)} ${this.value(values(row)[i + 1])}`)
-                              .join(" / "),
+                              .join(separator()),
                             label: this.name(resource, row._masterId),
                             image: this.image(resource, row._masterId) ?? "",
                             aspectRatio: 1,
@@ -751,7 +752,7 @@ export class SaveWorkspace extends LitElement {
                     href: `/${record.snapshot.server}/${this.locale}/songs/${id}/`,
                     media: image ? html`<img src=${image} alt="" width="48" height="48" loading="lazy" />` : nothing,
                     subtitle: difficulties.map(key =>
-                      `${key.toUpperCase()} ${marks[String(row[`_${key}ClearedStatus`])] ?? this.t("unknown")}`).join(" / "),
+                      `${key.toUpperCase()} ${marks[String(row[`_${key}ClearedStatus`])] ?? this.t("unknown")}`).join(separator()),
                   };
                 }))}
                 ${shown < rows.length ? this.moreRecords(listPath, shown, rows.length) : nothing}
@@ -778,7 +779,7 @@ export class SaveWorkspace extends LitElement {
               return {
                 id: String(id), title: this.name(c.resource, id), href: `/${record.snapshot.server}/${this.locale}/${c.resource}/${id}/`,
                 media: image ? html`<img src=${image} alt="" loading="lazy" width="48" height="48" />` : nothing,
-                subtitle: c.columns.map(key => `${this.t(key === "_eventPointCount" ? "_point" : key)} ${this.value(row[key])}`).join(" / "),
+                subtitle: c.columns.map(key => `${this.t(key === "_eventPointCount" ? "_point" : key)} ${this.value(row[key])}`).join(separator()),
               };
             }))}
             ${rows.length > (this.rawLimits.get(field) ?? 24) ? this.moreRecords(field, this.rawLimits.get(field) ?? 24, rows.length) : nothing}
@@ -1110,7 +1111,7 @@ export class SaveWorkspace extends LitElement {
                                     <span>
                                       ${save.name || save.profileId}
                                       <small class="md-body-small">
-                                        ${[save.region ?? "", save.profileId].filter(Boolean).join(" / ")}
+                                        ${[save.region ?? "", save.profileId].filter(Boolean).join(separator())}
                                       </small>
                                     </span>
                                   </button>

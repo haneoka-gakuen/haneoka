@@ -21,6 +21,7 @@ import { icon } from "../ui/icon";
 import type { ComparisonEntry } from "./result-comparison";
 import "../runtime/timing-chart-preview";
 
+import { separator } from "../../lib/natural-text";
 const RANK_LABELS = ["C", "B", "A", "S", "SS"];
 
 interface Source {
@@ -989,7 +990,7 @@ export class ResultAnalysis {
                   </div>
                   <div>
                     <dt>${t("worstScenario")}</dt>
-                    <dd class="tabular">${result ? result.ranks.join(" / ") : "—"}</dd>
+                    <dd class="tabular">${result ? result.ranks.join(separator()) : "—"}</dd>
                   </div>
                 </dl>
               </div>

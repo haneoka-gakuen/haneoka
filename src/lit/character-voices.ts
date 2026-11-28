@@ -29,6 +29,7 @@ import { serverAvailabilityBadge } from "./shared/server-availability";
 import { preferredVoiceRecordings } from "../lib/cross-server/voices";
 import { formatDate } from "../lib/date-format";
 
+import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   character: "catalog.fields.character",
@@ -163,7 +164,7 @@ export class CharacterVoices extends LitElement {
       (voiceKind(entry) === "resultPair" && (entry.characterIds as unknown[]).length > 1)
         ? (entry.characterIds as unknown[]).map((id) => this.name(Number(id))).join(" → ")
         : "";
-    return [title, score, call, pair].filter(Boolean).join(" / ");
+    return [title, score, call, pair].filter(Boolean).join(separator());
   }
 
   private clipKey(entry: JsonRecord, index: number) {
@@ -293,7 +294,7 @@ export class CharacterVoices extends LitElement {
         : status.state === "error"
           ? this.t("retry")
           : this.v("playLine");
-    const label = this.compact ? action : `${action} / ${speaker}`;
+    const label = this.compact ? action : `${action}${separator()}${speaker}`;
     return html`
       <button
         class="icon-button dialogue-row__play"
@@ -377,7 +378,7 @@ export class CharacterVoices extends LitElement {
     const titleLanguage = entry.title ? resolveLocalizedText(entry.title, this.locale).locale : this.locale;
     const condition = [calendarInGroup ? "" : this.calendarDate(entry), this.condition(entry)]
       .filter(Boolean)
-      .join(" / ");
+      .join(separator());
     const sequence = lines.length > 1;
     const groupActive = this.activeClipKey.startsWith(`${this.voiceKey(entry)}:`);
     const hasHeading =
@@ -425,7 +426,7 @@ export class CharacterVoices extends LitElement {
                             class="button button--tonal voice-entry__play-group"
                             type="button"
                             ?disabled=${!lines.some((line) => line.url)}
-                            aria-label=${`${groupActive ? this.v("stop") : this.v("playGroup")} / ${title}`}
+                            aria-label=${`${groupActive ? this.v("stop") : this.v("playGroup")}${separator()}${title}`}
                             aria-pressed=${String(groupActive)}
                             @click=${() => this.playGroup(entry)}
                           >
@@ -501,7 +502,7 @@ export class CharacterVoices extends LitElement {
                         const kind = voiceKind(entries[0]!);
                         const category = voiceGroup(entries[0]!);
                         const title = ["realLive", "liveDialogue", "livePairDialogue", "seasonal"].includes(category)
-                          ? this.v(voiceGroupLabelKey(category)) + " / " + this.v(kind)
+                          ? this.v(voiceGroupLabelKey(category)) + separator() + this.v(kind)
                           : this.v(kind);
                         const date = category === "birthday" ? "" : this.calendarDate(entries[0]!);
                         const label = date ? this.v("withDetails", title, date) : title;

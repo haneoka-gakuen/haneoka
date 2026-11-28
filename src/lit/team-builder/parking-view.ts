@@ -20,6 +20,7 @@ import { parkingPlays, parkingPlan, type ParkingPlan, type ParkingPlay, type Par
 import { plannerMaster } from "../../lib/team-builder/planner-data";
 import type { SongRef, TeamEvaluation } from "../../lib/team-builder/engine/api";
 
+import { separator } from "../../lib/natural-text";
 interface Candidate {
   key: string;
   name: string;
@@ -214,7 +215,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         const bonus = row.event!.bonusPercent;
         const choices = parkingPlays(master, eventId!, d.songId, d.challenge, d.consumption, Math.round(bonus * 100), Math.floor(row.score.min), Math.floor(row.score.max))
           .filter(play => row.score.orders.some(score => play.scoreMin <= score && score <= play.scoreMax));
-        const values = [...new Set(choices.map(play => play.points))], label = [...new Set(choices.map(play => ranks[play.rank]))].join(" / ");
+        const values = [...new Set(choices.map(play => play.points))], label = [...new Set(choices.map(play => ranks[play.rank]))].join(separator());
         const stable = !row.unsupported?.length && values.length === 1 && row.event!.points === values[0];
         const option = stable ? { ...choices[0]!, scoreMin: row.score.min, scoreMax: row.score.max, teamKey: job.key, teamName: job.name, rankLabel: label,
           cpGain: Math.min(...choices.map(play => play.cpGain)), cpGainMax: Math.max(...choices.map(play => play.cpGain)) } : null;
@@ -247,7 +248,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         { label: t("current", "Current PT"), value: format(input.current) }, { label: t("target", "Target PT"), value: format(input.target) },
         { label: t("finish", "Final PT"), value: format(total + plan.points) }, { label: t("difference", "Difference from target"), value: format(total + plan.points - input.target) },
         { label: t("conditions", "Conditions"), value: t(d.resultSignature === signature ? "currentConditions" : "changedConditions", d.resultSignature === signature ? "Current conditions" : "Conditions changed") },
-        { label: t("song", "Song"), value: `${host.catalog!.songTitle(input.songId)} / ${host.catalog!.difficultyLabel(input.songId, input.difficulty)}` },
+        { label: t("song", "Song"), value: `${host.catalog!.songTitle(input.songId)}${separator()}${host.catalog!.difficultyLabel(input.songId, input.difficulty)}` },
         { label: t("route", "Live type"), value: input.challenge ? host.t("routeChallenge", "Challenge live") : t("solo", "Normal live (solo)") },
         { label: t("plays", "Plays"), value: format(plan.plays) }, { label: t("boostsTotal", "LIVE BOOST required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.boosts, 0)) },
         { label: t("cpCost", "CP required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.cpCost, 0)) }, { label: t("cpGain", "CP gained"), value: gainMin === gainMax ? format(gainMin) : `${format(gainMin)} – ${format(gainMax)}` },

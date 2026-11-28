@@ -95,6 +95,7 @@ import "./ui/scrollable-tabs";
 import { emptyState, errorState, loadingState } from "./ui/state";
 import { snackbar } from "../lib/snackbar";
 
+import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   "all": "common.states.all",
@@ -4820,7 +4821,7 @@ export class CommunityWorkspace extends LitElement {
   /** A track's supporting line: its artist, or the band it belongs to. */
   private trackArtist(track: Value) {
     const performer=track.displayPerformer as SongPerformer | undefined;
-    return performer?.names.length ? performer.names.map(name=>localizedText(name,this.locale)).filter(Boolean).join(" / ") : localizedText(track.artist || track.artistName || track.bandName, this.locale);
+    return performer?.names.length ? performer.names.map(name=>localizedText(name,this.locale)).filter(Boolean).join(separator()) : localizedText(track.artist || track.artistName || track.bandName, this.locale);
   }
   /**
    * Plays a playlist, optionally starting at one of its rows. `startIndex`
@@ -4951,7 +4952,7 @@ export class CommunityWorkspace extends LitElement {
                   <h2>
                     ${playlist ? this.playlistTitle(playlist) : this.entityId}
                   </h2>
-                  <p>${this.label("songs", "Songs")} / ${tracks.length}</p>
+                  <p>${this.label("songs", "Songs")}${separator()}${tracks.length}</p>
                 </div>
                 <div class="playlist-hero__actions">${
                   tracks.some((track) => track.musicUrl || track.url)
@@ -5002,7 +5003,7 @@ export class CommunityWorkspace extends LitElement {
                               <button
                                 class="icon-button"
                                 type="button"
-                                aria-label=${`${this.label("play", "Play")} / ${songTitle(track, this.locale).text}`}
+                                aria-label=${`${this.label("play", "Play")}${separator()}${songTitle(track, this.locale).text}`}
                                 @click=${() => {
                                   if (playlist)
                                     void this.requestPlaylistPlay(playlist,index);
@@ -5072,7 +5073,7 @@ export class CommunityWorkspace extends LitElement {
               `
             : nothing
         }
-        ${this.playlistChallengeError ? html`<section class="playlist-group"><header><h2>${this.label("playlistPage.stageChallenges","Stage Challenge")}</h2></header>${errorState(`${this.label("unavailable","Unavailable")} / ${this.playlistChallengeError}`,this.label("retry","Retry"),()=>void this.load(false,true))}</section>` : nothing}
+        ${this.playlistChallengeError ? html`<section class="playlist-group"><header><h2>${this.label("playlistPage.stageChallenges","Stage Challenge")}</h2></header>${errorState(`${this.label("unavailable","Unavailable")}${separator()}${this.playlistChallengeError}`,this.label("retry","Retry"),()=>void this.load(false,true))}</section>` : nothing}
         ${groups
           .filter(([, entries]) => entries.length)
           .map(
@@ -5093,12 +5094,12 @@ export class CommunityWorkspace extends LitElement {
                           ${this.playlistArtwork(playlist)}
                         </span>
                         <div class="playlist-card__body"><h3 class="playlist-card__title">${this.playlistTitle(playlist)}</h3>
-                          <div class="playlist-card__meta"><span>${playlist.provider==="our-notes" ? "Our Notes" : "GBP"} / ${this.label(String(playlist.source || playlist.type)==="band" ? "playlistPage.systemPlaylist" : "playlistPage.inGamePlaylist","")}</span>
+                          <div class="playlist-card__meta"><span>${playlist.provider==="our-notes" ? "Our Notes" : "GBP"}${separator()}${this.label(String(playlist.source || playlist.type)==="band" ? "playlistPage.systemPlaylist" : "playlistPage.inGamePlaylist","")}</span>
                             <span class="playlist-card__count">${this.playlistTracks(playlist).length} ${this.label("playlistPage.tracks","Songs")}</span></div>
                         </div>
                       </a>
                       <div class="playlist-card__actions"><button class="button button--tonal" type="button" ?disabled=${!this.playlistTracks(playlist).length || this.playlistPlaying.has(String(playlist.id || playlist.playlistId || ""))}
-                        aria-label=${`${this.label("playlistPage.playAll","Play all")} / ${this.playlistTitle(playlist)}`}
+                        aria-label=${`${this.label("playlistPage.playAll","Play all")}${separator()}${this.playlistTitle(playlist)}`}
                         @click=${()=>void this.requestPlaylistPlay(playlist)}>${icon("playlist_play",18)}${this.label("playlistPage.playAll","Play all")}</button></div>
                       ${this.playlistPlaying.has(String(playlist.id || playlist.playlistId || "")) ? html`<p class="playlist-card__status">${this.label("loading","Loading")}</p>` : this.playlistPlaybackMessages.has(String(playlist.id || playlist.playlistId || "")) ? html`<p class="playlist-card__status">${this.playlistPlaybackMessages.get(String(playlist.id || playlist.playlistId || ""))}</p>` : !this.playlistTracks(playlist).length ? html`<p class="playlist-card__status">${this.label("playlistPage.audioUnavailable","Audio unavailable")}</p>` : nothing}
                     </li>`)}
@@ -6559,7 +6560,7 @@ export class CommunityWorkspace extends LitElement {
                     <span class="list-item__supporting">
                       ${String(
                         tag.description ||
-                          `${tag.postCount || 0} ${this.label("posts", "posts")} / ${tag.followerCount || 0} ${this.label("followers", "followers")}`,
+                          `${tag.postCount || 0} ${this.label("posts", "posts")}${separator()}${tag.followerCount || 0} ${this.label("followers", "followers")}`,
                       )}
                     </span>
                   </a>

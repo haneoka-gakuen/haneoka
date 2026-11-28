@@ -21,6 +21,7 @@ import { segmented } from "../ui/controls";
 import { sectionHeading } from "./catalog";
 import { rankTargetControl } from "./score-goal";
 
+import { separator } from "../../lib/natural-text";
 export const rewardLabel = (host: TeamBuilder, metric: RewardMetric): string =>
   metric === "points" ? "PT" : metric === "challenge-points" ? "CP" : host.t("rewardPlan.badges", "Badges");
 export const bonusMetricLabel = (host: TeamBuilder, metric: RewardMetric): string =>
@@ -156,7 +157,7 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
                           min="0"
                           max=${MAX_REWARD_RATE}
                           step="0.0001"
-                          label=${`${rewardLabel(host, plan.primary)} / ${rewardLabel(host, metric)}`}
+                          label=${`${rewardLabel(host, plan.primary)}${separator()}${rewardLabel(host, metric)}`}
                           .value=${live(option.rate === null ? "" : String(option.rate))}
                           @change=${(event: Event) => {
                       const value = (event.target as HTMLInputElement).value;

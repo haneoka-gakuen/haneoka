@@ -1,4 +1,5 @@
 ---
+import { joinNatural } from "../../lib/natural-text";
 import Base from "../../layouts/Base.astro";
 import AppShell from "../AppShell.astro";
 import { LOCALES, type Locale } from "../../i18n/locales";
@@ -30,11 +31,9 @@ const canonicalHref = rankingPath({ server, locale, id: page.id });
 const songHref = resourcePath({ server, locale, kind: "songs", id: page.id });
 const backHref = returnTo || songHref;
 const seoTitleValues = Object.fromEntries(
-  LOCALES.map((target) => [target, `${rankingTitles[target]} / ${page.titles[target]}`]),
+  LOCALES.map((target) => [target, joinNatural([rankingTitles[target], page.titles[target]], target)]),
 ) as Record<Locale, string>;
-const seoDescriptionValues = Object.fromEntries(
-  LOCALES.map((target) => [target, `${rankingTitles[target]} / ${page.titles[target]}`]),
-) as Record<Locale, string>;
+const seoDescriptionValues = seoTitleValues;
 ---
 
 <Base

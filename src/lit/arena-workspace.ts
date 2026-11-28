@@ -47,6 +47,7 @@ import "../styles/settings.css";
 import "../styles/arena.css";
 import { formatDate, formatDateRange } from "../lib/date-format";
 
+import { separator } from "../lib/natural-text";
 type Tab = "overview" | "ranking" | "schedule" | "songs" | "ranks" | "rules";
 const TABS: readonly Tab[] = ["overview", "ranking", "schedule", "songs", "ranks", "rules"];
 /** MasterParameter `arena_*` values the rules tab names, in reading order. */
@@ -782,7 +783,7 @@ export class ArenaWorkspace extends LitElement {
                                   ${group.divisions.map(
                                     (division, index) => html`
                                       <span
-                                        title=${`${this.name(division.name)} / ${division.points.toLocaleString(this.locale)}+`}
+                                        title=${`${this.name(division.name)}${separator()}${division.points.toLocaleString(this.locale)}+`}
                                       >
                                         <span>${this.name(division.name)}</span>
                                         <strong>

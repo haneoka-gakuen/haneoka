@@ -114,6 +114,7 @@ import {
 } from "../../lib/render-quality";
 import "../ui/render-quality-settings";
 
+import { separator } from "../../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   bpm: "catalog.analysis.fields.bpm",
@@ -2217,7 +2218,7 @@ export class ChartSimulator extends LitElement {
     cursor.querySelector("[data-overview-time]")!.textContent = text;
     cursor.querySelector("[data-overview-combo]")!.textContent = String(point.combo);
     host.setAttribute("aria-valuenow", String(timeMs));
-    host.setAttribute("aria-valuetext", `${text} · ${this.ui("combo")} ${point.combo}`);
+    host.setAttribute("aria-valuetext", `${text}${separator()}${this.ui("combo")} ${point.combo}`);
   }
   private overviewKeydown = (event: KeyboardEvent) => {
     const host = event.currentTarget as HTMLElement,
@@ -3107,7 +3108,7 @@ export class ChartSimulator extends LitElement {
           ?hidden=${this.overviewPhase !== "ready" || this.mode !== "simple"}
           role="slider"
           tabindex="0"
-          aria-label=${`${this.label} · ${this.ui("overviewPosition")}`}
+          aria-label=${`${this.label}${separator()}${this.ui("overviewPosition")}`}
           aria-valuemin="0"
           aria-valuemax=${this.chart?.durationMs ?? 0}
           aria-valuenow=${Math.floor(this.overviewCursor?.timeMs ?? 0)}

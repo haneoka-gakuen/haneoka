@@ -81,3 +81,15 @@ export function withEventStart<T extends Row>(row: T, starts: Map<string, number
   const start = starts.get(String(row.chapterId));
   return start && row.eventPublishedAt === undefined ? { ...row, eventPublishedAt: start } : row;
 }
+
+/** The first publication time a row carries, as an ISO date; zero and missing times are unknown. */
+export function publicationDate(value: unknown): string | undefined {
+  const row = value && typeof value === "object" ? (value as Row) : {};
+  for (const key of ["publicStartAt", "releasedAt", "publishedAt", "releaseAt", "startAt"]) {
+    const raw = Array.isArray(row[key]) ? (row[key] as unknown[]).find((entry) => entry) : row[key];
+    const time = typeof raw === "string" && !/^\d+$/u.test(raw) ? Date.parse(raw) : Number(raw);
+    if (!Number.isFinite(time) || time <= 0) continue;
+    return new Date(time < 1e12 ? time * 1000 : time).toISOString();
+  }
+  return undefined;
+}

@@ -17,6 +17,7 @@ import type { TeamBuilder } from "../team-builder";
 import { RoomConnection, RoomRequestError, lastRoomId, roomIdValid, type RoomView } from "./room-connection";
 import { toolLayout } from "./tool-layout";
 
+import { separator } from "../../lib/natural-text";
 type SeatDraft = { difficulty: number | null; just: number; great: number; missEvery: number; team: string };
 const freshDraft = (h: TeamBuilder): SeatDraft => {
   const live = h.buildDrafts.live;
@@ -529,13 +530,13 @@ class OnlineRoom extends LitElement {
     return html`
       <form class="surface stack" @submit=${this.form(() => this.submit(view))}>
         <div class="row row--between row--wrap">
-          <h3 class="detail-section-title">${this.t("mySeat", "My seat · {id}", { id: view.seatId })}</h3>
+          <h3 class="detail-section-title">${this.t("mySeat", "My seat, {id}", { id: view.seatId })}</h3>
           ${this.compactConditions ? this.connectionStatus(true) : nothing}
         </div>
         <div class="row row--between">
           <span role="status">${count < 5
             ? h.t("eligibleCharacters", "{count}/5 eligible characters", { count })
-            : this.t("owned", "{members} available member cards · {snaps} snapshots", { members, snaps })}</span>
+            : this.t("owned", "{members} available member cards, {snaps} snapshots", { members, snaps })}</span>
           ${this.button("cards", h.t("tabBox", "My cards"), () => h.setTab("box"))}
         </div>
         ${this.choice(
@@ -636,7 +637,7 @@ class OnlineRoom extends LitElement {
             result && !run.complete
               ? html`
                   <span>
-                    · ${phase} · ${this.t("workDone", "{count} work units saved", { count: format(run.work) })}
+                    ${separator()}${phase}${separator()}${this.t("workDone", "{count} work units saved", { count: format(run.work) })}
                   </span>
                 `
               : nothing
@@ -667,7 +668,7 @@ class OnlineRoom extends LitElement {
                   <section class="stack stack--tight" data-room-team=${view.seats[index]?.id}>
                     <div class="row row--between">
                       <strong>${this.t("seat", "Seat {id}", { id: view.seats[index]?.id ?? index + 1 })}</strong>
-                      <span>${this.t("meanSeat", "Mean score")} · ${format(team.meanScore)}</span>
+                      <span>${this.t("meanSeat", "Mean score")}${separator()}${format(team.meanScore)}</span>
                     </div>
                     ${teamFormation(
               this.builder,
@@ -681,7 +682,7 @@ class OnlineRoom extends LitElement {
               false,
             )}
                     <span>
-                      ${this.t("leader", "Leader")} · ${this.builder.catalog!.cardName("members", team.leader)}
+                      ${this.t("leader", "Leader")}${separator()}${this.builder.catalog!.cardName("members", team.leader)}
                     </span>
                       <details>
                         <summary>${this.t("cardList", "Cards by slot")}</summary>
@@ -692,7 +693,7 @@ class OnlineRoom extends LitElement {
                             return html`<li>
                               ${catalog.characterName(catalog.member(member)?.characterId ?? 0)} ·
                               ${catalog.cardName("members", member)} (#${member})
-                              ${snap != null ? html` / ${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
+                              ${snap != null ? html`${separator()}${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
                             </li>`;
                           })}
                         </ol>
@@ -732,7 +733,7 @@ class OnlineRoom extends LitElement {
         <div class="row row--between row--wrap">
           <p>
             <strong>${this.builder.catalog!.songTitle(settings.song.songId)}</strong>
-            · ${settings.objective === "ssRate" ? this.t("rate", "Room sample SS rate") : this.t("mean", "Mean room score")}
+            ${separator()}${settings.objective === "ssRate" ? this.t("rate", "Room sample SS rate") : this.t("mean", "Mean room score")}
           </p>
           <span>${this.t("players", "{count}/5 players", { count: seats.length })}</span>
         </div>
@@ -765,18 +766,18 @@ class OnlineRoom extends LitElement {
                 ${
               s.id === 1
                 ? html`
-                    · ${this.t("host", "Host")}
+                    ${separator()}${this.t("host", "Host")}
                   `
                 : nothing
             }
                 ${
               s.id === view.seatId
                 ? html`
-                    · ${this.t("you", "You")}
+                    ${separator()}${this.t("you", "You")}
                   `
                 : nothing
             }
-                · ${s.ready ? this.t("ready", "Cards submitted") : this.t("waiting", "Waiting for cards")}
+                ${separator()}${s.ready ? this.t("ready", "Cards submitted") : this.t("waiting", "Waiting for cards")}
               </li>
             `,
           )}
@@ -806,7 +807,7 @@ class OnlineRoom extends LitElement {
   }
   private active(view: RoomView) {
     const ready = view.seats.length >= 2 && view.seats.every((seat) => seat.ready);
-    const summary = this.t("mySeat", "My seat · {id}", { id: view.seatId });
+    const summary = this.t("mySeat", "My seat, {id}", { id: view.seatId });
     return toolLayout(this.builder, this.seatForm(view), this.searchAction(view, ready), html`
       <div class="stack">
         ${this.roomOverview(view)}

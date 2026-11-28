@@ -40,6 +40,7 @@ import { PLAYER_PROFILE_FRESH_MS, PLAYER_PROFILE_ONLINE_MS, playerProfilePresenc
 import "../styles/settings.css";
 import "../styles/song-ranking.css";
 import { formatDate } from "../lib/date-format";
+import { separator } from "../lib/natural-text";
 type Phase = "idle" | "loading" | "ready" | "error" | "unavailable";
 let profileOwnerSequence = 0;
 interface RecentPlayer {
@@ -523,7 +524,7 @@ export class PlayerProfileWorkspace extends GameRecordsCardsElement {
     const images: GalleryImage[] = this.profilePages().map((page) => ({
       id: String(page.page),
       source: page.imageUrl,
-      label: `${namecard?.name || this.label("profileCard", "Profile card")} / ${page.page}`,
+      label: `${namecard?.name || this.label("profileCard", "Profile card")}${separator()}${page.page}`,
     }));
     const favoriteLevel = artwork
       ? this.levelFromExp(catalog?.levels.member[String(artwork.levelGroup)], favorite?.exp ?? null)

@@ -1,5 +1,6 @@
 import type { Locale } from "../i18n/locales";
 
+import { separator } from "./natural-text";
 /**
  * Real-money shop prices arrive on the entry's `payment.prices` as the
  * per-region storefront figures the pipeline lifts out of the master tables
@@ -186,12 +187,12 @@ export function moneyName(currency: string, locale: string): string {
   }
 }
 
-/** "NT$30 · HK$8" — one subtitle line for a locale's resolved price group. */
+/** "NT$30, HK$8" — one subtitle line for a locale's resolved price group. */
 export function shopPriceLine(locale: string, prices: unknown): string {
   const table = priceTable(prices);
   return resolveShopPriceCurrencies(locale, prices)
     .map((code) => formatMoney(table[code], code, locale))
-    .join(" / ");
+    .join(separator(locale));
 }
 
 export interface ShopFxRates {

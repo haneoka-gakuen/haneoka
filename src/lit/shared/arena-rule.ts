@@ -10,6 +10,7 @@ import type { ArenaCatalog } from "../../lib/arena";
 import { gameGlyph } from "../ui/icon";
 import "../../styles/components/arena-rule.css";
 
+import { separator } from "../../lib/natural-text";
 export interface ArenaRuleView {
   musicType: number;
   missions: readonly number[];
@@ -43,7 +44,7 @@ export function arenaRuleText(locale: string, rule: ArenaRuleView) {
   const same = rule.missions.every((value) => value === rule.missions[0]);
   return same
     ? `${arenaMissionLabel(locale, rule.missions[0]!)}×3`
-    : rule.missions.map((value) => arenaMissionLabel(locale, value)).join(" / ");
+    : rule.missions.map((value) => arenaMissionLabel(locale, value)).join(separator());
 }
 
 const markUrl = (context: ArenaRuleContext, name: string) => {

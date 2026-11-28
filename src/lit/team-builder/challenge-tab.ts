@@ -15,6 +15,7 @@ import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { icon } from "../ui/icon";
 import { coverRail } from "../ui/cover-rail";
 
+import { separator } from "../../lib/natural-text";
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
   const raw = params.get(name);
   if (raw === null) return null;
@@ -175,8 +176,8 @@ export function renderChallengeTab(host: TeamBuilder) {
   const title = host.t("challenge.title", "Challenge song ranking");
   const max = host.t("criterionMax", "Single-run maximum (ranking)");
   const unavailable = host.t("unavailable", "Unavailable");
-  const summary = total ? [event?.name, host.t("challenge.all", "All challenge songs"), host.t(challenge.total.shared ? "challenge.shared" : "challenge.individual", max)].join(" / ") : [event?.name, track && catalog!.songTitle(track.liveMusicId),
-    song && catalog!.difficultyLabel(song.songId, song.difficulty), max].filter(Boolean).join(" / ");
+  const summary = total ? [event?.name, host.t("challenge.all", "All challenge songs"), host.t(challenge.total.shared ? "challenge.shared" : "challenge.individual", max)].join(separator()) : [event?.name, track && catalog!.songTitle(track.liveMusicId),
+    song && catalog!.difficultyLabel(song.songId, song.difficulty), max].filter(Boolean).join(separator());
   const back = challenge.returnHref;
   const completed = total && challenge.total.result && !challenge.total.stale && !challenge.total.resumable
     ? countChallengeSongs(challenge.total.result) : null;
@@ -218,7 +219,7 @@ export function renderChallengeTab(host: TeamBuilder) {
           onSelect: value => challenge.select(event!.id, track.id, Number(value)),
         }) : nothing}
       </div>
-      <span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")} / ${total && challenge.total.shared ? host.t("criterionMean", "Average score") : max}</span>
+      <span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${separator()}${total && challenge.total.shared ? host.t("criterionMean", "Average score") : max}</span>
       ${playConditions(host, s)}
     </section>
     ${renderCandidates(host)}`, renderBuildRun(host), html`

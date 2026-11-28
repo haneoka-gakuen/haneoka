@@ -1,11 +1,12 @@
 // L3 — GEB
 // Input: Public route sources, configured release servers and frozen catalogue/announcement/playlist data.
-// Output: Deduplicated canonical URLs in bounded language-specific sitemap documents and an index.
+// Output: Deduplicated canonical URLs with their language alternates and main artwork, in bounded language-specific sitemap documents and an index.
 // Pos: [Map](L2-2.md); build-time discovery for the public sitemap endpoints.
 // Effects/Dependencies: Reads route files and static producers; entity URLs stay stable across publication.
 import fs from "node:fs";
 import { interfaceLanguages } from "../i18n/interface-language-options.ts";
-import { LOCALES, localePath, type Locale } from "../i18n/locales";
+import { interfacePath } from "../i18n/interface-route.ts";
+import { LOCALES, localePath, localeTag, type Locale } from "../i18n/locales";
 import { ROUTES } from "../config/routes";
 import { NAV_SECTIONS } from "../config/navigation";
 import { canonicalPath } from "../lib/seo";
@@ -24,10 +25,12 @@ import { deserializeSongLibrary, officialPlaylists } from "../lib/playlists/libr
 import { playlistPath } from "../lib/playlists/static-routing";
 
 const ORIGIN = "https://haneoka.org";
-const LIMIT = 45_000;
+// Each entry carries every language alternate, so a document holds fewer entries.
+const LIMIT = 5_000;
+const BYTES = 20_000_000;
 const xml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
-export interface SitemapDocument { name: string; urls: string[] }
+export interface SitemapDocument { name: string; urls: string[]; entries: string[] }
 let documents: Promise<SitemapDocument[]> | undefined;
 
 function publicRoutes() {
@@ -47,7 +50,12 @@ export function sitemapDocuments(): Promise<SitemapDocument[]> {
 
 async function buildDocuments(): Promise<SitemapDocument[]> {
   const urls = new Map<Locale, Set<string>>(LOCALES.map((locale) => [locale, new Set()]));
-  const add = (locale: Locale, route: string) => urls.get(locale)!.add(`${ORIGIN}${canonicalPath(route)}`);
+  const images = new Map<string, string>();
+  const add = (locale: Locale, route: string, image?: string) => {
+    const url = `${ORIGIN}${canonicalPath(route)}`;
+    urls.get(locale)!.add(url);
+    if (image && !images.has(url)) images.set(url, new URL(image, ORIGIN).href);
+  };
   const routes = publicRoutes();
   for (const server of staticResourceServers()) {
     const [catalog, stories, models, help, skills] = await Promise.all([
@@ -58,9 +66,10 @@ async function buildDocuments(): Promise<SitemapDocument[]> {
       add(locale, announcementPath(server, locale));
       for (const route of routes) add(locale, route === "/" ? homePath(server, locale) : route === "/announcements" ? announcementPath(server, locale)
         : resourceCollectionHref(route, server, locale) ?? localePath(route, locale));
-      for (const route of [...catalog.map((page) => `${page.route}/${encodeURIComponent(page.id)}/`), ...stories, ...models, ...help]) {
+      const artwork = new Map(catalog.map((page) => [`${page.route}/${encodeURIComponent(page.id)}/`, page.image]));
+      for (const route of [...artwork.keys(), ...stories, ...models, ...help]) {
         const target = legacyEntityRedirectTarget(`/${locale}${route}`, `?server=${server}`);
-        if (target) add(locale, target);
+        if (target) add(locale, target, artwork.get(route) || undefined);
       }
       for (const page of catalog.filter((page) => page.collection === "songs" && page.kind === "song")) {
         add(locale, chartPath({ server, locale, id: page.id }));
@@ -80,17 +89,45 @@ async function buildDocuments(): Promise<SitemapDocument[]> {
       for (const locale of LOCALES) add(locale, playlistPath(locale, playlist.id));
     }
   }
+  const known = new Set([...urls.values()].flatMap((set) => [...set]));
+  // Every page lists its language versions; extended interface languages derive from English.
+  const alternates = (url: string) => {
+    const path = url.slice(ORIGIN.length);
+    const segments = path.split("/");
+    const at = segments.findIndex((segment) => (LOCALES as readonly string[]).includes(segment));
+    if (at < 0) return [];
+    const links = LOCALES.flatMap((target) => {
+      const href = `${ORIGIN}${[...segments.slice(0, at), target, ...segments.slice(at + 1)].join("/")}`;
+      return known.has(href) ? [[localeTag(target), href] as const] : [];
+    });
+    const english = links.find(([tag]) => tag === localeTag("en"))?.[1];
+    if (!english) return links;
+    const englishPath = english.slice(ORIGIN.length);
+    return [
+      ...links,
+      ...interfaceLanguages.map(({ value, tag }) => [tag, `${ORIGIN}${interfacePath(englishPath, value)}`] as const),
+      ["x-default", english] as const,
+    ];
+  };
+  const entry = (url: string) => {
+    const links = alternates(url);
+    const image = images.get(url);
+    return `<url><loc>${xml(url)}</loc>${links.length > 1 ? links.map(([tag, href]) => `<xhtml:link rel="alternate" hreflang="${tag}" href="${xml(href)}"/>`).join("") : ""}${
+      image ? `<image:image><image:loc>${xml(image)}</image:loc></image:image>` : ""}</url>`;
+  };
   return LOCALES.flatMap((locale) => {
-    const entries = [...urls.get(locale)!].sort();
+    const sorted = [...urls.get(locale)!].sort();
     const chunks: SitemapDocument[] = [];
     let bytes = 0;
-    for (const url of entries) {
-      const size = Buffer.byteLength(`<url><loc>${xml(url)}</loc></url>`);
-      if (!chunks.length || chunks.at(-1)!.urls.length === LIMIT || bytes + size > 48_000_000) {
-        chunks.push({ name: `${locale}-${chunks.length + 1}`, urls: [] });
+    for (const url of sorted) {
+      const text = entry(url);
+      const size = Buffer.byteLength(text);
+      if (!chunks.length || chunks.at(-1)!.urls.length === LIMIT || bytes + size > BYTES) {
+        chunks.push({ name: `${locale}-${chunks.length + 1}`, urls: [], entries: [] });
         bytes = 0;
       }
       chunks.at(-1)!.urls.push(url);
+      chunks.at(-1)!.entries.push(text);
       bytes += size;
     }
     return chunks;
@@ -104,4 +141,4 @@ export const sitemapIndexXml = (entries: SitemapDocument[]) => {
   return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${names.map((name) => `<sitemap><loc>${ORIGIN}/sitemap-${name}.xml</loc></sitemap>`).join("")}</sitemapindex>`;
 };
 export const sitemapUrlXml = (entry: SitemapDocument) =>
-  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entry.urls.map((url) => `<url><loc>${xml(url)}</loc></url>`).join("")}</urlset>`;
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entry.entries.join("")}</urlset>`;
