@@ -242,7 +242,7 @@ const staleWhileRevalidate = async (event, request, cacheName, limit, freshMs = 
   return refresh;
 };
 
-// An original served in place of a rendition (monthly limit, transform outage)
+// An original served in place of a rendition (while transforms are unavailable)
 // is not kept, so the rendition replaces it once the Worker can make it.
 const rendition = async (event, request, immutable) => {
   const { cache, cached } = await readCache(request, IMAGES_CACHE);

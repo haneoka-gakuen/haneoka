@@ -23,7 +23,6 @@
     "TURNSTILE_ENABLED": "false",
     "OFFICIAL_RANKING_ENABLED_REGIONS": "jp,tw,en,kr",
     "OFFICIAL_RANKING_READ_REGIONS": "jp,tw,en,kr",
-    "IMAGE_TRANSFORM_MONTHLY_LIMIT": "4500",
   },
 
   "assets": {
