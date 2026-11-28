@@ -140,8 +140,11 @@ export interface ConstraintInput {
 }
 export type RewardMetric = "points" | "challenge-points" | "items";
 export interface RewardTerm { metric: RewardMetric; weight: number }
+/** Plays below a rank are restarted; without a rank, the highest rank `chance` percent of plays reach. */
+export interface RewardRestart { rank?: number; chance: number }
 export interface RewardRankingPlan {
-  criterion?: "mean" | "max" | "min";
+  criterion?: "mean" | "max" | "min" | "restart";
+  restart?: RewardRestart;
   minimumRank?: number;
   maximizeBonus?: true;
   tieBreak?: "power" | "score";
@@ -316,6 +319,8 @@ export interface EngineHit {
     rewardSum?: number; comparisonSum?: number; orders?: number; directMean?: number; convertedMean?: number;
     /** Per score rank: the primary reward, the other reward and challenge points of one play at that rank. */
     rankPayouts?: Record<string, [number, number, number]>;
+    /** With a restart plan: the rank plays are restarted below and the share of plays reaching it. */
+    restart?: { rank: number; chance: number };
   } | null;
   potential: { value: number; area: number } | null;
 }

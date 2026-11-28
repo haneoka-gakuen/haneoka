@@ -3,7 +3,7 @@
 // Output: 有序奖励层、折算系数、同奖励时先平均分后综合力排序及当前场景的有效方案。
 // Pos: [Map](L2-2.md)；活动收益目标与引擎输入之间的纯转换。
 // Effects/Dependencies: 不执行计算、联网或持久化。
-import type { RewardMetric, RewardRankingPlan, SongRef } from "./engine/api";
+import type { RewardMetric, RewardRankingPlan, RewardRestart, SongRef } from "./engine/api";
 
 export const REWARD_METRICS: readonly RewardMetric[] = ["points", "challenge-points", "items"];
 export type RewardMode = "ignore" | "convert" | "tie";
@@ -13,7 +13,8 @@ export interface RewardOption {
   auto: boolean;
 }
 export interface RewardPlan {
-  criterion?: "mean" | "max" | "min";
+  criterion?: "mean" | "max" | "min" | "restart";
+  restart?: RewardRestart;
   minimumRank?: number;
   bonus?: "points" | "items";
   primary: RewardMetric;
@@ -132,6 +133,7 @@ export function compileRewardPlan(
   return {
     unit: RATE_SCALE,
     criterion: plan.criterion ?? "mean",
+    ...(plan.criterion === "restart" ? { restart: plan.restart ?? { chance: 25 } } : {}),
     ...(plan.minimumRank ? { minimumRank: plan.minimumRank } : {}),
     tieBreak: skip ? "power" : "score",
     levels: [first, ...ties.map((metric) => [{ metric, weight: 1 }])],

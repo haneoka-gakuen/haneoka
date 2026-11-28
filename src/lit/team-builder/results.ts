@@ -345,11 +345,15 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false): TemplateResu
   if (hit.event?.rewardValues) {
     // A best or worst single play is not what a play earns on average; say which, and give the average beside it.
     const criterion = hit.event.rewardPlan?.criterion ?? "mean";
-    const qualifier = criterion === "mean" ? "" : host.t(`rewardCriterion.${criterion}`, criterion === "max" ? "Best play" : "Worst play");
+    const restart = hit.event.restart;
+    const qualifier = criterion === "mean" ? ""
+      : criterion === "restart" ? (restart ? `${host.t("analysis.restartTo", "Restart until")} ${RANK_NAMES[String(restart.rank)] ?? restart.rank}` : "")
+      : host.t(`rewardCriterion.${criterion}`, criterion === "max" ? "Best play" : "Worst play");
     for (const [name, reward] of Object.entries(hit.event.rewardValues)) {
       const label = rewardLabel(host, name as "points" | "items" | "challenge-points");
       out.push(chip(qualifier ? `${qualifier} ${label}` : label, format(host, reward.value, 4)));
     }
+    if (restart) out.push(chip(host.t("rewardPlan.restartChance", "Chance per try"), `${format(host, restart.chance * 100, 1)}%${separator()}×${format(host, 1 / restart.chance, 1)}`));
     if (criterion !== "mean") {
       const { points, items } = eventRewards(s, hit.event);
       const expected = host.t("rewardCriterion.expected", "Average per play");
@@ -395,7 +399,7 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false): TemplateResu
       : undefined;
   if (placements)
     out.push(chip(host.t("gekisoPlacements", "Placements"), placements.join(separator()), icon("leaderboard", 16)));
-  const restarted = hit.event ? host.analysis.restartFor(hit) : null;
+  const restarted = hit.event && !hit.event.restart ? host.analysis.restartFor(hit) : null;
   if (restarted) out.push(chip(
     `${host.t("analysis.restartTo", "Restart below")} ${RANK_NAMES[String(restarted.rank)] ?? restarted.rank}`,
     `${format(host, restarted.value, Number.isInteger(restarted.value) ? 0 : 1)}${separator()}${format(host, restarted.chance * 100, 1)}%${separator()}×${format(host, restarted.tries, 1)}`,

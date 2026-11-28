@@ -3204,7 +3204,9 @@
         "otherScore": "其他玩家平均分",
         "equalScore": "與自己同分",
         "invalidRoom": "請填寫有效的房間人數與分數",
-        "min": "最低獎勵"
+        "min": "最低獎勵",
+        "restart": "重開到評級",
+        "restartChance": "每次達成機率"
       },
       "measureCp": "挑戰點數",
       "cpPerLive": "每次挑戰演出消耗的挑戰點數",

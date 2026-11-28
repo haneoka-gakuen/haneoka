@@ -3204,7 +3204,9 @@
         "otherScore": "ほかのプレイヤーの平均スコア",
         "equalScore": "自分と同じスコア",
         "invalidRoom": "人数とスコアを確認してください",
-        "min": "最低報酬"
+        "min": "最低報酬",
+        "restart": "評価までリトライ",
+        "restartChance": "1回の達成率"
       },
       "measureCp": "チャレンジポイント",
       "cpPerLive": "1回のチャレンジポイント消費",

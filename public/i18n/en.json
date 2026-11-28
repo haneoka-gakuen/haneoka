@@ -3204,7 +3204,9 @@
         "otherScore": "Other players’ average score",
         "equalScore": "Same score as you",
         "invalidRoom": "Enter a valid room size and score",
-        "min": "Minimum reward"
+        "min": "Minimum reward",
+        "restart": "Restart until a rank",
+        "restartChance": "Chance per try"
       },
       "measureCp": "Challenge points",
       "cpPerLive": "Challenge points per LIVE",

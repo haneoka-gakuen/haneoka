@@ -3204,7 +3204,9 @@
         "otherScore": "다른 플레이어의 평균 스코어",
         "equalScore": "내 점수와 동일",
         "invalidRoom": "인원과 스코어를 확인하세요",
-        "min": "최저 보상"
+        "min": "최저 보상",
+        "restart": "랭크까지 재도전",
+        "restartChance": "1회 달성 확률"
       },
       "measureCp": "챌린지 포인트",
       "cpPerLive": "1회 챌린지 포인트 소비",

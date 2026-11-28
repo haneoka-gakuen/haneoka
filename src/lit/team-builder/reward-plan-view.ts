@@ -19,7 +19,8 @@ import {
 } from "../../lib/team-builder/reward-plan";
 import { segmented } from "../ui/controls";
 import { sectionHeading } from "./catalog";
-import { rankTargetControl } from "./score-goal";
+import { rankTargetControl, scoreRankName } from "./score-goal";
+import { choiceField } from "./catalog";
 
 import { separator } from "../../lib/natural-text";
 export const rewardLabel = (host: TeamBuilder, metric: RewardMetric): string =>
@@ -92,16 +93,37 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
           onSelect: bonus => set({ ...plan, bonus }),
         })}
       ` : html`
-      ${segmented({
+      ${choiceField({
+        type: "select",
         label: host.t("rewardPlan.criterion", "Reward target"),
         value: plan.criterion ?? "mean",
         options: [
           { value: "mean", label: host.t("rewardPlan.mean", "Average reward") },
+          { value: "restart", label: host.t("rewardPlan.restart", "Restart until a rank") },
           { value: "max", label: host.t("rewardPlan.max", "Highest reward") },
           { value: "min", label: host.t("rewardPlan.min", "Minimum reward") },
         ],
-        onSelect: (criterion) => set({ ...plan, criterion }),
+        onSelect: (criterion) => set({ ...plan, criterion, restart: criterion === "restart" ? plan.restart ?? { chance: 25 } : undefined }),
       })}
+      ${plan.criterion === "restart" ? html`
+        ${choiceField({
+          type: "select",
+          label: host.t("analysis.restartTo", "Restart until"),
+          value: String(plan.restart?.rank ?? 0),
+          options: [
+            { value: "0", label: host.t("analysis.restartAuto", "Auto") },
+            ...[7, 6, 5, 4].map((rank) => ({ value: String(rank), label: scoreRankName(rank) })),
+          ],
+          onSelect: (value) => set({ ...plan, restart: Number(value) ? { rank: Number(value), chance: plan.restart?.chance ?? 25 } : { chance: plan.restart?.chance ?? 25 } }),
+        })}
+        ${plan.restart?.rank ? nothing : choiceField({
+          type: "select",
+          label: host.t("analysis.restartChance", "Lowest chance for auto"),
+          value: String(plan.restart?.chance ?? 25),
+          options: [10, 25, 50, 75].map((chance) => ({ value: String(chance), label: `${chance}%` })),
+          onSelect: (value) => set({ ...plan, restart: { chance: Number(value) } }),
+        })}
+      ` : nothing}
       ${canRank ? rankTargetControl(host, plan.minimumRank ?? null, host.t("skillRoles.unlimited", "Any"),
         rank => set({ ...plan, minimumRank: rank ?? undefined }), host.t("analysis.minimumRank", "Every order reaches")) : nothing}
       <span class="tb-field__label">${host.t("rewardPlan.primary", "Main reward")}</span>
