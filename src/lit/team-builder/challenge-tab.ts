@@ -12,6 +12,7 @@ import { renderResults, searchMobileAction } from "./results";
 import { countChallengeSongs } from "../../lib/team-builder/challenge-total";
 import { ChallengeTotal, totalControls, totalResults } from "./challenge-total";
 import { mobileSaveAction, toolLayout } from "./tool-layout";
+import { icon } from "../ui/icon";
 
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
   const raw = params.get(name);
@@ -179,7 +180,11 @@ export function renderChallengeTab(host: TeamBuilder) {
     ? countChallengeSongs(challenge.total.result) : null;
   return toolLayout(host, () => html`
     <section class="surface stack">
-      ${sectionHeading({ icon: "emoji_events", label: title })}
+      <div class="row row--between">
+        ${sectionHeading({ icon: "emoji_events", label: title })}
+        ${back ? html`<a class="button button--text" href=${back}>${icon("arrow_back", 18)}${host.t(challenge.sourceIsTotal ? "challenge.backTotal" : challenge.region ? "challenge.backRanking" : "challenge.backEvent",
+          challenge.region ? "Return to ranking" : "Return to event")}</a>` : nothing}
+      </div>
       <div id="tb-event" data-tb-field tabindex="-1">${choiceField({
         type: "select", label: host.t("event", "Event"), value: String(event?.id ?? ""),
         options: [...(event ? [] : [{ value: "", label: challenge.wantedEvent ? unavailable : host.t("needEvent", "Choose an event"), disabled: true }]),
@@ -205,12 +210,10 @@ export function renderChallengeTab(host: TeamBuilder) {
           onSelect: value => challenge.select(event!.id, track.id, Number(value)),
         }) : nothing}
       </div>
-      <span>${host.t("challengeRules", "Challenge live rules (event parameter bonus)")} / ${total && challenge.total.shared ? host.t("criterionMean", "Average score") : max}</span>
+      <span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")} / ${total && challenge.total.shared ? host.t("criterionMean", "Average score") : max}</span>
       ${playConditions(host, s)}
     </section>
     ${renderCandidates(host)}`, renderBuildRun(host), html`
-      ${back ? html`<a class="button button--text" href=${back}>${host.t(challenge.sourceIsTotal ? "challenge.backTotal" : challenge.region ? "challenge.backRanking" : "challenge.backEvent",
-        challenge.region ? "Return to ranking" : "Return to event")}</a>` : nothing}
       ${total ? html`${totalResults(host)}
         ${!challenge.sourceIsTotal ? html`<a class="button button--text" href=${`/${host.server}/${host.locale}/events/tracker/?event=${s.eventId}&region=${challenge.total.region}&board=total`}>${host.t("challenge.regional","Regional leaderboard")}</a>` : nothing}` : renderResults(host)}`, { summary, mobileAction: total ? mobileSaveAction(host, completed?.covered ?? 0) : searchMobileAction(host) });
 }

@@ -69,6 +69,7 @@ import { clearAppBarActions, setAppBarActions, setAppBarSearch } from "../lib/ap
 import { modal } from "./ui/modal";
 import { LazyImages } from "./ui/lazy-images";
 import { icon } from "./ui/icon";
+import { actionMenu } from "./ui/action-menu";
 import {
   type BoxFilters,
   type BuildSettings,
@@ -1383,6 +1384,18 @@ export class TeamBuilder extends LitElement {
         this.requestUpdate();
         void this.restoreScroll();
       },
+    });
+  }
+  /** GEKISO Live: find a team for songs, or songs for a team; the same place as Free build's mode. */
+  renderLiveMode() {
+    return segmented({
+      label: this.t("nav.live", "GEKISO Live"),
+      value: this.tab === "song-comparison" ? "song-comparison" : "live",
+      options: [
+        { value: "live", label: this.t("automaticTeam", "Find a team"), icon: "auto_awesome" },
+        { value: "song-comparison", label: this.t("nav.pickSong", "Choose songs for a team"), icon: "queue_music" },
+      ],
+      onSelect: (tab) => this.setTab(tab as Tab, { keepPanel: true }),
     });
   }
   setTab(tab: Tab, { focusPanel = true, writeHistory = true, keepPanel = false } = {}) {
@@ -2725,8 +2738,6 @@ export class TeamBuilder extends LitElement {
       ${row(groups, section, this.t("title", "Team builder"), id => this.sectionTabs.get(id) ?? id, true)}
       ${section === "live" ? row([[this.roomTab, room], ["room", this.t("onlineRoom.title", "Co-op room")], ["arena", this.t("arena.tab", "GEKISO Arena")]],
         this.tab === "arena" || this.tab === "room" ? this.tab : this.roomTab, label) : nothing}
-      ${section === "live" && (this.tab === "live" || this.tab === "song-comparison") ? row([["live", this.t("automaticTeam", "Find a team")],
-        ["song-comparison", this.t("nav.pickSong", "Choose songs for a team")]], this.tab, room) : nothing}
       ${section === "challenge" ? eventTabs() : nothing}
       ${section === "box" ? row([["box", this.t("tabBox", "My cards")],
         ["account", this.t("tabAccount", "Account bonuses")], ["teams", this.t("nav.teams", "Saved teams")]], this.tab, label) : nothing}
@@ -2796,21 +2807,31 @@ export class TeamBuilder extends LitElement {
       this,
       SYNC_OWNER,
       html`
-        <button class="button button--text" type="button" data-tb-layout-switch @click=${() => {
-          this.classicLayout = !this.classicLayout;
-          try {
-            localStorage.setItem(LAYOUT_KEY, this.classicLayout ? "classic" : "modern");
-          } catch { /* The switch still applies to this visit. */ }
-          this.requestUpdate();
-        }}>${this.classicLayout ? this.t("nav.switchModern", "Switch to new layout") : this.t("nav.switchClassic", "Switch to classic layout")}</button>
-        ${iconButton({
-          icon: "restart_alt",
-          label: this.t("resetOptions", "Restore default settings"),
-          disabled: !this.view,
-          onClick: () => {
-            this.confirmReset = true;
-            this.requestUpdate();
-          },
+        ${actionMenu({
+          id: "tb-more",
+          label: html`${icon("more_vert", 24)}<span class="sr-only">${this.common("common.actions.moreActions", "More")}</span>`,
+          items: [
+            {
+              label: this.classicLayout ? this.t("nav.switchModern", "Switch to new layout") : this.t("nav.switchClassic", "Switch to classic layout"),
+              icon: "view_quilt",
+              run: () => {
+                this.classicLayout = !this.classicLayout;
+                try {
+                  localStorage.setItem(LAYOUT_KEY, this.classicLayout ? "classic" : "modern");
+                } catch { /* The switch still applies to this visit. */ }
+                this.requestUpdate();
+              },
+            },
+            {
+              label: this.t("resetOptions", "Restore default settings"),
+              icon: "restart_alt",
+              disabled: !this.view,
+              run: () => {
+                this.confirmReset = true;
+                this.requestUpdate();
+              },
+            },
+          ],
         })}
         <span class=${`tb-sync tb-sync--${status}`} ?data-app-bar-keep=${this.tab !== "box" || !signedOut}>
           ${

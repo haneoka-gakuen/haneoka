@@ -426,32 +426,27 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                 }
               </button>
               <span class="tb-slot__tools">
-                <button
-                  class=${`chip tb-slot__leader${leader ? " is-selected" : ""}`}
-                  type="button"
-                  aria-pressed=${String(leader)}
-                  ?disabled=${member === null}
-                  @click=${() => {
+                ${iconButton({
+                  icon: leader ? "star" : "star_outline",
+                  label: host.t("leader", "Leader"),
+                  toggle: true,
+                  pressed: leader,
+                  disabled: member === null,
+                  className: "tb-slot__leader",
+                  onClick: () => {
                     host.manual = { ...host.manual, leader: slot };
                     host.manualResults = null;
                     host.requestUpdate();
-                  }}
-                >
-                  ${icon(leader ? "star" : "star_outline", 18)}<span class="chip__label">${host.t("leader", "Leader")}</span>
-                </button>
-                ${
-                  !comparison
-                    ? html`<button
-                        class="button button--text button--small tb-slot__suggest"
-                        type="button"
-                        title=${host.t("suggestSlot", "Best card for this slot")}
-                        ?disabled=${host.running || !manualReady(host) || suggesting >= 0 || !host.manualGoal().songs.length}
-                        @click=${() => void suggest(host, slot)}
-                      >
-                        ${icon("auto_fix_high", 18)}<span>${host.t("suggestShort", "Suggest")}</span>
-                      </button>`
-                    : nothing
-                }
+                  },
+                })}
+                ${!comparison ? iconButton({
+                  icon: "auto_fix_high",
+                  label: host.t("suggestSlot", "Best card for this slot"),
+                  disabled: host.running || !manualReady(host) || suggesting >= 0 || !host.manualGoal().songs.length,
+                  className: "tb-slot__suggest",
+                  onClick: () => void suggest(host, slot),
+                }) : nothing}
+              </span>
             </li>
           `;
         })}

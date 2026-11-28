@@ -960,31 +960,13 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           ? html`
               <section class="surface stack">
                 ${sectionHeading({ icon: "flag", label: host.t("goal", "Goal") })}
-                ${host.tab === "build" || host.classicLayout ? html`<div
-                  class="cluster tb-goals"
-                  role="radiogroup"
-                  aria-label=${host.t("goal", "Goal")}
-                  @keydown=${rovingKeydown(
-                    goals.map(({ id }) => id as GoalKind),
-                    s.goal,
-                    selectGoal,
-                  )}
-                >
-                  ${goals.map(
-                    ({ id, icon: name }) => html`
-                      <button
-                        class="chip"
-                        type="button"
-                        role="radio"
-                        aria-checked=${String(s.goal === id)}
-                        tabindex=${s.goal === id ? "0" : "-1"}
-                        @click=${() => selectGoal(id)}
-                      >
-                        ${icon(s.goal === id ? "check" : name, 18)}<span class="chip__label">${goalText(host, id)}</span>
-                      </button>
-                    `,
-                  )}
-                </div>` : nothing}
+                ${host.tab === "build" || host.classicLayout ? segmented({
+                  label: host.t("goal", "Goal"),
+                  value: s.goal === "gekiso" && !host.classicLayout ? "score" : s.goal,
+                  grow: true,
+                  options: goals.map(({ id }) => ({ value: id as GoalKind, label: goalText(host, id) })),
+                  onSelect: (goal) => selectGoal(goal as GoalKind),
+                }) : nothing}
                 ${
                   s.goal === "score" || s.goal === "gekiso"
                     ? html`
@@ -1053,6 +1035,23 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           : nothing
       }
       ${
+        needsSongs
+          ? html`
+              <section class="surface stack">
+                ${sectionHeading({ icon: "library_music", label: challenge ? host.t("planChallengeSongs", "Challenge songs") : s.goal === "plan" ? host.t("planNormalSongs", "Normal-live songs") : host.t("songs", "Songs"), count: s.songs.length || undefined })}
+                ${songList(host, s.goal === "power" ? s.songs : host.settings.songs, (songs) => set({ songs }),
+                  s.goal === "power", allowedSongIds, "tb-songs", undefined, {
+                    poolAction: challenge && !s.manualEventEnabled
+                      ? useChallengeSongsButton(host, challengeSongs, (songs) => set({ songs: s.goal === "power" ? songs.slice(0, 1) : songs }), s.goal === "power")
+                      : nothing,
+                  })}
+                ${multiSongControl(host)}
+              ${songRulesControl(host)}
+              </section>
+            `
+          : nothing
+      }
+      ${
         host.tab === "build" && s.goal !== "plan"
           ? html`
               <section class="surface stack">
@@ -1110,23 +1109,6 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           : nothing
       }
       ${renderCandidates(host)}
-      ${
-        needsSongs
-          ? html`
-              <section class="surface stack">
-                ${sectionHeading({ icon: "library_music", label: challenge ? host.t("planChallengeSongs", "Challenge songs") : s.goal === "plan" ? host.t("planNormalSongs", "Normal-live songs") : host.t("songs", "Songs"), count: s.songs.length || undefined })}
-                ${songList(host, s.goal === "power" ? s.songs : host.settings.songs, (songs) => set({ songs }),
-                  s.goal === "power", allowedSongIds, "tb-songs", undefined, {
-                    poolAction: challenge && !s.manualEventEnabled
-                      ? useChallengeSongsButton(host, challengeSongs, (songs) => set({ songs: s.goal === "power" ? songs.slice(0, 1) : songs }), s.goal === "power")
-                      : nothing,
-                  })}
-                ${multiSongControl(host)}
-              ${songRulesControl(host)}
-              </section>
-            `
-          : nothing
-      }
     `,
     renderBuildRun(host),
     renderResults(host),
