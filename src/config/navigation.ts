@@ -80,6 +80,7 @@ export const INFORMATION_DESTINATIONS = [
   { route: "/terms", icon: "description", label: "legal.terms.title" },
   { route: "/privacy", icon: "privacy_tip", label: "legal.privacy.title" },
   { route: "/changelog", icon: "history", label: "navigation.changelog" },
+  { route: "/catalog/versions", icon: "update", label: "catalog.versions.title" },
 ] as const;
 
 export const PRIMARY_DESTINATIONS: PrimaryDestination[] = [
@@ -116,7 +117,6 @@ export const PRIMARY_DESTINATIONS: PrimaryDestination[] = [
       "/catalog/live2d",
       "/catalog/spine",
       "/catalog/assets",
-      "/catalog/versions",
       "/catalog/help",
     ],
     exclude: ["/tools/song-puzzle"],
@@ -195,7 +195,6 @@ const sections: NavSection[] = [
       { route: "/catalog/live2d", icon: "animation", label: "navigation.live2d" },
       { route: "/catalog/spine", icon: "accessibility_new", label: "navigation.spine" },
       { route: "/catalog/assets", icon: "folder_open", label: "navigation.assets" },
-      { route: "/catalog/versions", icon: "update", label: "catalog.versions.title" },
       { route: "/catalog/help", icon: "help", label: "navigation.help" },
       { route: "/team-builder", icon: "groups", label: "tools.teamBuilder.title" },
       { route: "/song-progress", icon: "check_circle", label: "catalog.songProgress.title" },
