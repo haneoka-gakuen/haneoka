@@ -1839,7 +1839,8 @@
       "speaker": "Speaker",
       "mode": "Match",
       "matched": "Matched text",
-      "loading": "Searching"
+      "loading": "Searching",
+      "idle": "Every story line"
     },
     "share": {
       "exportVideo": "Export entrance video",

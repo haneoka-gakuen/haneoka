@@ -1,6 +1,8 @@
 import { contentRequestUrl } from "../../lib/content-request";
 import { publicMediaAddress, publicMediaPath } from "../../lib/document-address";
 import { localizedImageCandidates } from "../../lib/localized-image";
+import { knownImageSize } from "../../lib/image-dimensions";
+import { sizedCandidates } from "../../lib/image-rendition";
 import { createLoadingIndicator } from "./loading-indicator";
 
 /**
@@ -95,6 +97,25 @@ function sourceMatches(image: HTMLImageElement, expected: string) {
   }
 }
 
+/** CSS width the source must cover in this box: a covering crop of a wider image needs more than the box width. */
+export function drawnWidth(image: HTMLImageElement, source: string): number {
+  // An offscreen card can skip layout (content-visibility); its nearest laid-out ancestor bounds the image.
+  let frame = image.getBoundingClientRect();
+  for (let element = image.parentElement; !frame.width && element; element = element.parentElement)
+    frame = element.getBoundingClientRect();
+  const width = frame.width || Number(image.getAttribute("width")) || 0;
+  const height = (frame.width && frame.height) || Number(image.getAttribute("height")) || 0;
+  if (!width) return 0;
+  const size = knownImageSize(source);
+  if (!size || !height || getComputedStyle(image).objectFit !== "cover") return width;
+  return Math.max(width, (height * size.width) / size.height);
+}
+
+/** Renditions first, sized to the box; originals stay as the last resort. */
+function withRenditions(image: HTMLImageElement, candidates: readonly string[]): string[] {
+  return sizedCandidates(candidates, drawnWidth(image, candidates[0] ?? ""));
+}
+
 export class LazyImages {
   private observer?: IntersectionObserver;
   private candidates: (source: string) => readonly string[];
@@ -187,13 +208,13 @@ export class LazyImages {
       const value = JSON.parse(image.dataset.fallbacks || "[]");
       if (Array.isArray(value)) fallbacks = value.filter((entry): entry is string => typeof entry === "string");
     } catch {}
-    const candidates = [
+    const candidates = withRenditions(image, [
       ...this.candidates(source),
       ...fallbacks,
       ...(image.dataset.fallback ? [image.dataset.fallback] : []),
     ]
       .map((value) => (typeof value === "string" ? publicMediaAddress(value.trim()) : ""))
-      .filter((value, index, values) => value && values.indexOf(value) === index);
+      .filter((value, index, values) => value && values.indexOf(value) === index));
     image.classList.remove("is-loaded", "is-error");
     this.observed.delete(image);
     image.removeAttribute("data-candidates");
@@ -318,6 +339,8 @@ export function nextImageCandidate(event: Event) {
     const candidate = candidates[next]!;
     const source = publicMediaPath(candidate) ?? contentRequestUrl(candidate);
     if (request) request.source = source;
+    // A prerendered srcset would keep winning over the next candidate.
+    image.removeAttribute("srcset");
     image.src = source;
     return;
   }

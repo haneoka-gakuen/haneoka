@@ -1,4 +1,5 @@
 import { returnLink, rememberReturnLink } from "../lib/document-url";
+import { sizedCandidates } from "../lib/image-rendition";
 import { decodePageData, pageDataViewCurrent, readPageData, waitForPageData } from "../lib/page-data";
 import { communityVisible } from "../lib/site-community";
 import { SPOILER_CONTENT_EVENT } from "../lib/spoiler-content";
@@ -1285,7 +1286,7 @@ export class HomeDashboard extends LitElement {
     const slide = looping ? (position - 1 + banners.length) % banners.length : 0;
     const slideBody = (banner: Banner, index: number) => {
       const countdown = banner.endAt ? this.countdown(banner.endAt, true) : nothing;
-      const candidates = localeTaggedCandidates(banner.image, this.locale);
+      const candidates = sizedCandidates(localeTaggedCandidates(banner.image, this.locale), 960);
       const body = html`
         <img
           src=${candidates[0] || banner.image}
@@ -2128,7 +2129,7 @@ export class HomeDashboard extends LitElement {
       : card && cardArt
         ? localizedText(card.prefix || card.cardName, this.locale)
         : featured?.name || "";
-    const artCandidates = localeTaggedCandidates(art, this.locale);
+    const artCandidates = sizedCandidates(localeTaggedCandidates(art, this.locale), 640);
     const artContent = art
       ? html`
           <img

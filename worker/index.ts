@@ -3,6 +3,7 @@
 // Output: 静态／API 响应、后台任务及队列处理。
 // Pos: [Map](L2.md)；Cloudflare 生产请求和任务组合根。
 // Effects/Dependencies: HTML 更新基准与 ASSETS 发布绑定；连接 D1、R2、缓存、认证、外部服务与队列／容器。
+import { handleImageRendition } from "./image-derivatives";
 import { rejectedResourceClient } from "./resource-clients";
 import { stripDocumentVersion } from "../src/lib/document-address.ts";
 import { serveMarkdownEntity } from "./markdown-documents";
@@ -4957,6 +4958,9 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   const legacyChart = legacyCommunityStoryRedirectTarget(url.pathname, url.search) ?? legacyCommunityChartRedirectTarget(url.pathname, url.search);
   if (legacyChart && (request.method === "GET" || request.method === "HEAD"))
     return new Response(null, { status: 308, headers: { Location: legacyChart, "Cache-Control": "public, max-age=86400" } });
+  const rendition = await handleImageRendition(request, env, ctx, (source, path) =>
+    path.startsWith("/public-media/") ? env.ASSETS.fetch(source) : handleReleaseMedia(env, ctx, source, path));
+  if (rendition) return rendition;
   const resourceImage = await handleResourceImage(request, env);
   if (resourceImage) return resourceImage;
   if ((request.method === "GET" || request.method === "HEAD") && /^\/(?:assets|runtime|objects)\//u.test(url.pathname)) {

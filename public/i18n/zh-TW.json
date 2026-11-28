@@ -1839,7 +1839,8 @@
       "speaker": "說話者",
       "mode": "比對方式",
       "matched": "相符台詞",
-      "loading": "正在搜尋"
+      "loading": "正在搜尋",
+      "idle": "全部劇情台詞"
     },
     "share": {
       "exportVideo": "匯出入場影片",

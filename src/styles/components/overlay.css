@@ -61,6 +61,8 @@
 /* Side sheet: docks against the trailing edge of the content pane. */
 .sheet--side {
   inset: var(--shell-overlay-inset);
+  /* The top app bar stays above every sheet; the sheet starts below it at every size. */
+  inset-block-start: var(--top-bar-height);
   inset-inline-start: auto;
   width: min(var(--sheet-width, 400px), calc(100% - 32px));
   border-radius: var(--shell-overlay-radius);

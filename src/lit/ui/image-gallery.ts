@@ -1,4 +1,5 @@
 import { LitElement, html, nothing, type PropertyValues } from "lit";
+import { isRendition, renditionOriginal, sizedCandidates } from "../../lib/image-rendition";
 import { backdropPress, isBackdropClick, modal } from "./modal";
 import { uiText } from "../shared/catalog";
 import { iconButton, rovingKeydown } from "./controls";
@@ -410,6 +411,8 @@ export class ImageGallery extends LitElement {
     this.dispatchEvent(new CustomEvent("image-change", { detail: this.active, bubbles: true, composed: true }));
   }
   private remember(image: HTMLImageElement, source: string) {
+    // A rendition's pixels are not the original's; the viewer and the original link load the source itself.
+    if (isRendition(new URL(image.currentSrc || image.src, location.href).pathname)) return;
     if (image.naturalWidth)
       this.dimensions.set(source, {
         src: image.currentSrc || image.src,
@@ -495,10 +498,14 @@ export class ImageGallery extends LitElement {
           ></image>
         </svg>
       `;
+    const candidates = sizedCandidates(
+      [source, ...(entry.candidates || [entry.source])].map(publicMediaAddress),
+      thumbnail ? 160 : 960,
+    );
     return html`
       <img
-        src=${publicMediaAddress(source)}
-        data-candidates=${JSON.stringify((entry.candidates || [entry.source]).map(publicMediaAddress))}
+        src=${candidates[0]}
+        data-candidates=${JSON.stringify(candidates)}
         data-candidate-index="0"
         alt=${thumbnail ? "" : entry.label}
         decoding="async"
@@ -663,7 +670,7 @@ export class ImageGallery extends LitElement {
           ${this.images.length > 1 ? iconButton({ icon: "chevron_right", label: uiText(this.locale, "media.images.actions.nextImage"), disabled: index === this.images.length - 1, onClick: () => this.select(index + 1) }) : nothing}
           <a
             class="icon-button"
-            href=${publicMediaAddress(this.dimensions.get(active.source)?.src || candidates[0] || active.source)}
+            href=${publicMediaAddress(this.dimensions.get(active.source)?.src || renditionOriginal(candidates[0] || active.source))}
             target="_blank"
             rel="noopener"
             aria-label=${uiText(this.locale, "media.images.actions.originalImage")}

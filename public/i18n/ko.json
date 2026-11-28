@@ -1839,7 +1839,8 @@
       "speaker": "화자",
       "mode": "검색 방식",
       "matched": "일치한 대사",
-      "loading": "검색 중"
+      "loading": "검색 중",
+      "idle": "모든 스토리 대사"
     },
     "share": {
       "exportVideo": "등장 영상 저장",

@@ -612,7 +612,7 @@ export class EventTracker extends LitElement {
     const totalReadable = event.totalRankingEnabled &&
       ["collecting", "finalizing", "archived"].includes(event.totalRankingStatus || "");
     const { startAtMs, endAtMs } = event;
-    const canPlanPace = startAtMs !== null && endAtMs !== null && endAtMs > startAtMs;
+    const canPlanPace = startAtMs !== null && endAtMs !== null && endAtMs > startAtMs && this.now < endAtMs;
     const hasHistory = event.totalRankingEnabled || event.pointRankingEnabled || event.challenges.some((row) => row.enabled);
     const boards: RankingView[] = [
       ...(event.totalRankingEnabled ? ["total" as const] : []),
@@ -853,7 +853,7 @@ export class EventTracker extends LitElement {
                 .endAtMs=${endAtMs}
                 .initialBoard=${this.historyDefault}
                 .boards=${this.historyBoards(event)}
-                .planEnabled=${canPlanPace && this.now < endAtMs}
+                .planEnabled=${canPlanPace}
                 .onPlan=${async (value: string) => {
                   this.selectRanking("pace");
                   await this.updateComplete;

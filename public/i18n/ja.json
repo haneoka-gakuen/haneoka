@@ -1839,7 +1839,8 @@
       "speaker": "話者",
       "mode": "検索方法",
       "matched": "一致したセリフ",
-      "loading": "検索中"
+      "loading": "検索中",
+      "idle": "すべてのストーリーのセリフ"
     },
     "share": {
       "exportVideo": "登場動画を保存",

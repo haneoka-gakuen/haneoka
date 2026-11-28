@@ -659,7 +659,7 @@ export class GachaHistory extends LitElement {
         }
         ${renderBrowse({
           kind: "gacha-history",
-          count: { value: filtered.length, label: this.t("batches", { count: filtered.length }) },
+          count: { value: filtered.length, label: "" },
           controls: html`
             ${iconButton({ label: this.t("readHelp"), icon: "help", onClick: () => this.openReadHelp() })}
             ${iconButton({ label: this.t("exportImage"), icon: "image", disabled: !report || this.exportingImage, onClick: () => report && void this.exportImage(report) })}
@@ -802,7 +802,7 @@ export class GachaHistory extends LitElement {
     return html`
       <section class="gacha-hero surface stack" aria-label=${this.t("account")}>
         <div class="gacha-hero__account">
-          ${!this.scopedGameAccount || this.accounts.length > 1 ? html`<button class="button button--tonal gacha-account-button" type="button"
+          ${this.accounts.length && (!this.scopedGameAccount || this.accounts.length > 1) ? html`<button class="button button--tonal gacha-account-button" type="button"
             aria-label=${[this.t("savedSource"), account?.serverLabel, account?.label].filter(Boolean).join(" / ")} ?disabled=${!this.accounts.length || this.busy} @click=${() => this.openAccountPicker()}>
             ${icon("history", 24)}<span>${account ? [account.serverLabel, account.label].filter(Boolean).join(" / ") : this.t("savedSource")}</span>${icon("swap_horiz", 20)}
           </button>` : nothing}
@@ -884,7 +884,7 @@ export class GachaHistory extends LitElement {
               `
             : nothing
         }
-        <p class="gacha-hero__status" role="status" aria-live="polite">
+        <p class=${`gacha-hero__status${status || (this.canRetryCatalog && this.catalogError) ? "" : " gacha-hero__status--idle"}`} role="status" aria-live="polite">
           ${status}
           ${
             this.canRetryCatalog && this.catalogError && !this.catalogLoading

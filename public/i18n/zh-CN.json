@@ -1839,7 +1839,8 @@
       "speaker": "说话人",
       "mode": "匹配方式",
       "matched": "匹配台词",
-      "loading": "正在搜索"
+      "loading": "正在搜索",
+      "idle": "全部剧情台词"
     },
     "share": {
       "exportVideo": "导出入场视频",
