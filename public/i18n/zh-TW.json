@@ -1832,7 +1832,8 @@
       "loading": "正在讀取版本",
       "listError": "無法讀取版本紀錄",
       "empty": "尚無版本",
-      "current": "目前"
+      "current": "目前",
+      "client": "用戶端"
     }
   },
   "story": {

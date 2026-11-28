@@ -15,6 +15,8 @@ interface ReleaseSummary {
   releaseId: string;
   sourceId: string;
   publishedAt: string;
+  resourceVersion?: string;
+  clientVersionCode?: string;
 }
 interface ReleaseChanges {
   releaseId: string;
@@ -118,9 +120,10 @@ export class ReleaseHistory extends LitElement {
     return `${new Intl.NumberFormat(this.locale, { maximumFractionDigits: index ? 1 : 0 }).format(value / 1024 ** index)} ${units[index]}`;
   }
 
-  /** The source identity's leading version token, such as `v10070`. */
+  /** The upstream resource version; sources read before it was recorded fall back to the client version code. */
   private version(release: ReleaseSummary) {
-    return /^v\d+/u.exec(release.sourceId)?.[0] ?? release.releaseId.slice(2, 10);
+    return release.resourceVersion
+      ?? (release.clientVersionCode ? `${this.t("client", "Client")} ${release.clientVersionCode}` : release.releaseId.slice(2, 10));
   }
 
   private assetHref(path: string) {
@@ -183,8 +186,8 @@ export class ReleaseHistory extends LitElement {
         className: "release-history__release",
         expanded: this.open.has(release.releaseId),
         onExpandedChange: (open) => this.toggle(release.releaseId, open),
-        label: html`<span class="tabular">${formatDate(this.locale, release.publishedAt, { time: true })}</span>`,
-        supportingText: html`<span class="tabular">${this.version(release)}</span>`,
+        label: html`<span class="tabular">${this.version(release)}</span>`,
+        supportingText: html`<span class="tabular">${formatDate(this.locale, release.publishedAt, { time: true })}</span>`,
         metadata: release.releaseId === this.current
           ? html`<span class="chip chip--static chip--tonal"><span class="chip__label">${this.t("current", "Current")}</span></span>` : nothing,
         content: this.open.has(release.releaseId) ? this.renderChanges(release.releaseId) : nothing,

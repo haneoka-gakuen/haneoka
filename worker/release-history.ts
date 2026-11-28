@@ -2,7 +2,7 @@
 // Input: `/api/v1/release-history/{jp|intl}` and `/api/v1/release-history/{jp|intl}/{releaseId}` requests, the server's R2 release tree.
 // Output: Published releases newest first, and each release's file changes against the release before it.
 // Pos: [Map](L2.md); public resource version log.
-// Effects/Dependencies: Lists and reads ASSET_BUCKET release identities and the 256 fnv1a32 index shards of each compared release; keeps the release list and each comparison under `derived/release-history/v1/`, which never change once written.
+// Effects/Dependencies: Lists and reads ASSET_BUCKET release identities, the opening bytes of each source manifest for its upstream catalogue version, and the 256 fnv1a32 index shards of each compared release; keeps the release list and each comparison under `derived/release-history/v1/`, which never change once written.
 const PREFIX = "derived/release-history/v1";
 const SHARDS = 256;
 const ALGORITHM = "fnv1a32-mod-256";
@@ -21,6 +21,10 @@ export interface ReleaseSummary {
   releaseId: string;
   sourceId: string;
   publishedAt: string;
+  /** The upstream resource catalogue version the source was built from, such as `6.4.0-24`. */
+  resourceVersion?: string;
+  /** The game client's version code, from the source identity. */
+  clientVersionCode?: string;
 }
 interface Index {
   releases: ReleaseSummary[];
@@ -52,7 +56,7 @@ async function readJson<T>(env: Env, key: string): Promise<T | null> {
 
 /** Every release directory, with its identity's upload time; new ones are read once and remembered. */
 async function releases(env: Env, server: Server): Promise<ReleaseSummary[]> {
-  const indexKey = `${PREFIX}/${server.slug}/releases.json`;
+  const indexKey = `${PREFIX}/${server.slug}/releases-v2.json`;
   const known = (await readJson<Index>(env, indexKey))?.releases ?? [];
   const seen = new Set(known.map((release) => release.releaseId));
   const root = `${server.resourcePrefix}/releases/`;
@@ -72,10 +76,15 @@ async function releases(env: Env, server: Server): Promise<ReleaseSummary[]> {
     const object = await env.ASSET_BUCKET.get(`${root}${releaseId}/release-identity.json`);
     if (!object) return null;
     const identity = (await object.json()) as { sourceId?: unknown };
+    const sourceId = typeof identity.sourceId === "string" ? identity.sourceId : "";
+    const resourceVersion = sourceId ? await upstreamVersion(env, server, sourceId) : undefined;
+    const clientVersionCode = /^v(\d+)-/u.exec(sourceId)?.[1];
     return {
       releaseId,
-      sourceId: typeof identity.sourceId === "string" ? identity.sourceId : "",
+      sourceId,
       publishedAt: object.uploaded.toISOString(),
+      ...(resourceVersion ? { resourceVersion } : {}),
+      ...(clientVersionCode ? { clientVersionCode } : {}),
     } satisfies ReleaseSummary;
   }))).filter((release): release is ReleaseSummary => release !== null);
   const all = [...known, ...added].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
@@ -83,6 +92,21 @@ async function releases(env: Env, server: Server): Promise<ReleaseSummary[]> {
     httpMetadata: { contentType: "application/json" },
   });
   return all;
+}
+
+/**
+ * The source manifest is large, but its keys are sorted and `catalog` comes
+ * first, so the upstream catalogue version is within its opening bytes.
+ */
+async function upstreamVersion(env: Env, server: Server, sourceId: string): Promise<string | undefined> {
+  const object = await env.ASSET_BUCKET.get(`${server.resourcePrefix}/sources/${sourceId}/source.json`, {
+    range: { offset: 0, length: 16384 },
+  });
+  if (!object) return undefined;
+  const head = await object.text();
+  const catalog = head.indexOf('"catalog"');
+  if (catalog < 0) return undefined;
+  return /"server"\s*:\s*\{[^{}]*?"version"\s*:\s*"([^"]{1,64})"/u.exec(head.slice(catalog))?.[1];
 }
 
 async function shard(env: Env, server: Server, releaseId: string, name: string): Promise<Entries> {

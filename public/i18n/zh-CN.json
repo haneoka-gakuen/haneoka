@@ -1832,7 +1832,8 @@
       "loading": "正在读取版本",
       "listError": "无法读取版本记录",
       "empty": "暂无版本",
-      "current": "当前"
+      "current": "当前",
+      "client": "客户端"
     }
   },
   "story": {

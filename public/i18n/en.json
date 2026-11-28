@@ -1832,7 +1832,8 @@
       "loading": "Loading versions",
       "listError": "Versions unavailable",
       "empty": "No versions yet",
-      "current": "Current"
+      "current": "Current",
+      "client": "Client"
     }
   },
   "story": {
