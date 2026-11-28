@@ -1,4 +1,3 @@
-import { calcNativeNoteScore, nativeLuckFactorPercent, type NativeNoteScoreInput } from "../score.ts";
 import { resolveGekisoRankingBonus, type GekisoResolved, type GekisoRules } from "./gekiso-mission-luck.ts";
 
 export interface GekisoLuckLiveScoreSample {
@@ -45,17 +44,6 @@ const fail = <T>(code: string): GekisoResolved<T> => ({ value: null,
   gaps: [{ code, source: "joint native Luck/Live score schedule" }] });
 const frameEnd = (timeMs: number) => Math.ceil(Math.fround(Math.fround(timeMs) / Math.fround(40))) * 40;
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
-
-export function createGekisoLuckLiveScoreSample(
-  timeMs: number, input: Omit<NativeNoteScoreInput, "luckFactorPercent">, rules: GekisoRules,
-): GekisoResolved<GekisoLuckLiveScoreSample> {
-  if (!int(timeMs)) return fail("gekiso-luck-live-note-time-unresolved");
-  try {
-    return { value: { timeMs, idleScore: calcNativeNoteScore({ ...input, luckFactorPercent: 100 }),
-      rushScore: calcNativeNoteScore({ ...input,
-        luckFactorPercent: nativeLuckFactorPercent(rules.luckRushScoreBonusPercent) }) }, gaps: [] };
-  } catch { return fail("gekiso-luck-live-note-input-unresolved"); }
-}
 
 export function prepareGekisoLuckLiveScore(
   rules: GekisoRules, plan: GekisoLuckLiveScorePlan, frameTimes: readonly number[],

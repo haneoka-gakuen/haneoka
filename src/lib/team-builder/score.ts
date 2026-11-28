@@ -81,10 +81,6 @@ export function nativeDifficultyFactor(playLevel: number): number {
   if (!Number.isSafeInteger(playLevel)) throw new RangeError("play-level");
   return f(1 + mul(playLevel - 5, f(0.005)));
 }
-/** SkillEffectUpdater expires when elapsed > durationSeconds*1000 + extensionMs. */
-export function isSkillActive(timeMs: number, startMs: number, seconds: number, extensionMs: number): boolean {
-  return timeMs >= startMs && timeMs - startMs <= f(mul(seconds, 1000) + f(extensionMs));
-}
 export function unavailableMetric(code: string, source: string): MetricValue {
   return { value: null, status: "unavailable", assumptions: [], gaps: [{ code, source }] };
 }

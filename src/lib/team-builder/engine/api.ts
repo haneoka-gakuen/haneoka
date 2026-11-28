@@ -5,7 +5,7 @@
 // Effects/Dependencies: 调用注入的谱面加载与搜索逻辑；实际 I/O 取决于读取器和调用环境。
 /** Serializable engine requests and their evaluation. Pure: charts come from an injected loader. */
 import { battleRank, compileChart, scoreRank, type ChartSource, type CompiledChart } from "./chart";
-import { AP, ORDERS, isAllPerfect, playJudgements, prepareLive, skipScore, type PlayModel, type PreparedLive } from "./live";
+import { AP, ORDERS, prepareLive, skipScore, type PlayModel, type PreparedLive } from "./live";
 import type { EngineMaster, EventEffectRow } from "./master";
 import { plannerMaster } from "../planner-data";
 import type { PlayerInput } from "./box";
@@ -26,7 +26,6 @@ import {
 import { memberEventPercent, snapEventPercent, teamPower, type MemberState, type MusicView, type PlayerState, type SnapState } from "./power";
 import { resolveBox, type MemberInput, type SnapInput, type UnknownPolicy } from "./box";
 import { searchTeams, type Constraints, type ObjectiveAdapter, type SearchOutput, type SearchHit, type Team } from "./search";
-import { resolveSlotSkill, windowMs } from "./skills";
 import { fullOrdersGekiso, gekisoChart, type GekisoChart } from "./gekiso";
 import { performer } from "./full/deck";
 import { gekisoSearch } from "./gekiso-objective";
@@ -315,6 +314,8 @@ export interface EngineHit {
     otherMean?: number;
     /** Exact order sums used by the solo trial; mean includes CP conversion when requested. */
     rewardSum?: number; comparisonSum?: number; orders?: number; directMean?: number; convertedMean?: number;
+    /** Per score rank: the primary reward, the other reward and challenge points of one play at that rank. */
+    rankPayouts?: Record<string, [number, number, number]>;
   } | null;
   potential: { value: number; area: number } | null;
 }
@@ -1130,40 +1131,6 @@ export interface OrderTiming {
   optimal: number;
   advanceMs: number;
   windows: TimingWindow[];
-}
-export async function explainTeam(
-  master: EngineMaster,
-  charts: ChartCache,
-  request: { members: MemberInput[]; snaps: SnapInput[]; unknownPolicy: UnknownPolicy; team: TeamSpec; song: SongRef; eventOrder: string[]; play: PlayModel },
-): Promise<Timeline> {
-  if (request.play.frameRate && request.play.frameRate !== 60) throw new Error("frame-rate-native-required");
-  const box = resolveBox(master, request.members, request.snaps, request.unknownPolicy);
-  const chart = await charts.chart(request.song);
-  const density = new Array<number>(Math.ceil((chart.lastNoteMs + 1000) / 500)).fill(0);
-  for (const time of chart.times) density[Math.floor(time / 500)]!++;
-  const windows: Timeline["windows"] = [];
-  request.eventOrder.forEach((key, event) => {
-    const member = box.members.find((item) => item.key === key);
-    if (!member || event >= chart.skillTimes.length) return;
-    const index = request.team.members.indexOf(key);
-    const snapKey = request.team.snaps[index] ?? null;
-    const snap = snapKey ? (box.snaps.find((item) => item.key === snapKey) ?? null) : null;
-    const skill = resolveSlotSkill(master, member, snap);
-    const start = chart.skillTimes[event]!;
-    let percent = 0,
-      perfect = 0,
-      length = 0;
-    for (const effect of skill.effects) {
-      if (effect.gate.kind === "life-at-least" && (master.live.lifeBase >= effect.gate.value) !== effect.gate.positive && isAllPerfect(request.play)) continue;
-      if (effect.type === 2000) percent += effect.delta / 1000;
-      else perfect += effect.delta / 1000;
-      length = Math.max(length, windowMs(effect.seconds, skill.extensionMs));
-    }
-    windows.push({ member: key, event, startMs: start, endMs: start + length, percent, perfectPercent: perfect, extensionMs: skill.extensionMs });
-  });
-  void playJudgements;
-  void AP;
-  return { durationMs: chart.lastNoteMs + 1000, density, fever: [...chart.feverMs], windows, score: 0 };
 }
 
 async function runPlan(

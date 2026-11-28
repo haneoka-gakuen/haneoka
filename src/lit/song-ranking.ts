@@ -52,7 +52,7 @@ export interface RankingCache {
   data: GameRankingDto;
   rows: RankingEntry[];
   snapshotId?: string;
-  provider?: "official" | "moenotes";
+  provider?: "official";
   storedAt: number;
   reportedAt: number;
   stale: boolean;

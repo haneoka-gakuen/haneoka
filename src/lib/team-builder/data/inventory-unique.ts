@@ -80,10 +80,3 @@ export class InventoryUniquenessError extends Error {
     if (local !== undefined) this.local = local;
   }
 }
-export class InventoryCardMergeConflictError extends Error {
-  readonly conflicts: { key: string; kind: InventoryKind; cardId: number; cloud: Entry; draft: Entry }[];
-  constructor(conflicts: { key: string; kind: InventoryKind; cardId: number; cloud: Entry; draft: Entry }[]) {
-    super("Inventory card merge needs a choice");
-    this.conflicts = conflicts;
-  }
-}

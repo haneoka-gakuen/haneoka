@@ -243,16 +243,6 @@ async function runManualTeam(request: ManualTeamChartRequest, controls: ManualTe
     !candidate.metrics[objective].gaps.length) && !gaps.length ? "complete" : "unavailable", gaps);
 }
 
-/** Fixed choices are never offered to an optimizer or changed by this module. */
-export function evaluateManualTeamChart(request: ManualTeamChartRequest, controls: ManualTeamChartControls = {}) {
-  return runManualTeam(structuredClone(request), controls);
-}
-/** Pure worker-local entry for an already loaded same-pin canonical chart. */
-export function evaluatePreparedManualTeamChart(request: ManualTeamChartRequest, pinned: PinnedManualTeamSong,
-  controls: ManualTeamChartControls = {}) {
-  return runManualTeam(structuredClone(request), controls, pinned);
-}
-
 export interface ManualTeamControls extends Omit<ManualTeamChartControls, "progress"> {
   progress?: (progress: ManualTeamProgress) => void;
 }
@@ -314,8 +304,4 @@ async function runManualCharts(request: ManualTeamPreparationInput, controls: Ma
  */
 export function evaluateManualTeam(request: ManualTeamPreparationInput, controls: ManualTeamControls = {}) {
   return runManualCharts(request, controls);
-}
-export function evaluatePreparedManualTeam(request: ManualTeamPreparationInput,
-  pinned: readonly PinnedManualTeamSong[], controls: ManualTeamControls = {}) {
-  return runManualCharts(request, controls, pinned);
 }

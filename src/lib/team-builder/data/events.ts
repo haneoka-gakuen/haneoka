@@ -13,47 +13,6 @@ export interface EventBonusRule {
   perRank: { rank: number; basisPoints: number | null }[];
   sourceTable: string;
 }
-export interface EventBonusSubject {
-  resourceType: 2 | 3;
-  cardId: number;
-  characterId: number | null;
-  bandId: number | null;
-  attribute: number | null;
-  tagIds: number[] | null;
-  rank: number | null;
-}
-/** Null preserves an unknown match/value; this is a table join, not an event payout formula. */
-export function eventBonusBasisPoints(rules: readonly EventBonusRule[], subject: EventBonusSubject): number | null {
-  let total = 0;
-  for (const rule of rules) {
-    if (rule.resourceTypeConstraint !== 2 && rule.resourceTypeConstraint !== 3) return null;
-    if (rule.resourceTypeConstraint !== subject.resourceType) continue;
-    const card = subject.resourceType === 2 ? rule.memberCardId : rule.supportCardId;
-    if (card && card !== subject.cardId) continue;
-    const checks: [[number, number | null], [number, number | null], [number, number | null]] = [
-      [rule.characterId, subject.characterId],
-      [rule.bandId, subject.bandId],
-      [rule.attribute, subject.attribute],
-    ];
-    let mismatch = false,
-      unknown = false;
-    for (const [required, actual] of checks)
-      if (required) {
-        if (actual === null) unknown = true;
-        else if (required !== actual) mismatch = true;
-      }
-    if (rule.tagId) {
-      if (subject.tagIds === null) unknown = true;
-      else if (!subject.tagIds.includes(rule.tagId)) mismatch = true;
-    }
-    if (mismatch) continue;
-    if (unknown || subject.rank === null) return null;
-    const value = rule.perRank.find((row) => row.rank === subject.rank)?.basisPoints;
-    if (value === null || value === undefined) return null;
-    total += value;
-  }
-  return total;
-}
 /** Detail support tables retain their native groups; challenge never becomes live reward. */
 export function projectEventDetail(row: DataRow): DataRow {
   const effects = Array.isArray(row.effects) ? (row.effects as DataRow[]) : [];

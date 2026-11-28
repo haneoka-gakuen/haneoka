@@ -18,6 +18,8 @@ import { parseResourceRoute, STORY_MODES } from "../lib/resource-route";
 import { contentSummary, pageContent } from "../server/page-content";
 import { publicationDate } from "../lib/content-publication";
 import { joinNatural, labelled, separator } from "../lib/natural-text";
+import { pageComments } from "../server/entity-comments";
+import { formatDate } from "../lib/date-format";
 interface Props {
   locale: Locale;
   title: string;
@@ -58,8 +60,21 @@ const isLocalizedRoute = canonicalRoute
 const publicRoute = canonicalRoute ?? (isLocalizedRoute ? localePath(route, locale) : route);
 const resource = parseResourceRoute(publicRoute);
 // The body is rendered first so the head describes exactly what the page shows.
-const body = await Astro.slots.render("default");
-const content = pageContent(body);
+const rendered = await Astro.slots.render("default");
+const content = pageContent(rendered);
+// The discussion as published at build time; the page's comment section loads the live thread.
+const comments = Astro.props.comments ?? (resource?.id ? await pageComments(publicRoute) : []);
+const escapeText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const commentsLabel = escapeText(t(locale, "community.page.comments", "Comments"));
+const discussion = comments.length
+  ? `<section class="sr-only" data-document-fallback data-comments aria-label="${commentsLabel}"><h2>${commentsLabel}</h2>${comments.map((comment) => {
+      const at = new Date(comment.createdAt).toISOString();
+      return `<article><p><strong>${escapeText(comment.author)}</strong> <time datetime="${at}">${escapeText(formatDate(locale, at))}</time></p>${
+        comment.text.split(/\n+/u).map((line) => `<p>${escapeText(line)}</p>`).join("")}</article>`;
+    }).join("")}</section>`
+  : "";
+const closing = rendered.lastIndexOf("</main>");
+const body = discussion && closing >= 0 ? `${rendered.slice(0, closing)}${discussion}${rendered.slice(closing)}` : rendered;
 const suppliedTitle = seoTitleValues?.[locale] ?? (titleKey ? t(locale, titleKey, title) : title);
 const rawParts = (typeof suppliedTitle === "string" ? [suppliedTitle] : suppliedTitle)
   .map((part) => part.split("\n")[0]!.trim()).filter(Boolean);
@@ -134,7 +149,7 @@ const structuredData = JSON.stringify(
       images: content.images,
       videos: [...(Astro.props.videos ?? []), ...content.videos],
       published: publicationDate(Astro.props.publication),
-      comments: Astro.props.comments,
+      comments: comments.length ? comments : undefined,
     }),
 ).replaceAll("<", "\\u003c");
 const i18nSeed = serializeI18nSeed(createServerI18nContext(locale, route).seed());
@@ -345,6 +360,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
       document.addEventListener("astro:page-load", () => document.querySelectorAll("[data-document-fallback]").forEach((node) => node.remove()));
       import { installI18nDom } from "../i18n/dom";
       import { installUiFonts } from "../lib/ui-fonts";
+      import { installSettingsDialog } from "../lib/settings-dialog-trigger";
       import { installUpdateCheck } from "../lib/update-check";
       import { installAppUpdateNotice } from "../lib/app-update-notice";
       import { installFullscreen } from "../lib/fullscreen";
@@ -363,6 +379,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
       installContentRequests();
       installContentVisibility();
       installUiFonts();
+      installSettingsDialog();
       installI18nDom();
       installUpdateCheck();
       installFullscreen();

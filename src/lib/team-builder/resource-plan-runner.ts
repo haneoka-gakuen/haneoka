@@ -1,8 +1,7 @@
 import { prepareResourcePlanStages, type ResourceStagePreparationControls } from "./solver/native-challenge-stage-adapter";
 import { resourcePlanInputIssues } from "./resource-plan-input";
 import { optimizeFixedResourcePlans, type ResourcePlannerControls } from "./resource-planner";
-import type { ResourcePlannerPreparationInput, ResourcePlannerResult, ResourcePlanningProgress,
-  ResourcePlannerRunContext } from "./resource-plan-contract";
+import type { ResourcePlannerPreparationInput, ResourcePlannerResult, ResourcePlanningProgress } from "./resource-plan-contract";
 
 export interface ResourcePlanningControls extends Omit<ResourcePlannerControls, "progress"> {
   progress?: (value: ResourcePlanningProgress) => void;
@@ -56,12 +55,4 @@ export async function prepareAndOptimizeResourcePlan(
     ...controls, now, progress: value => controls.progress?.(value),
   });
   return { ...result, elapsedMs: elapsed() };
-}
-
-export function resourcePlannerContextMatches(context: ResourcePlannerRunContext, request: ResourcePlannerPreparationInput) {
-  return (context.ownerId === null || (typeof context.ownerId === "string" && context.ownerId.length > 0)) &&
-    Number.isSafeInteger(context.inventoryRevision) && context.inventoryRevision >= 0 &&
-    context.server === request.data.identity.server && context.releaseId === request.data.identity.releaseId &&
-    !!context.sourceId && context.sourceId === request.data.identity.sourceId &&
-    request.inventory.server === context.server && request.inventory.releaseId === context.releaseId;
 }

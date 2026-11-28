@@ -578,7 +578,6 @@ export class TeamBuilder extends LitElement {
   classicLayout = false;
   private classicBuildTab: "build" | "live" = "build";
   private classicAutoTab: "build" | "live" = "build";
-  private roomTab: Tab = "live";
   private profileReturn?: Tab;
 
   private restoreRoute(params: URLSearchParams) {
@@ -1441,7 +1440,6 @@ export class TeamBuilder extends LitElement {
       this.classicBuildTab = tab;
       if (tab === "live" || this.buildMode === "automatic") this.classicAutoTab = tab;
     }
-    if (tab === "live" || tab === "song-comparison") this.roomTab = tab;
     this.tab = tab;
     if (sectionFor[previous] === "box" && tab === "build" && this.buildMode === "manual" && this.manualResults)
       this.autoEvaluated = this.manualContext();
@@ -2765,7 +2763,6 @@ export class TeamBuilder extends LitElement {
       ["live", this.t("nav.gekiso", "GEKISO LIVE")],
       ["challenge", this.t("nav.event", "Event")], ["box", this.t("nav.profile", "My profile")],
     ] as const;
-    const label = groups.find(([id]) => id === section)![1];
     const row = (items: readonly (readonly [Tab, string, TemplateResult?, number?])[], current: Tab, title: string,
       destination = (id: Tab) => id, main = false) => {
       const choose = (id: Tab, focusPanel = false) => this.setTab(destination(id), { focusPanel });

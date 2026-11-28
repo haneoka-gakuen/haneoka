@@ -1,6 +1,5 @@
 ---
 import { entityComments } from "../../server/entity-comments";
-import { formatDate } from "../../lib/date-format";
 import { t } from "../../i18n/messages";
 import Base from "../../layouts/Base.astro";
 import AppShell from "../AppShell.astro";
@@ -124,17 +123,6 @@ const entity = canonical
     <script is:inline type="application/json" id={pageDataId} set:html={serializePageData(payload)}></script>
     {chartPlayback && <script is:inline type="application/json" id={CHART_PLAYBACK_DATA_ELEMENT_ID} set:html={JSON.stringify(chartPlayback)}></script>}
     <catalog-screen config={screenConfig} data-prerendered data-page-data={pageDataId} set:html={body}></catalog-screen>
-    {comments.length > 0 && (
-      <section class="sr-only" data-document-fallback data-comments aria-label={t(locale, "community.page.comments", "Comments")}>
-        <h2>{t(locale, "community.page.comments", "Comments")}</h2>
-        {comments.map((comment) => (
-          <article>
-            <p><strong>{comment.author}</strong> <time datetime={new Date(comment.createdAt).toISOString()}>{formatDate(locale, new Date(comment.createdAt).toISOString())}</time></p>
-            {comment.text.split(/\n+/u).map((line) => <p>{line}</p>)}
-          </article>
-        ))}
-      </section>
-    )}
     {chartPage && (
       <section class="sr-only" aria-label={`${page.titles[locale]} ${t(locale, "navigation.chart", "Chart")}`}>
         <h2>{page.titles[locale]}</h2>

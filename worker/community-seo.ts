@@ -1,11 +1,16 @@
 // L3 — GEB
-// Input: A community post or chart document request, its shell HTML response and a guest reader of the public community API.
-// Output: The shell with the item's own title, description, structured data and readable text in `<main>`.
+// Input: A community post, chart, story or playlist document request, its shell HTML response and a guest reader of the public community API.
+// Output: The shell with the item's own title, description, structured data, readable text and public comments in `<main>`.
 // Pos: [Map](L2.md); makes client-rendered community documents describe themselves to search engines.
 // Effects/Dependencies: Reads the same public JSON a guest browser would; items a guest cannot read leave the shell unchanged.
+import { publicStoryUpdates } from "./community-stories";
+
 const LOCALE = "(ja|en|zh-TW|zh-CN|ko)";
 const POST = new RegExp(`^/${LOCALE}/community/posts/([0-9a-f-]{36})/?$`, "u");
 const CHART = new RegExp(`^/${LOCALE}/community/charts/([0-9a-f-]{36})/?$`, "u");
+const STORY = new RegExp(`^/${LOCALE}/community/stories/([0-9a-f-]{36})/?$`, "u");
+const PLAYLIST = new RegExp(`^/${LOCALE}/community/playlists/([0-9a-f-]{36})/?$`, "u");
+const COMMENTS = 50;
 
 type Json = Record<string, unknown>;
 type Reader = (path: string) => Promise<Json | null>;
@@ -18,7 +23,10 @@ interface Described {
   meta: string[];
   image?: string;
   structured: Json;
+  comments?: Comment[];
 }
+
+interface Comment { author: string; text: string; createdAt: number; likes: number }
 
 const escapeHtml = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -41,6 +49,90 @@ const localized = (names: unknown, locale: string) => {
   const record = names && typeof names === "object" ? (names as Json) : {};
   return string(record[locale]) || string(record.en) || string(record.ja);
 };
+
+/** The comments a guest sees first, as plain words. */
+const commentsOf = (value: Json | null): Comment[] =>
+  ((value?.comments as Json[] | undefined) ?? [])
+    .filter((comment) => !comment.moderationStatus || comment.moderationStatus === "allow")
+    .map((comment) => ({
+      author: string(comment.authorName),
+      text: plain(string(comment.body).replace(/\[sticker=[^\]]*\]([^[]*)\[\/sticker\]/gu, "$1")),
+      createdAt: Number(comment.createdAt) || 0,
+      likes: Number(comment.likeCount) || 0,
+    }))
+    .filter((comment) => comment.text)
+    .slice(0, COMMENTS);
+
+const structuredComments = (comments: Comment[] | undefined) => comments?.length
+  ? {
+      commentCount: comments.length,
+      comment: comments.map((comment) => ({
+        "@type": "Comment",
+        text: comment.text.slice(0, 2000),
+        ...(comment.author ? { author: { "@type": "Person", name: comment.author } } : {}),
+        ...(date(comment.createdAt) ? { dateCreated: date(comment.createdAt) } : {}),
+        ...(comment.likes ? { upvoteCount: comment.likes } : {}),
+      })),
+    }
+  : {};
+
+function describeStory(value: Json, locale: string, url: string): Described | null {
+  const story = value.story as Json | undefined;
+  if (!story || !story.publishedRevision || (story.visibility && story.visibility !== "public")) return null;
+  const name = string(story.title);
+  if (!name) return null;
+  const about = plain(string(story.summary));
+  const author = string(story.ownerName);
+  return {
+    name,
+    description: summary(about || author),
+    text: about ? about.split(/\n+/u).map((line) => line.trim()).filter(Boolean) : [],
+    meta: author ? [author] : [],
+    ...(string(story.coverUrl) ? { image: string(story.coverUrl) } : {}),
+    structured: {
+      "@type": "CreativeWork",
+      "@id": `${url}#story`,
+      url,
+      name,
+      genre: "Visual novel story",
+      inLanguage: locale,
+      ...(author ? { author: { "@type": "Person", name: author } } : {}),
+      ...(about ? { abstract: about } : {}),
+      ...(string(story.coverUrl) ? { image: string(story.coverUrl) } : {}),
+      ...(date(story.publishedAt) ? { datePublished: date(story.publishedAt) } : {}),
+      isPartOf: { "@id": "/#game" },
+    },
+  };
+}
+
+function describePlaylist(value: Json, locale: string, url: string): Described | null {
+  const playlist = value.playlist as Json | undefined;
+  if (!playlist || playlist.visibility !== "public") return null;
+  const name = string(playlist.title);
+  if (!name) return null;
+  const about = plain(string(playlist.description));
+  const author = string((playlist.owner as Json | undefined)?.name);
+  const tracks = ((playlist.tracks as Json[] | undefined) ?? []).filter((track) => string(track.musicId) && string(track.server));
+  return {
+    name,
+    description: summary(about || author),
+    text: about ? about.split(/\n+/u).map((line) => line.trim()).filter(Boolean) : [],
+    meta: author ? [author] : [],
+    structured: {
+      "@type": "MusicPlaylist",
+      "@id": `${url}#playlist`,
+      url,
+      name,
+      inLanguage: locale,
+      ...(about ? { description: about } : {}),
+      ...(author ? { author: { "@type": "Person", name: author } } : {}),
+      numTracks: tracks.length,
+      track: tracks.slice(0, 200).map((track) => ({ "@type": "MusicRecording", url: `/${string(track.server)}/${locale}/songs/${string(track.musicId)}/` })),
+      ...(date(playlist.publishedAt) ? { datePublished: date(playlist.publishedAt) } : {}),
+      ...(date(playlist.updatedAt) ? { dateModified: date(playlist.updatedAt) } : {}),
+    },
+  };
+}
 
 function describePost(value: Json, locale: string, url: string): Described | null {
   const post = value.post as Json | undefined;
@@ -119,20 +211,23 @@ function describeChart(value: Json, locale: string, url: string): Described | nu
   };
 }
 
-const LIST = new RegExp(`^/${LOCALE}/community/(feeds|latest|charts)/?$`, "u");
+const COMMENTS_LABEL: Record<string, string> = { ja: "コメント", en: "Comments", "zh-TW": "留言", "zh-CN": "评论", ko: "댓글" };
+
+const LIST = new RegExp(`^/${LOCALE}/community/(feeds|latest|charts|stories)/?$`, "u");
 
 /** A community list described by the items a guest sees first. */
 async function describeList(kind: string, locale: string, path: string, read: Reader): Promise<Described | null> {
-  const charts = kind === "charts";
-  const value = await read(charts ? "/api/v1/community/charts?limit=40" : "/api/v1/community/posts?limit=40").catch(() => null);
-  const rows = ((value?.[charts ? "charts" : "posts"] as Json[] | undefined) ?? []).filter((row) => string(row.title));
+  const charts = kind === "charts", stories = kind === "stories";
+  const collection = charts ? "charts" : stories ? "stories" : "posts";
+  const value = await read(`/api/v1/community/${collection}${stories ? "" : "?limit=40"}`).catch(() => null);
+  const rows = ((value?.[collection] as Json[] | undefined) ?? []).filter((row) => string(row.title)).slice(0, 40);
   if (!rows.length) return null;
   const mark = /^(?:zh|ja)/u.test(locale) ? "、" : ", ";
   const names = rows.map((row) => string(row.title));
   const links = rows.map((row) => ({
     name: string(row.title),
-    href: `/${locale}/community/${charts ? "charts" : "posts"}/${string(row.id)}/`,
-    by: string(charts ? row.charter || row.ownerName : row.authorName),
+    href: `/${locale}/community/${collection}/${string(row.id)}/`,
+    by: string(charts ? row.charter || row.ownerName : stories ? row.ownerName : row.authorName),
   }));
   return {
     name: "",
@@ -160,22 +255,38 @@ export async function describeCommunityDocument(url: URL, response: Response, re
   }
   const post = POST.exec(url.pathname);
   const chart = post ? null : CHART.exec(url.pathname);
-  const match = post ?? chart;
+  const story = post || chart ? null : STORY.exec(url.pathname);
+  const playlist = post || chart || story ? null : PLAYLIST.exec(url.pathname);
+  const match = post ?? chart ?? story ?? playlist;
   if (!match) return response;
   const [, locale, id] = match as unknown as [string, string, string];
-  const value = await read(post ? `/api/v1/community/posts/${id}` : `/api/v1/community/charts/${id}`).catch(() => null);
-  const item = value ? (post ? describePost(value, locale, path) : describeChart(value, locale, path)) : null;
-  return item ? rewrite(url, response, item, true, locale) : response;
+  const kind = post ? "posts" : chart ? "charts" : story ? "stories" : "playlists";
+  // A post carries its own first comments; the others keep theirs in an entity thread.
+  const [value, thread] = await Promise.all([
+    read(`/api/v1/community/${kind}/${id}`).catch(() => null),
+    post ? null : read(`/api/v1/community/entity-threads/community-${kind}/${id}`).catch(() => null),
+  ]);
+  const describe = { posts: describePost, charts: describeChart, stories: describeStory, playlists: describePlaylist }[kind];
+  const item = value ? describe(value, locale, path) : null;
+  if (!item) return response;
+  item.comments = commentsOf(post ? value : thread);
+  Object.assign(item.structured, structuredComments(item.comments));
+  return rewrite(url, response, item, true, locale);
 }
 
 function rewrite(url: URL, response: Response, item: Described, own: boolean, locale: string): Response {
   let siteTitle = "";
   const mark = /^zh/u.test(locale) ? "，" : locale === "ja" ? "、" : ", ";
   const graph = JSON.stringify({ "@context": "https://schema.org", "@graph": [item.structured] }).replaceAll("<", "\\u003c");
+  const discussion = item.comments?.length
+    ? `<section><h2>${escapeHtml(COMMENTS_LABEL[locale] ?? COMMENTS_LABEL.en!)}</h2>${item.comments.map((comment) =>
+      `<article><p><strong>${escapeHtml(comment.author)}</strong>${date(comment.createdAt) ? ` <time datetime="${date(comment.createdAt)}">${date(comment.createdAt)!.slice(0, 10)}</time>` : ""}</p>${
+        comment.text.split(/\n+/u).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</article>`).join("")}</section>`
+    : "";
   const article = item.links?.length
     ? `<nav class="sr-only" data-document-fallback><ul>${item.links.map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.name)}</a>${link.by ? ` ${escapeHtml(link.by)}` : ""}</li>`).join("")}</ul></nav>`
     : `<article class="sr-only" data-document-fallback><h1>${escapeHtml(item.name)}</h1>${
-      item.meta.length ? `<p>${escapeHtml(item.meta.join(mark))}</p>` : ""}${item.text.slice(0, 80).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</article>`;
+      item.meta.length ? `<p>${escapeHtml(item.meta.join(mark))}</p>` : ""}${item.text.slice(0, 80).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}${discussion}</article>`;
   let rewriter = new HTMLRewriter()
     .on('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]', {
       element(element) {
@@ -213,7 +324,7 @@ const SITEMAP_TAGS: Record<(typeof SITEMAP_LOCALES)[number], string> = { ja: "ja
 const SITEMAP_LIMIT = 4_000;
 
 /**
- * `/sitemap-community.xml`: every post and chart a guest can read, in each
+ * `/sitemap-community.xml`: every post, chart and story a guest can read, in each
  * language with its alternates. The edge keeps it for an hour, so crawls cost
  * two indexed reads at most that often.
  */
@@ -222,7 +333,7 @@ export async function serveCommunitySitemap(request: Request, env: Env, origin: 
   const key = new Request(`${origin}/sitemap-community.xml`, { method: "GET" });
   const cached = await caches.default.match(key).catch(() => undefined);
   if (cached) return cached;
-  const [posts, charts] = await Promise.all([
+  const [posts, charts, stories] = await Promise.all([
     env.DB.prepare(
       `SELECT post.id AS id, post.updated_at AS updated FROM community_post AS post
        WHERE post.status = 'published' AND post.deleted_at IS NULL AND post.moderation_status = 'allow'
@@ -237,10 +348,12 @@ export async function serveCommunitySitemap(request: Request, env: Env, origin: 
        WHERE deleted_at IS NULL AND published_revision IS NOT NULL AND visibility = 'public'
        ORDER BY updated_at DESC LIMIT ?`,
     ).bind(SITEMAP_LIMIT).all<{ id: string; updated: number }>(),
+    publicStoryUpdates(env, SITEMAP_LIMIT).catch(() => []),
   ]);
   const entries = [
     ...posts.results.map((row) => ({ path: (locale: string) => `/${locale}/community/posts/${row.id}/`, updated: row.updated })),
     ...charts.results.map((row) => ({ path: (locale: string) => `/${locale}/community/charts/${row.id}/`, updated: row.updated })),
+    ...stories.map((row) => ({ path: (locale: string) => `/${locale}/community/stories/${row.id}/`, updated: row.updated })),
   ];
   const body = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${entries
     .flatMap((entry) => {

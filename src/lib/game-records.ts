@@ -73,7 +73,7 @@ export interface SongRankingRowDto {
 
 export interface GameRankingDto {
   region: GameRecordsRegion;
-  provider?: "official" | "moenotes";
+  provider?: "official";
   snapshotId?: string;
   observedAtMs?: number | null;
   fetchedAtMs: number | null;
@@ -219,7 +219,6 @@ export interface EventRankingDto extends GameRankingDto {
 export interface PlayerProfileDto {
   region: GameRecordsRegion;
   profileId: string;
-  provider?: "moenotes";
   fetchedAtMs: number | null;
   serverTimeMs: number | null;
   stale: boolean;

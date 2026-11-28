@@ -51,7 +51,8 @@
       "confirm": "확인",
       "moreActions": "옵션 더보기",
       "reload": "새로고침",
-      "fullscreenExit": "전체 화면 종료"
+      "fullscreenExit": "전체 화면 종료",
+      "done": "완료"
     },
     "fields": {
       "duration": "재생 시간",
@@ -2929,7 +2930,6 @@
       "challengeSoloOnly": "챌린지 평가는 개인 Solo 점수를 사용합니다.",
       "challengeSong": "챌린지 곡",
       "challengeChartUnavailable": "이 이벤트와 시작 시각에 사용할 수 있는 챌린지 채보를 선택하세요.",
-      "practicalSearch": "실용 추천",
       "exactSearch": "정밀 검색 (시간 제한)",
       "searchMethod": "검색 방식",
       "baselineTeam": "기준 팀",
@@ -2963,21 +2963,9 @@
       "after": "교체 후",
       "baselineDifference": "기준 대비 차이",
       "baselineMismatch": "고정 조건과 일치하고 사용 가능한 카드로 구성된 기준 팀을 선택하세요.",
-      "practicalTaskLimit": "모드, 채보 및 목표 조합을 1,000개 이내로 좁히세요.",
-      "practicalModeUnavailable": "선택한 모드에서 사용할 수 있는 목표를 확인하세요.",
-      "practicalComparisonScope": "같은 모드와 목표에서 최대 3개 후보를 비교합니다.",
       "baselineScore": "기준값",
-      "practicalComplete": "선택한 비교 평가 완료",
-      "practicalEvaluated": "네이티브 평가 {count}개 완료",
-      "practicalChartComplete": "채보 비교 완료",
-      "practicalChartPending": "채보 비교 미완료",
       "baselineUnavailable": "이 채보와 목표에서 기준 팀을 평가할 수 없습니다.",
       "otherFormations": "다른 편성",
-      "practicalLoading": "채보 불러오는 중",
-      "practicalPreparing": "팀 준비 중",
-      "practicalImproving": "팀 개선 중",
-      "practicalChecking": "후보 확인 중",
-      "practicalCalculating": "점수 계산 중",
       "recoveryTitle": "유지할 버전 선택",
       "recoveryHint": "각 버전은 따로 보관되어 있습니다. 백업을 내보낸 후 계속 사용할 전체 버전을 선택하세요.",
       "recoveryPending": "이 탭의 저장하지 않은 변경 사항",
@@ -3053,20 +3041,6 @@
       "ssProgress": "개인 Solo SS 진행도",
       "resumeGoalReview": "저장된 진행도에 현재 선택할 수 없는 목표 조합이 포함되어 있습니다. 작업과 주요 목표 하나를 확인한 뒤 새로 계산하세요.",
       "reviewPrimaryGoal": "작업과 목표 확인",
-      "practicalTGWRequired": "육성에서 TGW CARD 레벨을 설정하세요.",
-      "practicalRanksRequired": "육성에서 계정의 캐릭터 랭크를 입력해 전체 합계를 확인하세요.",
-      "practicalMemberPracticeRequired": "서로 다른 캐릭터 최소 5명의 카드 레벨, 특훈, 각성, 라이브 스킬을 입력하세요.",
-      "practicalChartDataRequired": "선택한 채보를 불러오지 못했거나 현재 게임 데이터와 대조하지 못했습니다.",
-      "practicalPartial": "일부 비교를 평가할 수 없습니다",
-      "practicalNoEvaluation": "평가할 수 있는 추천이 없습니다. 아래의 입력 항목과 데이터를 확인하세요.",
-      "practicalUnavailableComparisons": "확인이 필요한 비교",
-      "practicalDiagnosticDetails": "데이터 상세",
-      "practicalBandItemsRequired": "육성에서 관련 밴드 아이템의 레벨을 설정하세요.",
-      "practicalCharacterRankRequired": "육성에서 해당 캐릭터의 랭크를 설정하세요.",
-      "practicalComputeBudget": "계산 시간 제한 (초)",
-      "practicalScoredComparisons": "점수가 계산된 비교: {done} / {total}",
-      "practicalPreparationSummary": "채보 {loaded} / {total}개 불러옴, {seconds}초",
-      "practicalComputeSummary": "계산: {seconds}초 / {budget}초",
       "bandRank": "밴드 랭크",
       "characterRankTotalRecorded": "기록된 합계 (읽기 전용)",
       "characterRankTotalDerived": "계산된 합계 (읽기 전용)",
@@ -4127,7 +4101,12 @@
         "samples": "샘플 상세",
         "previousPosition": "이전 실수",
         "nextPosition": "다음 실수",
-        "worstScenario": "가장 불리한 순위"
+        "worstScenario": "가장 불리한 순위",
+        "restart": "재시작 기준",
+        "restartOff": "안 함",
+        "restartAuto": "자동",
+        "restartChance": "자동 랭크의 최저 확률",
+        "restartTo": "재시작"
       },
       "justCoverage": {
         "title": "JUST 판정 영역",
@@ -4263,6 +4242,11 @@
         "safeRank": "안정 랭크",
         "chance": "{rank} 확률",
         "margin": "최저 점수와 {rank} 차이"
+      },
+      "rewardCriterion": {
+        "max": "1회 최고",
+        "min": "1회 최저",
+        "expected": "1회 기대값"
       }
     },
     "calendar": {

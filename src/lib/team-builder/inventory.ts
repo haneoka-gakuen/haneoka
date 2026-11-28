@@ -64,13 +64,6 @@ export const MAX_INVENTORY_BYTES = 1024 * 1024;
 export interface InventoryAddition {
   cardId: number;
 }
-export interface InventoryRebasePreview {
-  candidate: InventoryV1;
-  changes: { path: string; from: unknown; to: unknown }[];
-  unknownCards: { kind: InventoryKind; instanceId: string; cardId: number }[];
-  issues: InventoryIssue[];
-  canApply: boolean;
-}
 const MEMBER_FIELDS = ["level", "training", "awakening", "liveSkillLevel", "gekisoSkillLevel"] as const;
 const SNAPSHOT_FIELDS = ["level", "awakening"] as const;
 const rangeCache = new WeakMap<TeamBuilderData, Map<string, Record<string, number[]>>>();
@@ -94,31 +87,6 @@ export function createEmptyInventory(identity: ReleaseIdentity): InventoryV2 {
     bandRanks: {},
     playerModifiers: createUnknownPlayerModifiers(),
   };
-}
-export function addInventoryEntry(
-  inventory: InventoryV1,
-  kind: InventoryKind,
-  cardId: number,
-  instanceId?: string,
-): InventoryV1 {
-  const preview = previewInventoryUniqueness(inventory);
-  if (preview.changed) throw new InventoryUniquenessError(preview);
-  if (inventory[kind].some((entry) => entry.cardId === cardId)) return inventory;
-  if (!Number.isSafeInteger(cardId) || cardId < 1 || cardId > 0x7fffffff) throw new RangeError("invalid-card-id");
-  if (inventory[kind].length >= MAX_INVENTORY_ENTRIES) throw new RangeError("inventory-entry-limit");
-  const id = instanceId ?? crypto.randomUUID();
-  if ([...inventory.members, ...inventory.snapshots].some((entry) => entry.instanceId === id))
-    throw new Error("duplicate-instance-id");
-  const flags = { instanceId: id, cardId, locked: false, excluded: false };
-  return kind === "members"
-    ? {
-        ...inventory,
-        members: [
-          ...inventory.members,
-          { ...flags, level: null, training: null, awakening: null, liveSkillLevel: null, gekisoSkillLevel: null },
-        ],
-      }
-    : { ...inventory, snapshots: [...inventory.snapshots, { ...flags, level: null, awakening: null }] };
 }
 /** One append allocation. Original entries remain unchanged and new practice stays unknown. */
 export function addInventoryEntries(
@@ -194,35 +162,6 @@ export function addInventoryEntries(
   return next;
 }
 
-/** Dry-run only. Out-of-range practice and missing cards are retained for an explicit choice. */
-export function rebaseInventory(
-  inventory: InventoryV1,
-  nextData: TeamBuilderData,
-  options: { accountCharacterIds?: readonly number[] } = {},
-): InventoryRebasePreview {
-  const candidate = structuredClone(inventory);
-  if (inventory.server !== nextData.identity.server)
-    return {
-      candidate,
-      changes: [],
-      unknownCards: [],
-      issues: [{ path: "server", code: "different-server" }],
-      canApply: false,
-    };
-  candidate.releaseId = nextData.identity.releaseId;
-  const changes =
-    inventory.releaseId === candidate.releaseId
-      ? []
-      : [{ path: "releaseId", from: inventory.releaseId, to: candidate.releaseId }];
-  const unknownCards: InventoryRebasePreview["unknownCards"] = [];
-  for (const kind of ["members", "snapshots"] as const)
-    for (const entry of candidate[kind])
-      if (!(kind === "members" ? nextData.members : nextData.snapshots)[String(entry.cardId)])
-        unknownCards.push({ kind, instanceId: entry.instanceId, cardId: entry.cardId });
-  const { issues } = validateInventory(candidate, nextData, options);
-  return { candidate, changes, unknownCards, issues, canApply: issues.length === 0 };
-}
-
 /** Each native skill slot has its own rank field; these levels are not independently editable. */
 export function snapshotSkillLevels(
   data: TeamBuilderData,
@@ -273,9 +212,6 @@ export function updateInventoryEntries(
     ...inventory,
     [kind]: inventory[kind].map((entry) => (selected.has(entry.instanceId) ? { ...entry, ...clean } : entry)),
   };
-}
-export function removeInventoryEntry(inventory: InventoryV1, kind: InventoryKind, id: string): InventoryV1 {
-  return { ...inventory, [kind]: inventory[kind].filter((entry) => entry.instanceId !== id) };
 }
 
 export function practiceRanges(

@@ -4909,7 +4909,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
       } })
       .transform(response);
   }
-  // Community posts and charts are client-rendered; their shells describe the item a guest would see.
+  // Community posts, charts, stories and playlists are client-rendered; their shells describe the item a guest would see.
   const shell = response;
   response = await describeCommunityDocument(url, response, async (path) => {
     const read = await handleRequest(new Request(new URL(path, url.origin), { headers: { accept: "application/json" } }), env, ctx);

@@ -11,7 +11,6 @@ import {
   snapLevelCap,
   type MemberGrowth,
   type MemberState,
-  type PlayerState,
   type SnapGrowth,
   type SnapState,
 } from "./power";
@@ -116,20 +115,3 @@ export function resolveBox(
   }
   return { members: resolvedMembers, snaps: resolvedSnaps, unknown };
 }
-/** Every card at full growth: the reference box. */
-export function theoreticalBox(master: EngineMaster): ResolvedBox {
-  return resolveBox(
-    master,
-    [...master.members.values()].map((card) => ({ key: `m${card.id}`, cardId: card.id, level: null, awake: null, rank: null, liveSkillLevel: null, gekisoSkillLevel: null })),
-    [...master.snaps.values()].map((card) => ({ key: `s${card.id}`, cardId: card.id, level: null, rank: null })),
-    "max",
-  );
-}
-export const emptyPlayer = (): PlayerState => ({
-  characterRanks: new Map(),
-  totalRank: 0,
-  bandItems: new Map(),
-  vipRank: 1,
-  characterMemory: new Map(),
-  musicMemory: new Map(),
-});

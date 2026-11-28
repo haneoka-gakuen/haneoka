@@ -51,7 +51,8 @@
       "confirm": "确认",
       "moreActions": "更多选项",
       "reload": "刷新",
-      "fullscreenExit": "退出全屏"
+      "fullscreenExit": "退出全屏",
+      "done": "完成"
     },
     "fields": {
       "duration": "时长",
@@ -2929,7 +2930,6 @@
       "challengeSoloOnly": "挑战评估使用个人 Solo 分数。",
       "challengeSong": "挑战乐曲",
       "challengeChartUnavailable": "请选择此活动与开始时间可用的挑战谱面。",
-      "practicalSearch": "实用推荐",
       "exactSearch": "精确搜索（限时）",
       "searchMethod": "搜索方式",
       "baselineTeam": "基准队伍",
@@ -2963,21 +2963,9 @@
       "after": "替换后",
       "baselineDifference": "与基准的差值",
       "baselineMismatch": "请选择符合固定要求且卡牌可用的基准队伍。",
-      "practicalTaskLimit": "请将模式、谱面与目标组合缩小至1,000个。",
-      "practicalModeUnavailable": "请确认所选模式中可用的目标。",
-      "practicalComparisonScope": "同一模式与目标内最多比较3个候选。",
       "baselineScore": "基准",
-      "practicalComplete": "所选比较已评估",
-      "practicalEvaluated": "已完成 {count} 次原生评估",
-      "practicalChartComplete": "谱面比较完成",
-      "practicalChartPending": "谱面比较未完成",
       "baselineUnavailable": "无法针对此谱面与目标评估基准队伍。",
       "otherFormations": "其他编成",
-      "practicalLoading": "正在加载谱面",
-      "practicalPreparing": "正在准备队伍",
-      "practicalImproving": "正在改进队伍",
-      "practicalChecking": "正在检查候选",
-      "practicalCalculating": "正在计算分数",
       "recoveryTitle": "选择要保留的版本",
       "recoveryHint": "以下版本已分别保留。请先导出备份，再选择继续使用的完整版本。",
       "recoveryPending": "此标签页中未保存的更改",
@@ -3053,20 +3041,6 @@
       "ssProgress": "个人 Solo SS 进度",
       "resumeGoalReview": "这份进度使用了当前界面不再提供的目标组合。请复核任务并选择一个主目标，再开始新计算。",
       "reviewPrimaryGoal": "复核任务与目标",
-      "practicalTGWRequired": "请在养成中设置 TGW CARD 等级。",
-      "practicalRanksRequired": "请在养成中补齐账号的角色评级，以确认全账号合计。",
-      "practicalMemberPracticeRequired": "请补齐至少五位不同角色的卡牌等级、特训、觉醒和演出技能。",
-      "practicalChartDataRequired": "所选谱面未能载入，或未能依据当前游戏数据完成核对。",
-      "practicalPartial": "部分比较无法评估",
-      "practicalNoEvaluation": "没有可评估的推荐。请检查下方所需的输入和数据。",
-      "practicalUnavailableComparisons": "需要核对的比较",
-      "practicalDiagnosticDetails": "数据详情",
-      "practicalBandItemsRequired": "请在养成中设置相关乐队道具的等级。",
-      "practicalCharacterRankRequired": "请在养成中设置相关角色的评级。",
-      "practicalComputeBudget": "计算时间预算（秒）",
-      "practicalScoredComparisons": "已有得分的比较：{done} / {total}",
-      "practicalPreparationSummary": "已载入 {loaded} / {total} 个谱面，用时 {seconds} 秒",
-      "practicalComputeSummary": "计算：{seconds} 秒 / {budget} 秒",
       "bandRank": "乐队等级",
       "characterRankTotalRecorded": "已记录合计（只读）",
       "characterRankTotalDerived": "计算合计（只读）",
@@ -4127,7 +4101,12 @@
         "samples": "样例明细",
         "previousPosition": "上一个失误",
         "nextPosition": "下一个失误",
-        "worstScenario": "最不利名次"
+        "worstScenario": "最不利名次",
+        "restart": "重开直到",
+        "restartOff": "不重开",
+        "restartAuto": "自动",
+        "restartChance": "自动评级的最低概率",
+        "restartTo": "重开到"
       },
       "justCoverage": {
         "title": "JUST 判定范围",
@@ -4263,6 +4242,11 @@
         "safeRank": "稳定评级",
         "chance": "每次 {rank} 概率",
         "margin": "最差与 {rank} 线"
+      },
+      "rewardCriterion": {
+        "max": "单次最高",
+        "min": "单次最低",
+        "expected": "每次期望"
       }
     },
     "calendar": {

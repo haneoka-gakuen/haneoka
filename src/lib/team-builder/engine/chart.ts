@@ -113,10 +113,6 @@ export function scoreRank(chart: CompiledChart, score: number): number {
   for (const row of chart.ranks) if (row.required <= score && row.rank > rank) rank = row.rank;
   return rank;
 }
-export function rankThreshold(chart: CompiledChart, rank: number): number | null {
-  const row = chart.ranks.find((item) => item.rank === rank);
-  return row ? row.required : null;
-}
 
 interface ConvertedChart {
   durationMs: number;
@@ -133,14 +129,6 @@ export function tickToTimeMs(changes: ConvertedChart["bpmChanges"], tick: number
     else break;
   }
   return Math.floor(segment.timeMs + ((tick - segment.tick) * 60000) / f(segment.bpm * 480));
-}
-export function chartSourceFromConverted(chart: ConvertedChart): ChartSource {
-  return {
-    durationMs: chart.durationMs,
-    notes: chart.notes,
-    skillTimesMs: chart.passthrough.skill.map((tick) => tickToTimeMs(chart.bpmChanges, tick)),
-    feverMs: chart.passthrough.fever.map(([start, end]) => [tickToTimeMs(chart.bpmChanges, start), tickToTimeMs(chart.bpmChanges, end)] as const),
-  };
 }
 
 /** Converts raw `.bytes` chart files exactly as the client builds its runtime notes. */

@@ -1,5 +1,5 @@
 import type { EvidenceGap } from "../contracts.ts";
-import { nativeRow, objectRow, type DataRow, type TeamBuilderData } from "../data.ts";
+import { nativeRow, type DataRow, type TeamBuilderData } from "../data.ts";
 import { resolveNativeChallengeMusicTypes } from "./native-music-types.ts";
 import { nativeRuleGaps } from "./native-rule-profile.ts";
 
@@ -122,13 +122,4 @@ export function nativeMissionPattern(missions: readonly [number, number, number]
   if (missions.some(value => value === 0)) return 0;
   const [a,b,c] = missions;
   return a === b && b === c ? 1 : a !== b && a !== c && b !== c ? 2 : 3;
-}
-
-/** LiveMusicUtility.GetGekisouSourceMusic default body 0x65d9e4c. Mode3
- * prefers the selected challenge wrapper; an absent wrapper uses the parent.
- */
-export function nativeGekisoSourceMusic<T>(nativeLiveMode: number, challenge: T | null, parent: T): T {
-  if (!Number.isInteger(nativeLiveMode) || nativeLiveMode < -0x80000000 || nativeLiveMode > 0x7fffffff)
-    throw new RangeError("native-live-mode");
-  return nativeLiveMode === 3 && challenge !== null ? challenge : parent;
 }

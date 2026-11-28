@@ -217,5 +217,3 @@ export function previewInventoryList(
     },
   };
 }
-
-export const inventoryListTemplate = () => "kind,id,level,training,awakening,liveSkillLevel,gekisoSkillLevel\n";

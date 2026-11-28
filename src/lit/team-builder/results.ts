@@ -343,7 +343,20 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false): TemplateResu
   if (hit.comboBonus != null)
     out.push(chip(host.t("comboBonus", "Base COMBO BONUS"), `×${format(host, hit.comboBonus)}`));
   if (hit.event?.rewardValues) {
-    for (const [name, reward] of Object.entries(hit.event.rewardValues)) out.push(chip(rewardLabel(host, name as "points" | "items" | "challenge-points"), format(host, reward.value, 4)));
+    // A best or worst single play is not what a play earns on average; say which, and give the average beside it.
+    const criterion = hit.event.rewardPlan?.criterion ?? "mean";
+    const qualifier = criterion === "mean" ? "" : host.t(`rewardCriterion.${criterion}`, criterion === "max" ? "Best play" : "Worst play");
+    for (const [name, reward] of Object.entries(hit.event.rewardValues)) {
+      const label = rewardLabel(host, name as "points" | "items" | "challenge-points");
+      out.push(chip(qualifier ? `${qualifier} ${label}` : label, format(host, reward.value, 4)));
+    }
+    if (criterion !== "mean") {
+      const { points, items } = eventRewards(s, hit.event);
+      const expected = host.t("rewardCriterion.expected", "Average per play");
+      out.push(chip(`${expected} ${rewardLabel(host, "points")}`, format(host, points, 1)));
+      out.push(chip(`${expected} ${rewardLabel(host, "items")}`, format(host, items, 1)));
+      if (hit.event.challengePoints) out.push(chip(`${expected} ${rewardLabel(host, "challenge-points")}`, format(host, hit.event.challengePoints, 1)));
+    }
   } else if (hit.event) {
     if (!(
       s.goal === "event" &&
@@ -382,6 +395,12 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false): TemplateResu
       : undefined;
   if (placements)
     out.push(chip(host.t("gekisoPlacements", "Placements"), placements.join(separator()), icon("leaderboard", 16)));
+  const restarted = hit.event ? host.analysis.restartFor(hit) : null;
+  if (restarted) out.push(chip(
+    `${host.t("analysis.restartTo", "Restart below")} ${RANK_NAMES[String(restarted.rank)] ?? restarted.rank}`,
+    `${format(host, restarted.value, Number.isInteger(restarted.value) ? 0 : 1)}${separator()}${format(host, restarted.chance * 100, 1)}%${separator()}×${format(host, restarted.tries, 1)}`,
+    icon("replay", 16),
+  ));
   if (hit.skipScore !== null)
     out.push(chip(host.t("skipScore", "Skip score"), format(host, hit.skipScore), icon("fast_forward", 16)));
   if (hit.potential)

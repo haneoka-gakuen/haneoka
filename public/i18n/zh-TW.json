@@ -51,7 +51,8 @@
       "confirm": "確認",
       "moreActions": "更多選項",
       "reload": "重新整理",
-      "fullscreenExit": "退出全螢幕"
+      "fullscreenExit": "退出全螢幕",
+      "done": "完成"
     },
     "fields": {
       "duration": "時長",
@@ -2929,7 +2930,6 @@
       "challengeSoloOnly": "挑戰評估使用個人 Solo 分數。",
       "challengeSong": "挑戰樂曲",
       "challengeChartUnavailable": "請選擇此活動與開始時間可用的挑戰譜面。",
-      "practicalSearch": "實用推薦",
       "exactSearch": "精確搜尋（限時）",
       "searchMethod": "搜尋方式",
       "baselineTeam": "基準隊伍",
@@ -2963,21 +2963,9 @@
       "after": "替換後",
       "baselineDifference": "與基準的差值",
       "baselineMismatch": "請選擇符合固定要求且卡牌可用的基準隊伍。",
-      "practicalTaskLimit": "請將模式、譜面與目標組合縮小至1,000個。",
-      "practicalModeUnavailable": "請確認所選模式中可用的目標。",
-      "practicalComparisonScope": "同一模式與目標內最多比較3個候選。",
       "baselineScore": "基準",
-      "practicalComplete": "所選比較已評估",
-      "practicalEvaluated": "已完成 {count} 次原生評估",
-      "practicalChartComplete": "譜面比較完成",
-      "practicalChartPending": "譜面比較未完成",
       "baselineUnavailable": "無法針對此譜面與目標評估基準隊伍。",
       "otherFormations": "其他編成",
-      "practicalLoading": "正在載入譜面",
-      "practicalPreparing": "正在準備隊伍",
-      "practicalImproving": "正在改善隊伍",
-      "practicalChecking": "正在檢查候選",
-      "practicalCalculating": "正在計算分數",
       "recoveryTitle": "選擇要保留的版本",
       "recoveryHint": "以下版本已分別保留。請先匯出備份，再選擇繼續使用的完整版本。",
       "recoveryPending": "此分頁中尚未儲存的變更",
@@ -3053,20 +3041,6 @@
       "ssProgress": "個人 Solo SS 進度",
       "resumeGoalReview": "這份進度使用了目前介面不再提供的目標組合。請確認任務並選擇一個主目標，再開始新計算。",
       "reviewPrimaryGoal": "確認任務與目標",
-      "practicalTGWRequired": "請在養成中設定 TGW CARD 等級。",
-      "practicalRanksRequired": "請在養成中補齊帳號的角色等級，以確認全帳號合計。",
-      "practicalMemberPracticeRequired": "請補齊至少五位不同角色的卡牌等級、特訓、覺醒及演出技能。",
-      "practicalChartDataRequired": "所選譜面未能載入，或未能依目前遊戲資料完成核對。",
-      "practicalPartial": "部分比較無法評估",
-      "practicalNoEvaluation": "沒有可評估的推薦。請檢查下方所需的輸入與資料。",
-      "practicalUnavailableComparisons": "需要核對的比較",
-      "practicalDiagnosticDetails": "資料明細",
-      "practicalBandItemsRequired": "請在養成中設定相關樂團道具的等級。",
-      "practicalCharacterRankRequired": "請在養成中設定相關角色的評級。",
-      "practicalComputeBudget": "計算時間預算（秒）",
-      "practicalScoredComparisons": "已有得分的比較：{done} / {total}",
-      "practicalPreparationSummary": "已載入 {loaded} / {total} 個譜面，用時 {seconds} 秒",
-      "practicalComputeSummary": "計算：{seconds} 秒 / {budget} 秒",
       "bandRank": "樂團等級",
       "characterRankTotalRecorded": "已記錄合計（唯讀）",
       "characterRankTotalDerived": "計算合計（唯讀）",
@@ -4127,7 +4101,12 @@
         "samples": "樣例明細",
         "previousPosition": "上一個失誤",
         "nextPosition": "下一個失誤",
-        "worstScenario": "最不利名次"
+        "worstScenario": "最不利名次",
+        "restart": "重開直到",
+        "restartOff": "不重開",
+        "restartAuto": "自動",
+        "restartChance": "自動評級的最低機率",
+        "restartTo": "重開到"
       },
       "justCoverage": {
         "title": "JUST 判定範圍",
@@ -4263,6 +4242,11 @@
         "safeRank": "穩定評級",
         "chance": "每次 {rank} 機率",
         "margin": "最差與 {rank} 線"
+      },
+      "rewardCriterion": {
+        "max": "單次最高",
+        "min": "單次最低",
+        "expected": "每次期望"
       }
     },
     "calendar": {

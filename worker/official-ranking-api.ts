@@ -2,11 +2,10 @@
 // Input: Saved regional official catalogs/observations, collector availability and public requests.
 // Output: Normalized rankings, every archived event's boards, rank timelines and explicit pending availability.
 // Pos: [Map](L2.md); official read adapter alongside legacy PT and SHA history.
-// Effects/Dependencies: Reads D1/private R2; keeps boards read from Moenotes in the event archive; never requests the game or writes observations.
+// Effects/Dependencies: Reads D1/private R2; never requests the game or writes observations.
 import { EVENT_HISTORY_MILESTONES, type EventRankingDto, type EventTrackerDto, type GameRecordsRegion, type SongRankingCardDto, type SongRankingRowDto, type TrackedEventDto } from "../src/lib/game-records";
 import { exactEventScore } from "../src/lib/game-event-history";
 import { readProviderEventRankSeries, type EventHistoryBindings } from "./game-event-history";
-import { moenotesEventRanking } from "./moenotes-fallback";
 import { officialEventQueryOpen } from "../src/lib/official-ranking";
 import type { OfficialCatalog, OfficialObservation } from "../src/lib/official-ranking";
 import { OFFICIAL_RANKING_REGIONS, officialCollectorAvailability, officialRegionEnabled, type OfficialCollectorConfigurationBindings } from "./official-ranking-collector";
@@ -128,16 +127,6 @@ async function archivedBoard(env: OfficialRankingReadBindings, region: GameRecor
   const row = await env.DB!.prepare("SELECT body_json FROM event_ranking_archive_boards WHERE region = ? AND event_id = ? AND challenge_id = ?")
     .bind(region, eventId, challengeId).first<{ body_json: string }>();
   return row ? JSON.parse(row.body_json) as EventRankingDto : null;
-}
-
-/** Keeps a board read from elsewhere, refreshed at most every ten minutes. */
-async function keepBoard(env: OfficialRankingReadBindings, region: GameRecordsRegion, eventId: string, challengeId: string, board: EventRankingDto) {
-  const { provider: _provider, ...body } = board;
-  const observed = body.fetchedAtMs ?? Date.now();
-  await env.DB!.prepare(`INSERT INTO event_ranking_archive_boards (region, event_id, challenge_id, body_json, observed_at_ms) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (region, event_id, challenge_id) DO UPDATE SET body_json = excluded.body_json, observed_at_ms = excluded.observed_at_ms
-    WHERE excluded.observed_at_ms > event_ranking_archive_boards.observed_at_ms + 600000`)
-    .bind(region, eventId, challengeId, JSON.stringify(body), observed).run();
 }
 
 function officialCard(value: unknown): SongRankingCardDto {
@@ -335,11 +324,6 @@ export async function handleOfficialRankingApi(request: Request, url: URL, env: 
     }
     const observation = await readOfficialLatest(env, region, eventId, kind, challengeId);
     if (observation) return response(request, officialEventRanking(observation));
-    const fallback = await moenotesEventRanking(region, eventId, challengeId);
-    if (fallback) {
-      await keepBoard(env, region, eventId, challengeId, fallback).catch(() => undefined);
-      return response(request, fallback);
-    }
     const archived = await archivedBoard(env, region, eventId, challengeId);
     if (archived) return response(request, archived);
     return optionalTotal ? null : pending(request, env, region);

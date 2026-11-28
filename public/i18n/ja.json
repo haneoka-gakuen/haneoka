@@ -51,7 +51,8 @@
       "confirm": "確認",
       "moreActions": "その他のオプション",
       "reload": "再読み込み",
-      "fullscreenExit": "全画面表示を終了"
+      "fullscreenExit": "全画面表示を終了",
+      "done": "完了"
     },
     "fields": {
       "duration": "再生時間",
@@ -2929,7 +2930,6 @@
       "challengeSoloOnly": "チャレンジの評価は個人Soloスコアを使用します。",
       "challengeSong": "チャレンジ楽曲",
       "challengeChartUnavailable": "このイベントと開始時刻で利用できるチャレンジ譜面を選択してください。",
-      "practicalSearch": "実用的なおすすめ",
       "exactSearch": "厳密探索（時間制限あり）",
       "searchMethod": "探索方法",
       "baselineTeam": "基準編成",
@@ -2963,21 +2963,9 @@
       "after": "変更後",
       "baselineDifference": "基準との差",
       "baselineMismatch": "固定条件に一致する、使用可能なカードを持つ基準編成を選択してください。",
-      "practicalTaskLimit": "モード・譜面・目標の組み合わせを1,000件以内に絞り込んでください。",
-      "practicalModeUnavailable": "選択したモードで使用できる目標を確認してください。",
-      "practicalComparisonScope": "同じモード・目標で最大3件の候補を比較できます。",
       "baselineScore": "基準値",
-      "practicalComplete": "選択した比較を評価済み",
-      "practicalEvaluated": "ネイティブ評価を{count}件完了",
-      "practicalChartComplete": "譜面の比較完了",
-      "practicalChartPending": "譜面の比較は未完了",
       "baselineUnavailable": "この譜面と目標では基準編成を評価できませんでした。",
       "otherFormations": "他の編成",
-      "practicalLoading": "譜面を読み込み中",
-      "practicalPreparing": "編成を準備中",
-      "practicalImproving": "編成を改善中",
-      "practicalChecking": "候補を確認中",
-      "practicalCalculating": "スコアを計算中",
       "recoveryTitle": "保持するバージョンを選択",
       "recoveryHint": "各バージョンは個別に保持されています。バックアップを書き出してから、引き続き使用するバージョンを選んでください。",
       "recoveryPending": "このタブの未保存の変更",
@@ -3053,20 +3041,6 @@
       "ssProgress": "個人SoloのSS進捗",
       "resumeGoalReview": "保存された進捗には現在選択できない目標の組み合わせが含まれます。タスクと主目標を1つ確認してから、新しく計算してください。",
       "reviewPrimaryGoal": "タスクと目標を確認",
-      "practicalTGWRequired": "TGW CARDレベルを育成で設定してください。",
-      "practicalRanksRequired": "育成でアカウント内のキャラクターランクを入力し、合計を確認してください。",
-      "practicalMemberPracticeRequired": "異なる5人以上のキャラクターのカードで、レベル・特訓・覚醒・ライブスキルを入力してください。",
-      "practicalChartDataRequired": "選択した譜面を読み込めないか、現在のゲームデータとの照合ができませんでした。",
-      "practicalPartial": "一部の比較を評価できませんでした",
-      "practicalNoEvaluation": "評価できたおすすめがありません。下の入力項目とデータを確認してください。",
-      "practicalUnavailableComparisons": "確認が必要な比較",
-      "practicalDiagnosticDetails": "データの詳細",
-      "practicalBandItemsRequired": "関連するバンドアイテムのレベルを育成で設定してください。",
-      "practicalCharacterRankRequired": "該当キャラクターのランクを育成で設定してください。",
-      "practicalComputeBudget": "計算時間の上限（秒）",
-      "practicalScoredComparisons": "スコア算出済みの比較：{done} / {total}",
-      "practicalPreparationSummary": "{seconds}秒で譜面を{loaded} / {total}件読み込み",
-      "practicalComputeSummary": "計算：{seconds}秒 / {budget}秒",
       "bandRank": "バンドランク",
       "characterRankTotalRecorded": "記録済みの合計（読み取り専用）",
       "characterRankTotalDerived": "計算済みの合計（読み取り専用）",
@@ -4127,7 +4101,12 @@
         "samples": "サンプル詳細",
         "previousPosition": "前のミス",
         "nextPosition": "次のミス",
-        "worstScenario": "最も不利な順位"
+        "worstScenario": "最も不利な順位",
+        "restart": "リトライの目安",
+        "restartOff": "リトライしない",
+        "restartAuto": "自動",
+        "restartChance": "自動評価の最低確率",
+        "restartTo": "リトライで"
       },
       "justCoverage": {
         "title": "JUST判定領域",
@@ -4263,6 +4242,11 @@
         "safeRank": "確実な評価",
         "chance": "{rank} の確率",
         "margin": "最低点と {rank} の差"
+      },
+      "rewardCriterion": {
+        "max": "1回の最高",
+        "min": "1回の最低",
+        "expected": "1回の期待値"
       }
     },
     "calendar": {
