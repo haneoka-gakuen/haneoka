@@ -193,6 +193,31 @@
         "home": "게임 데이터베이스, 위키, Live2D 뷰어, Spine 뷰어, 채보 뷰어, 게임 도구",
         "tools": "Our Notes 도구, 브라우저 도구, 채보 편집기, 채보 뷰어, 모델 뷰어, 스탬프 제작",
         "teamBuilder": "Our Notes 편성, 편성 계산, 편성 도구, 카드 보유 현황, 게임 저장 데이터 가져오기"
+      },
+      "pages": {
+        "account": "haneoka 계정에 로그인해 프로필, 연동된 게임 계정과 로그인 방법을 관리하고 편성, 북마크, 설정을 기기 간에 동기화합니다.",
+        "accountApp": "haneoka 앱에서 사이트 계정에 로그인해 편성, 세이브 데이터 가져오기, 커뮤니티 계정을 앱과 웹에서 함께 사용합니다.",
+        "accountResetPassword": "haneoka 계정의 새 비밀번호를 설정하고 그 비밀번호로 로그인합니다.",
+        "admin": "haneoka 운영 도구: 커뮤니티 검토, 신고 처리, 콘텐츠 공개 범위, 계정과 데이터 아카이브 관리.",
+        "saves": "기기의 BanG Dream! Our Notes 세이브 데이터를 읽어 플레이어 정보, 보유 카드, 곡 기록, 미션 진행을 확인하고 편성 도구로 가져옵니다.",
+        "games": "haneoka에서 다루는 게임: BanG Dream! Our Notes의 데이터와 도구, 그리고 뱅드림 걸즈 밴드 파티!와 프로젝트 세카이의 곡과 스토리.",
+        "songGuess": "BanG Dream! Our Notes 곡의 일부를 듣고 제목을 맞히는 퀴즈. 밴드와 난이도로 문제를 고를 수 있습니다.",
+        "characterGuess": "대사, 일러스트, 프로필 단서로 BanG Dream! Our Notes 캐릭터를 맞히는 퀴즈.",
+        "search": "haneoka에서 BanG Dream! Our Notes의 곡, 멤버, 스냅, 캐릭터, 스토리, 이벤트, 커뮤니티 글을 검색합니다.",
+        "settings": "haneoka의 표시 언어, 테마, 글꼴, 스포일러 표시, 기본 서버, 재생 옵션을 설정합니다.",
+        "storiesSearch": "BanG Dream! Our Notes 모든 스토리의 대사를 화자와 스토리 종류로 검색하고 해당 장면으로 이동합니다.",
+        "communityFeeds": "haneoka 커뮤니티의 추천 글, 스탬프, 채보, 창작물.",
+        "communityLatest": "haneoka 커뮤니티의 최신 글과 창작물.",
+        "communityFollowing": "haneoka 커뮤니티에서 팔로우한 작성자와 태그의 새 글.",
+        "communityMine": "haneoka 커뮤니티에 올린 내 글, 채보, 스토리.",
+        "communityBookmarks": "haneoka 커뮤니티에서 북마크한 글과 창작물.",
+        "communityNotifications": "haneoka 커뮤니티의 답글, 좋아요, 팔로우, 검토 알림.",
+        "communityActivity": "haneoka 커뮤니티에서의 댓글, 좋아요, 게시 기록.",
+        "communityCharts": "haneoka 커뮤니티 플레이어가 만든 BanG Dream! Our Notes 창작 채보. 브라우저에서 플레이하거나 내려받고 Sonolus에서 열 수 있습니다.",
+        "communityStories": "haneoka 커뮤니티 플레이어가 게임 소재로 만든 스토리. 브라우저에서 재생할 수 있습니다.",
+        "communityPostsNew": "haneoka 커뮤니티에 새 글을 작성합니다. 이미지, 스탬프, 관련 게임 데이터를 첨부할 수 있습니다.",
+        "communityForums": "haneoka 커뮤니티 게시판: 종합, 잡담, 가챠, 스탬프, 채보, 스토리, 질문과 공략, 피드백.",
+        "communityTags": "haneoka 커뮤니티의 태그와 태그별 글."
       }
     },
     "search": {

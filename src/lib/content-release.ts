@@ -1,5 +1,5 @@
 import { spoilerOverrideEnabled } from "./spoiler-cookie";
-import { prerenderContentListed, prerenderContentVisible } from "./content-prerender";
+import { prerenderContentListed, prerenderContentVisible, prerenderViewKey } from "./content-prerender";
 import { navigationDocumentUrl } from "./document-url";
 import { spoilerContentEnabled } from "./spoiler-content";
 import { contentPublished } from "./content-publication";
@@ -11,6 +11,9 @@ import {
   visibilityId,
   visibilityType,
 } from "./content-visibility-policy";
+
+/** Static rendering runs under a DOM shim, so the render context, not `document`, says whether this is a build. */
+const prerendering = () => prerenderViewKey() !== "runtime" || typeof document === "undefined" || !document.documentElement;
 
 export function showUnreleasedContent(): boolean {
   if (typeof document === "undefined" || !document.documentElement || typeof location === "undefined") return false;
@@ -25,7 +28,7 @@ export function isReleasedContent(value: unknown): boolean {
   const row =
     value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
   const kind = row && inferredVisibilityType(row);
-  if (typeof document === "undefined" || !document.documentElement) return prerenderContentVisible(kind, row ?? {});
+  if (prerendering()) return prerenderContentVisible(kind, row ?? {});
   return kind ? isContentVisible(kind, row) : showUnreleasedContent() || released(value, Date.now());
 }
 
@@ -48,7 +51,7 @@ export function isContentVisible(resource: string, value: unknown, id?: string):
   const row = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const kind = visibilityType(resource);
   if (isModelVisibilityType(kind)) return true;
-  if (typeof document === "undefined" || !document.documentElement) return prerenderContentVisible(kind, row, id);
+  if (prerendering()) return prerenderContentVisible(kind, row, id);
   const now = Date.now();
   if (released(value, now)) return true;
   return !pendingContentPolicy() && contentVisible(browserView(now), kind, row, id ?? (kind ? visibilityId(kind, row) : ""));
@@ -58,7 +61,7 @@ export function isContentListed(resource: string, value: unknown, id?: string): 
   const kind = visibilityType(resource);
   if (!kind) return isContentVisible(resource, value, id);
   const row = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  if (typeof document === "undefined" || !document.documentElement) return prerenderContentListed(kind, row, id);
+  if (prerendering()) return prerenderContentListed(kind, row, id);
   const now = Date.now();
   if (released(value, now)) return true;
   if (pendingContentPolicy()) return false;

@@ -6,6 +6,7 @@ import { findRoute, titleOf } from "../../../../config/routes";
 import { LOCALES, type Locale } from "../../../../i18n/locales";
 import { RELEASE_SERVERS, type ReleaseServer } from "../../../../lib/release-server";
 import { resourceCollectionHref } from "../../../../lib/resource-route";
+import { formatDate } from "../../../../lib/date-format";
 
 export const prerender = true;
 
@@ -17,9 +18,22 @@ export function getStaticPaths() {
 const { server, locale } = Astro.params as { server: ReleaseServer; locale: Locale };
 const entry = findRoute("/catalog/versions")!;
 const title = titleOf(entry, locale);
+// The list as published at build time; the component loads the current one in the browser.
+const origin = (process.env.STATIC_CATALOG_ORIGIN || "https://haneoka.org").replace(/\/+$/u, "");
+const releases = await fetch(`${origin}/api/v1/release-history/${server}`, { signal: AbortSignal.timeout(20_000) })
+  .then((response) => (response.ok ? response.json() as Promise<{ releases?: { releaseId: string; publishedAt: string; resourceVersion?: string; clientVersionCode?: string }[] }> : { releases: [] }))
+  .then((value) => value.releases ?? [])
+  .catch(() => []);
 ---
 <Base locale={locale} route={entry.route} title={title} titleKey={entry.titleKey} canonicalRoute={resourceCollectionHref(entry.route, server, locale)}>
   <AppShell locale={locale} route={entry.route} title={title} titleKey={entry.titleKey} server={server}>
+    {releases.length > 0 && (
+      <section class="sr-only" data-document-fallback aria-label={title}>
+        <ol>{releases.map((release) => (
+          <li><span>{release.resourceVersion ?? release.clientVersionCode ?? release.releaseId}</span> <time datetime={release.publishedAt}>{formatDate(locale, release.publishedAt, { time: true })}</time></li>
+        ))}</ol>
+      </section>
+    )}
     <release-history class="page" locale={locale} server={server}></release-history>
   </AppShell>
 </Base>

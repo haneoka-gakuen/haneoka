@@ -193,6 +193,31 @@
         "home": "game database, game wiki, Live2D viewer, Spine viewer, chart viewer, browser tools",
         "tools": "Our Notes tools, browser tools, chart editor, chart viewer, model viewer, stamp maker",
         "teamBuilder": "Our Notes team builder, team optimizer, team-building tool, card collection, game save import"
+      },
+      "pages": {
+        "account": "Sign in to haneoka to manage your profile, linked game accounts and sign-in methods, and sync teams, bookmarks and settings across devices.",
+        "accountApp": "Sign in to your haneoka account in the app, so the app and the website share one set of teams, save imports and community identity.",
+        "accountResetPassword": "Set a new password for your haneoka account and sign in with it.",
+        "admin": "haneoka operations: community moderation, reports, content visibility, accounts and data archives.",
+        "saves": "Read BanG Dream! Our Notes save data on this device to see your profile, owned cards, song records and mission progress, and import them into the team builder.",
+        "games": "Games on haneoka: BanG Dream! Our Notes data and tools, plus songs and stories from BanG Dream! Girls Band Party! and Project SEKAI.",
+        "songGuess": "Guess BanG Dream! Our Notes songs from short clips, with questions by band and difficulty.",
+        "characterGuess": "Guess BanG Dream! Our Notes characters from their lines, art and profile clues.",
+        "search": "Search haneoka for BanG Dream! Our Notes songs, members, Snapshots, characters, stories, events and community posts.",
+        "settings": "Set haneoka's interface language, theme, fonts, spoiler display, default server and playback options.",
+        "storiesSearch": "Search every BanG Dream! Our Notes story line by text, speaker and story type, and jump to the scene.",
+        "communityFeeds": "Recommended posts, stamps, charts and creations from the haneoka community.",
+        "communityLatest": "The latest posts and creations in the haneoka community.",
+        "communityFollowing": "New posts from the authors and tags you follow in the haneoka community.",
+        "communityMine": "Your posts, charts and stories in the haneoka community.",
+        "communityBookmarks": "Posts and creations you bookmarked in the haneoka community.",
+        "communityNotifications": "Replies, likes, follows and moderation notices from the haneoka community.",
+        "communityActivity": "Your comments, likes and posts in the haneoka community.",
+        "communityCharts": "BanG Dream! Our Notes charts made by haneoka community players, playable in the browser, downloadable and openable in Sonolus.",
+        "communityStories": "Stories made by haneoka community players with game assets, playable in the browser.",
+        "communityPostsNew": "Write a new haneoka community post with images, stamps and linked game data.",
+        "communityForums": "haneoka community forums: general discussion, chat, gacha, stamps, charts, stories, help and guides, and feedback.",
+        "communityTags": "Topic tags in the haneoka community and the posts under each."
       }
     },
     "search": {

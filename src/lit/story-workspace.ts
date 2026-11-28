@@ -115,7 +115,7 @@ import type { Locale } from "@haneoka/i18n";
 import { readPageData } from "../lib/page-data";
 import { SPOILER_CONTENT_EVENT } from "../lib/spoiler-content";
 import { isListedContent, isReleasedContent } from "../lib/content-release";
-import { eventStoryStarts, withEventStart } from "../lib/content-publication";
+import { contentPublished, eventStoryStarts, withEventStart } from "../lib/content-publication";
 import type { StoryPayload } from "../lib/entity-graph";
 import type { WorkspaceCollectionPayload } from "../lib/workspace-page-data";
 import { loadingIndicator } from "./ui/loading-indicator";
@@ -1641,7 +1641,12 @@ export class StoryWorkspace extends LitElement {
     const items = this.railItems();
     if (!items.length) return;
     if (items.some((item) => item.value === this.railValue())) return;
-    this.facets = { ...this.facets, [axis]: [items[0].value] };
+    // The first group whose stories are already public, so published pages never open on an empty upcoming one.
+    const published = items.find((item) => {
+      const chapter = this.relevantChapters().find((candidate) => String(candidate.chapterId) === item.value);
+      return !chapter || this.visibleChapterEpisodes(chapter).some((episode) => contentPublished(episode));
+    });
+    this.facets = { ...this.facets, [axis]: [(published ?? items[0]).value] };
   }
   private selectRail(value: string) {
     this.facets = { ...this.facets, [this.railAxis()]: [value], ...(this.mode === "link" ? { second: [] } : {}) };
@@ -1671,7 +1676,8 @@ export class StoryWorkspace extends LitElement {
     // A section with a single chapter (after-live, tutorial) or an unnamed one
     // (friendship, home) has nothing to head: the page title already says where you are.
     if (!chapter || !title || this.relevantChapters().length < 2) return undefined;
-    const description = this.text(chapter.description) || this.text(chapter.caption) || "";
+    // Chapter captions carry the game's own size and colour tags.
+    const description = (this.text(chapter.description) || this.text(chapter.caption) || "").replace(/<\/?(?:size|color|b|i)(?:=[^>]*)?>/giu, "");
     return {
       title,
       titleLanguage: resolveLocalizedText(event ? event.name : chapter.chapterName, this.locale).locale,

@@ -12,6 +12,7 @@ type Reader = (path: string) => Promise<Json | null>;
 
 interface Described {
   name: string;
+  links?: { name: string; href: string; by: string }[];
   description: string;
   text: string[];
   meta: string[];
@@ -118,48 +119,93 @@ function describeChart(value: Json, locale: string, url: string): Described | nu
   };
 }
 
+const LIST = new RegExp(`^/${LOCALE}/community/(feeds|latest|charts)/?$`, "u");
+
+/** A community list described by the items a guest sees first. */
+async function describeList(kind: string, locale: string, path: string, read: Reader): Promise<Described | null> {
+  const charts = kind === "charts";
+  const value = await read(charts ? "/api/v1/community/charts?limit=40" : "/api/v1/community/posts?limit=40").catch(() => null);
+  const rows = ((value?.[charts ? "charts" : "posts"] as Json[] | undefined) ?? []).filter((row) => string(row.title));
+  if (!rows.length) return null;
+  const mark = /^(?:zh|ja)/u.test(locale) ? "、" : ", ";
+  const names = rows.map((row) => string(row.title));
+  const links = rows.map((row) => ({
+    name: string(row.title),
+    href: `/${locale}/community/${charts ? "charts" : "posts"}/${string(row.id)}/`,
+    by: string(charts ? row.charter || row.ownerName : row.authorName),
+  }));
+  return {
+    name: "",
+    description: summary(names.join(mark), 240),
+    text: [],
+    meta: [],
+    links,
+    structured: {
+      "@type": "ItemList",
+      "@id": `${path}#items`,
+      numberOfItems: links.length,
+      itemListElement: links.map((link, index) => ({ "@type": "ListItem", position: index + 1, url: link.href, name: link.name })),
+    },
+  };
+}
+
 /** Rewrites a community document shell so its head and main describe the item it shows. */
 export async function describeCommunityDocument(url: URL, response: Response, read: Reader): Promise<Response> {
+  if (response.status !== 200 || !response.headers.get("Content-Type")?.includes("text/html")) return response;
+  const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
+  const list = LIST.exec(url.pathname);
+  if (list) {
+    const described = await describeList(list[2]!, list[1]!, path, read);
+    return described ? rewrite(url, response, described, false, list[1]!) : response;
+  }
   const post = POST.exec(url.pathname);
   const chart = post ? null : CHART.exec(url.pathname);
   const match = post ?? chart;
-  if (!match || response.status !== 200 || !response.headers.get("Content-Type")?.includes("text/html")) return response;
+  if (!match) return response;
   const [, locale, id] = match as unknown as [string, string, string];
   const value = await read(post ? `/api/v1/community/posts/${id}` : `/api/v1/community/charts/${id}`).catch(() => null);
-  const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
   const item = value ? (post ? describePost(value, locale, path) : describeChart(value, locale, path)) : null;
-  if (!item) return response;
+  return item ? rewrite(url, response, item, true, locale) : response;
+}
+
+function rewrite(url: URL, response: Response, item: Described, own: boolean, locale: string): Response {
   let siteTitle = "";
+  const mark = /^zh/u.test(locale) ? "，" : locale === "ja" ? "、" : ", ";
   const graph = JSON.stringify({ "@context": "https://schema.org", "@graph": [item.structured] }).replaceAll("<", "\\u003c");
-  const article = `<article class="sr-only" data-document-fallback><h1>${escapeHtml(item.name)}</h1>${
-    item.meta.length ? `<p>${escapeHtml(item.meta.join(/^zh/u.test(locale) ? "，" : locale === "ja" ? "、" : ", "))}</p>` : ""}${item.text.slice(0, 80).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</article>`;
-  return new HTMLRewriter()
-    .on("title", {
-      text(text) {
-        siteTitle += text.text;
-        if (!text.lastInTextNode) { text.remove(); return; }
-        const suffix = siteTitle.slice(siteTitle.indexOf(" - haneoka")) || " - haneoka";
-        text.replace(escapeHtml(`${item.name}${suffix.startsWith(" - haneoka") ? suffix : " - haneoka"}`), { html: true });
-      },
-    })
+  const article = item.links?.length
+    ? `<nav class="sr-only" data-document-fallback><ul>${item.links.map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.name)}</a>${link.by ? ` ${escapeHtml(link.by)}` : ""}</li>`).join("")}</ul></nav>`
+    : `<article class="sr-only" data-document-fallback><h1>${escapeHtml(item.name)}</h1>${
+      item.meta.length ? `<p>${escapeHtml(item.meta.join(mark))}</p>` : ""}${item.text.slice(0, 80).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</article>`;
+  let rewriter = new HTMLRewriter()
     .on('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]', {
       element(element) {
         element.setAttribute("content", item.description);
         element.removeAttribute("data-interface-description-key");
       },
     })
-    .on('meta[property="og:title"], meta[name="twitter:title"], meta[property="og:image:alt"]', {
-      element(element) { element.setAttribute("content", item.name); },
-    })
-    .on('meta[property="og:type"]', { element(element) { element.setAttribute("content", "article"); } })
-    .on('meta[property="og:image"], meta[name="twitter:image"]', {
-      element(element) { if (item.image) element.setAttribute("content", new URL(item.image, url).href); },
-    })
     .on('script[type="application/ld+json"]', {
       text(text) { text.replace(text.lastInTextNode ? graph : "", { html: true }); },
     })
-    .on("main", { element(element) { element.prepend(article, { html: true }); } })
-    .transform(response);
+    .on("main", { element(element) { element.prepend(article, { html: true }); } });
+  // An item names the page; a list keeps the page's own title.
+  if (own)
+    rewriter = rewriter
+      .on("title", {
+        text(text) {
+          siteTitle += text.text;
+          if (!text.lastInTextNode) { text.remove(); return; }
+          const at = siteTitle.indexOf(" - haneoka");
+          text.replace(escapeHtml(`${item.name}${at >= 0 ? siteTitle.slice(at) : " - haneoka"}`), { html: true });
+        },
+      })
+      .on('meta[property="og:title"], meta[name="twitter:title"], meta[property="og:image:alt"]', {
+        element(element) { element.setAttribute("content", item.name); },
+      })
+      .on('meta[property="og:type"]', { element(element) { element.setAttribute("content", "article"); } })
+      .on('meta[property="og:image"], meta[name="twitter:image"]', {
+        element(element) { if (item.image) element.setAttribute("content", new URL(item.image, url).href); },
+      });
+  return rewriter.transform(response);
 }
 
 const SITEMAP_LOCALES = ["ja", "en", "zh-TW", "zh-CN", "ko"] as const;

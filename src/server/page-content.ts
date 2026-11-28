@@ -109,7 +109,9 @@ export function pageContent(html: string): PageContent {
     if (node.tagName === "a") {
       const href = attr(node, "href");
       const name = clean(attr(node, "aria-label") ?? textOf(node));
-      if (href?.startsWith("/") && name && !seenItems.has(href) && (names.includes("tile") || names.includes("detail-object")
+      // Links to an entity page (server, locale, kind, id) or styled as one are what a page lists.
+      const entityLink = /^\/(?:jp|intl)\/[^/]+\/[^/]+\/[^/?#]+\/(?:[?#].*)?$/u.test(href ?? "") || /^\/[^/]+\/community\/[^/]+\/[^/?#]+\/$/u.test(href ?? "");
+      if (href?.startsWith("/") && name && !seenItems.has(href) && (entityLink || names.includes("tile") || names.includes("detail-object")
         || names.includes("collection-row__title") || names.includes("list-item"))) {
         seenItems.add(href);
         content.items.push({ href, name });

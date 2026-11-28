@@ -94,7 +94,7 @@ const template = pageSummary(locale, route, localizedTitle);
 const own = supplied && supplied !== localizedTitle && supplied !== template ? supplied : undefined;
 const fromCatalogue = Boolean(own && catalogueSentences.has(own));
 const listMark = /^(?:zh|ja)/u.test(locale) ? "、" : ", ";
-const listed = content.items.length >= 3
+const listed = content.items.length >= 1
   ? labelled(`${titleParts[0] ?? localizedTitle} (${content.items.length})`, content.items.slice(0, 12).map((item) => item.name).join(listMark), locale)
   : "";
 const written = content.paragraphs.join(" ");

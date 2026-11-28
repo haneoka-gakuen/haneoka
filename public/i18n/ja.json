@@ -193,6 +193,31 @@
         "home": "ゲームデータベース, Wiki, Live2Dビューアー, Spineビューアー, 譜面ビューアー, ゲームツール",
         "tools": "Our Notes ツール, ブラウザーツール, 譜面エディター, 譜面ビューアー, モデルビューアー, スタンプ作成",
         "teamBuilder": "Our Notes 編成, 編成計算, 編成ツール, カード所持状況, セーブデータ読み込み"
+      },
+      "pages": {
+        "account": "haneoka アカウントにログインし、プロフィール、連携したゲームアカウント、ログイン方法を管理。編成、お気に入り、設定を端末間で同期します。",
+        "accountApp": "haneoka アプリでサイトのアカウントにログインし、編成、セーブデータの取り込み、コミュニティのアカウントをアプリとウェブで共有します。",
+        "accountResetPassword": "haneoka アカウントの新しいパスワードを設定し、そのパスワードでログインします。",
+        "admin": "haneoka の運営ツール：コミュニティの審査、通報対応、コンテンツの公開範囲、アカウントとデータアーカイブの管理。",
+        "saves": "端末の BanG Dream! Our Notes セーブデータを読み込み、プレイヤー情報、所持カード、楽曲の成績、ミッションの進捗を確認して編成ツールに取り込みます。",
+        "games": "haneoka が扱うゲーム：BanG Dream! Our Notes のデータとツール、ガルパとプロセカの楽曲とストーリー。",
+        "songGuess": "BanG Dream! Our Notes の楽曲の一部を聴いて曲名を当てるクイズ。バンドや難易度で出題を選べます。",
+        "characterGuess": "セリフ、立ち絵、プロフィールの手がかりから BanG Dream! Our Notes のキャラクターを当てるクイズ。",
+        "search": "haneoka で BanG Dream! Our Notes の楽曲、メンバー、スナップ、キャラクター、ストーリー、イベント、コミュニティを検索します。",
+        "settings": "haneoka の表示言語、テーマ、フォント、ネタバレ表示、既定のサーバー、再生オプションを設定します。",
+        "storiesSearch": "BanG Dream! Our Notes の全ストーリーのセリフを、話者とストーリーの種類で検索し、その場面へ移動します。",
+        "communityFeeds": "haneoka コミュニティのおすすめ投稿、スタンプ、譜面、創作。",
+        "communityLatest": "haneoka コミュニティの新着投稿と創作。",
+        "communityFollowing": "haneoka コミュニティでフォローしている作者とタグの新着投稿。",
+        "communityMine": "haneoka コミュニティに投稿した記事、譜面、ストーリー。",
+        "communityBookmarks": "haneoka コミュニティでブックマークした投稿と創作。",
+        "communityNotifications": "haneoka コミュニティの返信、いいね、フォロー、審査のお知らせ。",
+        "communityActivity": "haneoka コミュニティでのコメント、いいね、投稿の履歴。",
+        "communityCharts": "haneoka コミュニティのプレイヤーが作った BanG Dream! Our Notes の創作譜面。ブラウザで遊べるほか、ダウンロードや Sonolus での起動もできます。",
+        "communityStories": "haneoka コミュニティのプレイヤーがゲームの素材で作ったストーリー。ブラウザで再生できます。",
+        "communityPostsNew": "haneoka コミュニティに新しい投稿を作成。画像、スタンプ、関連するゲームデータを添付できます。",
+        "communityForums": "haneoka コミュニティの掲示板：総合、雑談、ガチャ、スタンプ、譜面、ストーリー、攻略と質問、フィードバック。",
+        "communityTags": "haneoka コミュニティのタグと、タグごとの投稿。"
       }
     },
     "search": {

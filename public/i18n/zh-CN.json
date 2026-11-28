@@ -193,6 +193,31 @@
         "home": "游戏数据库, 游戏百科, 资源查看器, 谱面查看器, 游戏工具, 配队工具",
         "tools": "Our Notes 工具, 浏览器工具, 谱面编辑器, 谱面查看器, 模型查看器, 表情制作",
         "teamBuilder": "Our Notes 配队, 配队计算, 配队工具, 卡库管理, 游戏存档导入"
+      },
+      "pages": {
+        "account": "登录 haneoka 账号，管理个人资料、绑定的游戏账号与登录方式，在设备之间同步配队、收藏和设置。",
+        "accountApp": "在 haneoka App 中登录网站账号，App 与网页共用同一份配队、存档导入和社区身份。",
+        "accountResetPassword": "为 haneoka 账号设置新密码，完成后用新密码登录。",
+        "admin": "haneoka 的运营后台：社区审核、举报处理、内容可见性、账号与数据归档管理。",
+        "saves": "读取本机的 BanG Dream! Our Notes 存档，查看玩家资料、卡牌持有、乐曲成绩与任务进度，并导入配队工具。",
+        "games": "haneoka 收录的游戏：BanG Dream! Our Notes 的资料与工具，以及 BanG Dream! Girls Band Party! 和世界计划的乐曲与故事。",
+        "songGuess": "听 BanG Dream! Our Notes 乐曲的片段猜歌名，可按乐队与难度出题。",
+        "characterGuess": "根据台词、立绘和资料线索猜 BanG Dream! Our Notes 的角色。",
+        "search": "在 haneoka 中搜索 BanG Dream! Our Notes 的乐曲、成员卡、留影、角色、故事、活动和社区内容。",
+        "settings": "设置 haneoka 的界面语言、主题、字体、剧透显示、默认服务器与播放选项。",
+        "storiesSearch": "按台词、说话角色和故事类型检索 BanG Dream! Our Notes 全部故事的对白，并跳到对应场景。",
+        "communityFeeds": "haneoka 社区推荐的帖子、表情贴图、谱面与创作。",
+        "communityLatest": "haneoka 社区最新发布的帖子与创作。",
+        "communityFollowing": "你在 haneoka 社区关注的作者与话题的最新帖子。",
+        "communityMine": "你在 haneoka 社区发布的帖子、谱面与故事。",
+        "communityBookmarks": "你在 haneoka 社区收藏的帖子与创作。",
+        "communityNotifications": "haneoka 社区的回复、点赞、关注与审核通知。",
+        "communityActivity": "你在 haneoka 社区的评论、点赞与发布记录。",
+        "communityCharts": "haneoka 社区玩家制作的 BanG Dream! Our Notes 自制谱面，可在线游玩、下载并在 Sonolus 中打开。",
+        "communityStories": "haneoka 社区玩家用游戏素材创作的故事，可在浏览器中播放。",
+        "communityPostsNew": "在 haneoka 社区发布新帖子，可附图片、表情贴图和关联的游戏资料。",
+        "communityForums": "haneoka 社区的版块：综合讨论、闲聊、扭蛋、表情贴图、谱面、剧情、求助与攻略和意见反馈。",
+        "communityTags": "haneoka 社区的话题标签与各标签下的帖子。"
       }
     },
     "search": {
