@@ -728,21 +728,44 @@ export async function readOfficialBoardStatus(env: OfficialRankingStoreBindings,
   return boards;
 }
 
-/** A window whose compact search projection, extent and player count match the stored snapshot keeps that snapshot;
- * only the sweep clock on the window metadata advances, so an unchanged re-read costs one row instead of the full chain. */
-async function unchangedArenaWindow(db: D1Database, board: string, observation: OfficialArenaObservation) {
+interface StoredWindowProjection {
+  snapshotId: string;
+  observedAtMs: number;
+  payloadKey: string;
+  payloadHash: string;
+  endRank: number;
+  maxRank: number | null;
+  playersJson: string | null;
+}
+
+/** Older indexes omit avatars. Upgrade a retained window only after verifying its saved artwork IDs. */
+async function matchingWindow(env: OfficialRankingStoreBindings, board: string,
+  observation: OfficialArenaObservation | OfficialEventWindow, stored: StoredWindowProjection | null) {
+  if (!observation.players || !stored?.playersJson || stored.endRank !== observation.endRank
+    || stored.maxRank !== (observation.maxRank ?? null)) return null;
+  const { startRank, region } = observation;
+  const current = JSON.stringify(rankingSearchRows(observation.players, startRank));
+  if (stored.playersJson === current) return stored;
+  if (stored.playersJson !== JSON.stringify(rankingSearchRows(observation.players, startRank, false))) return null;
+  const saved = await readPayload<OfficialArenaObservation | OfficialEventWindow>(env, stored.payloadKey, stored.payloadHash)
+    .catch(() => null);
+  if (!saved?.players || JSON.stringify(rankingSearchRows(saved.players, startRank)) !== current) return null;
+  await storage(env).db.prepare(`UPDATE official_ranking_search_windows SET players_json=?
+    WHERE region=? AND board_key=? AND start_rank=? AND snapshot_id=? AND players_json=?`)
+    .bind(current, region, board, startRank, stored.snapshotId, stored.playersJson).run();
+  return stored;
+}
+
+async function unchangedArenaWindow(env: OfficialRankingStoreBindings, board: string, observation: OfficialArenaObservation) {
   if (observation.error || !observation.players) return null;
-  const stored = await db.prepare(`SELECT m.snapshot_id AS snapshotId, m.observed_at_ms AS observedAtMs, m.payload_key AS payloadKey,
+  const stored = await storage(env).db.prepare(`SELECT m.snapshot_id AS snapshotId, m.observed_at_ms AS observedAtMs, m.payload_key AS payloadKey,
     m.payload_hash AS payloadHash, m.end_rank AS endRank, m.max_rank AS maxRank, w.players_json AS playersJson
     FROM official_arena_window_metadata AS m LEFT JOIN official_ranking_search_windows AS w
       ON w.region=m.region AND w.board_key=? AND w.start_rank=m.start_rank AND w.snapshot_id=m.snapshot_id
     WHERE m.region=? AND m.season_id=? AND m.band_id=? AND m.start_rank=?`)
     .bind(board, observation.region, observation.seasonId, observation.bandId, observation.startRank)
-    .first<{ snapshotId: string; observedAtMs: number; payloadKey: string; payloadHash: string; endRank: number;
-      maxRank: number | null; playersJson: string | null }>();
-  if (!stored || stored.playersJson === null || stored.playersJson !== JSON.stringify(rankingSearchRows(observation.players, observation.startRank))
-    || stored.endRank !== observation.endRank || stored.maxRank !== (observation.maxRank ?? null)) return null;
-  return stored;
+    .first<StoredWindowProjection>();
+  return matchingWindow(env, board, observation, stored);
 }
 
 /** Registers the window as a final target and records the attempt only once the final deadline has passed. */
@@ -789,7 +812,7 @@ export async function saveOfficialArenaObservation(env: OfficialRankingStoreBind
     return false;
   }
   const board = `arena/${observation.seasonId}/${observation.bandId}`;
-  const stored = await unchangedArenaWindow(db, board, observation);
+  const stored = await unchangedArenaWindow(env, board, observation);
   if (stored) {
     await db.batch([
       arenaFinalAttempt(db, observation),
@@ -848,19 +871,16 @@ async function dropReplaced(env: OfficialRankingStoreBindings, table: string,
       observation.region, replaced.snapshot_id, observation.region, replaced.snapshot_id).run();
 }
 
-async function unchangedEventWindow(db: D1Database, board: string, observation: OfficialEventWindow) {
+async function unchangedEventWindow(env: OfficialRankingStoreBindings, board: string, observation: OfficialEventWindow) {
   if (observation.error || !observation.players) return null;
-  const stored = await db.prepare(`SELECT m.snapshot_id AS snapshotId, m.observed_at_ms AS observedAtMs, m.payload_key AS payloadKey,
+  const stored = await storage(env).db.prepare(`SELECT m.snapshot_id AS snapshotId, m.observed_at_ms AS observedAtMs, m.payload_key AS payloadKey,
     m.payload_hash AS payloadHash, m.end_rank AS endRank, m.max_rank AS maxRank, w.players_json AS playersJson
     FROM official_event_window_metadata AS m LEFT JOIN official_ranking_search_windows AS w
       ON w.region=m.region AND w.board_key=? AND w.start_rank=m.start_rank AND w.snapshot_id=m.snapshot_id
     WHERE m.region=? AND m.event_id=? AND m.start_rank=?`)
     .bind(board, observation.region, observation.eventId, observation.startRank)
-    .first<{ snapshotId: string; observedAtMs: number; payloadKey: string; payloadHash: string; endRank: number;
-      maxRank: number | null; playersJson: string | null }>();
-  if (!stored || stored.playersJson === null || stored.playersJson !== JSON.stringify(rankingSearchRows(observation.players, observation.startRank))
-    || stored.endRank !== observation.endRank || stored.maxRank !== (observation.maxRank ?? null)) return null;
-  return stored;
+    .first<StoredWindowProjection>();
+  return matchingWindow(env, board, observation, stored);
 }
 
 /** Registers the window as a final target and records the attempt only once the final deadline has passed. */
@@ -885,7 +905,7 @@ export async function saveOfficialEventWindow(env: OfficialRankingStoreBindings,
   if (previous && previous.payload_hash !== hash) throw new Error("official_observation_conflict");
   if (previous) return false;
   const board = `event/${observation.eventId}`;
-  const stored = await unchangedEventWindow(db, board, observation);
+  const stored = await unchangedEventWindow(env, board, observation);
   if (stored) {
     await db.batch([
       eventFinalAttempt(db, observation),

@@ -9,6 +9,7 @@ export const OFFICIAL_EVENT_QUERY_GRACE_MS = 5 * 86_400_000;
 export const OFFICIAL_RANKING_HEAD_PAGES = 10;
 export const OFFICIAL_RANKING_HEAD_LAST_START = 1 + (OFFICIAL_RANKING_HEAD_PAGES - 1) * 100;
 export const OFFICIAL_RANKING_DEPTH_SCALE = 800;
+export const OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES = 16;
 export const officialEventQueryOpen = (event: { startAtMs: number; endAtMs: number }, now: number) =>
   now >= event.startAtMs && now < event.endAtMs + OFFICIAL_EVENT_QUERY_GRACE_MS;
 
@@ -240,6 +241,11 @@ export interface OfficialEventWindow {
   retryAfterSeconds?: number;
 }
 
+export interface OfficialArenaProfileRefresh {
+  seasonId: string;
+  profiles: Array<{ id: string; observedAtMs: number }>;
+}
+
 export interface OfficialCollectorJob {
   contract: "haneoka:official-ranking-job/1";
   /** `lookup` skips catalog download and serves player queries or retained Arena windows. */
@@ -259,6 +265,8 @@ export interface OfficialCollectorJob {
   arenaWindows?: Array<{ seasonId: string; bandId: string; startRank: number; endRank: number }>;
   eventWindows?: Array<{ eventId: string; startRank: number; endRank: number }>;
   playerLookups?: string[];
+  /** Players whose card refresh needs only FindByProfileID. */
+  profileOnlyLookups?: string[];
   songRankings?: string[];
   cardImages?: string[];
   region: GameRecordsRegion;

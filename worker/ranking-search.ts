@@ -13,9 +13,20 @@ export interface SearchWindow {
 }
 interface SearchPlayer extends RankingPlayerMatchDto {
   search: string;
+  favoriteMemberCardId?: number | null;
 }
 const object = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 export const normalizeRankingQuery = (value: string) => value.normalize("NFKC").toLowerCase();
+
+export function rankingFavoriteMemberCardId(profile: Record<string, unknown>): number | null {
+  const card = object(profile.favorite_member_card ?? profile.favoriteMemberCard);
+  for (const value of [card.card_id ?? card.cardId, profile.favorite_member_card_master_id ?? profile.favoriteMemberCardMasterId]) {
+    if (typeof value !== "number" && (typeof value !== "string" || !/^[0-9]+$/u.test(value))) continue;
+    const id = Number(value);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+  }
+  return null;
+}
 
 export interface RankingProfileWindow extends SearchWindow {
   endRank: number;
@@ -56,7 +67,7 @@ export async function findRankingProfileWindow(
 }
 
 /** The compact per-player projection stored for search; identical output means an unchanged window. */
-export function rankingSearchRows(players: readonly unknown[], startRank: number): SearchPlayer[] {
+export function rankingSearchRows(players: readonly unknown[], startRank: number, includeAvatar = true): SearchPlayer[] {
   return players.map((value, offset) => {
     const entry = object(value),
       profile = object(entry.profile ?? entry.player_data ?? entry.playerData);
@@ -67,6 +78,7 @@ export function rankingSearchRows(players: readonly unknown[], startRank: number
       name,
       search: normalizeRankingQuery(name),
       point: Number(entry.point ?? entry.score ?? 0),
+      ...(includeAvatar ? { favoriteMemberCardId: rankingFavoriteMemberCardId(profile) } : {}),
     };
   });
 }

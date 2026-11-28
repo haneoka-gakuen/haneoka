@@ -44,6 +44,7 @@ A board's freshness is its own `observedAtMs`, not the last success in `/status`
 | `eventWindows` | Up to 20 `{eventId, startRank, endRank}`, aligned to 100 |
 | `arenaProgress` | Saved population progress, returned to the job |
 | `playerLookups`, `songRankings`, `cardImages` | Bounded demand queues |
+| `profileOnlyLookups` | Up to eight entries from `playerLookups` in a lookup job. A card refresh reads the player profile without fetching its favorite count. |
 
 The catalog selects the latest event whose start time has arrived and keeps it through the gap before the next event. `finalEvent` / `finalBoards` only supplement that event's pending finals. If a final job discovers a newer started event in fresh Master data, its `catalog` update replaces the queued event and clears its old board/window limits before the first ranking request. Older events remain readable from saved history.
 
