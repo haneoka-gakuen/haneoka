@@ -7,7 +7,7 @@ import {
 } from "./static-documents";
 import { unrestricted } from "./content-resources";
 import { inheritContentView, requestContentView, type RequestContentView } from "./content-view";
-import { applySiteSettings, type DocumentContentContext } from "./site-settings";
+import { anonymousDocument, applySiteSettings, type DocumentContentContext } from "./site-settings";
 import { VISIBILITY_TYPES, type VisibilityType } from "../src/lib/content-visibility-policy";
 import { coreStaticDocumentPath } from "../src/lib/static-documents";
 import { parseResourceRoute } from "../src/lib/resource-route";
@@ -53,7 +53,6 @@ function viewHeaders(view: RequestContentView, freshUntil: number | undefined): 
     "Cache-Control": `private, max-age=${ttl}`,
     Vary: "Cookie, Authorization, Accept-Encoding",
     "X-Content-Type-Options": "nosniff",
-    "X-Robots-Tag": "noindex",
     "X-Haneoka-Content-View": view.key,
     "X-Haneoka-Content-Group": view.group,
     "X-Haneoka-Content-Version": String(view.settings.version),
@@ -148,6 +147,7 @@ export async function handlePublicStaticViewRequest(
   )
     return reject(400);
   const view = await requestContentView(request, env);
+  if (anonymousDocument(request, view)) return new Response(null, { status: 204, headers: viewHeaders(view, undefined) });
   const target = new URL(path, url);
   if (spoiler !== null) target.searchParams.set("spoiler", spoiler);
   const headers = new Headers();
@@ -193,7 +193,7 @@ export async function handlePublicStaticViewRequest(
     const snapshot = await readStaticDocumentSnapshot(canonical, env, ctx, path, publicationId);
     if (!snapshot) return reject(404);
     if (!snapshot.ok) return snapshot;
-    rendered = await applySiteSettings(canonical, snapshot, webBuildId, env, context);
+    rendered = await applySiteSettings(canonical, snapshot, webBuildId, env, { ...context, authorizedView: true });
     if (rendered.status === 200 && request.method === "GET") {
       const stored = new Headers(rendered.headers);
       stored.delete("Vary");

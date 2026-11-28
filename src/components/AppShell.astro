@@ -56,7 +56,6 @@ const navigation = PRIMARY_DESTINATIONS.map((destination) => ({
 }));
 const utilities = UTILITY_DESTINATIONS;
 const hasSearch = Astro.slots.has("search");
-const searchIndexable = !["/account", "/admin", "/settings", "/search", "/community"].some(prefix => route === prefix || route.startsWith(`${prefix}/`));
 const publicForums = await publicForumNavigation(locale, route);
 const publicForumsDataId = "shell-public-forums";
 ---
@@ -371,7 +370,7 @@ const publicForumsDataId = "shell-public-forums";
       <span class="app-shell__progress-fallback" data-page-progress-fallback aria-hidden="true"></span>
       <span class="app-shell__progress-status" data-page-progress-status role="status" aria-live="polite"></span>
     </div>
-    <main class:list={["app-shell__main page-stage", { "app-shell__main--contained": contained }]} id="main-content" tabindex="-1" data-pagefind-body={searchIndexable ? "" : undefined}>
+    <main class:list={["app-shell__main page-stage", { "app-shell__main--contained": contained }]} id="main-content" tabindex="-1" data-pagefind-body>
       <slot />
     </main>
   </div>

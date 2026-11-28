@@ -7,11 +7,12 @@ import {
   communityPagesEnabled,
 } from "../src/lib/site-community";
 import { providerEntityFromUrl } from "../src/lib/provider-entity-routing";
-import { requestContentView } from "./content-view";
+import { requestContentView, type RequestContentView } from "./content-view";
 import { contentListing, contentVisible, filterContentData, type ContentReference } from "../src/lib/content-view";
 import { decodePageData } from "../src/lib/page-data-codec";
 import { unrestricted } from "./content-resources";
-import { isCardVisibilityType, visibilityType } from "../src/lib/content-visibility-policy";
+import { isCardVisibilityType, isModelVisibilityType, visibilityType } from "../src/lib/content-visibility-policy";
+import { SPOILER_COOKIE } from "../src/lib/spoiler-cookie";
 import { contentPublished } from "../src/lib/content-publication";
 import { parseHtmlJson } from "../src/lib/html-json";
 import { parseResourceRoute } from "../src/lib/resource-route";
@@ -50,7 +51,19 @@ export interface DocumentContentContext {
   publication?: Record<string, unknown>;
   publications?: Record<string, Record<string, unknown>>;
   unavailable?: boolean;
+  authorizedView?: boolean;
 }
+export function anonymousDocument(request: Request, view: RequestContentView): boolean {
+  const preferences = (request.headers.get("Cookie") || "").split(";");
+  return view.group === "guest" && !view.override &&
+    !preferences.some((cookie) => {
+      const value = cookie.trim();
+      return value === `${SPOILER_COOKIE}=0` || value === `${SPOILER_COOKIE}=1`;
+    });
+}
+
+type ResourceIntroduction = { title: string; titleKey: string; description: string; descriptionKey: string; image: string };
+
 export async function applySiteSettings(
   request: Request,
   response: Response,
@@ -100,17 +113,22 @@ export async function applySiteSettings(
   let placeholder = "",
     unavailableTitle = "";
   let siteTitle = "",
-    originalTitle = "";
+    introduction: ResourceIntroduction | undefined;
   let blockedJson = false;
   let jsonText = "";
   let jsonId = "";
+  const unpublished = () => Boolean(resource?.id && kind && !isModelVisibilityType(kind) && !contentPublished(detailPublication, view.now));
+  const publicDiscovery = !context.authorizedView && anonymousDocument(request, view);
   const hideIdentity = () =>
     Boolean(
-      context.unavailable || (resource?.id && kind && !contentVisible(view, kind, detailPublication, resource.id)),
+      context.unavailable || (publicDiscovery && unpublished()) ||
+      (resource?.id && kind && !contentVisible(view, kind, detailPublication, resource.id)),
     );
+  const generalTitle = () => introduction?.title || unavailableTitle;
+  const generalDocumentTitle = () => formatDocumentTitle(generalTitle(), siteTitle || "BanG Dream! Our Notes Database");
   const etag = assetEtag?.replace(
     /"$/u,
-    `${providerId ? `:entity-${encodeURIComponent(providerId)}` : ""}:web-${buildId}:canonical-self-v4-${url.host}:${view.key}:content-${visibilityEpoch}:community-${community ? 1 : 0}"`,
+    `${providerId ? `:entity-${encodeURIComponent(providerId)}` : ""}:web-${buildId}:canonical-self-v5-${url.host}:${view.key}:public-${Number(publicDiscovery)}:content-${visibilityEpoch}:community-${community ? 1 : 0}"`,
   );
   if (etag) {
     headers.set("ETag", etag);
@@ -140,17 +158,9 @@ export async function applySiteSettings(
         placeholder = parseHtmlJson<string>(element.getAttribute("content") || '""');
         unavailableTitle = parseHtmlJson<string>(element.getAttribute("data-title") || '""');
         siteTitle = element.getAttribute("data-site-title") || "";
+        const generic = element.getAttribute("data-introduction");
+        if (generic) introduction = parseHtmlJson<ResourceIntroduction>(generic);
         element.remove();
-      },
-    })
-    .on('meta[name="robots"]', {
-      element(element) {
-        if (
-          hideIdentity() ||
-          (element.hasAttribute("data-content-index") && !contentPublished(detailPublication, view.now))
-        )
-          element.setAttribute("content", "noindex, follow");
-        element.removeAttribute("data-content-index");
       },
     })
     .on("main#main-content", {
@@ -215,14 +225,50 @@ export async function applySiteSettings(
         jsonText = "";
       },
     })
-    .on(
-      'script[type="application/ld+json"], meta[name="description"], meta[name="keywords"], meta[property^="og:"], meta[name^="twitter:"], meta[data-pagefind-meta]',
-      {
-        element(element) {
-          if (hideIdentity()) element.remove();
-        },
+    .on('script[type="application/ld+json"], meta[name="keywords"], meta[data-pagefind-meta]', {
+      element(element) { if (hideIdentity()) element.remove(); },
+    })
+    .on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]', {
+      element(element) {
+        if (!hideIdentity()) return;
+        if (!introduction) { element.remove(); return; }
+        const field = element.getAttribute("property") ?? element.getAttribute("name");
+        switch (field) {
+          case "description":
+          case "og:description":
+          case "twitter:description":
+            element.setAttribute("content", introduction.description);
+            element.setAttribute("data-interface-description-key", introduction.descriptionKey);
+            break;
+          case "og:title":
+          case "twitter:title":
+            element.setAttribute("content", generalDocumentTitle());
+            break;
+          case "og:image":
+          case "twitter:image":
+            element.setAttribute("content", new URL(introduction.image, url).href);
+            break;
+          case "og:image:alt":
+            element.setAttribute("content", introduction.title);
+            element.setAttribute("data-interface-title-key", introduction.titleKey);
+            break;
+          case "og:url":
+            element.setAttribute("content", url.origin + url.pathname);
+            break;
+          case "og:type":
+          case "og:site_name":
+          case "twitter:card":
+            break;
+          default:
+            element.remove();
+        }
       },
-    )
+    })
+    .on('link[rel="canonical"]', {
+      element(element) {
+        if (hideIdentity() && introduction) element.setAttribute("href", url.origin + url.pathname);
+      },
+    })
     .on("html", {
       element(element) {
         element.setAttribute(WEB_BUILD_ATTRIBUTE, buildId);
@@ -283,6 +329,7 @@ export async function applySiteSettings(
         if (value && !currentPublication) {
           detailPublication = parseHtmlJson(value);
         }
+        if (hideIdentity()) element.remove();
       },
     })
     .on("[data-entity-navigation]", {
@@ -293,7 +340,13 @@ export async function applySiteSettings(
     })
     .on("h1", {
       element(element) {
-        if (hideIdentity()) element.setInnerContent(unavailableTitle);
+        if (!hideIdentity()) return;
+        element.setInnerContent(generalTitle());
+        element.removeAttribute("lang");
+        if (introduction) {
+          element.setAttribute("data-i18n", introduction.titleKey);
+          element.setAttribute("data-i18n-fallback", introduction.title);
+        }
       },
     })
     .on("[data-app-bar-static]", {
@@ -302,16 +355,11 @@ export async function applySiteSettings(
       },
     })
     .on("title", {
-      text(chunk) {
+      element(element) {
         if (!hideIdentity()) return;
-        originalTitle += chunk.text;
-        if (!chunk.lastInTextNode) {
-          chunk.remove();
-          return;
-        }
-        const site = siteTitle || /haneoka\s*-\s*(BanG Dream! Our Notes.*)$/u.exec(originalTitle)?.[1] || "BanG Dream! Our Notes Database";
-        chunk.replace(formatDocumentTitle(unavailableTitle, site));
-        originalTitle = "";
+        element.setInnerContent(generalDocumentTitle());
+        element.setAttribute("data-interface-title-original", generalDocumentTitle());
+        element.setAttribute("data-interface-title-key", introduction?.titleKey || "common.states.unpublished");
       },
     })
     .on("story-workspace[data-provider-entity-shell]", {

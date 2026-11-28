@@ -18,7 +18,7 @@ const payload = await assetPageData(server || "intl");
 const view = await assetViewData(server || "intl", locale, path, selected);
 const page = await renderAssets(payload, locale, view);
 ---
-<Base noindex locale={locale} route="/catalog/assets" canonicalRoute={canonicalRoute} title={title} titleKey="navigation.assets">
+<Base locale={locale} route="/catalog/assets" canonicalRoute={canonicalRoute} title={title} titleKey="navigation.assets">
   <AppShell locale={locale} route="/catalog/assets" title={title} titleKey="navigation.assets" server={server} appBar={page.appBar}>
     <Fragment set:html={STATIC_DOCUMENT_UNDERLAY_START} />
     <script is:inline type="application/json" id="asset-page-data" set:html={serializedAssetPage(payload)}></script>

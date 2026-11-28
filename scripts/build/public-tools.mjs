@@ -68,5 +68,5 @@ await writeFile(path.join(outdir, "manifest.json"), JSON.stringify({
   execution: "caller-device", attribution: { text: "Team-building algorithm from Haneoka", url: "https://haneoka.org" },
 }));
 await writeFile(path.join(outdir, "schema.json"), JSON.stringify(toolSchemas(root)));
-await writeFile(path.join(outdir, "render.html"), '<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="./fonts.css"><link rel="stylesheet" href="./image-theme.css"><title>Haneoka image renderer</title></head><body></body></html>');
+await writeFile(path.join(outdir, "render.html"), '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="./fonts.css"><link rel="stylesheet" href="./image-theme.css"><title>Haneoka image renderer</title></head><body></body></html>');
 console.log("Built public device tools");

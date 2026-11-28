@@ -120,8 +120,7 @@ export function installI18nDom(): void {
     document.documentElement.lang = interfaceLocale?.tag ?? languageTagFor(locale);
     const share = document.querySelector<HTMLButtonElement>("[data-interface-share]");
     if (share) {
-      const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content ?? "";
-      share.hidden = !interfaceLocale || robots.includes("noindex");
+      share.hidden = !interfaceLocale;
       const label = message("community.page.copyLink", "Copy link").text;
       share.setAttribute("aria-label", label);
       share.title = label;

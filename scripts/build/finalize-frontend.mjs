@@ -15,7 +15,6 @@ import { registerHooks } from "node:module";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import * as pagefind from "pagefind";
-import { parseFragment } from "parse5";
 import { copyCalendarStaticAssets } from "./calendar-static-assets.mjs";
 import { addModulePreloads } from "./module-preload.mjs";
 import { publishMarkdownDocuments, stageMarkdownDocument } from "./markdown-publication.mjs";
@@ -61,18 +60,8 @@ console.log("finalized browser-only public output");
 
 // Keep the complete document so Pagefind sees artwork/label metadata in head.
 // Without a searchable main, Pagefind otherwise indexes the surrounding shell.
-// robots=noindex pages (such as chart variants) also duplicate their entity.
 function indexable(html) {
-  if (!/<main\b[^>]*\bdata-pagefind-body(?:\s|=|>)/iu.test(html)) return false;
-  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head\s*>/iu)?.[1] || "";
-  for (const tag of head.match(/<meta\b(?=[^>]*\bname=["']?robots\b)[^>]*>/giu) || []) {
-    const node = parseFragment(tag).childNodes[0];
-    const name = node?.attrs?.find((attr) => attr.name === "name")?.value;
-    if (name?.toLowerCase() !== "robots") continue;
-    const content = node?.attrs?.find((attr) => attr.name === "content")?.value || "";
-    if (content.split(/[\s,]+/u).some((directive) => directive.toLowerCase() === "noindex")) return false;
-  }
-  return true;
+  return /<main\b[^>]*\bdata-pagefind-body(?:\s|=|>)/iu.test(html);
 }
 
 function withServerFilter(html, sourcePath) {

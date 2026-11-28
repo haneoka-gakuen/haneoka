@@ -11,22 +11,7 @@ import {
   resourcePath,
 } from "./resource-route";
 
-import { isTemporarilyHiddenRoute } from "./temporary-public-routing";
 import SOCIAL_CARDS from "../config/social-cards.json";
-
-const PRIVATE_ROUTES = new Set([
-  "/account",
-  "/account/reset-password",
-  "/account/app",
-  "/settings",
-  "/community",
-  "/community/mine",
-  "/community/following",
-  "/community/bookmarks",
-  "/community/notifications",
-  "/community/activity",
-  "/community/posts/new",
-]);
 
 export function canonicalPath(route: string): string {
   const suffixAt = route.search(/[?#]/u);
@@ -34,18 +19,6 @@ export function canonicalPath(route: string): string {
   const suffix = suffixAt < 0 ? "" : route.slice(suffixAt);
   const clean = `/${pathname.replace(/^\/+|\/+$/g, "")}`;
   return `${clean === "/" ? "/" : `${clean}/`}${suffix}`;
-}
-
-export function shouldNoindex(route: string): boolean {
-  const path = canonicalPath(route).replace(/\/$/, "") || "/";
-  return (
-    isTemporarilyHiddenRoute(path) ||
-    PRIVATE_ROUTES.has(path) ||
-    path === "/catalog/assets" ||
-    path.startsWith("/catalog/assets/") ||
-    path === "/admin" ||
-    path.startsWith("/admin/")
-  );
 }
 
 export function pageTitle(locale: Locale, route: string, title: string): string {
@@ -82,6 +55,23 @@ export function pageKeywords(locale: Locale, route: string, title: string): stri
 export function pageSummary(locale: Locale, route: string, title: string, description?: string): string {
   const supplied = description?.trim();
   return supplied && supplied !== title.trim() ? supplied : pageDescription(locale, route, title);
+}
+
+/** Generic metadata for an entity URL served without its details. */
+export function resourceIntroduction(locale: Locale, canonicalRoute: string, titleKey?: string) {
+  const resource = parseResourceRoute(canonicalRoute);
+  if (!resource) return;
+  const category = CATALOG_HUB.find((item) => resourceKindForCollection(item.resource || "") === resource.kind);
+  const key = resource.view === "ranking" ? "catalog.rankings.songs.title" : (titleKey ?? category?.label ?? "navigation.catalog");
+  const title = t(locale, key, t(locale, "navigation.catalog", "Catalog"));
+  const descriptionKey = pageDescriptionKey(locale, `/catalog/${resource.kind}`);
+  return {
+    title,
+    titleKey: key,
+    description: serverText(locale, descriptionKey, { title }, title).trim(),
+    descriptionKey,
+    image: socialCardPath(canonicalRoute, locale),
+  };
 }
 
 export function pageStructuredData(

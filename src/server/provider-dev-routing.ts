@@ -29,7 +29,7 @@ export function installProviderDevRouting(server: DevServer): void {
     try {
       const url = new URL(request.url || "/", "http://localhost");
       if (isRemovedCatalogPagePath(url.pathname)) {
-        response.writeHead(404, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+        response.writeHead(404, { "Cache-Control": "no-store" });
         response.end(request.method === "HEAD" ? undefined : "Not found");
         return;
       }

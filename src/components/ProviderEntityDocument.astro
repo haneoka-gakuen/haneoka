@@ -50,7 +50,7 @@ const neighbor = (row: Record<string, unknown> | undefined) => row
   : undefined;
 const config = song ? catalogConfig({ resource: "songs", locale, origin: provider, entityId: payload.id, entityContext: true }) : "";
 ---
-<Base locale={locale} route={route} canonicalRoute={route} title={entityTitle} description={entityTitle} noindex>
+<Base locale={locale} route={route} canonicalRoute={route} title={entityTitle} description={entityTitle}>
   <AppShell locale={locale} route={collectionRoute} title={entityTitle} appBar={rendered.appBar} providerHref={providerHref} entity={{ title: entityTitle, titleLanguage: songDisplayTitle?.locale, backHref, previous: neighbor(siblings[index - 1]), next: index < 0 ? undefined : neighbor(siblings[index + 1]) }}>
     <script is:inline type="application/json" id={pageDataId} set:html={serializePageData(payload)}></script>
     {song

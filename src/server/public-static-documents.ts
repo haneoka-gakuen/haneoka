@@ -635,10 +635,6 @@ export function materializePublicStaticDocument(
       if (name === "haneoka-content-publication")
         primary = JSON.parse(attr(node, "content") || "{}") as Record<string, unknown>;
       else if (name === "haneoka-content-placeholder") remove(node);
-      else if (name === "robots" && node.sourceCodeLocation?.attrs?.["data-content-index"]) {
-        const location = node.sourceCodeLocation.attrs["data-content-index"];
-        edits.push({ from: location.startOffset - 1, to: location.endOffset, text: "" });
-      }
     }
     if (node.tagName === "link" && attr(node, "rel") === "canonical") rewrite(node, "href");
     for (const name of urlAttributes(node)) rewrite(node, name);

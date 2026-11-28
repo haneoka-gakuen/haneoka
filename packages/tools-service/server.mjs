@@ -173,7 +173,7 @@ const server = createServer(async (request, response) => {
     if ((request.headers.host || "") !== `127.0.0.1:${port}` && (request.headers.host || "") !== `localhost:${port}` && host === "127.0.0.1") return fail(response, 403, "invalid_host", "Use the local service address");
     if (request.method === "GET" && url.pathname === "/runtime/") {
       response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" });
-      response.end('<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="/tools/fonts.css"><title>Haneoka tools runtime</title></head><body></body></html>'); return;
+      response.end('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/tools/fonts.css"><title>Haneoka tools runtime</title></head><body></body></html>'); return;
     }
     if (request.method === "GET" && url.pathname.startsWith("/tools/")) {
       const file = path.resolve(toolsRoot, decodeURIComponent(url.pathname.slice(7)));

@@ -42,7 +42,7 @@ export interface SearchableCatalogPage {
   facts: Record<Locale, SearchableCatalogFact[]>;
   image: string;
   accent: string;
-  /** Released when the page was built; unreleased entity pages are noindex. */
+  /** Released when the page was built. */
   published: boolean;
 }
 

@@ -57,6 +57,7 @@ import { handleEventPointRankingApi } from "./event-point-ranking";
 import { handleAdminRequest } from "./admin";
 import {
   applySiteSettings,
+  anonymousDocument,
   isPublicResourceServer,
   restrictedResourceRequest,
 } from "./site-settings";
@@ -4831,7 +4832,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   if (canonicalUrl.pathname !== currentPath)
     return new Response(null, { status: 307, headers: { Location: canonicalUrl.pathname + canonicalUrl.search, "Cache-Control": "no-store" } });
   if (isRemovedCatalogPagePath(canonicalUrl.pathname) || isPlayerProfilePagePath(canonicalUrl.pathname))
-    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (rejectedResourceClient(request)) return new Response("Forbidden", { status: 403, headers: { "Cache-Control": "no-store", Vary: "User-Agent" } });
   const communityUrl = new URL(request.url);
   const accountLink = await handleSonolusAccountLink(request, env);
@@ -5318,7 +5319,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   const contentRoute = parseResourceRoute(url.pathname);
   const contentKind = contentRoute && visibilityType(contentRoute.kind);
   const currentPublication = contentRoute?.id && contentKind ? documentIndex?.publications?.[`${contentKind}:${contentRoute.id}`] : undefined;
-  const guestKey = guestDocumentKey(request, webBuildId, publicationId, `${contentView.key}:${visibilityEpoch}`);
+  const guestKey = guestDocumentKey(request, webBuildId, publicationId, `${contentView.key}:public-${Number(anonymousDocument(request, contentView))}:${visibilityEpoch}`);
   const cached = guestKey ? await caches.default.match(guestKey) : undefined;
   const result = cached ? guestDocument(request, cached) : await renderDocument();
   if (

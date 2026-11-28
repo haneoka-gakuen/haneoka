@@ -2,20 +2,21 @@
 // Input: Public route sources, configured release servers and frozen catalogue/announcement/playlist data.
 // Output: Deduplicated canonical URLs in bounded language-specific sitemap documents and an index.
 // Pos: [Map](L2-2.md); build-time discovery for the public sitemap endpoints.
-// Effects/Dependencies: Reads route files and existing static data producers; excludes private and noindex documents.
+// Effects/Dependencies: Reads route files and static producers; entity URLs stay stable across publication.
 import fs from "node:fs";
 import { interfaceLanguages } from "../i18n/interface-language-options.ts";
 import { LOCALES, localePath, type Locale } from "../i18n/locales";
 import { ROUTES } from "../config/routes";
 import { NAV_SECTIONS } from "../config/navigation";
-import { canonicalPath, shouldNoindex } from "../lib/seo";
+import { canonicalPath } from "../lib/seo";
+import { isTemporarilyHiddenRoute, isRemovedCatalogPagePath } from "../lib/temporary-public-routing";
 import { announcementPath } from "../lib/announcements";
 import { staticResourceServers } from "../lib/entity-graph";
 import { searchableCatalogPages } from "../lib/searchable-catalog";
 import { searchableHelpUrls } from "../lib/searchable-help";
 import { searchableModelUrls } from "../lib/searchable-models";
 import { searchableStoryUrls } from "../lib/searchable-stories";
-import { legacyEntityRedirectTarget, resourceCollectionHref, resourcePath, rankingPath, homePath } from "../lib/resource-route";
+import { legacyEntityRedirectTarget, resourceCollectionHref, resourcePath, chartPath, rankingPath, homePath } from "../lib/resource-route";
 import { announcementPageData } from "./announcement-page-data";
 import { skillCatalogPayload, skillPageId } from "./skill-catalog";
 import { playlistPageData } from "./playlist-page-data";
@@ -37,7 +38,7 @@ function publicRoutes() {
     .filter((route) => route !== "/404" && !route.endsWith("/detail"));
   return [...new Set([...ROUTES.map((entry) => entry.route), ...standalone,
     ...NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.route))])]
-    .filter((route) => !redirects.has(route) && !shouldNoindex(route)).sort();
+    .filter((route) => !redirects.has(route) && !isTemporarilyHiddenRoute(route) && !isRemovedCatalogPagePath(route)).sort();
 }
 
 export function sitemapDocuments(): Promise<SitemapDocument[]> {
@@ -57,12 +58,18 @@ async function buildDocuments(): Promise<SitemapDocument[]> {
       add(locale, announcementPath(server, locale));
       for (const route of routes) add(locale, route === "/" ? homePath(server, locale) : route === "/announcements" ? announcementPath(server, locale)
         : resourceCollectionHref(route, server, locale) ?? localePath(route, locale));
-      for (const route of [...catalog.filter((page) => page.published).map((page) => `${page.route}/${encodeURIComponent(page.id)}/`), ...stories, ...models, ...help]) {
+      for (const route of [...catalog.map((page) => `${page.route}/${encodeURIComponent(page.id)}/`), ...stories, ...models, ...help]) {
         const target = legacyEntityRedirectTarget(`/${locale}${route}`, `?server=${server}`);
         if (target) add(locale, target);
       }
-      for (const page of catalog.filter((page) => page.published && page.collection === "songs" && page.kind === "song"))
+      for (const page of catalog.filter((page) => page.collection === "songs" && page.kind === "song")) {
+        add(locale, chartPath({ server, locale, id: page.id }));
         add(locale, rankingPath({ server, locale, id: page.id }));
+      }
+      for (const route of stories) {
+        const player = legacyEntityRedirectTarget(`/${locale}${route}`, `?server=${server}&playback=play`);
+        if (player) add(locale, player);
+      }
       for (const entry of skills.entries) add(locale, resourcePath({ server, locale, kind: "skills", id: skillPageId(entry) }));
       for (const entry of (await announcementPageData(server, locale)).entries) add(locale, announcementPath(server, locale, entry.id));
     }

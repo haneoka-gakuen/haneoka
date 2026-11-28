@@ -272,11 +272,23 @@ export async function packCoreStaticDocuments(outputRoot: string, files: readonl
   const packNext = async () => {
     while (cursor < files.length) {
       const file = files[cursor++]!;
+      const outputFile = path.join(outputRoot, file);
       const physicalPath = `/${file.split(path.sep).join("/")}`;
       const pathname = staticDocumentLookupPath(physicalPath);
+      if (!pathname && fs.statSync(outputFile).size >= 16 * 1024) continue;
+      const html = fs.readFileSync(outputFile, "utf8");
+      // Astro emits compact redirect documents with a framework-supplied robots tag.
+      if (
+        html.length < 16 * 1024 &&
+        !html.includes("</html>") &&
+        /<meta\b[^>]*\bhttp-equiv=["']refresh["'][^>]*\bcontent=["']0;url=[^"'<>]+["'][^>]*>/iu.test(html)
+      ) {
+        const redirect = html.replace(/<meta\b(?=[^>]*\bname=["']robots["'])[^>]*>/giu, "");
+        if (redirect !== html) fs.writeFileSync(outputFile, redirect);
+        continue;
+      }
       if (!pathname) continue;
       const core = coreStaticDocumentPath(pathname) === pathname;
-      const html = fs.readFileSync(path.join(outputRoot, file), "utf8");
       // A repeated finalization finds the public page in place of its complete source.
       if (core && isPublicStaticDocument(html)) {
         const listed = publicFiles[pathname];
@@ -285,16 +297,6 @@ export async function packCoreStaticDocuments(outputRoot: string, files: readonl
         paths.push(pathname);
         continue;
       }
-      // Astro emits small redirect documents without an enclosing html element.
-      // Keep their original redirect response in the static asset binding.
-      if (
-        core &&
-        html.length < 16 * 1024 &&
-        !html.includes("</html>") &&
-        /<meta\b[^>]*\bhttp-equiv=["']refresh["'][^>]*\bcontent=["']0;url=\/[^"'<>]+["'][^>]*>/iu.test(html) &&
-        /<meta\b[^>]*\bname=["']robots["'][^>]*\bcontent=["']noindex["'][^>]*>/iu.test(html)
-      )
-        continue;
       // Middleware-packed extension pages leave a short receipt in publicDir.
       if (!core && !html.includes("</html>")) {
         const receipt = /^<!-- static-document:([a-f0-9]{64}) -->\s*$/u.exec(html);
