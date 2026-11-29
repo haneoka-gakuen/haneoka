@@ -123,8 +123,12 @@ export function includeDifficultySelect(host: TeamBuilder, through: number | nul
 export function renderSongPicker(host: TeamBuilder): TemplateResult {
   let state = host.songPicker!;
   const catalog = host.catalog!;
-  const songView = (id: number) =>
-    state.songRules ? arenaSongView(catalog.song(id), state.songRules) : catalog.song(id);
+  // Under challenge rules a song plays with its challenge attribute.
+  const songView = (id: number) => {
+    const song = state.songRules ? arenaSongView(catalog.song(id), state.songRules) : catalog.song(id);
+    const musicType = catalog.challengeMusicType(id, state.challengeEventId);
+    return musicType === undefined ? song : { ...song, musicType };
+  };
   const context = state.context ?? `${host.tab}:${state.single ? "single" : "charts"}`;
   const restricted = state.single ? state.allowedCharts : undefined;
   if (!state.initialized) {
@@ -564,7 +568,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     }),
     kind: "song",
     items: shown.map((song) => {
-      const options = catalog.songOptions(song.songId, song.difficulty);
+      const options = catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, state.challengeEventId));
       const attribute = Number(songView(song.songId).musicType);
       return {
         ...options,

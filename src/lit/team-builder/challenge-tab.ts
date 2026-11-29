@@ -213,7 +213,7 @@ export function renderChallengeTab(host: TeamBuilder) {
           onSelect: (id) => challenge.select(event!.id, id),
           items: tracks.map((row) => {
             const band = catalog!.bandIcon(catalog!.songBands(row.liveMusicId)[0] ?? 0);
-            return { id: row.id, options: catalog!.songOptions(row.liveMusicId), band: band || undefined };
+            return { id: row.id, options: catalog!.songOptions(row.liveMusicId, undefined, row.musicType), band: band || undefined };
           }),
         }) : html`<span class="tb-results__meta">${unavailable}</span>` : nothing}
         ${total ? totalControls(host) : track ? choiceField({ type: "buttons", label: host.t("difficulty", "Difficulty"), value: String(song?.difficulty),

@@ -435,7 +435,12 @@ export class Catalog {
     const row = this.difficultyRows(songId).find((item) => Number(item.difficulty) === difficulty);
     return row ? `${difficultyKey(row).toUpperCase()} ${row.displayLevel ?? row.playLevel ?? ""}` : "";
   }
-  songOptions(id: number, difficulty?: number): TileOptions {
+  /** A challenge song's own attribute, which can differ from the original song's. */
+  challengeMusicType(songId: number, eventId: number | null | undefined): number | undefined {
+    if (eventId == null) return undefined;
+    return this.master.challengeMusics.find((row) => row.eventId === eventId && row.liveMusicId === songId)?.musicType;
+  }
+  songOptions(id: number, difficulty?: number, musicType?: number): TileOptions {
     const messages = getI18nClient()?.current();
     const displayChoice = japaneseSongTitles(this.host.locale);
     if (messages !== this.songMessages || displayChoice !== this.songDisplayChoice) {
@@ -443,7 +448,7 @@ export class Catalog {
       this.songMessages = messages;
       this.songDisplayChoice = displayChoice;
     }
-    const key = `${this.host.locale}:${id}:${difficulty ?? "default"}`;
+    const key = `${this.host.locale}:${id}:${difficulty ?? "default"}:${musicType ?? ""}`;
     const cached = this.songTiles.get(key);
     if (cached) return cached;
     const song = this.song(id);
@@ -462,8 +467,8 @@ export class Catalog {
         bandIcon: () => this.bandIcon(this.songBands(id)[0] ?? 0),
         performerAdornment: () => songPerformerAdornment(this.songPerformer(id)),
         imageForLocale: (source) => source,
-        attributeMark: (item) => liveMusicTypeMark(this.visuals?.marks ?? new Map(), item.musicType),
-        attributeLabel: (item) => this.attributeName(Number(item.musicType)),
+        attributeMark: (item) => liveMusicTypeMark(this.visuals?.marks ?? new Map(), musicType ?? item.musicType),
+        attributeLabel: (item) => this.attributeName(Number(musicType ?? item.musicType)),
       },
       "",
       [],

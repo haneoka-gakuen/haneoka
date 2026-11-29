@@ -415,7 +415,7 @@ export function songList(
                   (song, index) => html`
                     <div class="list-item list-item--two-line tb-song">
                       <span class="list-item__leading tb-song__art">
-                        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty), marks: [] })}
+                        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, options?.challengeEventId)), marks: [] })}
                       </span>
                       <span class="list-item__body">
                         <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
