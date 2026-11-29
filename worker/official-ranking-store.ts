@@ -3,7 +3,7 @@
 // Output: Immediate staged or archived observations, D1 ranking indexes, preserved daily/final archives and rank timelines.
 // Pos: [Map](L2.md); official ranking persistence, separate from legacy provider history.
 // Effects/Dependencies: Reads and writes private R2 and D1; profile writes use the collector host’s local observation clock; reads preserve original observation timestamps.
-import { OFFICIAL_EVENT_QUERY_GRACE_MS, officialEventQueryOpen } from "../src/lib/official-ranking";
+import { OFFICIAL_ARENA_FINAL_GRACE_MS, OFFICIAL_EVENT_QUERY_GRACE_MS, officialEventQueryOpen } from "../src/lib/official-ranking";
 import { rankingSearchRows, saveRankingSearchWindow } from "./ranking-search";
 import { retainRequestRead } from "./request-work";
 import { officialHostModule, readOfficialHotEventRank, readStagedOfficialPayload, type CollectorBindings } from "./official-host";
@@ -339,8 +339,9 @@ export async function takeOfficialFinalTarget(env: OfficialRankingStoreBindings,
     WHERE region=? AND snapshot_id IS NULL AND due_at_ms<=?
       AND json_extract(event_json,'$.endAtMs')+?>?
     UNION ALL SELECT 'arena',season_id,arena_json,last_dispatch_at_ms,due_at_ms FROM official_arena_finals
-    WHERE region=? AND snapshot_id IS NULL AND due_at_ms<=?
-    ) ORDER BY last_dispatch_at_ms,due_at_ms,id,kind LIMIT 1`).bind(region, now, OFFICIAL_EVENT_QUERY_GRACE_MS, now, region, now)
+    WHERE region=? AND snapshot_id IS NULL AND due_at_ms<=? AND due_at_ms>?
+    ) ORDER BY last_dispatch_at_ms,due_at_ms,id,kind LIMIT 1`)
+    .bind(region, now, OFFICIAL_EVENT_QUERY_GRACE_MS, now, region, now, now - OFFICIAL_ARENA_FINAL_GRACE_MS)
     .first<{ kind: string; id: string; definition: string }>();
   if (!next) return null;
   if (next.kind === "arena") {

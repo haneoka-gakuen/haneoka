@@ -1,11 +1,12 @@
 // L3 — GEB
 // Input: Official catalog identities, game protobuf observations and collector checkpoints.
-// Output: Shared five-day event query policy and contracts for retained windows, Arena probes/populations, demand progress, rolling admissions, origin-bound pools and anonymous Version diagnostics.
+// Output: Shared five-day event and Arena final policies, plus contracts for retained windows, Arena probes/populations, demand progress, rolling admissions, origin-bound pools and anonymous Version diagnostics.
 // Pos: [Map](L2-2.md); official ranking wire types alongside game-records DTOs.
 // Effects/Dependencies: Web Crypto digests; parses private configuration without logging or network access.
 import type { GameRecordsRegion } from "./game-records";
 
 export const OFFICIAL_EVENT_QUERY_GRACE_MS = 5 * 86_400_000;
+export const OFFICIAL_ARENA_FINAL_GRACE_MS = OFFICIAL_EVENT_QUERY_GRACE_MS;
 export const OFFICIAL_RANKING_HEAD_PAGES = 10;
 export const OFFICIAL_RANKING_HEAD_LAST_START = 1 + (OFFICIAL_RANKING_HEAD_PAGES - 1) * 100;
 export const OFFICIAL_RANKING_DEPTH_SCALE = 800;
