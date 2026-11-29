@@ -110,7 +110,7 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
       ${actions.backup
         ? importSourceRow({
             glyph: "phone_iphone",
-            title: t("iosBackup", "iPhone / iPad backup"),
+            title: t("iosBackup", "iPhone or iPad backup"),
             hint: t("iosBackupHint", "Made with Finder, Apple Devices or iTunes"),
             expanded: opened("box-backup"),
             onClick: toggle("box-backup"),

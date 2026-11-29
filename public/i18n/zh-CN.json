@@ -2771,7 +2771,7 @@
         "deviceEmpty": "手机上没有找到游戏数据。",
         "deviceFailed": "无法读取手机。",
         "saveFolder": "选择存档文件夹",
-        "iosBackup": "iPhone / iPad 本地备份",
+        "iosBackup": "iPhone 或 iPad 本地备份",
         "backupPassword": "备份密码（加密备份）",
         "chooseBackup": "选择备份文件夹",
         "readingBackup": "正在本机读取 iPhone 备份",
@@ -7602,7 +7602,7 @@
     "saveGuide": "了解存档导入",
     "saveAndroid": "Shizuku，文件夹访问",
     "saveDesktopLabel": "电脑",
-    "saveDesktop": "连接的 Android 手机，iPhone / iPad 本地备份",
+    "saveDesktop": "连接的 Android 手机，iPhone 或 iPad 本地备份",
     "saveIos": "从电脑导出的存档文件"
   },
   "app": {

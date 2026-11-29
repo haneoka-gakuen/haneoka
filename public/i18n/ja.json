@@ -2762,8 +2762,8 @@
         "adjust": "調整",
         "appAccountHint": "この端末、USB の端末、バックアップ、ファイル",
         "channel": "配信チャネル",
-        "channelOfficial": "Global・公式",
-        "channelPlay": "Global・Google Play",
+        "channelOfficial": "Global、公式",
+        "channelPlay": "Global、Google Play",
         "screenshots": "スクリーンショットまたは画面収録",
         "deviceUnsupported": "このブラウザはUSBデバイスを使えません。",
         "devicePermission": "スマートフォンでUSBデバッグを許可してください。",
@@ -2771,7 +2771,7 @@
         "deviceEmpty": "スマートフォンにゲームデータが見つかりません。",
         "deviceFailed": "スマートフォンを読み込めませんでした。",
         "saveFolder": "セーブフォルダーを選択",
-        "iosBackup": "iPhone / iPad のローカルバックアップ",
+        "iosBackup": "iPhone または iPad のローカルバックアップ",
         "backupPassword": "バックアップのパスワード（暗号化された場合）",
         "chooseBackup": "バックアップフォルダーを選択",
         "readingBackup": "端末内で iPhone のバックアップを読み込み中",
@@ -7602,7 +7602,7 @@
     "saveGuide": "セーブの取り込み方法",
     "saveAndroid": "Shizuku、フォルダーアクセス",
     "saveDesktopLabel": "パソコン",
-    "saveDesktop": "接続した Android 端末、iPhone / iPad のローカルバックアップ",
+    "saveDesktop": "接続した Android 端末、iPhone または iPad のローカルバックアップ",
     "saveIos": "パソコンから書き出したセーブデータ"
   },
   "app": {

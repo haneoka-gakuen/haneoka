@@ -2771,7 +2771,7 @@
         "deviceEmpty": "No game data found on the phone.",
         "deviceFailed": "Could not read the phone.",
         "saveFolder": "Choose save folder",
-        "iosBackup": "iPhone / iPad backup",
+        "iosBackup": "iPhone or iPad backup",
         "backupPassword": "Backup password (encrypted backups)",
         "chooseBackup": "Choose backup folder",
         "readingBackup": "Reading iPhone backup locally",
@@ -7602,7 +7602,7 @@
     "saveGuide": "Explore save import",
     "saveAndroid": "Shizuku, folder access",
     "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Connected Android phone, iPhone / iPad local backup",
+    "saveDesktop": "Connected Android phone, iPhone or iPad local backup",
     "saveIos": "Save file exported from a computer"
   },
   "app": {

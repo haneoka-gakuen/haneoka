@@ -2771,7 +2771,7 @@
         "deviceEmpty": "휴대폰에서 게임 데이터를 찾을 수 없습니다.",
         "deviceFailed": "휴대폰을 읽지 못했습니다.",
         "saveFolder": "세이브 폴더 선택",
-        "iosBackup": "iPhone / iPad 로컬 백업",
+        "iosBackup": "iPhone 또는 iPad 로컬 백업",
         "backupPassword": "백업 비밀번호 (암호화된 백업)",
         "chooseBackup": "백업 폴더 선택",
         "readingBackup": "기기에서 iPhone 백업 읽는 중",
@@ -7602,7 +7602,7 @@
     "saveGuide": "세이브 가져오기 안내",
     "saveAndroid": "Shizuku, 폴더 접근",
     "saveDesktopLabel": "컴퓨터",
-    "saveDesktop": "연결한 Android 휴대폰, iPhone / iPad 로컬 백업",
+    "saveDesktop": "연결한 Android 휴대폰, iPhone 또는 iPad 로컬 백업",
     "saveIos": "컴퓨터에서 내보낸 저장 파일"
   },
   "app": {

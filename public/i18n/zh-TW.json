@@ -2771,7 +2771,7 @@
         "deviceEmpty": "手機上沒有找到遊戲資料。",
         "deviceFailed": "無法讀取手機。",
         "saveFolder": "選擇存檔資料夾",
-        "iosBackup": "iPhone / iPad 本機備份",
+        "iosBackup": "iPhone 或 iPad 本機備份",
         "backupPassword": "備份密碼（加密備份）",
         "chooseBackup": "選擇備份資料夾",
         "readingBackup": "正在本機讀取 iPhone 備份",
@@ -7602,7 +7602,7 @@
     "saveGuide": "瞭解存檔匯入",
     "saveAndroid": "Shizuku，資料夾存取",
     "saveDesktopLabel": "電腦",
-    "saveDesktop": "連接的 Android 手機，iPhone / iPad 本機備份",
+    "saveDesktop": "連接的 Android 手機，iPhone 或 iPad 本機備份",
     "saveIos": "從電腦匯出的存檔檔案"
   },
   "app": {
