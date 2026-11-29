@@ -2,9 +2,10 @@
 // Input: 图库中按原顺序排列的幻灯片、打开位置与触发控件。
 // Output: 共用的放大查看器，含翻图、缩放、焦点管理与保存操作。
 // Pos: [Map](L2-2.md)；资料图库与社区帖子共用。
-// Effects/Dependencies: 读取原件字节，通过浏览器或 App 下载通道保存。
+// Effects/Dependencies: 按激活的幻灯片读取原件，通过浏览器或 App 下载通道保存。
 import { render } from "lit";
 import type PhotoSwipe from "photoswipe";
+import type { SlideData } from "photoswipe";
 import { downloadBlob } from "../../lib/canvas-capture";
 import { trapFocus } from "../../lib/overlay";
 import { snackbar } from "../../lib/snackbar";
@@ -15,10 +16,11 @@ import "photoswipe/style.css";
 
 type ImageDownload = { source: string; name?: string };
 type ViewerSlide = { src: string; width: number; height: number; alt: string; original?: ImageDownload };
+type SlideLoader = () => Promise<ViewerSlide | null>;
 export type ImageViewer = Pick<PhotoSwipe, "init" | "destroy">;
 
 interface ViewerOptions {
-  slides: readonly (ViewerSlide | null | Promise<ViewerSlide | null>)[];
+  slides: readonly (ViewerSlide | null | SlideLoader)[];
   index: number;
   locale: string;
   title?: string;
@@ -59,14 +61,28 @@ async function saveImage({ source, name }: ImageDownload, button: HTMLElement, l
 
 export async function createImageViewer(options: ViewerOptions): Promise<ImageViewer> {
   const { locale, title, trigger, onChange, onDestroy } = options;
-  const [{ default: Viewer }, slides] = await Promise.all([import("photoswipe"), Promise.all(options.slides)]);
   const unavailable = uiText(locale, "common.states.unavailable");
-  if (!slides[options.index]) throw new Error(unavailable);
-  const indices = slides.flatMap((slide, index) => (slide ? [index] : []));
-  const images = slides.filter((slide): slide is ViewerSlide => slide !== null);
+  const selected = options.slides[options.index];
+  if (!selected) throw new Error(unavailable);
+  const [{ default: Viewer }, first] = await Promise.all([
+    import("photoswipe"), typeof selected === "function" ? selected() : selected,
+  ]);
+  if (!first) throw new Error(unavailable);
+  const indices = options.slides.flatMap((slide, index) => slide ? [index] : []);
+  const index = indices.indexOf(options.index);
+  const loaders = new Map<number, SlideLoader>();
+  const images = indices.map((originalIndex, position) => {
+    if (position === index) return first;
+    const slide = options.slides[originalIndex]!;
+    if (typeof slide !== "function") return slide;
+    loaders.set(position, slide);
+    return null;
+  });
+  const dataSource: SlideData[] = images.map((image) => image ?? { type: "html", html: "" });
   const viewer = new Viewer({
-    dataSource: images,
-    index: indices.indexOf(options.index),
+    dataSource,
+    index,
+    ...(typeof selected === "function" ? { preload: [0, 0] as [number, number] } : {}),
     mainClass: "image-viewer",
     appendToEl: trigger.closest<HTMLElement>("dialog[open]") ?? undefined,
     bgOpacity: 1,
@@ -102,8 +118,31 @@ export async function createImageViewer(options: ViewerOptions): Promise<ImageVi
     viewer.element.setAttribute("aria-label", title || uiText(locale, "media.images.viewerTitle"));
     releaseFocus = trapFocus(viewer.element, { onDismiss: () => viewer.close(), returnFocus: trigger });
   });
-  viewer.on("change", () => onChange(indices[viewer.currIndex]));
+  let active = -1;
+  let destroyed = false;
+  viewer.on("change", () => {
+    const position = viewer.currIndex;
+    if (position === active) return;
+    active = position;
+    onChange(indices[position]!);
+    const load = loaders.get(position);
+    if (!load) return;
+    loaders.delete(position);
+    void load().catch(() => null).then((slide) => {
+      if (destroyed) return;
+      images[position] = slide;
+      if (slide) dataSource[position] = slide;
+      else {
+        const error = document.createElement("div");
+        error.className = "pswp__error-msg";
+        error.textContent = unavailable;
+        dataSource[position] = { type: "html", html: error.outerHTML };
+      }
+      viewer.refreshSlideContent(position);
+    });
+  });
   viewer.on("destroy", () => {
+    destroyed = true;
     releaseFocus?.();
     onDestroy();
   });

@@ -22,7 +22,10 @@ export function isRendition(source: string): boolean {
 /** The original address behind a rendition, or the source itself. */
 export function renditionOriginal(source: string): string {
   const match = /^\/img\/\d+(\/.*)$/u.exec(source);
-  return match ? match[1]! : source;
+  if (!match) return source;
+  const original = new URL(match[1]!, "https://haneoka.invalid");
+  original.searchParams.delete("rendition");
+  return original.pathname + original.search + original.hash;
 }
 
 /**
@@ -46,7 +49,9 @@ export function imageRendition(source: string, cssWidth: number): string {
   const width = RENDITION_WIDTHS.find((candidate) => candidate >= wanted) ?? (cssWidth <= largest ? largest : undefined);
   if (!width) return source;
   const release = url.searchParams.get("release");
-  return `/img/${width}${url.pathname}${release ? `?release=${encodeURIComponent(release)}` : ""}`;
+  const query = new URLSearchParams({ rendition: "2" });
+  if (release) query.set("release", release);
+  return `/img/${width}${url.pathname}?${query}`;
 }
 
 /** Renditions of each candidate first, then the originals, for `@error` candidate walks. */

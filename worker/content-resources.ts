@@ -247,6 +247,19 @@ function mayReadAsset(
   );
   return { allowed: allowed || Boolean(preview) || Boolean(listedArtwork), public: publicAsset };
 }
+
+export async function renditionMediaAccess(
+  request: Request,
+  env: Env,
+  path: string,
+  readIndex: () => Promise<ContentResourceIndex | null>,
+): Promise<{ allowed: boolean; public: boolean } | null> {
+  if (publicInterfaceAsset(path)) return { allowed: true, public: true };
+  if (await isContentBuildRequest(request, env)) return { allowed: true, public: false };
+  const index = await readIndex();
+  return index ? mayReadAsset(index, path, await requestContentView(request, env)) : null;
+}
+
 export async function contentResourceBoundary(
   request: Request,
   env: Env,

@@ -21,7 +21,7 @@
 
 const PAGES_CACHE = "haneoka.pages.v10";
 const ASSETS_CACHE = "haneoka.assets.v7";
-const IMAGES_CACHE = "haneoka.images.v9";
+const IMAGES_CACHE = "haneoka.images.v10";
 const DATA_CACHE = "haneoka.data.v8";
 const PUBLIC_MEDIA_CACHE = "haneoka.media.public.v3";
 const SCOPED_MEDIA_CACHE = "haneoka.media.scoped.v3";
@@ -248,7 +248,8 @@ const rendition = async (event, request, immutable) => {
   const { cache, cached } = await readCache(request, IMAGES_CACHE);
   if (cached && (immutable || fresh(cached, IMAGE_FRESH_MS))) return cached;
   const network = fetch(request, cached ? { cache: "no-cache" } : undefined).then((response) => {
-    if (/^w\d+$/.test(response.headers.get("X-Haneoka-Rendition") ?? ""))
+    if (/^w\d+$/.test(response.headers.get("X-Haneoka-Rendition") ?? "") &&
+      !/\b(?:private|no-store)\b/iu.test(response.headers.get("Cache-Control") ?? ""))
       cacheResponse(event, request, response, cache, IMAGES_CACHE, MAX_IMAGES);
     return response;
   });
