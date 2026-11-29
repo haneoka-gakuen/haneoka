@@ -46,3 +46,21 @@
 可见 UI 按 AGENTS 检查桌面 1280px、手机 360–412px、明暗主题，包含加载、空值、错误和长文本。SSR 与水合变化检查首次渲染和交互接管；媒体需真实授权样本，账户／数据库／队列需对应环境。
 
 记录实际运行、未运行和受阻的检查，区分纯导航、源码语法、业务回归、真实素材与生产状态。不为验证地图启动资源发布、真实账户操作或数据库迁移。维护方法见 [GEB 指南](GEB使用与维护指南.md)，文档所有权见 [Docs](L2.md)。
+
+## 本地 Wrangler 发布
+
+从包含当前远端 main 的干净 checkout 安装锁定依赖并准备授权 runtime。按照 [完整静态构建](../.github/workflows/static-frontend.yml) 固定两服 release、暂存 Arena Master、构建和校验页面及搜索索引。使用 `STATIC_CATALOG_TOKEN` 提供构建目录的读取权限。Arena 表可经 `PYTHONPATH=scripts python scripts/build/arena_inputs.py --wrangler --pins .output/static-native-pins.json` 只读恢复。
+
+完整静态产物生成后，用有生产账户权限的本地 Wrangler 身份封存和预检。
+
+```sh
+node scripts/build/publish-static-documents.mjs
+pnpm typecheck:worker
+node scripts/deploy/worker-publication.mjs prepare
+node scripts/deploy/worker-publication.mjs verify
+node scripts/deploy/worker-publication.mjs publish --local --dry-run --apply-d1-migrations
+```
+
+预检列出生产 D1 待迁移项并将发布检查收据写入 `.output/deployment/dry-run-receipt.json`。正式发布时从最后一条命令去掉 `--dry-run`。保留 `--apply-d1-migrations` 会在发布前应用待迁移项。Worker-only 可在 `prepare` 使用 `--worker-only`，容器输入变更时同时使用 `--build-containers` 并启动 Docker。
+
+在同一台机器上操作本地发布，并避开 Actions 的生产发布窗口。Git 公共目录中的 `haneoka-production-publish.lock` 记录持锁 PID。若发布进程被强制终止，确认进程已经退出后可移除残留锁。

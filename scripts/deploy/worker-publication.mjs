@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // L3 — GEB
-// Input: 源码身份、Worker artifact、静态 publication、封存容器上下文和 CLI 命令。
+// Input: 源码身份、Worker artifact、静态 publication、封存容器上下文和本地／CI CLI 命令。
 // Output: 可校验部署产物、配置和有界等待静态身份收敛后的 publication 操作结果。
 // Pos: [Map](../L2.md)；部署工作流的 artifact 与发布控制桥。
 // Effects/Dependencies: 固定来源、文件／容器输入摘要和子进程；保留已验证 assets，可显式重建封存容器，发布路线调用 Wrangler 写远端。
@@ -24,11 +24,17 @@ const { values, positionals } = parseArgs({
     "build-containers": { type: "boolean" },
     "frontend-source": { type: "string" },
     "dry-run": { type: "boolean" },
+    local: { type: "boolean" },
+    "apply-d1-migrations": { type: "boolean" },
   },
 });
 const mode = positionals[0];
 if (!["prepare", "verify", "publish"].includes(mode) || positionals.length !== 1)
-  throw new Error("Use prepare [--worker-only [--build-containers]], verify, or publish [--dry-run]");
+  throw new Error("Use prepare [--worker-only [--build-containers]], verify, or publish [--local [--apply-d1-migrations]] [--dry-run]");
+if ((values.local || values["dry-run"]) && mode !== "publish")
+  throw new Error("Local publication and dry-run options require publish");
+if (values["apply-d1-migrations"] && !values.local)
+  throw new Error("The D1 migration option requires publish --local");
 if (values["build-containers"] && (mode !== "prepare" || !values["worker-only"]))
   throw new Error("Container rebuild requires prepare --worker-only");
 if (values["frontend-source"] && (mode !== "prepare" || !values["worker-only"]))
@@ -529,7 +535,7 @@ function workerSourceIdentity(active, version) {
   return { activeWorkerSha, activeWorkerVersionId: active.versions[0].version_id, identityMatchedVersionId };
 }
 async function assertPublishContext() {
-  if (process.env.GITHUB_ACTIONS !== "true" || process.env.HANEOKA_PUBLICATION_LOCK !== "cloudflare-production-publish")
+  if (!values.local && (process.env.GITHUB_ACTIONS !== "true" || process.env.HANEOKA_PUBLICATION_LOCK !== "cloudflare-production-publish"))
     throw new Error("Publish from the shared production publication job");
   const deployments = JSON.parse(
     run(["deployments", "list", "--config", path.join(root, "wrangler.jsonc"), "--json"], true),
@@ -540,7 +546,10 @@ async function assertPublishContext() {
   const version = JSON.parse(
     run(["versions", "view", active.versions[0].version_id, "--config", path.join(root, "wrangler.jsonc"), "--json"], true),
   );
-  const context = publicationSourceContext({ root, toolingRoot, sourceSha, ...workerSourceIdentity(active, version) });
+  const context = publicationSourceContext({
+    root, toolingRoot, sourceSha, ...workerSourceIdentity(active, version), local: Boolean(values.local),
+  });
+  if (values.local) return context;
   const repository = process.env.GITHUB_REPOSITORY;
   const currentRun = process.env.GITHUB_RUN_ID;
   if (!repository || !currentRun) throw new Error("GitHub publication identity is missing");
@@ -562,6 +571,34 @@ async function assertPublishContext() {
       throw new Error(`Legacy publication run ${workflow.id} is still active`);
   }
   return context;
+}
+
+function lockLocalPublication() {
+  const lock = path.join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "haneoka-production-publish.lock");
+  const fd = fs.openSync(lock, "wx", 0o600);
+  fs.writeFileSync(fd, `${process.pid}\n`);
+  return () => {
+    fs.closeSync(fd);
+    fs.unlinkSync(lock);
+  };
+}
+
+function localD1Migrations() {
+  if (!values["apply-d1-migrations"]) return;
+  for (const binding of original.d1_databases.filter((database) => database.migrations_dir)) {
+    const name = binding.database_name;
+    if (!values["dry-run"]) {
+      run(["d1", "migrations", "apply", name, "--remote"]);
+      continue;
+    }
+    const table = binding.migrations_table || "d1_migrations";
+    const query = (sql) => JSON.parse(run(["d1", "execute", name, "--remote", "--json", "--command", sql], true))[0].results;
+    const exists = query(`SELECT name FROM sqlite_schema WHERE type = 'table' AND name = '${table.replaceAll("'", "''")}'`);
+    const applied = new Set(exists.length ? query(`SELECT name FROM "${table.replaceAll('"', '""')}"`).map((row) => row.name) : []);
+    const pending = fs.readdirSync(path.resolve(root, binding.migrations_dir))
+      .filter((file) => file.endsWith(".sql") && !applied.has(file)).sort();
+    console.log(JSON.stringify({ database: name, pendingMigrations: pending }));
+  }
 }
 
 if (mode === "prepare") {
@@ -640,7 +677,18 @@ if (mode === "prepare") {
   const manifest = readManifest();
   console.log(JSON.stringify({ verified: true, sourceSha, files: manifest.files.length }));
 } else {
+  const releaseLock = values.local ? lockLocalPublication() : undefined;
+  try {
+    await publish();
+  } finally {
+    releaseLock?.();
+  }
+}
+
+async function publish() {
   const manifest = readManifest();
+  if (values.local && (manifest.frontendSource || process.env.HANEOKA_PUBLICATION_ARTIFACT_RUN_ID))
+    throw new Error("Local publication requires an artifact prepared from this checkout");
   const inspection = { allowContainerChanges: !!manifest.buildContainers };
   const prior = manifest.workerOnly || manifest.frontendSource ? await liveAssets(undefined, inspection) : null;
   if (manifest.frontendSource) {
@@ -660,6 +708,18 @@ if (mode === "prepare") {
       buildContainers: !!manifest.buildContainers,
     }),
   );
+  let publicationContext = !values["dry-run"] || values.local ? await assertPublishContext() : undefined;
+  if (publicationContext && !manifest.workerOnly && !manifest.buildContainers && manifest.containerInputs) {
+    try {
+      const active = await readLiveAssets();
+      if (values.local) assert.equal(active.versionId, publicationContext.activeWorkerVersionId);
+      assert.deepEqual(active.containerInputs, manifest.containerInputs, "Active container inputs differ");
+      fs.writeFileSync(configFile, JSON.stringify(configFor({ compiled: true, containerImages: active.containerImages }), null, 2));
+      console.log("Reusing qualified container images with identical source inputs under the publication lock");
+    } catch (error) {
+      console.log(`Building container images from the complete context: ${error.message}`);
+    }
+  }
   const before = JSON.stringify({
     ...original,
     main: undefined,
@@ -683,6 +743,7 @@ if (mode === "prepare") {
     before,
   );
   if (values["dry-run"]) {
+    localD1Migrations();
     run([
       "deploy",
       "--config",
@@ -699,6 +760,7 @@ if (mode === "prepare") {
         {
           sourceSha,
           prior,
+        context: publicationContext,
           originalConfigSha256: digest(originalText),
           config: generated,
         },
@@ -707,28 +769,18 @@ if (mode === "prepare") {
       ),
     );
   } else {
-    let publicationContext = await assertPublishContext();
+    const initialVersion = publicationContext.activeWorkerVersionId;
     if (process.env.HANEOKA_PUBLICATION_ARTIFACT_RUN_ID && manifest.workerOnly)
       throw new Error("Recovery requires a verified complete frontend publication");
     fs.writeFileSync(path.join(output, "publication-context.json"), JSON.stringify(publicationContext, null, 2));
-    if (!manifest.workerOnly && !manifest.buildContainers && manifest.containerInputs) {
-      try {
-        const active = await readLiveAssets();
-        assert.deepEqual(active.containerInputs, manifest.containerInputs, "Active container inputs differ");
-        fs.writeFileSync(
-          configFile,
-          JSON.stringify(configFor({ compiled: true, containerImages: active.containerImages }), null, 2),
-        );
-        console.log("Reusing qualified container images with identical source inputs under the publication lock");
-      } catch (error) {
-        console.log(`Building container images from the complete context: ${error.message}`);
-      }
-    }
     if (manifest.workerOnly) assert.deepEqual(await liveAssets(undefined, inspection), prior, "Active assets changed before publication");
     const publicationSha256 = manifest.workerOnly ? prior.publicationSha256 : manifest.frontend.publicationSha256;
     const message = `Worker ${sourceSha}; static ${publicationSha256}`;
+    localD1Migrations();
     for (let attempt = 1; attempt <= 3; attempt++) {
       publicationContext = await assertPublishContext();
+      if (values.local && publicationContext.activeWorkerVersionId !== initialVersion)
+        assert.equal((await liveAssets(message, inspection)).workerMessage, message, "Another Worker became active during local publication");
       fs.writeFileSync(path.join(output, "publication-context.json"), JSON.stringify(publicationContext, null, 2));
       if (manifest.frontendSource || attempt > 1 && manifest.workerOnly) {
         const current = await liveAssets(attempt > 1 ? message : undefined, inspection);
@@ -769,7 +821,7 @@ if (mode === "prepare") {
         contentStorage: after.staticIdentity.contentStorage,
         workerVersionId: after.versionId,
         deploymentId: after.deploymentId,
-        workflowRunId: process.env.GITHUB_RUN_ID,
+        ...(values.local ? { publicationMode: "local" } : { workflowRunId: process.env.GITHUB_RUN_ID }),
         publisherSha: publicationContext.publisherSha,
         qualifiedMainSha: publicationContext.mainSha,
         recoveredFromRunId: publicationContext.recoveredFromRunId,
@@ -780,7 +832,17 @@ if (mode === "prepare") {
       const file = path.join(output, "successful-static-deployment.json");
       fs.writeFileSync(file, body);
       const key = `static-documents/v1/deployments/${digest(body)}.json`;
-      if (
+      if (values.local && bucket) {
+        try {
+          run([
+            "r2", "object", "put", `${bucket}/${key}`, "--remote", "--file", file,
+            "--content-type", "application/json", "--cache-control", "public,max-age=31536000,immutable",
+          ]);
+          console.log(`registered successful static deployment ${after.versionId}: ${after.publicationSha256}`);
+        } catch {
+          console.warn("Static deployment registration upload failed; saved receipt file");
+        }
+      } else if (
         !/^[a-f0-9]{32}$/u.test(account || "") ||
         !/^[a-z0-9][a-z0-9.-]*$/u.test(bucket || "") ||
         !process.env.AWS_ACCESS_KEY_ID ||

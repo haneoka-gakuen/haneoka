@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // L3 — GEB
-// Input: sealed publication、source commit 与当前 main。
+// Input: 封存发布、source commit、当前 main 与发布模式。
 // Output: 来源资格、恢复 artifact 身份和发布上下文。
 // Pos: [Map](../L2.md)；部署来源与后续提交的资格边界。
 // Effects/Dependencies: 调用 Git／GitHub 只读 API；验证已部署源码、封存源码和 main 的单调祖先关系。
@@ -134,12 +134,13 @@ export function publicationSourceContext({
   activeWorkerSha,
   activeWorkerVersionId,
   identityMatchedVersionId,
+  local = false,
 }) {
-  const repository = process.env.GITHUB_REPOSITORY,
-    runId = process.env.GITHUB_RUN_ID;
-  if (!repository || !runId) throw new Error("GitHub publication identity is missing");
-  const recoveryRunId = process.env.HANEOKA_PUBLICATION_ARTIFACT_RUN_ID || "";
   const publisherSha = git(toolingRoot, "rev-parse", "HEAD");
+  const recoveryRunId = local ? "" : process.env.HANEOKA_PUBLICATION_ARTIFACT_RUN_ID || "";
+  const repository = process.env.GITHUB_REPOSITORY;
+  const runId = process.env.GITHUB_RUN_ID;
+  if (!local && (!repository || !runId)) throw new Error("GitHub publication identity is missing");
   if (recoveryRunId) {
     const current = github(`repos/${repository}/actions/runs/${runId}`);
     if (
@@ -161,6 +162,8 @@ export function publicationSourceContext({
     cwd: root,
     encoding: "utf8",
   }).split(/\s/u)[0];
+  assert.match(mainSha, /^[a-f0-9]{40}$/u, "Remote main commit is unavailable");
+  assert.match(activeWorkerSha, /^[a-f0-9]{40}$/u, "Active Worker source commit is invalid");
   try {
     git(root, "cat-file", "-e", `${mainSha}^{commit}`);
   } catch {
@@ -170,6 +173,19 @@ export function publicationSourceContext({
     git(root, "cat-file", "-e", `${activeWorkerSha}^{commit}`);
   } catch {
     git(root, "fetch", "--no-tags", "origin", activeWorkerSha);
+  }
+  if (local) {
+    try {
+      git(root, "merge-base", "--is-ancestor", mainSha, sourceSha);
+    } catch {
+      throw new Error("Local publication source does not include remote main");
+    }
+    try {
+      git(root, "merge-base", "--is-ancestor", activeWorkerSha, sourceSha);
+    } catch {
+      throw new Error("Local publication would replace a newer or unrelated active Worker");
+    }
+    return { sourceSha, mainSha, activeWorkerSha, activeWorkerVersionId, identityMatchedVersionId, publisherSha, local };
   }
   return {
     ...sourceEligibility(root, sourceSha, mainSha, {
