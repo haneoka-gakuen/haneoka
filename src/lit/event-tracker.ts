@@ -691,7 +691,12 @@ export class EventTracker extends LitElement {
         `)}
         <section class="detail-section" role="tabpanel" id="event-ranking-challenge"
           aria-labelledby="event-board-challenge" ?hidden=${activeBoard !== "challenge"}>
-          ${renderDetailSectionHeading(this.label("challengeRanking", "Challenge song ranking"), "works")}
+          <div class="row row--between row--wrap">
+            ${renderDetailSectionHeading(this.label("challengeRanking", "Challenge song ranking"), "works")}
+            ${challenge ? html`<a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, challenge, this.region)}>
+              ${clientText(this.locale, "tools.teamBuilder.challenge.title", "Challenge song ranking")}
+            </a>` : nothing}
+          </div>
           ${
             event.challenges.length
               ? html`
@@ -709,7 +714,10 @@ export class EventTracker extends LitElement {
                       };
                       const registry = this.songPerformers.get(String(song.catalogSourceServer ?? this.infoServer));
                       const performer = registry ? resolveSongPerformer(song, registry) : undefined;
-                      const band = String((song.bandDetails as JsonRecord | undefined)?.icon || "");
+                      const band = String((song.bandDetails as JsonRecord | undefined)?.icon || performer?.logos[0]?.image || "");
+                      // A challenge song can play with an attribute of its own.
+                      const challengeEvents = Array.isArray(song.challengeEvents) ? song.challengeEvents as JsonRecord[] : [];
+                      const musicType = Number(challengeEvents.find((entry) => String(entry.id) === String(event.id))?.musicType) || song.musicType;
                       const options = songTile(
                         song,
                         {
@@ -719,10 +727,10 @@ export class EventTracker extends LitElement {
                           artist: (entry) => performer ? resolveRelationshipText(performer.names, this.locale).text : resolveLocalizedText(entry.artistName || entry.bandName || entry.secondary, this.locale).text,
                           bandIcon: () => band,
                           imageForLocale: (source) => localizedAssetUrl(source, this.locale),
-                          attributeMark: (entry) => liveMusicTypeMark(marks, entry.musicType),
-                          attributeLabel: (entry) => {
+                          attributeMark: () => liveMusicTypeMark(marks, musicType),
+                          attributeLabel: () => {
                             const name =
-                              ["", "red", "blue", "green", "yellow", "purple"][Number(entry.musicType)] || "";
+                              ["", "red", "blue", "green", "yellow", "purple"][Number(musicType)] || "";
                             return name ? clientText(this.locale, `catalog.songs.liveTypes.${name}`, name) : "";
                           },
                         },
@@ -736,9 +744,6 @@ export class EventTracker extends LitElement {
                     role="tabpanel"
                     aria-labelledby=${`event-challenge-${this.challengeId}`}
                   >
-                    ${challenge ? html`<a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, challenge, this.region)}>
-                      ${clientText(this.locale, "tools.teamBuilder.challenge.title", "Challenge song ranking")}
-                    </a>` : nothing}
                     ${
                       readable
                         ? html`
@@ -773,10 +778,12 @@ export class EventTracker extends LitElement {
         ${event.totalRankingEnabled ? html`
           <section class="detail-section" role="tabpanel" id="event-ranking-total"
             aria-labelledby="event-board-total" ?hidden=${activeBoard !== "total"}>
-            ${renderDetailSectionHeading(this.label("totalRanking", "Total song ranking"), "works")}
-            <a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, undefined, this.region, true)}>
-              ${clientText(this.locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
-            </a>
+            <div class="row row--between row--wrap">
+              ${renderDetailSectionHeading(this.label("totalRanking", "Total song ranking"), "works")}
+              <a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, undefined, this.region, true)}>
+                ${clientText(this.locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
+              </a>
+            </div>
             ${totalReadable ? html`
               <song-ranking
                 .active=${activeBoard === "total"}
