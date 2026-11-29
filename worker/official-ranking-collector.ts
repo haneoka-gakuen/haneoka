@@ -2533,7 +2533,13 @@ export class OfficialRankingCollector extends Container<Env> {
       const runId = crypto.randomUUID().replaceAll("-", "");
       const historical = this.historicalArenaQueue(state, now);
       if (state.historicalArenaInterests) state.historicalArenaInterests = historical;
-      const final = now >= (state.nextFinalAtMs ?? 0) ? await takeOfficialFinalTarget(this.env, region, now, historical) : null;
+      const previous = state.run;
+      const cutoff = state.arenaCatalog?.rankingEndAtMs;
+      const needsSeasonDiscovery = cutoff !== undefined && now >= cutoff && (previous?.startedAtMs ?? 0) < cutoff;
+      // Refresh the current catalog at rollover and between any two archived-board rounds.
+      const canRecheck = !needsSeasonDiscovery && !previous?.finalEvent && !previous?.finalArena
+        && now >= (state.nextFinalAtMs ?? 0);
+      const final = canRecheck ? await takeOfficialFinalTarget(this.env, region, now, historical) : null;
       const eventFinal = final?.kind === "event" ? final : null;
       const arenaFinal = final?.kind === "arena" ? final : null;
       if (final) state.nextFinalAtMs = now + 2 * INTERVAL_MS;
