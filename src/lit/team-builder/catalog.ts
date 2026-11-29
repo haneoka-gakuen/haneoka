@@ -5,7 +5,7 @@
 // Effects/Dependencies: Caches titles by language and preference; reads pinned public chart assets for mission icons and aborts on disposal.
 import { CONTENT_SOURCE_IDS } from "../../lib/content-sources";
 import { HANEOKA_CHART_ASSETS_PROJECTION } from "../../../packages/api-client/src/chart-assets";
-import { isContentVisible, isReleasedContent } from "../../lib/content-release";
+import { isReleasedContent } from "../../lib/content-release";
 import { contentPublished } from "../../lib/content-publication";
 import { teamCardDetailsVisible } from "../../lib/team-builder/visibility";
 import { eventSongReleases, withEventSongRelease, type EventSongReleases } from "../../lib/event-song-release";
@@ -254,8 +254,17 @@ export class Catalog {
   cardFilterItem(kind: "members" | "snaps", id: number): Record<string, unknown> {
     const card = kind === "members" ? this.member(id) : this.snap(id);
     if (!card) return {};
+    const metadata = (
+      this.visuals
+        ? ((kind === "members" ? this.visuals.cards : this.visuals.supportCards)[String(id)] ?? card.catalogMetadata)
+        : card.catalogMetadata
+    ) as Record<string, unknown> | undefined;
+    // A catalogue-only card shows who and what it is; its numbers and skills stay hidden.
     if (!this.cardDetailsVisible(kind, id))
-      return { id, cardType: card.attribute, rarity: card.rarity, images: { thumbnail: card.image }, releasedAt: card.catalogMetadata?.releasedAt };
+      return {
+        ...Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => !/skill|stat|param|power|bonus|effect/iu.test(key))),
+        id, cardType: card.attribute, rarity: card.rarity, images: { thumbnail: card.image },
+      };
     const keys: Record<string, number[]> =
       kind === "members"
         ? {
@@ -267,11 +276,6 @@ export class Catalog {
             support: (card as SnapshotCatalog).supportSkillIds,
             gekisouSupport: (card as SnapshotCatalog).gekisoSupportSkillIds,
           };
-    const metadata = (
-      this.visuals
-        ? ((kind === "members" ? this.visuals.cards : this.visuals.supportCards)[String(id)] ?? card.catalogMetadata)
-        : card.catalogMetadata
-    ) as Record<string, unknown> | undefined;
     const resolvedSkills = { ...(metadata?.resolvedSkills as Record<string, unknown>) };
     for (const [role, ids] of Object.entries(keys)) {
       const group = role.replace("gekisou", "gekiso");
@@ -482,19 +486,14 @@ export class Catalog {
       })
       .filter((event) => event.livePoints.size || event.challengePoints.size || event.effects.length)
       .sort((a, b) => (b.startAt ?? 0) - (a.startAt ?? 0))
-      .map((event) => {
-        const row = this.data.events[String(event.id)]!;
-        // A catalogue-only event can be planned for without naming it.
-        const named = row.kind === "planner-event" || isContentVisible("events", row, String(event.id));
-        return {
-          id: event.id,
-          name: named
-            ? this.text(row.name ?? row.title) || `#${event.id}`
-            : clientText(this.host.locale, "common.states.unpublished", "Unpublished"),
-          event,
-          serverMark: this.serverMark("events", event.id),
-        };
-      });
+      .map((event) => ({
+        id: event.id,
+        name:
+          this.text(this.data.events[String(event.id)]?.name ?? this.data.events[String(event.id)]?.title) ||
+          `#${event.id}`,
+        event,
+        serverMark: this.serverMark("events", event.id),
+      }));
   }
   challengeSongs(eventId: number | null) {
     return this.master.challengeMusics.filter((row) =>
