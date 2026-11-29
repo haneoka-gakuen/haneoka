@@ -30,12 +30,12 @@ export const comparisonDefaults = (): ComparisonSettings => ({
   songs: [],
   target: "SS",
   players: 5,
-  mode: null,
+  mode: "ap",
   great: 0,
-  just: null,
+  just: 100,
   missEvery: 0,
-  rank: null,
-  ranks: [null, null, null],
+  rank: 1,
+  ranks: [1, 1, 1],
   sort: "contribution",
 });
 export interface Formation {

@@ -165,11 +165,12 @@ export class EventTracker extends LitElement {
     if (snapshot.data) this.data = snapshot.data;
     this.phase = snapshot.phase;
     this.archive = snapshot.archive ?? [];
-    this.info = snapshot.info;
-    this.songs = snapshot.songs;
-    this.infoServer = snapshot.infoServer;
-    this.infoFor = snapshot.info && snapshot.data?.event?.challenges.every((row) => snapshot.songs[row.musicId])
-      ? snapshot.data.event.id : "";
+    const current = snapshot.data?.event;
+    const matches = current?.id === this.shownId();
+    this.info = matches ? snapshot.info : null;
+    this.songs = matches ? snapshot.songs : {};
+    this.infoServer = matches ? snapshot.infoServer : this.sourceServer();
+    this.infoFor = matches && this.info && current?.challenges.every((row) => this.songs[row.musicId]) ? current.id : "";
     this.syncChallenge();
   }
   private applyPageCatalogs(pageData: TrackerPageData) {
@@ -286,6 +287,7 @@ export class EventTracker extends LitElement {
     if (!this.pageAdopted && page?.snapshots?.[this.region]) {
       this.pageAdopted = true;
       this.preparePage(page, this.locale, this.server, this.region);
+      if (this.shownEvent()) void this.loadShownCatalog();
     }
     const region = this.region;
     const signal = this.requests.begin();
@@ -492,10 +494,9 @@ export class EventTracker extends LitElement {
     }
   }
   private eventTitle() {
-    return (
-      resolveLocalizedText(this.info?.title, this.locale).text ||
-      this.label("eventName", "Event #{id}").replace("{id}", this.shownId())
-    );
+    const listed = this.railEvents[this.sourceServer()]?.find((entry) => entry.id === this.shownId());
+    const title = resolveLocalizedText(this.info?.title ?? listed?.title, this.locale);
+    return { ...title, text: title.text || this.label("eventName", "Event #{id}").replace("{id}", this.shownId()) };
   }
   private challengeSongName(challenge: EventChallengeDto): string {
     const song = this.songs[challenge.musicId];
@@ -641,12 +642,15 @@ export class EventTracker extends LitElement {
     const eventHref = isPublicReleaseServer(this.infoServer)
       ? resourcePath({ server: this.infoServer, locale: this.locale as Locale, kind: "events", id: event.id })
       : "";
+    const title = this.eventTitle();
+    const image = this.info?.logo || this.info?.image ||
+      this.railEvents[this.sourceServer()]?.find((entry) => entry.id === event.id)?.image;
     const eventArt =
-      this.info?.image || this.info?.logo
+      image
         ? html`
             <img
               class="browse__heading-art"
-              src=${localizedAssetUrl(String(this.info.logo || this.info.image), this.locale)}
+              src=${localizedAssetUrl(String(image), this.locale)}
               alt=""
               width="460"
               height="240"
@@ -664,7 +668,7 @@ export class EventTracker extends LitElement {
                     <a
                       class="browse__heading-art-link"
                       href=${eventHref}
-                      aria-label=${`${this.label("event", "Event")}${separator()}${this.eventTitle()}`}
+                      aria-label=${`${this.label("event", "Event")}${separator()}${title.text}`}
                     >
                       ${eventArt}
                     </a>
@@ -672,7 +676,7 @@ export class EventTracker extends LitElement {
                 : html`<span class="browse__heading-art-link">${eventArt}</span>`
             }
             <div class="browse__heading-copy">
-              <h2 lang=${resolveLocalizedText(this.info?.title, this.locale).locale}>${this.eventTitle()}</h2>
+              <h2 lang=${title.locale}>${title.text}</h2>
               <div class="tracker-times tabular">
                 <span>${gameDateTimeRange(this.locale, event.startAtMs || 0, event.endAtMs || 0)}</span>
                 <span role="timer" aria-live="off">${countdownText(this.countdown(), this.attachCountdown)}</span>
@@ -695,7 +699,8 @@ export class EventTracker extends LitElement {
           aria-labelledby="event-board-challenge" ?hidden=${activeBoard !== "challenge"}>
           <div class="row row--between row--wrap">
             ${renderDetailSectionHeading(this.label("challengeRanking", "Challenge song ranking"), "works")}
-            ${challenge ? html`<a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, challenge, this.region)}>
+            ${challenge ? html`<a class="button button--tonal"
+              href=${this.lifetime ? eventChallengeHref(this.locale, this.sourceServer(), event.id, challenge, this.region) : nothing}>
               ${clientText(this.locale, "tools.teamBuilder.challenge.title", "Challenge song ranking")}
             </a>` : nothing}
           </div>
@@ -784,7 +789,8 @@ export class EventTracker extends LitElement {
             aria-labelledby="event-board-total" ?hidden=${activeBoard !== "total"}>
             <div class="row row--between row--wrap">
               ${renderDetailSectionHeading(this.label("totalRanking", "Total song ranking"), "works")}
-              <a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, undefined, this.region, true)}>
+              <a class="button button--tonal"
+                href=${this.lifetime ? eventChallengeHref(this.locale, this.sourceServer(), event.id, undefined, this.region, true) : nothing}>
                 ${clientText(this.locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
               </a>
             </div>

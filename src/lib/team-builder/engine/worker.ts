@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 // L3 — GEB
-// Input: EngineCall、联机房各席条件和步进预算、UTF-8 或字符串序列化的 release、谱面固定来源索引／JSON 对象或 UTF-8 载荷及编译后的 WASM 模块。
+// Input: EngineCall、联机房各席条件和步进预算、五人 SS 参考分的谱面、UTF-8 或字符串序列化的 release、谱面固定来源索引／JSON 对象或 UTF-8 载荷及编译后的 WASM 模块。
 // Output: EngineReply（含执行应答及实例故障）、评级资格检查计数、候选快照、活动养成分页更新、区间任务点数频数、计算结果或错误；固定顺序样例沿用本地原生计分；时间线以请求队长为首映射成员与留影槽位；私有补分请求保留最终待评分候选，公开候选只含完整评分。
 // Pos: [Map](L2-2.md)；当前 Rust/WASM 配队引擎的浏览器 Worker 适配。
 // Effects/Dependencies: 补取未提供的固定谱面、实例化独立 WASM 内存；普通计时沿用同步导入，协作分片通过零指针进度回调按需让出；准备期间保留当前调用的排序下界，JSPI 暂停期间实时接收下界；活动养成复用句柄按八毫秒原生步进，每页就绪后保留搜索前沿，任务队列让出并支持可见性暂停，不读取谱面。
@@ -8,7 +8,7 @@
  * serves searches and evaluations. */
 import { chartKey, EngineCharts } from "./charts";
 import type { EngineHit, EngineRequest, EngineResponse, SongRef, TeamEvaluation, Timeline, RewardFloor } from "./api";
-import { emptyResponse, requestChartSongs } from "./execution";
+import { emptyResponse, requestChartSongs, requestSongs } from "./execution";
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineReply, ExplainRequest } from "./protocol";
 import type { EventTeamSearchResult } from "../../event-team-analysis";
 
@@ -216,10 +216,13 @@ async function execute(call: EngineCall) {
         post({ type: "result", id: call.id, result: { ...emptyResponse(request), stopReason: "cancelled" }, cachedCharts: cached });
         return;
       }
+      const goal = request.goal;
+      const recordedSkip = goal.kind === "event" && goal.route === "skip" && goal.skipRank !== undefined;
+      const floorSong = recordedSkip ? goal.songs[0] : songs[0];
       if (pendingFloor !== null && Number.isFinite(pendingFloor)) {
         request = request.rewardPhase && request.rewardPhase.kind !== "primary"
           ? { ...request, rewardPhase: { ...request.rewardPhase, floor: Math.max(request.rewardPhase.floor ?? -Infinity, pendingFloor) } }
-          : { ...request, floors: { ...request.floors, [chartKey(songs[0]!)]: Math.max(request.floors?.[chartKey(songs[0]!)] ?? -Infinity, pendingFloor) } };
+          : floorSong ? { ...request, floors: { ...request.floors, [chartKey(floorSong)]: Math.max(request.floors?.[chartKey(floorSong)] ?? -Infinity, pendingFloor) } } : request;
       }
       // Each improvement arrives as one song's best teams so far.
       onProgress = (value) => {
@@ -249,7 +252,8 @@ async function execute(call: EngineCall) {
         const result = output as unknown as EngineResponse;
         // Native runs that exhaust the budget before evaluating a chart return null here.
         if (result.unknownCards === null) result.unknownCards = [];
-        post({ type: "progress", id: call.id, done: songs.length, total: songs.length });
+        const total = recordedSkip ? requestSongs(request).length : songs.length;
+        post({ type: "progress", id: call.id, done: total, total });
         post({ type: "result", id: call.id, result, scoredSeeds, cachedCharts: cached });
       } finally {
         cooperativeRun = false;
@@ -269,6 +273,14 @@ async function execute(call: EngineCall) {
       } finally {
         onProgress = null;
       }
+    } else if (call.type === "roomSsReference") {
+      const { song } = call;
+      const [row] = await charts([song], call.loadedCharts ?? [], false);
+      if (row) await invoke({ op: "chart", handle, song, chart: row.chart });
+      const key = chartKey(song);
+      cached = [...cached.filter(entry => entry !== key), key];
+      const result = await invoke({ op: "roomSsReference", handle, song });
+      post({ type: "result", id: call.id, result, cachedCharts: cached });
     } else if (call.type === "roomStart" || call.type === "roomStep") {
       const budget = { maxWork: call.maxWork, budgetMs: call.budgetMs };
       const result = call.type === "roomStart"

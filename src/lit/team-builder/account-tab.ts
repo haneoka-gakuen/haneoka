@@ -10,7 +10,7 @@ import type { TeamBuilder } from "../team-builder";
 const displayOrder = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
 
-function stepper(host: TeamBuilder, key: string, label: string, value: number | null, min: number, max: number, change: (value: number | null) => void, unit = "") {
+function stepper(host: TeamBuilder, key: string, label: string, value: number | null, min: number, max: number, change: (value: number | null) => void) {
   const clamp = (next: number) => Math.max(min, Math.min(max, next));
   return ptField(host, key, html`
     <span class="tb-stepper" role="group" aria-label=${label}>
@@ -20,7 +20,7 @@ function stepper(host: TeamBuilder, key: string, label: string, value: number | 
         @change=${(event: Event) => {
           const raw = (event.target as HTMLInputElement).value.trim();
           change(raw === "" ? null : clamp(Math.round(Number(raw)) || min));
-        }} />${unit}
+        }} />
       ${iconButton({ icon: "add", label: `${label} +1`, size: 18, className: "icon-button--small", disabled: value !== null && value >= max, onClick: () => change(clamp((value ?? min - 1) + 1)) })}
     </span>
   `);
@@ -29,8 +29,7 @@ function stepper(host: TeamBuilder, key: string, label: string, value: number | 
 export function renderAccountTab(host: TeamBuilder): TemplateResult {
   const catalog = host.catalog!;
   const master = catalog.master;
-  const view = host.view!;
-  const player = view.player;
+  const player = host.persistentView!.player;
   const characterOrder = (id: number) => displayOrder(
     catalog.visuals?.characters[String(id)]?.displayOrder ?? catalog.data.characters[String(id)]?.displayOrder,
   );
@@ -53,23 +52,37 @@ export function renderAccountTab(host: TeamBuilder): TemplateResult {
     }))
     .sort((a, b) => a.bandId - b.bandId || a.displayOrder - b.displayOrder || a.id - b.id);
   const setAllRanks = (value: number) => host.write(characters.map((character) => ({ key: `cr.${character.id}`, value })));
+  const vipLabel = host.t("vipRank", "T.G.W card rank");
+  const vipBonus = player.vipRank === null ? undefined : master.vipBonus.get(player.vipRank);
+  const characterRanks = host.t("characterRanks", "Character ranks");
+  const bandItems = host.t("bandItems", "Band items");
+  const showSection = (id: string) => {
+    const section = host.querySelector<HTMLElement>(id);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+  };
   return html`
-    <div class="tb-account stack stack--loose">
+    <div class="tb-account stack">
       <section class="surface stack">
-        ${sectionHeading({ icon: "trending_up", label: host.t("accountTitle", "Account bonuses") })}
+        <div class="row row--between row--wrap">
+          ${sectionHeading({ icon: "trending_up", label: host.t("accountBonusScope", "Bonuses for this account") })}
+          <div class="cluster">
+            <button class="button button--text" type="button" @click=${() => showSection("#tb-account-ranks")}>${characterRanks}</button>
+            <button class="button button--text" type="button" @click=${() => showSection("#tb-account-items")}>${bandItems}</button>
+          </div>
+        </div>
         <div class="tb-account__summary">
           <div class="tb-metric"><span class="tb-metric__label">${host.t("totalRank", "Total character rank")}</span><strong class="tb-metric__value tabular">${total}</strong>
-            <span class="tb-metric__detail">${host.t("totalRankAuto", "Sum of the ranks below")}</span></div>
+          </div>
           <div class="tb-field">
-            <span class="tb-field__label">${host.t("vipRank", "T.G.W card rank")}</span>
-            ${stepper(host, "p.vip", host.t("vipRank", "T.G.W card rank"), player.vipRank, 1, maxVip, (value) => host.write([{ key: "p.vip", value }]))}
-            ${master.vipBonus.get(player.vipRank ?? 1) ? html`<span class="tb-field__note">+${(master.vipBonus.get(player.vipRank ?? 1)! / 100).toFixed(2)}%</span>` : nothing}
+            <span class="tb-field__label">${vipLabel}${vipBonus === undefined ? nothing : html` · +${(vipBonus / 100).toFixed(2)}%`}</span>
+            ${stepper(host, "p.vip", vipLabel, player.vipRank, 1, maxVip, (value) => host.write([{ key: "p.vip", value }]))}
           </div>
         </div>
       </section>
-      <section class="surface stack">
+      <section class="surface stack" id="tb-account-ranks" tabindex="-1" aria-label=${characterRanks}>
         <div class="row row--between row--wrap">
-          ${sectionHeading({ icon: "face", label: host.t("characterRanks", "Character ranks") })}
+          ${sectionHeading({ icon: "face", label: characterRanks })}
           <div class="cluster">
             <button class="button button--text button--small" type="button" @click=${() => setAllRanks(maxRank)}>${icon("keyboard_double_arrow_up", 18)}${host.t("allMax", "All max")} (${maxRank})</button>
             <button class="button button--text button--small" type="button" @click=${() => host.write(characters.map((character) => ({ key: `cr.${character.id}`, value: null })))}>${host.t("clearAll", "Clear")}</button>
@@ -96,9 +109,9 @@ export function renderAccountTab(host: TeamBuilder): TemplateResult {
           `,
         )}
       </section>
-      <section class="surface stack">
+      <section class="surface stack" id="tb-account-items" tabindex="-1" aria-label=${bandItems}>
         <div class="row row--between row--wrap">
-          ${sectionHeading({ icon: "piano", label: host.t("bandItems", "Band items") })}
+          ${sectionHeading({ icon: "piano", label: bandItems })}
           <button class="button button--text button--small" type="button" @click=${() => host.write(items.map((item) => ({ key: `bi.${item.id}`, value: item.max })))}>${icon("keyboard_double_arrow_up", 18)}${host.t("allMax", "All max")}</button>
         </div>
         ${[...new Set(items.map((item) => item.bandId))].map(

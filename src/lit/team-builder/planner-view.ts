@@ -17,6 +17,8 @@ import {
   type PlannerEvent,
 } from "../../lib/team-builder/planner-data";
 import type { EventEffectRow, RewardRow, ScoreRankRow, BoostRow } from "../../lib/team-builder/engine/master";
+import { PLAYER_SCORE_RANKS } from "../../lib/team-builder/engine/api";
+import { scoreRankName } from "./score-goal";
 import { skillDisplay } from "../shared/skill-text";
 import { resolveLocalizedText } from "../../lib/localized-text";
 import { contentPublished } from "../../lib/content-publication";
@@ -153,9 +155,9 @@ const button = (label: string, action: () => void) => html`
   <button class="button button--tonal" type="button" @click=${action}>${label}</button>
 `;
 const ranks = (host: Host) =>
-  ["E", "D", "C", "B", "A", "S", "SS"].map((label, index) => ({
-    value: index + 1,
-    label: host.t("planner.rank", "{rank}", { rank: label }),
+  [1, 2, ...PLAYER_SCORE_RANKS].map(value => ({
+    value,
+    label: host.t("planner.rank", "{rank}", { rank: value < 3 ? `< C · #${value}` : scoreRankName(value) }),
   }));
 const attributes = (host: Host, all = false) => [
   ...(all ? [{ value: 99, label: host.catalog!.attributeName(99) }] : []),
