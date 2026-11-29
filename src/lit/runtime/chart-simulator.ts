@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 正式 SS／SUS、社区 playback 或编辑器内存投影、音频及 release 身份。
-// Output: 使用网页字体并支持指针／键盘位置查询的分块 2D 概览、按需 3D 观看和完整 PNG／分页 PNG ZIP。
+// Output: 分块 2D 概览（网页字体、指针／键盘位置查询与按帧合并滚动更新）、按需 3D 观看和完整 PNG／分页 PNG ZIP。
 // Pos: [Map](L2-2.md)；歌曲、社区谱面和编辑器观看预览的共用宿主。
 // Effects/Dependencies: 公开舞台／按需乐队开场清单、Cassiopeia、媒体、WebGL 和音频；缓冲／定位时停绘并随媒体恢复，背景采用当前图集纯白 Sprite 近似，切源与离开取消装载并释放运行资源。
 import { PreparedResource } from "@haneoka/cassiopeia-host-web";
@@ -237,8 +237,8 @@ const logicalName = (output: RuntimeOutput) => {
   return extension && file.endsWith(suffix) ? `${file.slice(0, -suffix.length)}${extension}` : "";
 };
 const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(maximum, value));
-const renderPixelRatio = (width: number, height: number) =>
-  Math.max(1, Math.min(2, devicePixelRatio || 1, Math.sqrt((1920 * 1080) / Math.max(1, width * height))));
+const renderPixelRatio = (width: number, height: number, softwareScale: number) =>
+  Math.max(0.5, Math.min(2, devicePixelRatio || 1, Math.sqrt((1920 * 1080) / (width * height))) * softwareScale);
 
 export interface ChartSimulatorPlayback extends CommunityChartPlayback {
   releaseId: string;
@@ -303,6 +303,8 @@ export class ChartSimulator extends LitElement {
   declare performance: ChartPerformance;
   declare performanceStatus: "loading" | "error" | undefined;
   private performanceStage?: ChartPerformanceLayer;
+  private performanceFrame = 0;
+  private softwareWebGl = false;
   private performanceLoad?: AbortController;
   private performanceNotice?: number;
   declare gekisouMissionTypes?: readonly number[];
@@ -363,6 +365,7 @@ export class ChartSimulator extends LitElement {
   private chart?: ChartDocument;
   private loadedVisualProfiles?: NativeChartVisualProfiles;
   private overviewRender?: {
+    strip: HTMLElement;
     chart: ChartDocument;
     skin: NonNullable<ChartSimulator["overviewSkin"]>;
     height: number;
@@ -372,7 +375,8 @@ export class ChartSimulator extends LitElement {
     last: number;
   };
   private overviewPointer?: { clientX: number; clientY: number };
-  private overviewPointerFrame = 0;
+  private overviewFrame = 0;
+  private overviewScrollPending = false;
   private overviewCursor?: ReturnType<typeof chartOverviewPoint>;
   private assets?: OurNotesAssetManifest;
   private renderer?: OurNotesRenderer;
@@ -418,6 +422,7 @@ export class ChartSimulator extends LitElement {
   private chartPerfProbe?: ChartPerfProbe;
   private chartGpuProbe?: ChartGpuTimerProbe;
   private chartGpuDiagnosticMs = 0;
+  private chartStageSubmitMs = 0;
   private chartPerfWindowStartMs?: number;
   private chartPerfWindowStartedAt?: number;
   private chartPerfWindowPlayingOnly = true;
@@ -1271,6 +1276,8 @@ export class ChartSimulator extends LitElement {
   }
 
   private releasePerformance() {
+    cancelAnimationFrame(this.performanceFrame);
+    this.performanceFrame = 0;
     this.renderer?.setPerformanceBackground();
     this.performanceLoad?.abort();
     this.performanceLoad = undefined;
@@ -1309,8 +1316,16 @@ export class ChartSimulator extends LitElement {
       load.signal.throwIfAborted();
       const pin = (path: string) => this.pinResourceUrl(path, identity.releaseId);
       const root = `/runtime/${encodeURIComponent(this.server)}/live-stage/v1`;
-      const requestFrame = () => { if (this.performanceLoad === load) this.draw(); };
-      const stage = mode === "mv" && source.mvUrl ? await createChartMovie(pin(source.mvUrl), load.signal, requestFrame) : await ChartLiveStage.load({
+      const requestFrame = () => {
+        if (this.performanceLoad !== load || this.performanceFrame || this.shouldAnimateFrames()) return;
+        this.performanceFrame = requestAnimationFrame(() => {
+          this.performanceFrame = 0;
+          if (this.performanceLoad === load && !this.shouldAnimateFrames()) this.draw();
+        });
+      };
+      const stage = mode === "mv" && source.mvUrl ? await createChartMovie(
+        pin(source.mvUrl), load.signal, requestFrame, this.softwareWebGl && this.liveQuality !== 0,
+      ) : await ChartLiveStage.load({
         commonUrl: pin(`${root}/common.json`),
         bandUrl: pin(`${root}/band-${this.backgroundBand()}.json`),
         lineupUrl: pin(`${root}/lineup.json`),
@@ -1321,6 +1336,7 @@ export class ChartSimulator extends LitElement {
         performingBand: source.bandId,
         tempos: this.chart?.bpmChanges ?? [],
         quality: this.liveQuality,
+        softwareRendering: this.softwareWebGl,
         ...(this.introContent?.jacketUrl ? { jacketUrl: this.introContent.jacketUrl } : {}),
         resolveMedia: pin,
         requestFrame,
@@ -1394,6 +1410,10 @@ export class ChartSimulator extends LitElement {
           : {}),
       });
     this.renderer = renderer;
+    const context = renderer.renderer.getContext();
+    const driver = context.getExtension("WEBGL_debug_renderer_info");
+    this.softwareWebGl = /SwiftShader|llvmpipe|softpipe|Microsoft Basic Render/iu
+      .test(String(context.getParameter(driver?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER)));
     applyRenderQuality(renderer, readRenderQuality());
     await renderer.load();
     signal.throwIfAborted();
@@ -2080,19 +2100,23 @@ export class ChartSimulator extends LitElement {
         signal?.aborted
       )
         return;
-      frames.addJudgement(event, clock?.timeMs || 0, session.snapshot().feverSection?.index);
+      const range = this.gekisouPlan ? session.snapshot().feverSection?.index : undefined;
+      frames.addJudgement(event, clock?.timeMs || 0, range);
       this.noteSounds?.queue(event);
     });
   }
   private resize() {
     const root = this.querySelector<HTMLElement>(".chart-runtime__stage");
-    if (root && this.renderer && this.mode === "watch" && root.clientWidth && root.clientHeight) {
-      const ratio = renderPixelRatio(root.clientWidth, root.clientHeight);
-      root.style.setProperty("--chart-hud-scale", String(Math.min(root.clientWidth / 1920, root.clientHeight / 1080)));
-      this.renderer.resize(root.clientWidth, root.clientHeight, ratio);
-      this.gekisouOverlayContext.width = root.clientWidth;
-      this.gekisouOverlayContext.height = root.clientHeight;
-      this.draw();
+    if (root && this.renderer && this.mode === "watch") {
+      const { clientWidth: width, clientHeight: height } = root;
+      if (width && height) {
+        const softwareScale = this.softwareWebGl ? [1, 0.75, 0.625][this.liveQuality]! : 1;
+        root.style.setProperty("--chart-hud-scale", String(Math.min(width / 1920, height / 1080)));
+        this.renderer.resize(width, height, renderPixelRatio(width, height, softwareScale));
+        this.gekisouOverlayContext.width = width;
+        this.gekisouOverlayContext.height = height;
+        this.draw();
+      }
     }
     this.drawOverview();
   }
@@ -2101,22 +2125,23 @@ export class ChartSimulator extends LitElement {
     const strip = host?.querySelector<HTMLElement>(".chart-simple-overview__strip");
     const chart = this.chart,
       skin = this.overviewSkin;
-    if (!host || !strip || !chart || !skin || this.mode !== "simple" || !host.clientWidth) return;
-    const layout = chartOverviewLayout(chart.durationMs, host.clientHeight || 720);
-    strip.style.width = `${layout.width}px`;
-    strip.style.height = `${layout.height}px`;
-    const panelsPerCanvas = 8,
+    if (!host || !strip || !chart || !skin || this.mode !== "simple") return;
+    const { clientWidth, clientHeight, scrollLeft } = host;
+    if (!clientWidth) return;
+    const layout = chartOverviewLayout(chart.durationMs, clientHeight || 720);
+    const panelsPerCanvas = 2,
       chunkWidth = layout.panelWidth * panelsPerCanvas;
-    const first = Math.floor(host.scrollLeft / chunkWidth);
+    const left = clamp(scrollLeft, 0, Math.max(0, layout.width - clientWidth));
+    const first = Math.floor(left / chunkWidth);
     const last = Math.min(
       Math.ceil(layout.panelCount / panelsPerCanvas),
-      Math.ceil((host.scrollLeft + host.clientWidth) / chunkWidth),
+      Math.ceil((left + clientWidth) / chunkWidth),
     );
     const dpr = devicePixelRatio || 1,
       previous = this.overviewRender,
       fontFamily = chartCanvasFontFamily(this.locale);
     if (
-      previous?.chart === chart &&
+      previous?.strip === strip && previous.chart === chart &&
       previous.skin === skin &&
       previous.height === layout.height &&
       previous.dpr === dpr &&
@@ -2124,64 +2149,69 @@ export class ChartSimulator extends LitElement {
       previous.first === first &&
       previous.last === last
     )
-      return;
+      return false;
+    const width = `${layout.width}px`, height = `${layout.height}px`;
+    if (strip.style.width !== width) strip.style.width = width;
+    if (strip.style.height !== height) strip.style.height = height;
     const reusable =
-      previous?.chart === chart &&
+      previous?.strip === strip && previous.chart === chart &&
       previous.skin === skin &&
       previous.height === layout.height &&
       previous.dpr === dpr &&
       previous.fontFamily === fontFamily;
     const old = [...strip.querySelectorAll<HTMLCanvasElement>("canvas")];
     const chunks = new Map(old.map((canvas) => [Number(canvas.dataset.chunk), canvas]));
-    const canvases: HTMLCanvasElement[] = [];
-    for (let chunk = first; chunk < last; chunk += 1) {
-      let canvas = reusable ? chunks.get(chunk) : undefined;
-      if (!canvas) {
-        canvas = document.createElement("canvas");
-        canvas.dataset.chunk = String(chunk);
-        canvas.style.left = `${chunk * chunkWidth}px`;
-        drawDetailedChartOverview(
-          canvas,
-          chart,
-          skin,
-          layout.height,
-          undefined,
-          {
-            first: chunk * panelsPerCanvas,
-            count: panelsPerCanvas,
-          },
-          fontFamily,
-        );
-      }
-      canvases.push(canvas);
+    for (const [chunk, canvas] of chunks) {
+      if (reusable && chunk >= first && chunk < last) continue;
+      canvas.remove();
+      canvas.width = canvas.height = 0;
+      chunks.delete(chunk);
     }
-    for (const canvas of old) if (!canvases.includes(canvas)) canvas.width = canvas.height = 0;
-    strip.replaceChildren(...canvases);
-    this.overviewRender = { chart, skin, height: layout.height, dpr, fontFamily, first, last };
+    for (let chunk = first; chunk < last; chunk += 1) {
+      if (chunks.has(chunk)) continue;
+      const canvas = document.createElement("canvas");
+      canvas.dataset.chunk = String(chunk);
+      canvas.style.left = `${chunk * chunkWidth}px`;
+      drawDetailedChartOverview(
+        canvas,
+        chart,
+        skin,
+        layout.height,
+        undefined,
+        { first: chunk * panelsPerCanvas, count: panelsPerCanvas },
+        fontFamily,
+      );
+      strip.append(canvas);
+    }
+    this.overviewRender = { strip, chart, skin, height: layout.height, dpr, fontFamily, first, last };
     this.refreshOverviewCursor();
+    return true;
   }
   private overviewFontsChanged = () => {
     this.overviewRender = undefined;
     this.drawOverview();
   };
   private overviewScrolled = () => {
-    this.drawOverview();
-    this.refreshOverviewCursor();
+    this.overviewScrollPending = true;
+    this.scheduleOverviewFrame();
   };
   private moveOverviewPointer = (event: PointerEvent) => {
     this.overviewPointer = { clientX: event.clientX, clientY: event.clientY };
-    if (!this.overviewPointerFrame)
-      this.overviewPointerFrame = requestAnimationFrame(() => {
-        this.overviewPointerFrame = 0;
-        this.refreshOverviewCursor();
-      });
+    this.scheduleOverviewFrame();
   };
+  private scheduleOverviewFrame() {
+    if (this.overviewFrame) return;
+    this.overviewFrame = requestAnimationFrame(() => {
+      this.overviewFrame = 0;
+      const scrolled = this.overviewScrollPending;
+      this.overviewScrollPending = false;
+      if (!scrolled || !this.drawOverview()) this.refreshOverviewCursor();
+    });
+  }
   private leaveOverviewPointer = (event: PointerEvent) => {
     if (event.pointerType === "mouse") this.hideOverviewCursor();
   };
   private hideOverviewCursor() {
-    cancelAnimationFrame(this.overviewPointerFrame);
-    this.overviewPointerFrame = 0;
     this.overviewPointer = undefined;
     this.overviewCursor = undefined;
     const cursor = this.querySelector<HTMLElement>("[data-overview-cursor]");
@@ -2274,7 +2304,9 @@ export class ChartSimulator extends LitElement {
   }
   private draw() {
     if (this.mode !== "watch" || !this.renderer || !this.session || !this.frames) return;
-    this.renderer.copyStageWorldToClip(this.gekisouOverlayContext.worldToClip);
+    const probe = this.chartPerfEnabled ? (this.chartPerfProbe ??= new ChartPerfProbe()) : undefined;
+    const started = probe ? performance.now() : 0;
+    if (this.gekisouPlan) this.renderer.copyStageWorldToClip(this.gekisouOverlayContext.worldToClip);
     const introTime = this.intro?.sample(performance.now());
     if (this.intro && introTime !== undefined) {
       this.renderer.sampleNativeIntro(introTime);
@@ -2311,12 +2343,14 @@ export class ChartSimulator extends LitElement {
     }
     const time = this.intro && this.intro.phase !== "complete" ? 0 : this.clock?.timeMs || this.currentTime * 1000;
     if (this.performanceStage) {
+      const stageStarted = probe ? performance.now() : 0;
       const canvas = this.renderer.renderer.domElement;
       const intro = this.intro && this.intro.phase !== "complete" ? introTime : undefined;
       const camera = intro !== undefined ? this.introRoleValues.get("LiveCamerasTrack") : undefined;
       const positions = camera ? [0, 1, 2].map((axis) => camera.get(`${stageIntroCameraPath}:4:1:${axis}`)) : undefined;
       const [x, y, z] = positions ?? [];
-      if (this.performanceStage.render(this.renderer.renderer, {
+      const stage = this.performanceStage;
+      const layoutChanged = stage.render(this.renderer.renderer, {
         seconds: time / 1000,
         duration: this.duration,
         playing: this.playing && Boolean(this.clock && !this.clock.audio.paused && !this.clock.audio.seeking &&
@@ -2327,10 +2361,12 @@ export class ChartSimulator extends LitElement {
         width: canvas.width,
         height: canvas.height,
         quality: this.liveQuality,
-      })) this.renderer.refreshBackgroundLayout();
+      });
+      this.renderer.setPerformanceBackground(stage.texture);
+      if (layoutChanged) this.renderer.refreshBackgroundLayout();
+      if (probe) this.chartStageSubmitMs += performance.now() - stageStarted;
     }
-    const probe = this.chartPerfEnabled ? (this.chartPerfProbe ??= new ChartPerfProbe()) : undefined;
-    const started = probe ? performance.now() : 0;
+    const sessionStarted = probe ? performance.now() : 0;
     if (probe) {
       this.chartPerfWindowStartMs ??= time;
       this.chartPerfWindowStartedAt ??= started;
@@ -2363,7 +2399,7 @@ export class ChartSimulator extends LitElement {
       gpu?.tagFrame(ticket, stats);
       this.chartGpuDiagnosticMs += renderStarted - buildFinished + queryEndedAt - renderedAt;
       probe.record(
-        sessionFinished - started,
+        sessionFinished - sessionStarted,
         buildFinished - buildStarted,
         renderedAt - renderStarted,
         renderedAt - started,
@@ -2381,6 +2417,7 @@ export class ChartSimulator extends LitElement {
         const detail = {
           ...summary,
           renderSubmitMs: summary.renderMs,
+          stageSubmitMeanMs: this.chartStageSubmitMs / summary.frameCount,
           gpu: gpuSummary,
           gpuQueryOverheadWindowMs: this.chartGpuDiagnosticMs,
           chartTimeMs: time,
@@ -2405,6 +2442,7 @@ export class ChartSimulator extends LitElement {
         );
         console.debug("[chart-perf]", detail);
         this.chartGpuDiagnosticMs = 0;
+        this.chartStageSubmitMs = 0;
         this.chartPerfWindowStartMs = undefined;
         this.chartPerfWindowStartedAt = undefined;
         this.chartPerfWindowPlayingOnly = true;
@@ -2719,6 +2757,9 @@ export class ChartSimulator extends LitElement {
     this.overviewSkin?.dispose();
     this.overviewSkin = undefined;
     this.overviewRender = undefined;
+    cancelAnimationFrame(this.overviewFrame);
+    this.overviewFrame = 0;
+    this.overviewScrollPending = false;
     this.hideOverviewCursor();
     const strip = this.querySelector(".chart-simple-overview__strip");
     for (const canvas of strip?.querySelectorAll("canvas") ?? []) canvas.width = canvas.height = 0;
@@ -2739,6 +2780,7 @@ export class ChartSimulator extends LitElement {
     this.chartGpuProbe?.dispose();
     this.chartGpuProbe = undefined;
     this.chartGpuDiagnosticMs = 0;
+    this.chartStageSubmitMs = 0;
     this.watchReplaySource = undefined;
     this.watchReplayTicks = undefined;
     this.noteSoundSwap?.controller.abort();
