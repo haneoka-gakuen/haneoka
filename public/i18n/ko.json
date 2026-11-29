@@ -4830,6 +4830,7 @@
         "insert_node_here": "재생 위치에 노드 삽입",
         "node_mode": "노드 유형",
         "new_node_mode": "새 노드 유형",
+        "hold_tail_judgement": "롱 노트 끝 판정",
         "node_visible": "표시",
         "node_hidden": "숨김",
         "node_auto": "자동",

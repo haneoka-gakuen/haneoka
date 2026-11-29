@@ -4830,6 +4830,7 @@
         "insert_node_here": "再生位置にノードを挿入",
         "node_mode": "ノードの種類",
         "new_node_mode": "新規ノードの種類",
+        "hold_tail_judgement": "ロング終点の判定",
         "node_visible": "表示",
         "node_hidden": "非表示",
         "node_auto": "自動",

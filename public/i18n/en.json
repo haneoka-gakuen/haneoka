@@ -4830,6 +4830,7 @@
         "insert_node_here": "Insert node at playhead",
         "node_mode": "Node type",
         "new_node_mode": "New node type",
+        "hold_tail_judgement": "Hold end judgement",
         "node_visible": "Visible",
         "node_hidden": "Hidden",
         "node_auto": "Automatic",

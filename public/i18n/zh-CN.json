@@ -4830,6 +4830,7 @@
         "insert_node_here": "在播放位置插入节点",
         "node_mode": "节点类型",
         "new_node_mode": "新节点类型",
+        "hold_tail_judgement": "长条尾端判定",
         "node_visible": "普通",
         "node_hidden": "隐藏",
         "node_auto": "自动",
