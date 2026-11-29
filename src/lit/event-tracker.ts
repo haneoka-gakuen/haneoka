@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: Selected event and region, catalogue snapshots and the current time.
+// Input: Selected event and region, catalogue snapshots, challenge music types and the current time.
 // Output: Event navigation and the selected leaderboard, timeline, statistics or pace planner.
 // Pos: [Map](L2-2.md); activity tracking workspace.
 // Effects/Dependencies: Polls saved tracking metadata and refreshes the active leaderboard only.
@@ -14,7 +14,7 @@ import { setAppBarActions } from "../lib/app-bar";
 import { RequestScope } from "../lib/request-scope";
 import { readPageData } from "../lib/page-data";
 import { adoptPrerenderedWorkspace } from "../lib/workspace-page-data";
-import type { TrackerPageData, TrackerRailEvent } from "../lib/event-tracker-page-data";
+import { eventChallengeMusicKey, type TrackerPageData, type TrackerRailEvent } from "../lib/event-tracker-page-data";
 import { navigationDocumentUrl } from "../lib/document-url";
 import { resourcePath } from "../lib/resource-route";
 import { eventChallengeHref } from "../lib/event-challenge-route";
@@ -118,6 +118,7 @@ export class EventTracker extends LitElement {
   private paceSeed?: { region: Region; eventId: string; perPlay: string };
   private railEvents: Partial<Record<"jp" | "intl", TrackerRailEvent[]>> = {};
   private songTitles: NonNullable<TrackerPageData["songTitles"]> = {};
+  private challengeMusicTypes: NonNullable<TrackerPageData["challengeMusicTypes"]> = {};
   private lazyImages = new LazyImages({ candidates: (source) => localeTaggedCandidates(source, this.locale) });
   private lifetime?: AbortController;
   private clock = 0;
@@ -175,6 +176,7 @@ export class EventTracker extends LitElement {
     this.cards = { intl: pageData.intl, jp: pageData.jp };
     this.railEvents = pageData.events ?? {};
     this.songTitles = pageData.songTitles ?? {};
+    this.challengeMusicTypes = pageData.challengeMusicTypes ?? {};
     this.musicTypeMarks = Object.fromEntries(Object.entries(pageData.musicTypeMarks || {}).map(([source, marks]) => [source, new Map(Object.entries(marks))]));
     for (const [server, source] of Object.entries(pageData.songPerformers ?? {}))
       this.songPerformers.set(server, createPerformerRegistry({ game: "our-notes", server, ...source }));
@@ -715,9 +717,10 @@ export class EventTracker extends LitElement {
                       const registry = this.songPerformers.get(String(song.catalogSourceServer ?? this.infoServer));
                       const performer = registry ? resolveSongPerformer(song, registry) : undefined;
                       const band = String((song.bandDetails as JsonRecord | undefined)?.icon || performer?.logos[0]?.image || "");
-                      // A challenge song can play with an attribute of its own.
                       const challengeEvents = Array.isArray(song.challengeEvents) ? song.challengeEvents as JsonRecord[] : [];
-                      const musicType = Number(challengeEvents.find((entry) => String(entry.id) === String(event.id))?.musicType) || song.musicType;
+                      const challengeKey = eventChallengeMusicKey(event.id, row.id, row.musicId);
+                      const catalogType = Number(challengeEvents.find((entry) => String(entry.id) === event.id)?.musicType);
+                      const musicType = this.challengeMusicTypes[this.sourceServer()]?.[challengeKey] ?? (catalogType || Number(song.musicType));
                       const options = songTile(
                         song,
                         {
@@ -729,8 +732,9 @@ export class EventTracker extends LitElement {
                           imageForLocale: (source) => localizedAssetUrl(source, this.locale),
                           attributeMark: () => liveMusicTypeMark(marks, musicType),
                           attributeLabel: () => {
+                            if (musicType === 99) return clientText(this.locale, "common.states.all", "ALL");
                             const name =
-                              ["", "red", "blue", "green", "yellow", "purple"][Number(musicType)] || "";
+                              ["", "red", "blue", "green", "yellow", "purple"][musicType] || "";
                             return name ? clientText(this.locale, `catalog.songs.liveTypes.${name}`, name) : "";
                           },
                         },

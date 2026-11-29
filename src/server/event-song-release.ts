@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Release-pinned events, challenge rules and song catalogue rows.
-// Output: Song publication dates and the song cards used by event detail pages.
+// Output: Song publication dates, event detail cards and challenge track attributes for the tracker.
 // Pos: [Map](L2-2.md); shared catalogue enrichment for SSR and page snapshots.
 // Effects/Dependencies: Reads the pinned release and reuses its performer registry.
 import {
@@ -26,7 +26,7 @@ import { createPerformerRegistry, resolveSongPerformer } from "../lib/song-perfo
 import type { CatalogCollectionPayload } from "./catalog-collection";
 
 type Row = Record<string, unknown>;
-type ChallengeTrack = { id: number; eventId: number; musicId: number };
+type ChallengeTrack = { id: number; eventId: number; musicId: number; musicType?: number };
 function eventTracks(value: unknown): ChallengeTrack[] {
   const rows = Array.isArray(value) ? value : asRecord(value)?._allData;
   if (!Array.isArray(rows)) return [];
@@ -35,12 +35,15 @@ function eventTracks(value: unknown): ChallengeTrack[] {
     if (!row) return [];
     const id = Number(row.id ?? row._id), eventId = Number(row.eventId ?? row._eventId);
     const musicId = Number(row.liveMusicId ?? row._liveMusicId);
-    return [id, eventId, musicId].every(value => Number.isSafeInteger(value) && value > 0) ? [{ id, eventId, musicId }] : [];
+    const musicType = Number(row.musicType ?? row._musicType);
+    return [id, eventId, musicId].every(value => Number.isSafeInteger(value) && value > 0)
+      ? [{ id, eventId, musicId, ...(musicType > 0 ? { musicType } : {}) }]
+      : [];
   });
 }
 
 const releases = new Map<string, Promise<EventSongAvailability & { tracks: ChallengeTrack[] }>>();
-async function staticEventMusic(identity: StaticCatalogRelease) {
+export async function staticEventMusic(identity: StaticCatalogRelease) {
   const key = JSON.stringify(identity);
   let pending = releases.get(key);
   if (!pending) {
@@ -143,9 +146,9 @@ async function eventSongCards(payload: EntityPayload, identity: StaticCatalogRel
     return [...byId.values()];
   };
   const primaryCard = primary && related[String(primary.musicId)];
-  const challengeTracks = tracks.flatMap(track => {
-    const song = related[String(track.musicId)];
-    return song ? [{ ...track, ...publicationFields(song) }] : [];
+  const challengeTracks = tracks.flatMap(({ id, eventId, musicId }) => {
+    const song = related[String(musicId)];
+    return song ? [{ id, eventId, musicId, ...publicationFields(song) }] : [];
   });
   return {
     ...payload,

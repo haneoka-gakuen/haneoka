@@ -29,4 +29,9 @@ export type TrackerPageData = Partial<Record<"jp" | "intl", RankingCardCatalog>>
   snapshots?: Partial<Record<GameRecordsRegion, EventTrackerSnapshot>>;
   events?: Partial<Record<"jp" | "intl", TrackerRailEvent[]>>;
   songTitles?: Partial<Record<"jp" | "intl", Record<string, unknown>>>;
+  challengeMusicTypes?: Partial<Record<"jp" | "intl", Record<string, number>>>;
 };
+
+export function eventChallengeMusicKey(eventId: string | number, challengeId: string | number, musicId: string | number): string {
+  return `${eventId}:${challengeId}:${musicId}`;
+}
