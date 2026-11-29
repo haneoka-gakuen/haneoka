@@ -141,8 +141,8 @@ const entityImage = await localizedSocialImage(searchImage, locale, origin);
 const socialImage = entityImage ?? `${origin}${socialCardPath(publicRoute, locale)}`;
 const introduction = resourceIntroduction(locale, publicRoute, titleKey);
 const structuredData = JSON.stringify(
-  pageStructuredData("", route, locale, fullTitle, summary, isLocalizedRoute, publicRoute,
-    entityImage?.startsWith(origin) ? entityImage.slice(origin.length) : entityImage, keywords, {
+  pageStructuredData(origin, route, locale, fullTitle, summary, isLocalizedRoute, publicRoute,
+    entityImage, keywords, {
       entityName: localName ?? (resource?.id ? nativeName : undefined),
       alternateNames: otherName ? [otherName] : undefined,
       items: content.items,

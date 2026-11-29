@@ -4931,37 +4931,58 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
     const read = await handleRequest(new Request(new URL(path, url.origin), { headers: { accept: "application/json" } }), env, ctx);
     return read.ok ? ((await read.json()) as Record<string, unknown>) : null;
   }).catch(() => shell);
-  if (isSiteHostname(url.hostname) && origin !== CANONICAL_ORIGIN && response.headers.get("Content-Type")?.includes("text/html")) {
-    const metadata: HTMLRewriterElementContentHandlers = { element(element) {
-      const attribute = element.tagName === "link" ? "href" : "content";
-      element.setAttribute(attribute, siteAssetUrl(element.getAttribute(attribute)!, origin));
-    } };
-    const media: HTMLRewriterElementContentHandlers = { element(element) {
-      element.setAttribute("src", siteLink(element.getAttribute("src")!, origin));
-    } };
-    let hostnameWritten = false;
+  if (isSiteHostname(url.hostname) && response.body && response.headers.get("Content-Type")?.includes("text/html")) {
     let structuredData = "";
-    response = new HTMLRewriter()
-      .on('link[rel="canonical"][href], link[rel="alternate"][hreflang][href], meta[property="og:url"][content]', metadata)
-      .on('script[type="application/ld+json"]', { text(text) {
-        structuredData += text.text;
-        text.replace(text.lastInTextNode ? structuredData.replaceAll(`${CANONICAL_ORIGIN}/`, `${origin}/`) : "", { html: true });
-        if (text.lastInTextNode) structuredData = "";
-      } })
-      .on("a[href]", { element(element) {
-        element.setAttribute("href", siteLink(element.getAttribute("href")!, origin));
-      } })
-      .on("img[src]", media)
-      .on("audio[src]", media)
-      .on("video[src]", media)
-      .on("source[src]", media)
-      .on(".sonolus-hub__server", {
-        element() { hostnameWritten = false; },
-        text(text) { text.replace(hostnameWritten ? "" : url.hostname); hostnameWritten = true; },
-      })
-      .transform(response);
+    const rewriter = new HTMLRewriter().on('script[type="application/ld+json"]', { text(text) {
+      structuredData += text.text;
+      if (text.lastInTextNode) {
+        text.replace(structuredDataForOrigin(structuredData, origin), { html: true });
+        structuredData = "";
+      } else text.remove();
+    } });
+    if (origin !== CANONICAL_ORIGIN) {
+      const metadata: HTMLRewriterElementContentHandlers = { element(element) {
+        const attribute = element.tagName === "link" ? "href" : "content";
+        element.setAttribute(attribute, siteAssetUrl(element.getAttribute(attribute)!, origin));
+      } };
+      const media: HTMLRewriterElementContentHandlers = { element(element) {
+        element.setAttribute("src", siteLink(element.getAttribute("src")!, origin));
+      } };
+      let hostnameWritten = false;
+      rewriter
+        .on('link[rel="canonical"][href], link[rel="alternate"][hreflang][href], meta[property="og:url"][content]', metadata)
+        .on("a[href]", { element(element) {
+          element.setAttribute("href", siteLink(element.getAttribute("href")!, origin));
+        } })
+        .on("img[src]", media)
+        .on("audio[src]", media)
+        .on("video[src]", media)
+        .on("source[src]", media)
+        .on(".sonolus-hub__server", {
+          element() { hostnameWritten = false; },
+          text(text) { text.replace(hostnameWritten ? "" : url.hostname); hostnameWritten = true; },
+        });
+    }
+    response = rewriter.transform(response);
   }
   return response;
+}
+
+function structuredDataForOrigin(body: string, origin: string): string {
+  let changed = false;
+  try {
+    const value = JSON.parse(body, (key, item) => {
+      if (typeof item !== "string" || !/^(?:@id|item|url|(?:content|embed|thumbnail)Url|image|logo)$/u.test(key))
+        return item;
+      if (!item.startsWith("/") && !/^https:\/\/haneoka\.(?:org|com)(?:\/|$)/u.test(item)) return item;
+      const target = siteAssetUrl(item, origin);
+      if (target !== item) changed = true;
+      return target;
+    });
+    return changed ? JSON.stringify(value).replaceAll("<", "\\u003c") : body;
+  } catch {
+    return body;
+  }
 }
 
 async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionContext, preferAssets = false): Promise<Response> {
@@ -5525,7 +5546,7 @@ function guestDocumentKey(request: Request, webBuildId: string, publicationId: s
   const cookie = request.headers.get("Cookie") || "";
   if ((request.headers.has("Authorization") || SESSION_COOKIE.test(cookie)) && !/^\/(jp|intl)\/(ja|en|ko|zh-CN|zh-TW)\//u.test(new URL(request.url).pathname)) return null;
   const key = new URL(request.url);
-  key.searchParams.set("__guest-document", `v2:${webBuildId}:${publicationId ?? ""}:${contentKey}`);
+  key.searchParams.set("__guest-document", `v3:${webBuildId}:${publicationId ?? ""}:${contentKey}`);
   return new Request(key, { method: "GET" });
 }
 function guestDocument(request: Request, cached: Response): Response {

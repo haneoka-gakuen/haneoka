@@ -106,7 +106,6 @@ export interface StructuredContent {
 
 const GAME = {
   "@type": "VideoGame",
-  "@id": "/#game",
   name: "BanG Dream! Our Notes",
   alternateName: ["バンドリ！ アワーノーツ", "Our Notes"],
   gamePlatform: ["Android", "iOS"],
@@ -136,6 +135,7 @@ export function pageStructuredData(
     )}`;
   const home = address("/");
   const url = `${origin}${canonicalPath(canonicalRoute)}`;
+  const game = { ...GAME, "@id": `${origin}/#game` };
   const website = {
     "@type": "WebSite",
     "@id": `${origin}/#website`,
@@ -147,7 +147,7 @@ export function pageStructuredData(
   };
   const resource = parseResourceRoute(canonicalRoute);
   const language = localeTag(locale);
-  const absolute = (value: string) => (/^https?:\/\//u.test(value) ? value : `${origin}${value}`);
+  const absolute = (value: string) => new URL(value, origin).href;
   const images = (content.images ?? []).slice(0, 12).map((entry, index) => ({
     "@type": "ImageObject",
     "@id": `${url}#image-${index + 1}`,
@@ -187,7 +187,7 @@ export function pageStructuredData(
           ? { headline: entityName.slice(0, 110), inLanguage: language }
           : {}),
         ...(entityType === "VisualArtwork" || entityType === "CreativeWork" || entityType === "Article"
-          ? { about: { "@id": GAME["@id"] }, isPartOf: { "@id": GAME["@id"] } }
+          ? { about: { "@id": game["@id"] }, isPartOf: { "@id": game["@id"] } }
           : {}),
         ...(videos.length ? { video: videos.map((video) => ({ "@id": video["@id"] })) } : {}),
         ...(content.comments?.length
@@ -226,23 +226,22 @@ export function pageStructuredData(
     keywords,
     inLanguage: language,
     isPartOf: { "@id": website["@id"] },
-    about: entity ? [{ "@id": entity["@id"] }, { "@id": GAME["@id"] }] : { "@id": GAME["@id"] },
+    about: entity ? [{ "@id": entity["@id"] }, { "@id": game["@id"] }] : { "@id": game["@id"] },
     ...(entity ? { mainEntity: { "@id": entity["@id"] } } : items ? { mainEntity: { "@id": items["@id"] } } : {}),
     ...(image ? { primaryImageOfPage: { "@type": "ImageObject", url: image } } : {}),
     ...(images.length ? { image: images.map((entry) => ({ "@id": entry["@id"] })) } : {}),
     ...(videos.length ? { video: videos.map((entry) => ({ "@id": entry["@id"] })) } : {}),
   };
-  const nodes = [GAME, ...(entity ? [entity] : []), ...(items ? [items] : []), ...images, ...videos];
+  const nodes = [game, ...(entity ? [entity] : []), ...(items ? [items] : []), ...images, ...videos];
   if (route === "/") return { "@context": "https://schema.org", "@graph": [website, page, ...nodes] };
   const parent = PRIMARY_DESTINATIONS.find((destination) => isDestinationActive(destination, route));
   const canonicalResource = parseResourceRoute(canonicalRoute);
-  const collectionUrl = canonicalResource?.id
-    ? `${origin}${
-        canonicalResource.kind === "stories" && route.startsWith("/catalog/stories/")
-          ? resourceCollectionHref(route, canonicalResource.server, locale)
-          : resourcePath({ ...canonicalResource, id: undefined })
-      }`
+  const collectionPath = canonicalResource?.id
+    ? (canonicalResource.kind === "stories" && route.startsWith("/catalog/stories/")
+        ? resourceCollectionHref(route, canonicalResource.server, locale)
+        : undefined) ?? resourcePath({ ...canonicalResource, id: undefined })
     : undefined;
+  const collectionUrl = collectionPath ? absolute(collectionPath) : undefined;
   const collection = canonicalResource
     ? CATALOG_HUB.find((entry) => resourceKindForCollection(entry.resource || "") === canonicalResource.kind)
     : undefined;
