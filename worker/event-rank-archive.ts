@@ -42,7 +42,7 @@ export function compactEventRankPoints(points: readonly EventRankPoint[], now: n
     const size = age > 14 * EVENT_RANK_DAY_MS ? EVENT_RANK_DAY_MS : EVENT_RANK_HOUR_MS;
     const key = pin ?? `${size}:${Math.floor((at + EVENT_RANK_JST_MS) / size)}`;
     const current = slots.get(key);
-    if (!current || (pin === "opening" || pin === "final" ? at < current[0] : at > current[0])) slots.set(key, point);
+    if (!current || (pin === "opening" ? at < current[0] : at > current[0])) slots.set(key, point);
   }
   return [...slots.values()].sort((left, right) => right[0] - left[0]);
 }

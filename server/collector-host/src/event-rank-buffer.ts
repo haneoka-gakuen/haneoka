@@ -46,8 +46,8 @@ export class EventRankBuffer {
     const write = this.db.prepare(`INSERT INTO samples(region,event,kind,challenge,start,slot,at,scores,pin)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(region,event,kind,challenge,start,slot) DO UPDATE SET
       at=excluded.at,scores=excluded.scores,pin=excluded.pin
-      WHERE (excluded.slot IN (-1,-3) AND excluded.at<samples.at)
-        OR (excluded.slot NOT IN (-1,-3) AND excluded.at>samples.at)`);
+      WHERE (excluded.slot=-1 AND excluded.at<samples.at)
+        OR (excluded.slot!=-1 AND excluded.at>samples.at)`);
     this.db.exec("BEGIN");
     try {
       write.run(...identity, Math.floor(at / EVENT_RANK_SAMPLE_MS), at, body, null);

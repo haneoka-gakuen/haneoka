@@ -244,6 +244,7 @@ export interface OfficialEventWindow {
 
 export interface OfficialArenaProfileRefresh {
   seasonId: string;
+  bandId?: string;
   profiles: Array<{ id: string; observedAtMs: number }>;
 }
 

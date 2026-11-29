@@ -12,11 +12,12 @@ import type {
   GameRecordsRegion,
   SongRankingCardDto,
 } from "../src/lib/game-records";
-import { OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES, OFFICIAL_RANKING_DEPTH_SCALE } from "../src/lib/official-ranking";
+import { OFFICIAL_ARENA_FINAL_GRACE_MS, OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES, OFFICIAL_RANKING_DEPTH_SCALE } from "../src/lib/official-ranking";
 import { searchRankingWindows, findRankingProfileWindow, normalizeRankingQuery, rankingFavoriteMemberCardId } from "./ranking-search";
 import { officialProfileCard } from "./official-ranking-api";
 import { playerCard } from "./official-player-api";
 import {
+  officialDigest,
   readOfficialArenaLatest,
   readOfficialArenaMetadata,
   readOfficialArenaPopulation,
@@ -39,6 +40,8 @@ const WINDOW = 100;
 const SEARCH_DEPTH = Number.MAX_SAFE_INTEGER;
 const CARD_DEMAND = 16;
 const CARD_REFRESH_HEAD_MS = 3 * 3_600_000;
+const HISTORICAL_PROFILE_REFRESH_MS = 15 * 60_000;
+const HISTORICAL_WINDOW_REFRESH_MS = 5 * 60_000;
 
 class ArenaFailure extends Error {
   readonly status: number;
@@ -131,7 +134,7 @@ const staleAt = (observed: number, now: number, ttl: number) => now < observed |
 
 /** The game leaves `profile_card` empty on Arena rows; saved player records supply it. */
 export async function attachProfileCards(env: ArenaRankingBindings, ctx: ExecutionContext, region: GameRecordsRegion,
-  rows: ArenaRankingRowDto[], arenaSeasonId?: string) {
+  rows: ArenaRankingRowDto[], arena?: { seasonId: string; bandId: string; closed?: boolean; historicalProfiles?: ReadonlyMap<string, number> }) {
   const ids = [...new Set(rows.flatMap((row) => row.profileId ?? []))];
   const players = await readOfficialPlayers(env, region, ids);
   const expired = new Map<string, number>(), now = Date.now();
@@ -139,15 +142,22 @@ export async function attachProfileCards(env: ArenaRankingBindings, ctx: Executi
     if (!row.profileId) continue;
     const record = players.get(row.profileId);
     if (record?.profile) row.profileCard = playerCard(region, row.profileId, record.profile.profile_card);
-    if (arenaSeasonId && record) {
+    const snapshotAt = arena?.historicalProfiles?.get(row.profileId);
+    if (snapshotAt !== undefined && record?.profile && record.observedAtMs > snapshotAt) {
+      row.name = text(record.profile.name) ?? row.name;
+      row.favoriteMemberCardId = rankingFavoriteMemberCardId(record.profile);
+    }
+    if (arena && !arena.closed && (record || arena.historicalProfiles)) {
       const depth = row.rank - 1;
-      const maxAge = CARD_REFRESH_HEAD_MS * (1 + 3 * depth / (depth + OFFICIAL_RANKING_DEPTH_SCALE));
-      if (now - record.observedAtMs >= maxAge) expired.set(row.profileId, record.observedAtMs);
+      const head = arena.historicalProfiles ? HISTORICAL_PROFILE_REFRESH_MS : CARD_REFRESH_HEAD_MS;
+      const maxAge = head * (1 + 3 * depth / (depth + OFFICIAL_RANKING_DEPTH_SCALE));
+      const observedAt = record?.observedAtMs ?? 0;
+      if (now - observedAt >= maxAge) expired.set(row.profileId, observedAt);
     }
   }
-  const missing = ids.filter((id) => !players.has(id)).slice(0, CARD_DEMAND);
-  const refresh = arenaSeasonId && expired.size
-    ? { seasonId: arenaSeasonId, profiles: [...expired].sort((left, right) => left[1] - right[1])
+  const missing = arena?.closed || arena?.historicalProfiles ? [] : ids.filter((id) => !players.has(id)).slice(0, CARD_DEMAND);
+  const refresh = arena && expired.size
+    ? { seasonId: arena.seasonId, bandId: arena.bandId, profiles: [...expired].sort((left, right) => left[1] - right[1])
       .slice(0, OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES).map(([id, observedAtMs]) => ({ id, observedAtMs })) }
     : undefined;
   if (missing.length || refresh)
@@ -158,6 +168,9 @@ async function ranking(env: ArenaRankingBindings, ctx: ExecutionContext, region:
   bandId: string, start: number): Promise<ArenaRankingDto> {
   const metadata = await readOfficialArenaMetadata(env, region, seasonId, bandId);
   if (!metadata) return pending([Math.floor((start - 1) / WINDOW) * WINDOW + 1]);
+  const now = Date.now(), cutoff = metadata.seasonCutoffMs;
+  const historical = cutoff != null && now >= cutoff && now < cutoff + OFFICIAL_ARENA_FINAL_GRACE_MS;
+  const historicalProfiles = historical ? new Map<string, number>() : undefined;
   const end = start + WINDOW - 1;
   const stop = metadata.maxRank === null ? end : Math.min(end, metadata.maxRank);
   const rows: ArenaRankingRowDto[] = [];
@@ -171,18 +184,24 @@ async function ranking(env: ArenaRankingBindings, ctx: ExecutionContext, region:
     const players = source.players.slice(offset, offset + length);
     if (offset < 0 || length <= 0 || players.length !== length)
       return pending([Math.floor((position - 1) / WINDOW) * WINDOW + 1]);
-    rows.push(...players.map((player, index) => arenaRankingRow(player, position + index, region)));
+    for (const [index, player] of players.entries()) {
+      const row = arenaRankingRow(player, position + index, region);
+      if (row.profileId) historicalProfiles?.set(row.profileId, source.snapshotObservedAtMs);
+      rows.push(row);
+    }
     observedAtMs = Math.min(observedAtMs, source.observedAtMs);
     snapshots.add(source.snapshotId);
     position = until + 1;
   }
   if (position <= stop) return pending([Math.floor((position - 1) / WINDOW) * WINDOW + 1]);
-  await attachProfileCards(env, ctx, region, rows, seasonId);
-  const now = Date.now();
+  const closed = cutoff != null && now >= cutoff + OFFICIAL_ARENA_FINAL_GRACE_MS;
+  await attachProfileCards(env, ctx, region, rows, { seasonId, bandId, closed, ...(historicalProfiles ? { historicalProfiles } : {}) });
   // A stale window is still shown while a run brought forward refreshes it.
-  if (staleAt(observedAtMs, now, 1_200_000))
+  if (!closed && staleAt(observedAtMs, now, historical ? HISTORICAL_WINDOW_REFRESH_MS : 1_200_000))
     ctx.waitUntil(Promise.resolve(collectorFor(env, region)?.requestArenaWindows(region, seasonId, bandId,
       [...new Set([start, Math.min(stop, end)].map((rank) => Math.floor((rank - 1) / WINDOW) * WINDOW + 1))])).catch(() => undefined));
+  snapshots.add(await officialDigest(JSON.stringify(rows.map(({ name, favoriteMemberCardId, profileCard }) =>
+    [name, favoriteMemberCardId, profileCard]))));
   return { region, seasonId, bandId, start, end, provider: "official", snapshotId: [...snapshots].join("."),
     observedAtMs, fetchedAtMs: observedAtMs, serverTimeMs: now, stale: staleAt(observedAtMs, now, 1_200_000),
     maxRank: metadata.maxRank, rows: markTies(rows) };
