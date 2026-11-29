@@ -160,9 +160,11 @@ export async function prepareStaticRoutes({ root = process.cwd() } = {}) {
       `import { resetStaticBuildInputErrors, finishStaticBuildInputs } from ${JSON.stringify(path.join(root, "src/server/static-input-store.ts"))};`,
       `import { beginStaticDocumentsBuild } from ${JSON.stringify(path.join(root, "src/server/static-documents.ts"))};`,
       `import { prepareStaticInputs } from ${JSON.stringify(path.join(root, "src/server/prepare-static-inputs.ts"))};`,
+      `import { themeCharacters } from ${JSON.stringify(path.join(root, "src/server/theme-characters.ts"))};`,
       `import { staticCatalogJsonMetrics, staticCatalogBlobMetrics } from ${JSON.stringify(path.join(root, "src/lib/static-catalog-source.ts"))};`,
       ...imports,
-      "export async function collect() { resetStaticBuildInputErrors(); beginStaticDocumentsBuild(); await prepareStaticInputs();",
+      "export async function collect() { resetStaticBuildInputErrors(); beginStaticDocumentsBuild();",
+      "if (process.env.STATIC_BUILD_INPUT_MODE === 'capture') await prepareStaticInputs(); else await themeCharacters('en');",
       ...calls,
       "return { capture: await finishStaticBuildInputs(), nativeJson: staticCatalogJsonMetrics(), nativeBlobs: staticCatalogBlobMetrics() }; }",
     ].join("\n");
