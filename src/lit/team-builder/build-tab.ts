@@ -445,15 +445,24 @@ export function eventSectionHeading(host: TeamBuilder, options: { icon: string; 
   return html`<div class="row row--between row--wrap">${sectionHeading(options)}${manageEventsButton(host)}</div>`;
 }
 
+/** The newest event that has started; upcoming catalogue-only events stay listed above it. */
+export function latestStartedEvent<T extends { event: { startAt: number | null } }>(events: readonly T[], now = Date.now()): T | undefined {
+  return events.find(({ event }) => event.startAt !== null && event.startAt <= now) ?? events[0];
+}
+
 export function eventSection(host: TeamBuilder, s = host.searchSettings, options: { rulesOnly?: boolean; manageInHeading?: boolean } = {}): TemplateResult {
   const catalog = host.catalog!;
   const events = catalog.events();
   const set = (patch: Partial<BuildSettings>) => host.updateSettings(patch);
   const manualAllowed = !options.rulesOnly && host.tab === "pt" && s.goal !== "plan";
   const manual = manualAllowed && s.manualEventEnabled;
-  const eventId = host.settings.eventId ?? events[0]?.id ?? null;
+  const latest = latestStartedEvent(events);
+  const followLatest = latest !== undefined && !manual &&
+    (host.settings.eventId === null || host.settings.eventLatestSeen !== latest.id);
+  const eventId = followLatest ? latest.id : host.settings.eventId ?? null;
   const editable = eventId !== null && !manual && host.planner.events.some(event => event.id === eventId);
-  if (host.settings.eventId === null && eventId !== null && !manual) queueMicrotask(() => set({ eventId }));
+  if (followLatest && (host.settings.eventId !== latest.id || host.settings.eventLatestSeen !== latest.id))
+    queueMicrotask(() => set({ eventId: latest.id, eventLatestSeen: latest.id }));
   return html`
     <md-outlined-select
       id="tb-event"
@@ -463,7 +472,7 @@ export function eventSection(host: TeamBuilder, s = host.searchSettings, options
       @change=${(e: Event) => {
         const value = (e.target as HTMLInputElement).value;
         if (value === "manual") enableManualEvent(host);
-        else set({ eventId: Number(value), manualEventEnabled: false, rewardMode: s.goal === "plan" ? "plan" : farmingMode(host.settings.farming) });
+        else set({ eventId: Number(value), eventLatestSeen: latest?.id ?? null, manualEventEnabled: false, rewardMode: s.goal === "plan" ? "plan" : farmingMode(host.settings.farming) });
       }}
     >
       ${!events.length ? html`<md-select-option value="" disabled><div slot="headline">${host.t("manualEvent.choose", "Choose an event")}</div></md-select-option>` : nothing}

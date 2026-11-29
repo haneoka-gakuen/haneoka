@@ -91,7 +91,7 @@ import {
   type BuildDraftKind,
 } from "./team-builder/workspace-state";
 import { renderGekisoHelp } from "./team-builder/gekiso-help";
-import { renderBuildTab } from "./team-builder/build-tab";
+import { latestStartedEvent, renderBuildTab } from "./team-builder/build-tab";
 import { snackbar } from "../lib/snackbar";
 import { renderBoxTab, renderCardEditor, renderUndoAction, renderTemporaryActions } from "./team-builder/box-tab";
 import { renderAccountTab } from "./team-builder/account-tab";
@@ -1330,6 +1330,9 @@ export class TeamBuilder extends LitElement {
       patch.rewardMode !== undefined &&
       (patch.rewardMode === "plan") !== (this.settings.rewardMode === "plan");
     if (scopeChanged) this.saveScroll();
+    // A chosen event stays chosen until a newer event starts.
+    if (patch.eventId != null && patch.eventLatestSeen === undefined && this.catalog)
+      patch = { ...patch, eventLatestSeen: latestStartedEvent(this.catalog.events())?.id ?? null };
     this.settings = { ...this.settings, ...patch };
     this.stopChangedSearch();
     this.engine?.prefetch(this.searchSettings.songs);
@@ -1706,9 +1709,10 @@ export class TeamBuilder extends LitElement {
     return this.tab === "pt" ? { ...settings, goal: settings.rewardMode === "plan" ? "plan" : "event" } : settings;
   }
   get searchSettings(): BuildSettings {
-    const settings = this.compatibleSettings(this.workspaceSettings);
-    // Event challenge scoring lives in its own workspace; Free build scores ordinary lives.
-    return this.tab === "build" && !this.classicLayout && settings.challengeRules ? { ...settings, challengeRules: false } : settings;
+    const settings = this.workspaceSettings;
+    // Event challenge scoring lives in its own workspace; Free build scores ordinary lives,
+    // so its charts are not narrowed to the event's challenge songs either.
+    return this.compatibleSettings(this.tab === "build" && !this.classicLayout && settings.challengeRules ? { ...settings, challengeRules: false } : settings);
   }
   get settlementMaster() {
     const s = this.searchSettings;

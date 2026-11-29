@@ -6,7 +6,7 @@
 import { html, nothing } from "lit";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
-import { playConditions, renderBuildRun, renderCandidates } from "./build-tab";
+import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates } from "./build-tab";
 import { choiceField, sectionHeading } from "./catalog";
 import { renderResults, searchMobileAction } from "./results";
 import { countChallengeSongs } from "../../lib/team-builder/challenge-total";
@@ -80,7 +80,11 @@ export class ChallengeController {
     const current = host.settings;
     const events = this.events();
     const requestedEvent = queryInteger(this.route, "event");
-    const eventId = requestedEvent ?? current.eventId ?? events.find(event => this.tracks(event.id).length)?.id ?? null;
+    // A newer started event replaces a remembered choice once, as in the other event workspaces.
+    const latest = latestStartedEvent(events);
+    const follow = requestedEvent === null && latest !== undefined && (current.eventId === null || current.eventLatestSeen !== latest.id);
+    const newest = latestStartedEvent(events.filter(event => this.tracks(event.id).length));
+    const eventId = requestedEvent ?? (follow ? newest?.id ?? null : current.eventId) ?? newest?.id ?? null;
     const event = events.find(row => row.id === eventId);
     const tracks = this.tracks(event?.id ?? null);
     const challenge = queryInteger(this.route, "challenge");
@@ -93,14 +97,14 @@ export class ChallengeController {
     } else if (requestedEvent !== null && current.eventId !== requestedEvent) songs = [];
     const challengeTotal = this.route.get("ranking") === "total" ||
       (!this.wantedEvent && !!current.challengeTotal);
-    const selection = { eventId: event?.id ?? null, songs, challengeTotal };
+    const selection = { eventId: event?.id ?? null, eventLatestSeen: follow || requestedEvent !== null ? latest?.id ?? null : current.eventLatestSeen, songs, challengeTotal };
     if ((requestedEvent !== null && !event) || (this.wantedChart && !songs.length)) {
       this.unavailable = selection;
     } else {
       this.unavailable = null;
       const challengeBoard = this.routeBoard();
       const oldSong = current.songs[0], newSong = songs[0];
-      if (challengeTotal !== !!current.challengeTotal || selection.eventId !== current.eventId || oldSong?.songId !== newSong?.songId || oldSong?.difficulty !== newSong?.difficulty ||
+      if (challengeTotal !== !!current.challengeTotal || selection.eventId !== current.eventId || selection.eventLatestSeen !== current.eventLatestSeen || oldSong?.songId !== newSong?.songId || oldSong?.difficulty !== newSong?.difficulty ||
           challengeBoard?.region !== current.challengeBoard?.region || challengeBoard?.eventId !== current.challengeBoard?.eventId ||
           challengeBoard?.challengeId !== current.challengeBoard?.challengeId) {
         const patch = { ...selection, challengeBoard };

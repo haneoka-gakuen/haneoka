@@ -44,6 +44,8 @@ export interface BuildSettings {
   /** Pattern play: every Nth note is a Miss (0 none). */
   missEvery: number;
   eventId: number | null;
+  /** The newest started event when the event was last chosen; a newer one replaces the choice. */
+  eventLatestSeen: number | null;
   manualEventEnabled: boolean;
   manualEvent: ManualEventDraft;
   measure: "points" | "items" | "challenge-points";
@@ -155,6 +157,7 @@ export const DEFAULT_SETTINGS: BuildSettings = {
   miss: 0,
   missEvery: 0,
   eventId: null,
+  eventLatestSeen: null,
   manualEventEnabled: false,
   manualEvent: emptyManualEvent(),
   measure: "points",
