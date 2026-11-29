@@ -141,7 +141,17 @@ export function publicationSourceContext({
   const repository = process.env.GITHUB_REPOSITORY;
   const runId = process.env.GITHUB_RUN_ID;
   if (!local && (!repository || !runId)) throw new Error("GitHub publication identity is missing");
-  if (recoveryRunId) {
+  if (local) {
+    if (publisherSha !== sourceSha) {
+      assert.equal(git(toolingRoot, "status", "--porcelain", "--untracked-files=all"), "", "Local publisher must be clean");
+      git(root, "merge-base", "--is-ancestor", sourceSha, publisherSha);
+      const adjusted = git(root, "diff", "--name-only", "--no-renames", "-z", sourceSha, publisherSha).split("\0").filter(Boolean);
+      assert.ok(
+        adjusted.every((file) => publicationTooling.has(file) || ignoredNavigationPath(file) || file === "docs/DEV_GUIDE.md"),
+        "A separate local publisher may differ only in publication tooling and documentation",
+      );
+    }
+  } else if (recoveryRunId) {
     const current = github(`repos/${repository}/actions/runs/${runId}`);
     if (
       current.path !== workflowPath ||
@@ -175,17 +185,17 @@ export function publicationSourceContext({
     git(root, "fetch", "--no-tags", "origin", activeWorkerSha);
   }
   if (local) {
-    try {
-      git(root, "merge-base", "--is-ancestor", mainSha, sourceSha);
-    } catch {
-      throw new Error("Local publication source does not include remote main");
-    }
+    const mainBaseSha = git(root, "merge-base", sourceSha, mainSha);
     try {
       git(root, "merge-base", "--is-ancestor", activeWorkerSha, sourceSha);
     } catch {
       throw new Error("Local publication would replace a newer or unrelated active Worker");
     }
-    return { sourceSha, mainSha, activeWorkerSha, activeWorkerVersionId, identityMatchedVersionId, publisherSha, local };
+    const subsequentCommitCount = Number(git(root, "rev-list", "--count", `${mainBaseSha}..${mainSha}`));
+    return {
+      sourceSha, mainSha, mainBaseSha, subsequentCommitCount,
+      activeWorkerSha, activeWorkerVersionId, identityMatchedVersionId, publisherSha, local,
+    };
   }
   return {
     ...sourceEligibility(root, sourceSha, mainSha, {

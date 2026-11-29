@@ -63,4 +63,6 @@ node scripts/deploy/worker-publication.mjs publish --local --dry-run --apply-d1-
 
 预检列出生产 D1 待迁移项并将发布检查收据写入 `.output/deployment/dry-run-receipt.json`。正式发布时从最后一条命令去掉 `--dry-run`。保留 `--apply-d1-migrations` 会在发布前应用待迁移项。Worker-only 可在 `prepare` 使用 `--worker-only`，容器输入变更时同时使用 `--build-containers` 并启动 Docker。
 
+远端 main 在构建期间前进时，收据记录共同基线及其后的提交数。候选须包含当前线上 Worker 对应的源码。若封存后只更新了发布工具，可从更新后的检出运行 `publish --local --source-root <产物工作树>`，继续校验原产物和原源码。
+
 在同一台机器上操作本地发布，并避开 Actions 的生产发布窗口。Git 公共目录中的 `haneoka-production-publish.lock` 记录持锁 PID。若发布进程被强制终止，确认进程已经退出后可移除残留锁。
