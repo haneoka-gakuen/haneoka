@@ -1593,12 +1593,6 @@ export class TeamBuilder extends LitElement {
       ? maxAccountPlayer(this.master!, this.view!.player)
       : this.view!.player;
   }
-  get manualDetailsVisible(): boolean {
-    const catalog = this.catalog;
-    return !!catalog &&
-      this.manual.members.every((id) => id !== null && catalog.cardDetailsVisible("members", id)) &&
-      this.manual.snaps.every((id) => id === null || catalog.cardDetailsVisible("snaps", id));
-  }
   manualInputs(team = this.manual, settings = this.settings) {
     const owned = this.view ? engineInputs(this.view, true) : { members: [], snaps: [] };
     const theoretical = settings.scope === "theoretical";

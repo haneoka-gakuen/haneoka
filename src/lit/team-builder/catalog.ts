@@ -10,7 +10,7 @@ import { contentPublished } from "../../lib/content-publication";
 import { teamCardDetailsVisible } from "../../lib/team-builder/visibility";
 import { eventSongReleases, withEventSongRelease, type EventSongReleases } from "../../lib/event-song-release";
 import { crossServerPublicCache } from "../../lib/cross-server/cache";
-import type { EngineHit, SongRef } from "../../lib/team-builder/engine/api";
+import type { SongRef } from "../../lib/team-builder/engine/api";
 /** Names, tiles and growth helpers shared by the team builder views. */
 import { html, nothing } from "lit";
 import { clientText, getI18nClient } from "../../i18n/client";
@@ -35,7 +35,7 @@ import {
 } from "../../lib/team-builder/engine/box";
 import { memberLevelCap, snapLevelCap } from "../../lib/team-builder/engine/power";
 import type { fetchCatalogVisuals } from "../../lib/catalog-visuals";
-import { cardIdOf, type OwnedMember } from "../../lib/team-builder/sync/box-view";
+import type { OwnedMember } from "../../lib/team-builder/sync/box-view";
 import { cardRarityName } from "../shared/rarity-icon";
 import { cardTile } from "../shared/card-tile";
 import { cardGrowthIcons } from "../../lib/ui-marks";
@@ -188,10 +188,6 @@ export class Catalog {
   cardDetailsVisible(kind: "members" | "snaps", id: number): boolean {
     const card = kind === "members" ? this.member(id) : this.snap(id);
     return Boolean(card && teamCardDetailsVisible(kind, card));
-  }
-  resultDetailsVisible(hit: Pick<EngineHit, "members" | "snaps">): boolean {
-    return hit.members.every((key) => this.cardDetailsVisible("members", cardIdOf(key))) &&
-      hit.snaps.every((key) => !key || this.cardDetailsVisible("snaps", cardIdOf(key)));
   }
   characterName(id: number) {
     return this.text(this.data.characters[String(id)]?.characterName);

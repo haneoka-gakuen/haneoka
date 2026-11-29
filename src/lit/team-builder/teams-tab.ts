@@ -668,8 +668,8 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                           ${stale && hit ? formation(host, hit, false) : nothing}
                           ${row && hit ? html`
                             <div class="cluster">
-                              ${host.manualDetailsVisible ? html`<button class="button button--tonal" type="button" ?disabled=${host.running || stale}
-                                @click=${() => host.teamGrowth.openManual(row)}>${host.t("tg.title", "Team growth comparison")}</button>` : nothing}
+                              <button class="button button--tonal" type="button" ?disabled=${host.running || stale}
+                                @click=${() => host.teamGrowth.openManual(row)}>${host.t("tg.title", "Team growth comparison")}</button>
                               <button class="button button--text" type="button" aria-pressed=${compared}
                                 @click=${() => host.comparison.toggle(host, hit)}>${host.t(compared ? "comparisonAdded" : "addComparison", compared ? "Added to comparison" : "Add to comparison")}</button>
                             </div>
