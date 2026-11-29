@@ -53,7 +53,7 @@ async function staticEventMusic(identity: StaticCatalogRelease) {
         );
         return { ...eventSongAvailability(events, challenges), tracks: eventTracks(challenges) };
       }
-      const data = (await fetchStaticApplicationJson(`/api/v1/team-builder/${identity.server}?v=4`, identity)) as {
+      const data = (await fetchStaticApplicationJson(`/api/v1/team-builder/${identity.server}?v=5`, identity)) as {
         identity: StaticCatalogRelease;
         events: unknown;
         challengeMusicTable?: { rows: unknown[] };

@@ -15,7 +15,7 @@ import { contentCacheEpoch, nextContentPublication, contentResourceBoundary,
   type ContentResourceIndex,
 } from "./content-resources";
 import { visibilityType } from "../src/lib/content-visibility-policy";
-import { requestContentView, privateContentResponse } from "./content-view";
+import { requestContentView, privateContentResponse, isContentBuildRequest } from "./content-view";
 import { expandStoryDialogueQuery } from "./story-dialogue-expansion";
 import { isPlayerProfilePagePath, isRemovedCatalogPagePath } from "../src/lib/temporary-public-routing";
 import { contentVisible, filterContentData, type ContentView } from "../src/lib/content-view";
@@ -2955,7 +2955,15 @@ async function handleTeamBuilderDataApi(env: Env, ctx: ExecutionContext, request
   let pinnedServer: ResourceServerRoute | null = null;
   return handleTeamBuilderData(
     request,
-    async (catalogRequest) => {
+    async (viewerRequest) => {
+      // The shared DTO is built from the whole release; each reader's rules apply when it is served.
+      const catalogRequest = env.CONTENT_BUILD_TOKEN
+        ? new Request(viewerRequest.url, {
+            method: viewerRequest.method,
+            signal: viewerRequest.signal,
+            headers: { accept: "application/json", "x-haneoka-build-token": env.CONTENT_BUILD_TOKEN },
+          })
+        : viewerRequest;
       const catalogUrl = new URL(catalogRequest.url);
       const response = await handleCatalogApi(env, ctx, catalogRequest, catalogUrl.pathname);
       const pin = /^\/api\/v1\/servers\/([^/]+)\/release$/u.exec(catalogUrl.pathname);
@@ -3006,6 +3014,7 @@ async function handleTeamBuilderDataApi(env: Env, ctx: ExecutionContext, request
       return readR2Json(env, `${pinnedServer.resourcePrefix}/sources/${pinned.sourceId}/native-rule-evidence.json`, IMMUTABLE_R2_TTL);
     },
     (promise) => ctx.waitUntil(promise),
+    async () => (await isContentBuildRequest(request, env) ? null : requestContentView(request, env)),
   );
 }
 

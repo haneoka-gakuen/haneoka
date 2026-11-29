@@ -1,18 +1,59 @@
 // L3 — GEB
 // Input: 请求、资料读取器、Master／规则证据读取器。
-// Output: 固定身份的配队 DTO 响应。
+// Output: 固定身份的配队 DTO 响应；未发布条目按读者的展示规则保留或移除。
 // Pos: [Map](L2.md)；配队资料的 Worker 组合与边缘缓存。
-// Effects/Dependencies: 调用注入读取器并读写边缘缓存；格式版本参与缓存键。
+// Effects/Dependencies: 调用注入读取器并读写边缘缓存；格式版本参与缓存键。DTO 由整个版本生成，按读者筛选后返回。
 import { isPublicReleaseServer as isPublicResourceServer } from "../src/lib/temporary-public-routing";
 import { teamBuilderDataResponse } from "../src/lib/team-builder/data/response";
 import { readRuntimeRulesDocument, type RuntimeMasterReader } from "../src/lib/team-builder/data/runtime-rules";
+import { contentPublished } from "../src/lib/content-publication";
+import { contentListing, type ContentView } from "../src/lib/content-view";
+import type { VisibilityType } from "../src/lib/content-visibility-policy";
 
 export type TeamBuilderCatalogReader = (request: Request) => Promise<Response | null>;
 export type TeamBuilderRuntimeMasterReader = RuntimeMasterReader;
 export type TeamBuilderNativeRuleEvidenceReader = (identity: Parameters<RuntimeMasterReader>[0]) => Promise<unknown | null>;
 
 /** Bump whenever data/response.ts changes the DTO, so edge copies built by older code are not served. */
-const DTO_CACHE_VERSION = "4";
+const DTO_CACHE_VERSION = "5";
+/** Entries not yet published when the DTO was built: `[collection, id, time]`. */
+const PENDING_HEADER = "x-haneoka-pending-publications";
+const PENDING_KINDS: Record<string, VisibilityType> = { members: "cards", snapshots: "support-cards", events: "events" };
+type Row = Record<string, unknown>;
+const publicationTime = (row: Row): number => {
+  const sources = [row, (row.catalogMetadata ?? {}) as Row];
+  for (const source of sources) {
+    const value = source.publicStartAt ?? source.releasedAt ?? source.publishedAt ?? source.releaseAt ?? source.startAt;
+    const first = Array.isArray(value) ? value.find((entry) => Number(entry) > 0) : value;
+    const time = typeof first === "string" && !Number.isFinite(Number(first)) ? Date.parse(first) : Number(first);
+    if (time > 0) return time;
+  }
+  return 0;
+};
+function pendingPublications(dto: Row, now: number): [string, string, number][] {
+  return Object.keys(PENDING_KINDS).flatMap((collection) =>
+    Object.entries((dto[collection] ?? {}) as Record<string, Row>).flatMap(([id, row]) =>
+      row && typeof row === "object" && row.kind !== "planner-event" && !contentPublished(row, now)
+        ? [[collection, id, publicationTime(row)] as [string, string, number]]
+        : []));
+}
+/** Removes what the reader may not even list; listed-only entries stay whole so teams still compute, and the page masks them. */
+async function presentTeamBuilderData(response: Response, view: ContentView): Promise<{ response: Response; until: number | null }> {
+  let pending: [string, string, number][] = [];
+  try { pending = JSON.parse(response.headers.get(PENDING_HEADER) || "[]"); } catch { pending = []; }
+  const open = pending.filter(([, , time]) => !(time > 0 && time <= view.now));
+  if (!open.length) return { response, until: null };
+  const until = Math.min(...open.map(([, , time]) => (time > view.now ? time : Infinity)));
+  const dto = (await response.json()) as Row;
+  for (const [collection, id] of open) {
+    const rows = dto[collection] as Record<string, Row> | undefined;
+    const row = rows?.[id];
+    if (row && contentListing(view, PENDING_KINDS[collection]!, row, id) === "hidden") delete rows[id];
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return { response: new Response(JSON.stringify(dto), { status: response.status, headers }), until: Number.isFinite(until) ? until : null };
+}
 /** A release's DTO never changes; the edge keeps it a day so a cold colo rebuilds it at most daily. */
 const EDGE_TTL_SECONDS = 86400;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS", "Access-Control-Expose-Headers": "X-Haneoka-Release-Id, X-Haneoka-Source-Id" };
@@ -24,6 +65,7 @@ export async function handleTeamBuilderData(
   readRuntimeMaster?: TeamBuilderRuntimeMasterReader,
   readNativeRuleEvidence?: TeamBuilderNativeRuleEvidenceReader,
   waitUntil?: (promise: Promise<unknown>) => void,
+  readView?: () => Promise<ContentView | null>,
 ): Promise<Response | null> {
   const url = new URL(request.url),
     match = /^\/api\/v1\/team-builder\/([^/]+)\/?$/u.exec(url.pathname);
@@ -73,10 +115,17 @@ export async function handleTeamBuilderData(
     `https://team-builder.cache.invalid/v${DTO_CACHE_VERSION}/${encodeURIComponent(server)}/${releaseId}/${encodeURIComponent(sourceId)}`,
   );
   const clientCacheControl = !isPublicResourceServer(server) ? "private, no-store" : releases[0] ? "public, max-age=31536000, immutable" : "public, max-age=0, must-revalidate";
-  const toClient = (response: Response) => {
+  const toClient = async (stored: Response) => {
+    const view = readView && stored.ok && request.method === "GET" ? await readView() : null;
+    const { response, until } = view ? await presentTeamBuilderData(stored, view) : { response: stored, until: null };
     const headers = new Headers(response.headers);
-    headers.set("cache-control", clientCacheControl);
-    headers.set("vary", "accept-encoding");
+    headers.delete(PENDING_HEADER);
+    const personal = response !== stored;
+    // While anything is unpublished the copy depends on the reader and on the clock.
+    headers.set("cache-control", personal
+      ? `private, max-age=${Math.max(0, Math.min(3600, Math.floor(((until ?? Date.now() + 3_600_000) - Date.now()) / 1000)))}`
+      : clientCacheControl);
+    headers.set("vary", personal ? "accept-encoding, cookie, authorization" : "accept-encoding");
     for (const [name, value] of Object.entries(CORS)) headers.set(name, value);
     return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers });
   };
@@ -84,7 +133,7 @@ export async function handleTeamBuilderData(
   const hit = await cache?.match(cacheKey).catch(() => undefined);
   if (hit) return toClient(hit);
   try {
-    const response = await teamBuilderDataResponse({
+    const built = await teamBuilderDataResponse({
       identity: { server, releaseId, sourceId },
       readCollection: read,
       readEntity: (resource, id) => read(`${resource}/${encodeURIComponent(id)}`),
@@ -95,6 +144,13 @@ export async function handleTeamBuilderData(
         ? { readNativeRuleEvidence: () => readNativeRuleEvidence({ server, releaseId, sourceId }) }
         : {}),
     });
+    let response = built;
+    if (built.ok) {
+      const body = await built.text();
+      const headers = new Headers(built.headers);
+      headers.set(PENDING_HEADER, JSON.stringify(pendingPublications(JSON.parse(body) as Row, Date.now())));
+      response = new Response(body, { status: built.status, headers });
+    }
     if (cache && response.ok) {
       const stored = new Response(response.clone().body, { status: response.status, headers: response.headers });
       stored.headers.set("cache-control", `public, max-age=${EDGE_TTL_SECONDS}`);
@@ -102,7 +158,6 @@ export async function handleTeamBuilderData(
       if (waitUntil) waitUntil(put);
       else await put;
     }
-    if (request.method === "HEAD") await response.body?.cancel();
     return toClient(response);
   } catch (errorValue) {
     if (request.signal.aborted) throw errorValue;

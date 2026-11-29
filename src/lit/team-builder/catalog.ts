@@ -5,7 +5,7 @@
 // Effects/Dependencies: Caches titles by language and preference; reads pinned public chart assets for mission icons and aborts on disposal.
 import { CONTENT_SOURCE_IDS } from "../../lib/content-sources";
 import { HANEOKA_CHART_ASSETS_PROJECTION } from "../../../packages/api-client/src/chart-assets";
-import { isReleasedContent } from "../../lib/content-release";
+import { isContentVisible, isReleasedContent } from "../../lib/content-release";
 import { contentPublished } from "../../lib/content-publication";
 import { teamCardDetailsVisible } from "../../lib/team-builder/visibility";
 import { eventSongReleases, withEventSongRelease, type EventSongReleases } from "../../lib/event-song-release";
@@ -482,14 +482,19 @@ export class Catalog {
       })
       .filter((event) => event.livePoints.size || event.challengePoints.size || event.effects.length)
       .sort((a, b) => (b.startAt ?? 0) - (a.startAt ?? 0))
-      .map((event) => ({
-        id: event.id,
-        name:
-          this.text(this.data.events[String(event.id)]?.name ?? this.data.events[String(event.id)]?.title) ||
-          `#${event.id}`,
-        event,
-        serverMark: this.serverMark("events", event.id),
-      }));
+      .map((event) => {
+        const row = this.data.events[String(event.id)]!;
+        // A catalogue-only event can be planned for without naming it.
+        const named = row.kind === "planner-event" || isContentVisible("events", row, String(event.id));
+        return {
+          id: event.id,
+          name: named
+            ? this.text(row.name ?? row.title) || `#${event.id}`
+            : clientText(this.host.locale, "common.states.unpublished", "Unpublished"),
+          event,
+          serverMark: this.serverMark("events", event.id),
+        };
+      });
   }
   challengeSongs(eventId: number | null) {
     return this.master.challengeMusics.filter((row) =>

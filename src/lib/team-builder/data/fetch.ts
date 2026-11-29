@@ -50,7 +50,7 @@ export async function fetchTeamBuilderData(
   // visit is served from the browser cache.
   const current = identity ?? await fetchCurrentTeamBuilderIdentity(server, signal, fetcher).catch(() => null);
   const compact = await fetcher(
-    `/api/v1/team-builder/${encodeURIComponent(server)}${current ? `?release=${encodeURIComponent(current.releaseId)}&v=4` : "?v=4"}`,
+    `/api/v1/team-builder/${encodeURIComponent(server)}${current ? `?release=${encodeURIComponent(current.releaseId)}&v=5` : "?v=5"}`,
     current ? { signal } : { cache: "no-store", signal },
   );
   if (compact.ok) {
