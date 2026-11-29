@@ -3745,6 +3745,7 @@
           "low": "10th percentile",
           "range": "Диапазон",
           "referenceTeam": "Референтная команда",
+          "findingReference": "Расчёт контрольного результата",
           "sampling": "Рандиумный образ"
         }
       },

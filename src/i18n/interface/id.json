@@ -3745,6 +3745,7 @@
           "low": "10th percentile",
           "range": "Jangkauan",
           "referenceTeam": "Tim Referensi Skor",
+          "findingReference": "Menghitung skor acuan",
           "sampling": "sampel rawak"
         }
       },

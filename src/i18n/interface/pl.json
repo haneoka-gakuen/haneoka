@@ -3745,6 +3745,7 @@
           "low": "10th percentile",
           "range": "Range",
           "referenceTeam": "Zespół referencyjny Score",
+          "findingReference": "Obliczanie wyniku odniesienia",
           "sampling": "Randomowe próbki"
         }
       },

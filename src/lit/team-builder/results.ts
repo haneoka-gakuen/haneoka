@@ -1671,10 +1671,15 @@ export function resultSelection(host: TeamBuilder, results: NonNullable<TeamBuil
         ? results.overall
         : (results.results[0]?.hits ?? [])
       : (selectedChart?.hits ?? []);
-  const shown = settings.goal === "event" && settings.route !== "skip" ? host.analysis.filter(unfiltered) : unfiltered;
+  const candidates = unfiltered.filter(hit => !hit.sectionReference);
+  const shown = settings.goal === "event" && settings.route !== "skip" ? host.analysis.filter(candidates) : candidates;
   const groups =
     selectedChart ? [selectedChart] : results.results;
-  return { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups, hadCandidates: unfiltered.length > 0 };
+  return {
+    multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups,
+    hadCandidates: candidates.length > 0,
+    findingReference: candidates.length < unfiltered.length,
+  };
 }
 
 function taskResults(host: TeamBuilder) {
@@ -1703,17 +1708,20 @@ export function renderResults(host: TeamBuilder, cpFollowUp?: TemplateResult): T
   if (!results) return renderChecklist(host);
   const catalog = host.catalog!;
   const stale = host.stale;
-  const { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups, hadCandidates } = resultSelection(host, results);
+  const { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups, hadCandidates, findingReference } = resultSelection(host, results);
   const proven = groups.length > 0 && groups.every((result) => result.proven);
   const sampled = proven && groups.some(group => group.hits.some(hit => sampledLuck(host, hit)));
   const gap = proven ? null : improvementPercent(groups);
   const goal = resultRequest(host)?.goal;
+  const preparing = host.running && findingReference && !hadCandidates;
+  const status = preparing ? host.t("arena.sections.findingReference", "Calculating the score reference")
+    : scoreProof(host, proven, sampled, hadCandidates);
   return html`
     <section class="tb-results stack stack--flex">
       <div class="row row--wrap row--between tb-results__summary">
         ${resultSettings(host).goal === "event" && resultSettings(host).route !== "skip" ? host.analysis.filters() : nothing}
         <span class=${`tb-proof${proven && !stale ? " is-proven" : ""}`} role="status">
-          ${stale ? host.t("recomputeNeeded", "Recalculation needed") : html`${icon(proven ? "verified" : "hourglass_bottom", 18)}${scoreProof(host, proven, sampled, hadCandidates)}`}
+          ${stale ? host.t("recomputeNeeded", "Recalculation needed") : html`${icon(proven ? "verified" : "hourglass_bottom", 18)}${status}`}
         </span>
         ${goal?.kind === "score" ? html`
           <span class="tb-results__meta">${host.t("calculationChartCount", "Charts in this search, {count}", { count: goal.songs.length })}</span>
@@ -1840,7 +1848,7 @@ export function renderResults(host: TeamBuilder, cpFollowUp?: TemplateResult): T
                   : { stale },
               ),
             )
-          : html`
+          : preparing ? nothing : html`
               <div class="state">
                 <p class="state__title">
                   ${host.analysis.emptyRewards(hadCandidates, proven, host.running)}

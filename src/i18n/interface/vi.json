@@ -3745,6 +3745,7 @@
           "low": "10th percentile",
           "range": "Phạm vi",
           "referenceTeam": "Đội tham khảo Score",
+          "findingReference": "Đang tính điểm tham chiếu",
           "sampling": "Đánh mẫu ngẫu nhiên"
         }
       },

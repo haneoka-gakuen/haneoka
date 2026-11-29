@@ -67,6 +67,7 @@ export type EngineCall = (
   | { type: "roomStart"; id: number; request: RoomSearchInput; songs: SongRef[]; maxWork: number; budgetMs: number }
   | { type: "roomStep"; id: number; searchId: number; maxWork: number; budgetMs: number }
   | { type: "pauseEventGrowth"; id: number; paused: boolean }
+  | { type: "pauseSectionSearch"; id: number }
   | { type: "evaluate"; id: number; request: EvaluateRequest }
   | { type: "sectionMetrics"; id: number; request: EvaluateRequest }
   | { type: "sample"; id: number; request: SampleRequest }

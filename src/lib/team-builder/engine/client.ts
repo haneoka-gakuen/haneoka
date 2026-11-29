@@ -178,6 +178,8 @@ class EngineWorker {
   private cooperativeFloor = false;
   private cooperativeReward = false;
   private runId: number | null = null;
+  private sectionRunId: number | null = null;
+  private sectionCheckpoint = false;
   private eventGrowthId: number | null = null;
   private eventGrowthPaused = false;
   private cachedCharts: string[] = [];
@@ -259,6 +261,7 @@ class EngineWorker {
         if (reply.type === "ready") this.cooperativeReward = reply.cooperativeReward === true;
         if (reply.type === "ready") this.chartCacheLimit = reply.chartCacheLimit ?? 4;
         if (reply.id === this.runId) this.runId = null;
+        if (reply.id === this.sectionRunId) this.sectionRunId = null;
         if (reply.id === this.eventGrowthId) this.eventGrowthId = null;
         if (reply.type === "error") pending.reject(new Error(reply.message));
         else {
@@ -298,6 +301,10 @@ class EngineWorker {
     const id = this.nextId++;
     const cooperativeFloor = this.cooperativeFloor && this.acceptsFloor(message);
     if (message.type === "run") this.runId = cooperativeFloor ? id : null;
+    if (message.type === "run") {
+      this.sectionCheckpoint = message.request.goal.kind === "gekiso" && message.request.goal.arena?.objective === "sections";
+      if (this.sectionCheckpoint) this.sectionRunId = id;
+    }
     if (message.type === "eventGrowth" || message.type === "eventGrowthPage") this.eventGrowthId = id;
     const worker = this.worker!;
     return new Promise((resolve, reject) => {
@@ -417,6 +424,11 @@ class EngineWorker {
   cancel() {
     this.reset(new DOMException("Cancelled", "AbortError"));
   }
+  pauseSectionSearch() {
+    return this.sectionRunId === null
+      ? this.sectionCheckpoint && this.pending.size === 0 && !this.preparing
+      : this.post({ type: "pauseSectionSearch", id: this.sectionRunId });
+  }
   private reset(error: Error) {
     const worker = this.worker;
     const lifetime = this.lifetime;
@@ -435,6 +447,8 @@ class EngineWorker {
     this.chartCacheLimit = 4;
     this.preparing = null;
     this.runId = null;
+    this.sectionRunId = null;
+    this.sectionCheckpoint = false;
     this.eventGrowthId = null;
     this.cooperativeFloor = false;
     this.cooperativeReward = false;
@@ -716,6 +730,7 @@ export class EngineClient {
     const sharedSteadyWindow = request.goal.kind === "gekiso" && request.goal.arena?.mode === "shared"
       && request.goal.arena.objective !== "sections" && !request.goal.justWindow;
     if (justWindow && justWindow > 0 && !sharedSteadyWindow) request = { ...request, noFloor: true };
+    const sectionSearch = request.goal.kind === "gekiso" && request.goal.arena?.objective === "sections";
     const idlest = () => this.idlest(pool);
     const before = pool.map(worker => worker.timing());
     let latest = initialSearchResponse(request);
@@ -782,7 +797,9 @@ export class EngineClient {
         stopped = true;
         wakeWork?.();
         if (pool === this.pool) this.downloads.cancel();
-        for (const worker of pool) worker.cancel();
+        for (const worker of pool) {
+          if (reason === "error" || !sectionSearch || !worker.pauseSectionSearch()) worker.cancel();
+        }
         resolve(latest);
       };
     });
@@ -842,7 +859,7 @@ export class EngineClient {
         request = { ...request, goal: { ...request.goal, rewardPlan: resolved.resolvedRewardPlan } };
       }
       const songs = requestSongs(request);
-      const trackRank = !!progress && request.goal.kind === "event" && request.goal.route === "live"
+      const trackRank = !!progress && request.goal.kind === "event" && request.goal.route !== "skip"
         && !request.goal.gekiso && request.goal.rewardPlan?.minimumRank !== undefined;
       const rankUnit = request.aggregation === "mean" ? "joint" : "charts";
       let checkedTotal: number | undefined, lastRankProgress = -Infinity;
@@ -975,12 +992,19 @@ export class EngineClient {
         const worker = pool[0]!;
         const loadedCharts = await worker.preload(request.goal.songs);
         if (stopped) return latest;
-        const time = remaining(deadline);
-        const budget = Number.isFinite(time) ? Math.max(1, time - Math.min(100, time / 10)) : undefined;
-        const result = await worker.send<EngineResponse>({ type: "run", id: 0, loadedCharts, request }, undefined, accept, budget);
-        if (stopped) return latest;
-        publish(result, true);
-        return result;
+        while (!stopped && remaining(deadline) > 0) {
+          const time = remaining(deadline);
+          const budget = Number.isFinite(time) ? Math.max(1, time - Math.min(100, time / 10)) : Infinity;
+          const slice = worker.supportsFloor ? budget : Math.min(budget, 2500);
+          const result = await worker.send<EngineResponse>({ type: "run", id: 0, loadedCharts, request }, undefined, accept, slice);
+          if (stopped) return latest;
+          if (slice === budget || result.stopReason !== "budget" || completeResponse(result)) {
+            publish(result, true);
+            return result;
+          }
+          publish({ ...result, stopReason: undefined });
+        }
+        return latest;
       }
       if ((request.aggregation === "mean" && (request.goal.kind === "score" || request.goal.kind === "event" || request.goal.kind === "gekiso")) || (request.goal.kind === "gekiso" && request.goal.arena?.mode === "shared")) {
         const goal = request.goal;
@@ -1225,7 +1249,8 @@ export class EngineClient {
         && !wholeChallenge && !singleWorkerCombo
         && (!wholeReward || parallelSampledReward)
         && !(request.goal.kind === "gekiso" && request.goal.songs.length === 1 && (request.constraints.leader !== null || request.goal.opponents));
-      const serialRankCharts = trackRank && songs.length > 1 && !onFinalResult;
+      const serialRankCharts = trackRank && request.goal.kind === "event" && request.goal.route === "live"
+        && songs.length > 1 && !onFinalResult;
       if (!parallel && !serialRankCharts) {
         if (trackRank) reportRankProof();
         const worker = idlest();
@@ -1735,15 +1760,16 @@ export class EngineClient {
   explain(request: ExplainRequest) {
     return this.enqueue(() => this.pool[0]!.send<Timeline>({ type: "explain", id: 0, request }));
   }
-  /** Stops everything in flight; the next call starts fresh Workers. */
+  /** Pauses section proofs and stops other work in flight. */
   cancel() {
     this.generation++;
     for (const stop of [...this.queuedSearches.keys()]) stop("cancelled");
     for (const stop of this.activeStops) stop("cancelled");
     this.downloads.cancel();
-    for (const worker of this.pool) worker.cancel();
+    for (const worker of this.pool) if (!worker.pauseSectionSearch()) worker.cancel();
   }
   dispose() {
     this.cancel();
+    for (const worker of this.pool) worker.cancel();
   }
 }

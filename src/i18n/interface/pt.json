@@ -3745,6 +3745,7 @@
           "low": "10o percentil",
           "range": "Faixa",
           "referenceTeam": "Equipes de referência",
+          "findingReference": "Calculando a pontuação de referência",
           "sampling": "Rápido de amostra"
         }
       },

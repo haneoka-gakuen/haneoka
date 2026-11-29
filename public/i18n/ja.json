@@ -3958,6 +3958,7 @@
           "low": "下位10%の成績",
           "range": "範囲",
           "referenceTeam": "総スコア基準編成",
+          "findingReference": "基準スコアを計算中",
           "sampling": "ランダムサンプリング"
         }
       },

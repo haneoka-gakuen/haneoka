@@ -3745,6 +3745,7 @@
           "low": "10e pourcentage",
           "range": "Gamme",
           "referenceTeam": "Équipe de référence",
+          "findingReference": "Calcul du score de référence",
           "sampling": "Sampling par hasard"
         }
       },

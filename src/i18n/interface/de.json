@@ -3745,6 +3745,7 @@
           "low": "10th percentile",
           "range": "Reichweite",
           "referenceTeam": "Score Referenzteam",
+          "findingReference": "Referenzpunktzahl wird berechnet",
           "sampling": "Random-Sampling"
         }
       },

@@ -3745,6 +3745,7 @@
           "low": "10th percentile",
           "range": "Allineare",
           "referenceTeam": "Score Team di riferimento",
+          "findingReference": "Calcolo del punteggio di riferimento",
           "sampling": "Il random sample"
         }
       },

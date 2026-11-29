@@ -3958,6 +3958,7 @@
           "low": "10th percentile",
           "range": "Range",
           "referenceTeam": "Score reference team",
+          "findingReference": "Calculating the score reference",
           "sampling": "Random sampling"
         }
       },

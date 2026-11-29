@@ -2074,6 +2074,17 @@ export class TeamBuilder extends LitElement {
     )
       add("tb-reward-plan", "rewardPlan.invalidRate", "Enter conversion rates and challenge charts");
     const gekiso = s.goal === "gekiso" || (s.goal === "event" && s.ptMode === "gekiso" && s.route === "live");
+    if (this.tab === "arena" && s.songs.length && hasSkillRoleLimits(s.skillRoles)) {
+      const just = this.hasMission("JustCount", s.songs);
+      const conversion = just || this.hasMission("Combo", s.songs);
+      const { member, snap } = s.skillRoles;
+      if (
+        (s.noSnaps && Object.values(snap).some(([minimum]) => minimum > 0)) ||
+        (!just && (member.window[0] > 0 || snap.window[0] > 0)) ||
+        (!conversion && (member.conversion[0] > 0 || snap.conversion[0] > 0))
+      )
+        add("tb-skill-roles-trigger", "conditionsUnreachable", "These conditions cannot be met together", true);
+    }
     if (
       gekiso &&
       s.justWindowMode !== "off" &&
@@ -2224,6 +2235,7 @@ export class TeamBuilder extends LitElement {
     if (!issues.length && emptyProof) {
       const fields = [
         ...(s.arena?.objective === "sections" ? ["tb-section-loss"] : []),
+        ...(gekiso && hasSkillRoleLimits(s.skillRoles) ? ["tb-skill-roles-trigger"] : []),
         ...(gekiso && s.minComboBonus > 1 ? ["tb-combo"] : []),
         ...(gekiso && s.justWindowMs > 0 ? ["tb-just-window"] : []),
         ...(s.goal === "gekiso" && s.minMissionMembers.some(Boolean) ? ["tb-mission-members"] : []),

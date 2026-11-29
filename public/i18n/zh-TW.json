@@ -3958,6 +3958,7 @@
           "low": "低 10% 表現",
           "range": "範圍",
           "referenceTeam": "總分基準隊伍",
+          "findingReference": "正在計算基準總分",
           "sampling": "隨機採樣"
         }
       },

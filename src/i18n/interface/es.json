@@ -3745,6 +3745,7 @@
           "low": "10o porcentaje",
           "range": "Rango",
           "referenceTeam": "Equipo de referencia de puntuación",
+          "findingReference": "Calculando la puntuación de referencia",
           "sampling": "Símbolo aleatorio"
         }
       },

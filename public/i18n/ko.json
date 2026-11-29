@@ -3958,6 +3958,7 @@
           "low": "하위 10% 성적",
           "range": "범위",
           "referenceTeam": "총 스코어 기준 편성",
+          "findingReference": "기준 스코어 계산 중",
           "sampling": "무작위 샘플링"
         }
       },
