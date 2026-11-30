@@ -2,7 +2,7 @@
 // Input: 冻结的自动／手动配队请求、结果、设置、已存编队槽位与目录。
 // Output: 排名卡片、按玩法选择的队伍操作、共用编队、评分及区间目标详情、卡面技能顺序和按谱面时间合并的技能／COMBO 凹分操作、逐步收益及贡献成员。
 // Pos: [Map](../L2-2.md)；配队结果视图与网页／API 图片共同的展示逻辑。
-// Effects/Dependencies: 按冻结请求隔离时间线与展开时计算的联合教程；谱面片段按操作懒加载；导出沿用原结果。结果卡面按冻结输入进入临时养成。
+// Effects/Dependencies: 按冻结请求隔离时间线与展开时计算的联合教程；谱面片段按操作懒加载；导出沿用原结果。结果卡面在当前页打开卡牌编辑器。
 import { evaluateResult, rankRisk } from "./result-analysis";
 import { cardScopeLabel } from "./card-input-controls";
 import { sectionResults } from "./section-results";
@@ -447,7 +447,7 @@ interface FormationSlot {
 
 export function teamFormation(host: TeamBuilder, slots: readonly FormationSlot[], leader = 0, action: boolean | ((kind: "members" | "snaps", id: number) => void) = true): TemplateResult {
   const interactive = !!action;
-  const actionLabel = typeof action === "function" ? host.t("tryGrowth", "Try an upgrade") : host.t("editGrowth", "Edit growth");
+  const actionLabel = host.t("editGrowth", "Edit growth");
   const open = (kind: "members" | "snaps", cardId: number) => {
     if (typeof action === "function") action(kind, cardId);
     else if (action) {
@@ -503,10 +503,9 @@ export function teamFormation(host: TeamBuilder, slots: readonly FormationSlot[]
   `;
 }
 
-export function formation(host: TeamBuilder, hit: EngineHit, allowGrowth = true): TemplateResult {
+export function formation(host: TeamBuilder, hit: EngineHit, allowEdit = true): TemplateResult {
   const catalog = host.catalog!;
   const settings = resultSettings(host, hit);
-  const canTry = allowGrowth && !host.running && settings.scope !== "theoretical" && settings.goal !== "plan";
   return teamFormation(host, hit.members.map((key, index) => {
     const member = cardIdOf(key);
     const snapKey = hit.snaps[index];
@@ -520,7 +519,10 @@ export function formation(host: TeamBuilder, hit: EngineHit, allowGrowth = true)
       flag: !host.view?.members.has(member) && settings.scope === "theoretical"
         ? html`<span class="tb-slot__flag">${host.t("notOwned", "Not owned")}</span>` : undefined,
     };
-  }), 0, canTry && ((kind, cardId) => host.teamGrowth.tryCard(hit, kind, cardId)));
+  }), 0, allowEdit && !host.running && ((kind, cardId) => {
+    host.editing = { kind, cardId };
+    host.requestUpdate();
+  }));
 }
 
 type ResultRoom = { players: number; otherAverageScore?: number };
