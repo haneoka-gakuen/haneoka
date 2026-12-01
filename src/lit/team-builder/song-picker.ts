@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Scene-specific chart choices, catalogue and browse preferences.
-// Output: Grid chart selection, optional lower difficulties, ordinary and Gekiso Live recommendations and explicit apply/cancel.
+// Output: Grid chart selection by song library and difficulty, optional lower difficulties, recommendations and explicit apply/cancel.
 // Pos: [Map](../L2-2.md); shared team workspace chart chooser.
 // Effects/Dependencies: Lit modal, Box-persisted difficulty selection and lazy reads of release-pinned metadata and rates.
 import { normalizeSearchText } from "../../lib/search-text";
@@ -19,12 +19,14 @@ import { arenaSongView, type ArenaRule } from "../../lib/team-builder/arena";
 import { songPickerAppliedFilters, songPickerDifficultyFilters, songPickerFilterGroups } from "../ui/song-picker-filters";
 import { actionMenu } from "../ui/action-menu";
 import { asyncRegion } from "../ui/async-region";
+import { icon, iconFilled } from "../ui/icon";
 import { chartDuration } from "./result-metric";
 import { snackbar } from "../../lib/snackbar";
 import { selectionPane } from "../ui/selection-pane";
 import { chartKey, uniqueCharts } from "./workspace-state";
 import type { TeamBuilder } from "../team-builder";
 import { renderResourceSort, sortedCharts, songMetricSort } from "./catalog-sort";
+import { pickerPlaylistMatches, pickerPlaylistReady, renderPickerPlaylists, resetPickerPlaylists } from "./song-picker-playlists";
 
 import { separator } from "../../lib/natural-text";
 export interface SongPickerState {
@@ -59,6 +61,7 @@ export interface SongPickerState {
   context?: string;
   initialized?: boolean;
   view?: "all" | "outside" | "unavailable" | "recommended";
+  source?: "favorites" | { playlistId: string };
   undo?: SongRef[];
   opener?: HTMLElement;
   change: (songs: SongRef[]) => void;
@@ -132,6 +135,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
   const context = state.context ?? `${host.tab}:${state.single ? "single" : "charts"}`;
   const restricted = state.single ? state.allowedCharts : undefined;
   if (!state.initialized) {
+    resetPickerPlaylists(host);
     const preferences = host.songPickerPreferences.get(context);
     const poolDifficulties = restricted && [...new Set(restricted.map(song => song.difficulty))].sort((a, b) => a - b);
     state = host.songPicker = {
@@ -158,6 +162,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
         ...(current.view === "recommended" ? { view: "all" as const } : {}),
       } : {}),
       ...patch,
+      ...(patch.view === "recommended" ? { source: undefined } : {}),
     });
     const { query, bands, categories, attributes, gekisouTypes, gekisouMatch, difficulties, minLevel, maxLevel, maxSeconds } = next;
     host.songPickerPreferences.set(context, {
@@ -174,6 +179,10 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     });
     if (patch.difficulties && !restricted) host.setSongPickerPreferences(patch.difficulties, host.songDifficultyCeiling);
     host.requestUpdate();
+  };
+  const selectSource = (source: SongPickerState["source"]) => {
+    host.songPicker?.recommendationRequest?.abort();
+    update({ source, view: "all", recommendationRequest: undefined, recommendationError: undefined });
   };
   const close = () => {
     host.songPicker?.recommendationRequest?.abort();
@@ -288,11 +297,16 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
       normalizeSearchText(`${catalog.songTitle(id)} ${catalog.songArtist(id)}`, host.locale).includes(query)
     );
   });
-  const visibleKeys = new Set(visible.map(chartKey));
+  const source = state.source;
+  const browsingFavorites = source === "favorites";
+  const playlistPending = typeof source === "object" && !pickerPlaylistReady(host, source.playlistId);
+  const browseCharts = !source ? visible : playlistPending ? [] : visible.filter(({ songId }) =>
+    source === "favorites" ? host.isFavoriteSong(songId) : pickerPlaylistMatches(host, source.playlistId, songId));
+  const visibleKeys = new Set(browseCharts.map(chartKey));
   const validSelected = state.songs.filter(legal);
   const appliedCharts = includeDifficulties(host, validSelected, state.includeThrough ?? null, legal);
   const unavailable = state.songs.filter((song) => !legal(song));
-  const outside = validSelected.filter((song) => !visibleKeys.has(chartKey(song)));
+  const outside = playlistPending ? [] : validSelected.filter((song) => !visibleKeys.has(chartKey(song)));
   const offersRecommendations = state.recommend && host.canRecommendCharts;
   const signature = (request: EngineRequest | null) => request && JSON.stringify([host.snapshot?.owner, request]);
   const cachedRecommendation = state.recommendation;
@@ -300,12 +314,22 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     cachedRecommendation.input === signature(host.chartRecommendationRequest(visible))
     ? cachedRecommendation : undefined;
   const showingRecommendations = recommendation && state.view === "recommended";
+  const emptySource = state.view && state.view !== "all" ? undefined : source;
   const shown = showingRecommendations
     ? recommendation.charts.slice(0, recommendation.count)
-    : sortedCharts(host, state.view === "outside" ? outside : state.view === "unavailable" ? unavailable : visible, songView);
+    : sortedCharts(host, state.view === "outside" ? outside : state.view === "unavailable" ? unavailable : browseCharts, songView);
   const selected = new Set(state.songs.map(chartKey));
   const shownKeys = new Set(shown.map(chartKey));
   const selectableShown = shown.filter(legal);
+  const toggleFavorite = (songId: number, button: HTMLButtonElement) => {
+    const liked = host.isFavoriteSong(songId);
+    const filter = browsingFavorites && liked && button === document.activeElement
+      ? button.closest("dialog")?.querySelector<HTMLButtonElement>("[data-song-favorites-filter]") : null;
+    host.setFavoriteSong(songId, !liked);
+    if (filter) void host.updateComplete.then(() => {
+      if (!button.isConnected) filter.focus({ preventScroll: true });
+    });
+  };
   const replace = (songs: SongRef[], patch?: Partial<SongPickerState>) => {
     const current = host.songPicker!;
     current.recommendationRequest?.abort();
@@ -479,6 +503,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
   }
   const clearFilters = () =>
     update({
+      source: undefined,
       bands: [],
       categories: [],
       attributes: [],
@@ -504,6 +529,15 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     toggleFilters: () => update({ filtersOpen: !state.filtersOpen }),
     filterLayout: "facets",
     quickFilters: html`
+      <div class="row row--wrap selection-pane__sources">
+        <button type="button" class="chip selection-pane__source-chip" data-song-favorites-filter
+          aria-pressed=${String(browsingFavorites)} @click=${() => selectSource(browsingFavorites ? undefined : "favorites")}>
+          ${browsingFavorites ? iconFilled("favorite", 18) : icon("favorite", 18)}
+          <span class="chip__label">${host.t("favoriteSongs", "Favorite songs")}</span>
+        </button>
+        ${renderPickerPlaylists(host, typeof source === "object" ? source.playlistId : null,
+          (playlistId) => selectSource(playlistId === null ? undefined : { playlistId }))}
+      </div>
       <div class="stack tb-picker-quick">
         ${songPickerDifficultyFilters({
           label: host.t("difficulty", "Difficulty"),
@@ -570,10 +604,19 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     items: shown.map((song) => {
       const options = catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, state.challengeEventId));
       const attribute = Number(songView(song.songId).musicType);
+      const liked = host.isFavoriteSong(song.songId);
+      const favoriteLabel = host.t("favoriteSong", "Favorite {song}", { song: catalog.songTitle(song.songId) });
       return {
         ...options,
         value: chartKey(song),
         label: `${catalog.songTitle(song.songId)} ${catalog.difficultyLabel(song.songId, song.difficulty)}`,
+        mediaAction: html`
+          <button type="button" class="icon-button icon-button--tonal icon-button--toggle"
+            data-song-favorite=${song.songId} aria-label=${favoriteLabel} title=${favoriteLabel} aria-pressed=${String(liked)}
+            @click=${(event: MouseEvent) => toggleFavorite(song.songId, event.currentTarget as HTMLButtonElement)}>
+            ${liked ? iconFilled("favorite", 24) : icon("favorite", 24)}
+          </button>
+        `,
         marks: [
           { at: "start" as const, image: catalog.attributeIcon(attribute), label: catalog.attributeName(attribute) },
           ...(options.marks ?? []).filter(mark => mark?.at !== "start"),
@@ -583,12 +626,15 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     selected: "",
     selectedValues: selected,
     select: toggle,
-    countLabel: state.recommendationError === "data"
+    countLabel: playlistPending ? "" : state.recommendationError === "data"
       ? host.t("chartRecommendationMissing", "Chart recommendation data unavailable")
       : state.recommendationError === "team"
         ? host.t("chartRecommendationUnavailable", "Check cards and calculation settings")
         : host.t("chartCount", "{count} charts", { count: shown.length }),
-    emptyLabel: incomplete ? "" : host.t("noSongs", "No songs match"),
+    emptyLabel: incomplete || playlistPending ? ""
+      : emptySource === "favorites" ? host.t("noFavoriteSongs", "No favorite songs match")
+      : emptySource ? host.t("noPlaylistCharts", "No charts from this playlist match the current filters")
+      : host.t("noSongs", "No songs match"),
     status: durationError
       ? asyncRegion({
           state: "error",
@@ -601,7 +647,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
             ${durationLoading ? metricSort ? host.common("common.states.loading", "Loading") : host.t("durationLoading", "Loading durations") : state.maxSeconds != null ? host.t("unknownDuration", "Unknown duration {count}", { count: allCharts.filter((song) => catalog.metadataStatus(song.songId) === "ready" && typeof catalog.chartMetadata(song)?.time !== "number").length }) : ""}
           </span>
           ${
-            !shown.length && !incomplete
+            !shown.length && !incomplete && !playlistPending
               ? html`
                   <button class="button button--text" @click=${clearFilters}>
                     ${host.t("clearFilters", "Clear filters")}
@@ -645,7 +691,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
           <div class="cluster tb-picker-actions">
             ${!state.single ? html`
               <button class="button button--text" type="button"
-                ?disabled=${incomplete || !selectableShown.length || selectableShown.every(song => selected.has(chartKey(song)))}
+                ?disabled=${incomplete || playlistPending || !selectableShown.length || selectableShown.every(song => selected.has(chartKey(song)))}
                 @click=${() => replace([...state.songs, ...selectableShown])}>
                 ${host.t("selectAllCharts", "Select all")}
               </button>
@@ -659,12 +705,12 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
               label: host.t("selectionActions", "Selection actions"),
               items: [{
                 label: host.t("replaceSelection", "Use only filtered charts"),
-                disabled: incomplete,
-                run: () => replace(visible, { view: "all", recommendation: undefined }),
+                disabled: incomplete || playlistPending,
+                run: () => replace(browseCharts, { view: "all", recommendation: undefined }),
               }, {
                 label: host.t("selectFullChartPool", "Select full chart pool"),
                 disabled: !allCharts.length,
-                run: () => replace(allCharts, { view: "all", recommendation: undefined }),
+                run: () => replace(allCharts, { view: "all", source: undefined, recommendation: undefined }),
               }, {
                 label: host.t("clearAllCharts", "Clear all selections"),
                 disabled: !state.songs.length,

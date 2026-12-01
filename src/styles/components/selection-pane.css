@@ -51,6 +51,40 @@
   .selection-pane__choice:has(md-checkbox[disabled]) {
     cursor: default;
   }
+  .selection-pane__source-chip {
+    min-height: var(--md-comp-control-height-touch);
+    height: auto;
+  }
+  .selection-pane__source-chip .chip__label,
+  .selection-pane__sources [slot="headline"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .selection-pane__sources md-outlined-select {
+    flex: 1 1 16rem;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .selection-pane__choice-with-action {
+    display: grid;
+    min-width: 0;
+  }
+  .selection-pane__choice-with-action > * {
+    grid-area: 1 / 1;
+  }
+  .selection-pane__media-action {
+    display: grid;
+    width: 100%;
+    align-self: start;
+    place-items: end start;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .selection-pane__media-action > .icon-button {
+    --icon-button-size: var(--md-comp-control-height-touch);
+    margin: var(--md-sys-spacing-1);
+    pointer-events: auto;
+  }
   .selection-pane__choice-media {
     position: relative;
     display: grid;

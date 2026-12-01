@@ -386,6 +386,19 @@ export class TeamBuilder extends LitElement {
   setSongPickerPreferences(difficulties: number[], includeThrough: number | null) {
     this.write([{ key: "pref.song-picker", value: { difficulties, includeThrough } }]);
   }
+  private favoriteSongKey(songId: number) {
+    if (!this.catalog?.data.songs[String(songId)]) return null;
+    return `pref.fav-${this.catalog.songIdentity(songId).server}-${songId}`;
+  }
+  isFavoriteSong(songId: number): boolean {
+    const key = this.favoriteSongKey(songId);
+    return key !== null && this.snapshot?.entries[key]?.v != null;
+  }
+  setFavoriteSong(songId: number, liked: boolean): void {
+    const key = this.favoriteSongKey(songId);
+    if (key && (this.snapshot?.entries[key]?.v != null) !== liked)
+      this.store?.set([{ key, value: liked ? { favorite: true } : null }]);
+  }
   filters: BoxFilters = {
     kind: "members",
     query: "",
