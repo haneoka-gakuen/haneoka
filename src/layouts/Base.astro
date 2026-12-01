@@ -188,6 +188,22 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
     <script>
       import "@lit-labs/ssr-client/lit-element-hydrate-support.js";
     </script>
+    {resource?.kind === "shop" && !resource.id && (
+      <>
+        <script is:inline>
+          if (new URLSearchParams(location.search).get("compare") === "1")
+            document.documentElement.dataset.shopComparisonPending = "";
+        </script>
+        <style is:inline>
+          :root:not([data-shop-comparison-pending]) catalog-screen[data-page-data="catalog-collection-shop"] > [data-shop-comparison-loading],
+          :root[data-shop-comparison-pending] catalog-screen[data-page-data="catalog-collection-shop"][data-prerendered] > :not([data-shop-comparison-loading]),
+          :root[data-shop-comparison-pending]:has(catalog-screen[data-page-data="catalog-collection-shop"][data-prerendered])
+            :is([data-app-bar-static], .top-app-bar__switch-popup, .top-app-bar__overflow) {
+            display: none;
+          }
+        </style>
+      </>
+    )}
     <slot name="head-early" />
     {uiFontStyles(locale).map((font) => <link rel="stylesheet" href={font.href} data-ui-font={font.key} />)}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -448,6 +464,8 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
         const next = transition.newDocument;
         if (!next) return;
         if (transition.to) next.documentElement.dataset.navigationHref = transition.to.href;
+        if (transition.to?.searchParams.get("compare") === "1" && next.querySelector('catalog-screen[data-page-data="catalog-collection-shop"]'))
+          next.documentElement.dataset.shopComparisonPending = "";
         next.documentElement.dataset.theme = document.documentElement.dataset.theme || "light";
         next.documentElement.dataset.themePreference = document.documentElement.dataset.themePreference || "system";
         next.documentElement.dataset.nav = document.documentElement.dataset.nav || "expanded";
