@@ -132,8 +132,11 @@ class SpendingBudget extends LitElement {
   private load() {
     this.adoptPageData();
     if (!this.month) {
-      const today = calendarDayAt(Date.now(), "Asia/Tokyo");
-      this.month = today.slice(0, 7);
+      const gameClock = Date.now() - (this.server === "jp" ? 4 * 60 * 60 * 1000 : 0);
+      const requestedMonth = new URLSearchParams(location.search).get("month");
+      this.month = requestedMonth && parseCalendarDate(requestedMonth + "-01")
+        ? requestedMonth
+        : calendarDayAt(gameClock, "Asia/Tokyo").slice(0, 7);
       this.draft = newHabit("dailyDraw", this.month + "-01");
       try {
         const items: unknown = JSON.parse(localStorage.getItem(this.key) || "[]");
@@ -923,7 +926,19 @@ class SpendingBudget extends LitElement {
         <div class="stack budget-results">
           <section class="surface stack">
             <h2 class="detail-section-title">${this.t("monthly")}</h2>
-            ${this.field(
+            <div class="cluster">
+              <label class="field budget-field">
+                <span>${this.t("income.server")}</span>
+                <select name="budget-server" @change=${(event: Event) => {
+                  const server = (event.currentTarget as HTMLSelectElement).value;
+                  location.assign(`/${server}/${this.locale}/spending-budget/?month=${this.month}`);
+                }}>
+                  ${["jp", "intl"].map((server) => html`
+                    <option value=${server} .selected=${live(this.server === server)}>${this.t(`income.${server}`)}</option>
+                  `)}
+                </select>
+              </label>
+              ${this.field(
           "monthOf",
           html`
             <input
@@ -942,12 +957,16 @@ class SpendingBudget extends LitElement {
                   this.draft = { ...this.draft, start: month + "-01" };
                 }
                 this.month = month;
+                const url = new URL(location.href);
+                url.searchParams.set("month", month);
+                history.replaceState(history.state, "", url);
                 this.expanded = "";
                 this.requestUpdate();
               }}
             />
           `,
         )}
+            </div>
             ${
           entries.length
             ? html`
@@ -958,6 +977,7 @@ class SpendingBudget extends LitElement {
               `
         }
             <div class="cluster">
+              <a class="button button--text" href="#budget-income">${this.t("income.title")}</a>
               <a class="button button--text" href="#budget-top-ups">${this.t("funding.title")}</a>
               <a class="button button--text" href="#budget-editor">${this.t("add")}</a>
             </div>

@@ -67,6 +67,28 @@
     display: grid;
     gap: 4px;
   }
+  spending-budget .budget-income-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    min-width: 0;
+  }
+  spending-budget budget-income form {
+    align-items: end;
+  }
+  spending-budget budget-income {
+    display: block;
+    scroll-margin-top: 5rem;
+  }
+  spending-budget budget-income time {
+    white-space: nowrap;
+  }
+  spending-budget .budget-income-rule {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
   @container (max-width: 720px) {
     spending-budget .budget-layout {
       grid-template-columns: minmax(0, 1fr);

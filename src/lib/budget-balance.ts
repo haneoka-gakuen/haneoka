@@ -1,10 +1,10 @@
 // L3 — GEB
-// Input: The selected game month, opening balances, dated grants and the spending ledger in purchase order.
+// Input: Selected daily income, opening balances, dated grants and the spending ledger in purchase order.
 // Output: Daily receipts, balances and additional paid or unrestricted stars needed at each deadline.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Pure calculation. Each unmet amount is budgeted on its due date.
 import type { BudgetEntry } from "./spending-budget";
-import jpOctober from "./budget-income-jp-2026-10.json";
+import { incomeCategories, type monthlyIncome } from "./budget-income";
 
 export interface BudgetGrant {
   date: string;
@@ -41,25 +41,17 @@ interface Shortfall {
 const precision = (n: number) => Math.round(n * 1e8) / 1e8;
 
 export function monthlyBalance(
-  server: string,
-  month: string,
   opening: BalanceSettings,
   entries: readonly BudgetEntry[],
+  receipts: ReturnType<typeof monthlyIncome>["byDate"],
   grants: readonly BudgetGrant[] = [],
 ) {
-  const hasIncome = server === jpOctober.server && month === jpOctober.month;
-  const receipts: Record<string, number> = hasIncome ? jpOctober.byDate : {};
   const days: BalanceDay[] = [];
   const byDate = new Map<string, BalanceDay>();
-  for (
-    const d = new Date(month + "-01T00:00:00Z");
-    d.toISOString().startsWith(month + "-");
-    d.setUTCDate(d.getUTCDate() + 1)
-  ) {
-    const date = d.toISOString().slice(0, 10);
+  for (const [date, receipt] of receipts) {
     const day = {
       date,
-      income: receipts[date] ?? 0,
+      income: incomeCategories.reduce((sum, key) => sum + receipt[key], 0),
       grantPaid: 0,
       grantFree: 0,
       cost: 0,
@@ -115,5 +107,5 @@ export function monthlyBalance(
     day.paid = paid;
     day.free = free;
   }
-  return { days, hasIncome, first };
+  return { days, first };
 }

@@ -1,16 +1,18 @@
 // L3 — GEB
-// Input: The budget month's ledger and same-server grants due on each game day.
+// Input: The budget month's ledger, selected income conditions and same-server grants.
 // Output: Editable opening balances, first underfunded purchase and a day-by-day reconciliation.
 // Pos: [Map](L2-2.md)
-// Effects/Dependencies: Saves opening balances and spending order by server and month.
+// Effects/Dependencies: Saves opening balances, spending order and applied income by server and month.
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
 import type { Locale } from "../i18n/locales";
 import { monthlyBalance, type BalanceSettings, type BudgetGrant } from "../lib/budget-balance";
+import { monthlyIncome, readIncome, type IncomeSettings } from "../lib/budget-income";
 import type { BudgetEntry } from "../lib/spending-budget";
 import { accordion } from "./ui/accordion";
 import "../styles/components/table.css";
+import "./budget-income";
 
 const initial = (): BalanceSettings => ({ paid: 0, free: 0, order: "freeFirst" });
 const validBalance = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
@@ -31,7 +33,7 @@ class BudgetBalance extends LitElement {
   declare planNames?: ReadonlyMap<string, string>;
   declare grants?: readonly BudgetGrant[];
   private opening = initial();
-  private conditionsOpen = false;
+  private appliedIncome: IncomeSettings | null = null;
   private dailyOpen = false;
   private storageError = false;
 
@@ -41,6 +43,9 @@ class BudgetBalance extends LitElement {
 
   private get key() {
     return `haneoka.budget.balance.v1.${this.server}.${this.month}`;
+  }
+  private get incomeKey() {
+    return `haneoka.budget.income.v1.${this.server}.${this.month}`;
   }
   private readonly localeReady = () => this.requestUpdate();
   connectedCallback() {
@@ -54,6 +59,7 @@ class BudgetBalance extends LitElement {
   protected willUpdate(changed: PropertyValues) {
     if (!changed.has("month") && !changed.has("server")) return;
     this.opening = initial();
+    this.appliedIncome = null;
     this.storageError = false;
     try {
       const saved = JSON.parse(localStorage.getItem(this.key) ?? "null");
@@ -65,9 +71,25 @@ class BudgetBalance extends LitElement {
       ) {
         this.opening = { paid: saved.paid, free: saved.free, order: saved.order };
       }
+      this.appliedIncome = readIncome(
+        JSON.parse(localStorage.getItem(this.incomeKey) ?? "null"),
+        this.server,
+        this.month,
+      );
     } catch {
       this.storageError = true;
     }
+  }
+  private applyIncome(settings: IncomeSettings | null) {
+    this.appliedIncome = settings;
+    try {
+      if (settings) localStorage.setItem(this.incomeKey, JSON.stringify(settings));
+      else localStorage.removeItem(this.incomeKey);
+      this.storageError = false;
+    } catch {
+      this.storageError = true;
+    }
+    this.requestUpdate();
   }
   private setOpening(value: Partial<BalanceSettings>) {
     this.opening = { ...this.opening, ...value };
@@ -109,11 +131,11 @@ class BudgetBalance extends LitElement {
 
   render() {
     if (!this.month) return nothing;
-    const { days, first, hasIncome } = monthlyBalance(
-      this.server,
-      this.month,
+    const { byDate, hasIncome } = monthlyIncome(this.server, this.month, this.appliedIncome);
+    const { days, first } = monthlyBalance(
       this.opening,
       this.entries ?? [],
+      byDate,
       this.grants,
     );
     const income = days.reduce((sum, day) => sum + day.income, 0);
@@ -172,35 +194,18 @@ class BudgetBalance extends LitElement {
               `
             : nothing
         }
-        ${
-          hasIncome
-            ? accordion({
-                id: "budget-income-terms",
-                label: this.t("knownIncome"),
-                metadata: this.num(income),
-                expanded: this.conditionsOpen,
-                headingLevel: 3,
-                onExpandedChange: (open) => {
-                  this.conditionsOpen = open;
-                  this.requestUpdate();
-                },
-                content: html`
-                  <ul>
-                    ${["login", "missions", "passes", "events", "gifts", "coverage"].map(
-                    (key) => html`
-                      <li>${this.t(key)}</li>
-                    `,
-                  )}
-                  </ul>
-                `,
-              })
-            : html`
-                <span>${this.t("missingIncome")}</span>
-              `
-        }
+        <budget-income
+          id="budget-income"
+          .locale=${this.locale}
+          .server=${this.server}
+          .month=${this.month}
+          .applied=${this.appliedIncome}
+          @budget-income-apply=${(event: CustomEvent<IncomeSettings | null>) => this.applyIncome(event.detail)}
+        ></budget-income>
         ${accordion({
           id: "budget-daily",
           label: this.t("dailyLedger"),
+          metadata: hasIncome ? `${this.t("income")} ${this.num(income)}` : undefined,
           expanded: this.dailyOpen,
           headingLevel: 3,
           onExpandedChange: (open) => {
