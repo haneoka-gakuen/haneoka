@@ -1,9 +1,10 @@
 // L3 — GEB
 // Input: A pool and its release's published point exchanges, optionally with account counters.
-// Output: SDK redemption targets, or undefined when the release lacks supporting fields.
+// Output: SDK redemption targets for history and featured-card exchange stock for forecasts.
 // Pos: [Map](L2-2.md); shared by history and recruitment forecasts.
 // Effects/Dependencies: Reads the game-data exporter's fixed-price redemption rules.
 import { historyObject } from "@haneoka/game-data-exporter/gacha-history";
+import { projectForecastExchanges } from "./gacha-forecast-exchange.ts";
 import {
   gachaTargetProgress,
   type GachaPointRegion,
@@ -61,4 +62,9 @@ export function poolExchangeTargets(
     server,
     gachaProductId: String(selected.id),
   });
+}
+
+export function catalogForecastExchanges(pool: Record<string, unknown>, catalog: unknown, server: GachaPointRegion) {
+  const history = historyObject(historyObject(catalog).history);
+  return projectForecastExchanges(pool, poolExchangeTargets(pool, history.exchanges, server));
 }

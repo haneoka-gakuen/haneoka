@@ -3,10 +3,8 @@
 // Output: Entity payload with cross-server data, pool-specific exchange stock and optional full chart rates.
 // Pos: [Map](L2-2.md); shared final entity projection for SSR and snapshots.
 // Effects/Dependencies: Uses pinned static readers; never mutates the base projection.
-import { asRecord, staticCatalogRelease, fetchStaticCatalog } from "../lib/static-catalog-source";
+import { staticCatalogRelease, fetchStaticCatalog } from "../lib/static-catalog-source";
 import { catalogEntityData, type EntityPayload } from "../lib/entity-graph";
-import { poolExchangeTargets } from "../lib/gacha-exchange-targets";
-import { projectForecastExchanges } from "../lib/gacha-forecast-exchange";
 import { chartRates } from "./chart-rates";
 import { loadStaticCrossServerEntry } from "../lib/cross-server/static";
 import { loadCrossServerDetail } from "../lib/cross-server/detail";
@@ -37,9 +35,9 @@ export async function catalogPageData(
   )
     throw new Error(`Page projection identity differs: ${server}/${resource}/${id}`);
   if (resource === "gacha" && (server === "jp" || server === "intl")) {
-    const catalog = asRecord(await fetchStaticCatalog("gacha", server, identity));
-    const targets = poolExchangeTargets(payload.item, asRecord(catalog?.history)?.exchanges, server === "jp" ? "jp" : "global-hmt");
-    payload.aux.forecastExchanges = projectForecastExchanges(payload.item, targets);
+    const { catalogForecastExchanges } = await import("../lib/gacha-exchange-targets.ts");
+    const catalog = await fetchStaticCatalog("gacha", server, identity);
+    payload.aux.forecastExchanges = catalogForecastExchanges(payload.item, catalog, server === "jp" ? "jp" : "global-hmt");
   }
   if (["jp", "intl"].includes(server) && isCrossCatalogResource(resource)) {
     const pin = await staticCatalogRelease(server);
