@@ -303,17 +303,13 @@ class SpendingBudget extends LitElement {
   private commit(event: Event) {
     event.preventDefault();
     const h = this.draft;
-    const existing = this.habits.find(
-      (p) =>
-        p.id === h.id ||
-        (p.kind === h.kind &&
-          (h.kind === "event" || h.kind === "birthday") &&
-          (h.subject ? p.subject === h.subject : !p.subject && h.name.trim() === p.name.trim() && h.start === p.start)),
-    );
+    const sameSubject = (p: Habit) =>
+      p.kind === h.kind &&
+      (h.kind === "event" || h.kind === "birthday") &&
+      (h.subject ? p.subject === h.subject : !p.subject && h.name.trim() === p.name.trim() && h.start === p.start);
+    const existing = this.habits.find((p) => p.id === h.id) ?? this.habits.find(sameSubject);
     const item = { ...h, id: existing?.id ?? crypto.randomUUID() };
-    const retained = this.habits.filter(
-      (p) => p.id === item.id || !(p.kind === h.kind && h.subject && p.subject === h.subject),
-    );
+    const retained = this.habits.filter((p) => p.id === item.id || !sameSubject(p));
     this.habits = existing ? retained.map((p) => (p.id === item.id ? item : p)) : [...retained, item];
     this.draft = newHabit(h.kind, this.month + "-01");
     this.persist();

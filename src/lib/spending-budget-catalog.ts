@@ -5,7 +5,6 @@
 // Effects/Dependencies: Build-time catalog reads. The browser receives only selectable offers.
 import type { Locale } from "../i18n/locales";
 import { staticVisibilityTime } from "../server/static-visibility";
-import { calendarDayAt } from "./calendar-model";
 import { budgetGameDay, type RecruitmentWindow } from "./budget-gacha-goal";
 import { contentPublished } from "./content-publication";
 import { drawCountOf, useLimitOf } from "./gacha-simulation";
@@ -77,12 +76,10 @@ function saleTimestamp(value: unknown): number | undefined {
   );
 }
 
-function saleDate(value: unknown, server?: Server): string | undefined {
+function saleDate(value: unknown, server: Server): string | undefined {
   const ms = saleTimestamp(value);
-  return ms === undefined ? undefined : server ? budgetGameDay(server, ms) : calendarDayAt(ms, "Asia/Tokyo");
+  return ms === undefined ? undefined : budgetGameDay(server, ms);
 }
-
-const range = (row: Row) => ({ availableFrom: saleDate(row.startAt), availableThrough: saleDate(row.endAt) });
 
 // Native MasterItem identities shared by both releases, one pair per MasterBand.
 const bandRewards = new Map<number, { kind: "material" | "shard"; bandId: string }>();
@@ -194,13 +191,14 @@ function shopOffers(shop: Row, server: Server, locale: Locale): BudgetOffer[] {
         unitPrice: price,
         limit: Number(shop.limit),
         limitPeriod: resetPeriods[Number(shop.resetType)],
-        ...range(shop),
+        availableFrom: saleDate(shop.startAt, server),
+        availableThrough: saleDate(shop.endAt, server),
       },
     };
   });
 }
 
-function exchangeOffers(exchange: Row, locale: Locale, now: number): BudgetOffer[] {
+function exchangeOffers(exchange: Row, server: Server, locale: Locale, now: number): BudgetOffer[] {
   const payment = asRecord(exchange.currency);
   if (!payment?.resourceType || !payment.resourceId) return [];
   const currency = `resource:${payment.resourceType}:${payment.resourceId}`;
@@ -210,8 +208,8 @@ function exchangeOffers(exchange: Row, locale: Locale, now: number): BudgetOffer
     if (!target || !reward || !option.id || !contentPublished(option, now)) return [];
     const sourceId = String(exchange.id);
     const id = `exchange:${sourceId}:${option.id}`;
-    const starts = [saleDate(option.startAt), saleDate(exchange.startAt)].filter((v): v is string => !!v).sort();
-    const ends = [saleDate(option.endAt), saleDate(exchange.endAt)].filter((v): v is string => !!v).sort();
+    const starts = [saleDate(option.startAt, server), saleDate(exchange.startAt, server)].filter((v): v is string => !!v).sort();
+    const ends = [saleDate(option.endAt, server), saleDate(exchange.endAt, server)].filter((v): v is string => !!v).sort();
     const fixed =
       Array.isArray(option.paymentSteps) &&
       !option.paymentSteps.length &&
@@ -324,14 +322,14 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     birthday: /birthday|バースデー|生日/iu.test(name(row.title, "ja")),
   }));
   const events = eventRows.flatMap((row) => {
-    const start = saleDate(row.startAt);
+    const start = saleDate(row.startAt, server);
     if (!start) return [];
     return [
       {
         id: String(row.id),
         title: name(row.title, locale),
         start,
-        end: saleDate(row.endAt),
+        end: saleDate(row.endAt, server),
         poolIds: rows(row.recruitments)
           .map((pool) => String(pool.id))
           .filter((id) => publishedPoolIds.has(id)),
@@ -346,7 +344,7 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     products: [
       ...poolRows.flatMap((row) => poolOffers(row, server, locale)),
       ...shopRows.flatMap((row) => shopOffers(row, server, locale)),
-      ...exchangeRows.flatMap((row) => exchangeOffers(row, locale, now)),
+      ...exchangeRows.flatMap((row) => exchangeOffers(row, server, locale, now)),
     ],
   };
 }
