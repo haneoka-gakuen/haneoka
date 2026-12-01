@@ -16,6 +16,7 @@ export const CATALOG_I18N_NAMESPACE = "catalog" as const;
 export const DOWNLOAD_I18N_NAMESPACE = "download" as const;
 export const HOME_I18N_NAMESPACE = "home" as const;
 export const CALENDAR_I18N_NAMESPACE = "calendar" as const;
+export const SPENDING_BUDGET_I18N_NAMESPACE = "spendingBudget" as const;
 export const STORY_I18N_NAMESPACE = "story" as const;
 export const VOICE_I18N_NAMESPACE = "voice" as const;
 export const MEDIA_I18N_NAMESPACE = "media" as const;
@@ -39,6 +40,7 @@ export const I18N_NAMESPACES = [
   HOME_I18N_NAMESPACE,
   DOWNLOAD_I18N_NAMESPACE,
   CALENDAR_I18N_NAMESPACE,
+  SPENDING_BUDGET_I18N_NAMESPACE,
   STORY_I18N_NAMESPACE,
   VOICE_I18N_NAMESPACE,
   MEDIA_I18N_NAMESPACE,
@@ -66,6 +68,7 @@ const namespaceRootKeys: Readonly<Record<MainI18nNamespace, readonly string[]>> 
   home: ["home"],
   download: ["download"],
   calendar: ["tools.calendar"],
+  spendingBudget: ["tools.spendingBudget"],
   story: ["story"],
   voice: ["media.voice", "media.audio"],
   media: ["media"],
@@ -156,6 +159,7 @@ export const featureNamespaceForRoute = (route = "/"): MainI18nNamespace => {
   if (pathname === "/" || pathname === "" || pathname === "/announcements" || pathname.startsWith("/announcements/"))
     return HOME_I18N_NAMESPACE;
   if (pathname === "/calendar" || pathname.startsWith("/calendar/")) return CALENDAR_I18N_NAMESPACE;
+  if (pathname === "/spending-budget" || pathname.startsWith("/spending-budget/")) return SPENDING_BUDGET_I18N_NAMESPACE;
   if (pathname === "/download") return DOWNLOAD_I18N_NAMESPACE;
   if (pathname === "/about" || pathname === "/join" || pathname === "/sponsor" || pathname === "/terms" || pathname === "/privacy" || pathname === "/license") {
     return LEGAL_I18N_NAMESPACE;

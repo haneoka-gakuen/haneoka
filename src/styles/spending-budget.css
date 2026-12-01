@@ -1,0 +1,81 @@
+/* L3 — GEB
+   Input: Budget editor, plans and dated purchase rows.
+   Output: Responsive settings panel and ledger.
+   Pos: [Map](L2-2.md)
+   Effects/Dependencies: Shared surfaces, fields and accordion tokens. */
+@layer pages {
+  spending-budget {
+    display: block;
+    container-type: inline-size;
+  }
+  spending-budget .budget-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--page-gap, 16px);
+  }
+  spending-budget .budget-field {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+  }
+  spending-budget :is(.field input, .field select, .button, [role="radio"]) {
+    min-height: 48px;
+  }
+  spending-budget .field select {
+    text-overflow: ellipsis;
+  }
+  spending-budget .budget-plan,
+  spending-budget .budget-entry-head,
+  spending-budget .budget-total {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 12px;
+    overflow-wrap: anywhere;
+  }
+  spending-budget .budget-summary,
+  spending-budget .budget-entries {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+  spending-budget .budget-summary .budget-total {
+    padding-block: 8px;
+    border-block-end: 1px solid var(--md-sys-color-outline-variant);
+  }
+  spending-budget .budget-summary strong {
+    color: var(--md-sys-color-primary);
+    font-size: var(--md-sys-typescale-title-large-size);
+  }
+  spending-budget .budget-entries > li {
+    display: grid;
+    gap: 4px;
+    padding-block: 8px;
+  }
+  spending-budget .budget-entries > li + li {
+    border-block-start: 1px solid var(--md-sys-color-outline-variant);
+  }
+  spending-budget .md-body-small {
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  spending-budget .budget-breakdown {
+    display: grid;
+    gap: 4px;
+  }
+  @container (max-width: 720px) {
+    spending-budget .budget-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    spending-budget .budget-results {
+      display: contents;
+    }
+    spending-budget .budget-results > :last-child {
+      order: 1;
+    }
+  }
+}
