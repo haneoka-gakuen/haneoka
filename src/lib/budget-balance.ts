@@ -3,8 +3,9 @@
 // Output: Daily receipts, balances and additional paid or unrestricted stars needed at each deadline.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Pure calculation. Each unmet amount is budgeted on its due date.
-import type { BudgetEntry } from "./spending-budget";
+import { spendingLedger, type BudgetEntry, type BudgetPlan } from "./spending-budget";
 import { incomeCategories, type monthlyIncome } from "./budget-income";
+import { budgetGameDay, type GoalBasis, type RecruitmentWindow } from "./budget-gacha-goal";
 
 export interface BudgetGrant {
   date: string;
@@ -108,4 +109,67 @@ export function monthlyBalance(
     day.free = free;
   }
   return { days, first };
+}
+
+type Receipts = ReturnType<typeof monthlyIncome>["byDate"];
+
+export interface RecruitmentBudget extends BudgetPlan {
+  title: string;
+  basis: GoalBasis;
+  forecast: NonNullable<BudgetPlan["forecast"]>;
+  window: RecruitmentWindow;
+  exchangeThrough?: number;
+}
+
+export function recruitmentBalance(
+  server: string,
+  target: RecruitmentBudget,
+  plans: readonly BudgetPlan[],
+  opening: BalanceSettings,
+  receipts: Receipts,
+  grants: readonly BudgetGrant[] = [],
+) {
+  const { cost } = target.forecast;
+  const from = budgetGameDay(server, target.window.opens);
+  const through = budgetGameDay(server, target.window.closes);
+  const openingMonth = from.slice(0, 7);
+  if (cost === 0 && target.forecast.draws === 0) return { status: "owned" as const, openingMonth };
+
+  const others = plans.filter((plan) => plan.id !== target.id);
+  const entries = spendingLedger(others, openingMonth + "-01", through);
+  const relevant = new Map([...receipts].filter(([day]) => day >= openingMonth + "-01" && day <= through));
+  const days = monthlyBalance(opening, entries, relevant, grants).days;
+  const close = days.at(-1)!;
+  const hasCloseReceipts = close.income + close.grantPaid + close.grantFree > 0;
+  // Day-only receipts on the last day are usable only if obtained before the sale ends.
+  const beforeClose = hasCloseReceipts
+    ? monthlyBalance(
+        { ...opening, paid: days.at(-2)?.paid ?? opening.paid, free: days.at(-2)?.free ?? opening.free },
+        entries.filter((entry) => entry.date === through),
+        new Map([[through, { historical: 0, fixed: 0, announced: 0, estimate: 0 }]]),
+      ).days[0]!
+    : close;
+  const paidOnly = target.product.currency === "paid";
+  const margin = (day: BalanceDay) => precision(day.paid + (paidOnly ? 0 : day.free) - cost);
+  const saleAvailable = (date: string) => {
+    if (!target.product.limit && target.product.firstPrice == null) return true;
+    const entry = spendingLedger([...others, { ...target, start: date }], date, date).find((row) => row.planId === target.id);
+    return entry?.state === "priced";
+  };
+
+  const eligible = days.filter((day) => day.date >= from && saleAvailable(day.date));
+  const first = eligible.find((day) => margin(day) >= 0)?.date;
+  const closeAvailable = eligible.at(-1)?.date === through;
+  const beforeReceipts = closeAvailable ? margin(beforeClose) : undefined;
+  const atClose = closeAvailable ? margin(close) : undefined;
+  return {
+    status: "budget" as const,
+    openingMonth,
+    first,
+    beforeReceipts,
+    atClose,
+    firstRequiresReceipts: first === through && beforeReceipts !== undefined && beforeReceipts < 0,
+    manualIncome: [...relevant.values()].some((day) => day.estimate > 0),
+    unresolved: days.some((day) => day.unresolved > 0),
+  };
 }

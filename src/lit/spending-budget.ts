@@ -9,13 +9,14 @@ import { clientText } from "../i18n/client";
 import type { Locale } from "../i18n/locales";
 import {
   consumeGoal,
+  budgetGameDay,
   goalHandoff,
   isBudgetGoal,
   openGoal,
   type BudgetGoal,
   type GoalBasis,
 } from "../lib/budget-gacha-goal";
-import { calendarDayAt, parseCalendarDate } from "../lib/calendar-model";
+import { parseCalendarDate } from "../lib/calendar-model";
 import { readPageData, waitForPageData } from "../lib/page-data";
 import {
   groupSpending,
@@ -32,7 +33,7 @@ import { accordion } from "./ui/accordion";
 import { segmented } from "./ui/controls";
 import "./budget-balance";
 import "./budget-funding";
-import type { BudgetGrant } from "../lib/budget-balance";
+import type { BudgetGrant, RecruitmentBudget } from "../lib/budget-balance";
 import "../styles/spending-budget.css";
 
 const kinds: BudgetKind[] = ["dailyDraw", "materials", "shards", "event", "birthday"];
@@ -132,11 +133,10 @@ class SpendingBudget extends LitElement {
   private load() {
     this.adoptPageData();
     if (!this.month) {
-      const gameClock = Date.now() - (this.server === "jp" ? 4 * 60 * 60 * 1000 : 0);
       const requestedMonth = new URLSearchParams(location.search).get("month");
       this.month = requestedMonth && parseCalendarDate(requestedMonth + "-01")
         ? requestedMonth
-        : calendarDayAt(gameClock, "Asia/Tokyo").slice(0, 7);
+        : budgetGameDay(this.server, Date.now()).slice(0, 7);
       this.draft = newHabit("dailyDraw", this.month + "-01");
       try {
         const items: unknown = JSON.parse(localStorage.getItem(this.key) || "[]");
@@ -612,7 +612,7 @@ class SpendingBudget extends LitElement {
         (h.kind === "birthday" && (!h.subject || h.subject === goal.pool)),
     );
     const replacement = candidates.find((h) => h.id === this.replaceId);
-    const date = replacement?.start ?? pool?.start;
+    const date = replacement?.start ?? offer?.product.availableFrom ?? pool?.start;
     const valid =
       goal.release === this.catalog.releaseId &&
       !!offer &&
@@ -674,7 +674,7 @@ class SpendingBudget extends LitElement {
         this.persist();
         if (!this.storageError) {
           this.incoming = undefined;
-          consumeGoal();
+          consumeGoal(this.month);
         }
       }}
         >
@@ -918,6 +918,18 @@ class SpendingBudget extends LitElement {
     const end = new Date(from + "T00:00:00Z");
     end.setUTCMonth(end.getUTCMonth() + 1, 0);
     const plans = this.schedules();
+    const birthdays = new Set(this.catalog?.pools.filter((pool) => pool.birthday).map((pool) => pool.id));
+    const recruitment = plans.flatMap((plan): RecruitmentBudget[] => {
+      const window = plan.offer?.recruitment;
+      const { goal, basis } = plan.habit;
+      if (!goal || !basis || !birthdays.has(goal.pool) || !plan.forecast || !window ||
+          !["gems", "paid"].includes(plan.product.currency)) return [];
+      const from = budgetGameDay(this.server, window.opens).slice(0, 7);
+      const through = budgetGameDay(this.server, window.closes).slice(0, 7);
+      return plan.start.startsWith(this.month) || (this.month >= from && this.month <= through)
+        ? [{ ...plan, basis, forecast: plan.forecast, window, exchangeThrough: goal.exchangeThrough }]
+        : [];
+    });
     const entries = spendingLedger(plans, from, end.toISOString().slice(0, 10));
     const groups = groupSpending(entries, this.period);
     const byId = new Map(plans.map((p) => [p.id, p]));
@@ -988,6 +1000,8 @@ class SpendingBudget extends LitElement {
             .locale=${this.locale}
             .month=${this.month}
             .entries=${entries}
+            .plans=${plans}
+            .recruitment=${recruitment}
             .planNames=${new Map(plans.map((plan) => [plan.id,
               plan.offer && plan.offer.title !== plan.title ? `${plan.title} · ${plan.offer.title}` : plan.title]))}
             .grants=${this.fundingGrants}

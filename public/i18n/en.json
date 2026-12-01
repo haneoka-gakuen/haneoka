@@ -2288,6 +2288,24 @@
   },
   "tools": {
     "spendingBudget": {
+      "recruitment": {
+        "cost": "Goal budget",
+        "window": "Product sale window",
+        "first": "First affordable game day",
+        "close": "Balance at gacha close",
+        "owned": "Target already owned",
+        "noDay": "Insufficient funds during the sale",
+        "unavailable": "Product unavailable at closing",
+        "exact": "Exact amount",
+        "left": "Remaining",
+        "short": "Short by",
+        "claimBefore": "Claim or receive closing-day Stars before the gacha ends",
+        "beforeClaim": "Before receipt",
+        "exchange": "Gacha point exchange deadline",
+        "opening": "Opening balance month",
+        "manualIncome": "Includes same-server manual estimates",
+        "pendingSpending": "Includes spending with pending amounts"
+      },
       "income": {
         "title": "Monthly income",
         "server": "Game server",

@@ -2288,6 +2288,24 @@
   },
   "tools": {
     "spendingBudget": {
+      "recruitment": {
+        "cost": "목표 예산",
+        "window": "상품 판매 기간",
+        "first": "예산이 처음 충족되는 게임 날짜",
+        "close": "뽑기 종료 시 잔액",
+        "owned": "목표 보유 중",
+        "noDay": "판매 기간 내 예산 부족",
+        "unavailable": "종료 시 상품 구매 불가",
+        "exact": "정확히 충족",
+        "left": "남음",
+        "short": "부족",
+        "claimBefore": "종료일 스타는 뽑기 종료 전에 수령하거나 지급되어야 함",
+        "beforeClaim": "수령 전",
+        "exchange": "뽑기 포인트 교환 마감",
+        "opening": "시작 잔액 기준 월",
+        "manualIncome": "같은 서버의 직접 입력 예상치 포함",
+        "pendingSpending": "미정 금액 지출 포함"
+      },
       "income": {
         "title": "월간 수입",
         "server": "서버",

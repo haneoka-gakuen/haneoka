@@ -2288,6 +2288,24 @@
   },
   "tools": {
     "spendingBudget": {
+      "recruitment": {
+        "cost": "目標予算",
+        "window": "商品の販売期間",
+        "first": "予算が足りる最初のゲーム日",
+        "close": "ガチャ終了時の残高",
+        "owned": "目標を所持済み",
+        "noDay": "販売期間内に予算不足",
+        "unavailable": "終了時点で商品を購入できません",
+        "exact": "ちょうど足りる",
+        "left": "残り",
+        "short": "不足",
+        "claimBefore": "終了日のスターはガチャ終了前に受取・反映が必要",
+        "beforeClaim": "受取前",
+        "exchange": "ガチャポイント交換期限",
+        "opening": "開始残高の月",
+        "manualIncome": "同じサーバーの手入力見込みを含む",
+        "pendingSpending": "金額未定の支出あり"
+      },
       "income": {
         "title": "月間収入",
         "server": "サーバー",

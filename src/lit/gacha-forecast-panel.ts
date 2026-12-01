@@ -254,6 +254,11 @@ class GachaForecastPanel extends LitElement {
   private sendToBudget(option: Row, targets: ForecastTarget[]) {
     if (!this.result || !this.release) return;
     const { meanDraws, meanCost, p95Draws, p95Cost } = this.result;
+    const deadlines = this.redeem
+      ? targets.filter((target) => target.wanted > target.owned).flatMap((target) =>
+          (this.exchanges?.[target.key] ?? []).flatMap((offer) => offer.through ?? []),
+        )
+      : [];
     this.storageError = !openGoal(`/${this.server}/${this.locale}/spending-budget/`, {
       plan: this.plan,
       basis: this.basis,
@@ -263,6 +268,7 @@ class GachaForecastPanel extends LitElement {
         pool: String(this.item.id),
         product: String(option.id),
         redeem: this.redeem,
+        exchangeThrough: deadlines.length ? Math.min(...deadlines) : undefined,
         targets,
         result: { meanDraws, meanCost, p95Draws, p95Cost },
       },

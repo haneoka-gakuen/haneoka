@@ -4,6 +4,15 @@
 // Pos: [Map](L2-2.md); gacha forecasts and the spending budget.
 // Effects/Dependencies: Saves the cross-page selection in session storage.
 import type { ForecastResult, ForecastTarget } from "./gacha-forecast";
+import { calendarDayAt } from "./calendar-model";
+
+export interface RecruitmentWindow {
+  opens: number;
+  closes: number;
+}
+
+export const budgetGameDay = (server: string, timestamp: number) =>
+  calendarDayAt(timestamp - (server === "jp" ? 4 * 3_600_000 : 0), "Asia/Tokyo");
 
 export type GoalBasis = "mean" | "p95";
 export interface BudgetGoal {
@@ -12,6 +21,7 @@ export interface BudgetGoal {
   pool: string;
   product: string;
   redeem: boolean;
+  exchangeThrough?: number;
   targets: Pick<ForecastTarget, "key" | "wanted" | "owned">[];
   result: Pick<ForecastResult, "meanDraws" | "meanCost" | "p95Draws" | "p95Cost">;
 }
@@ -29,6 +39,7 @@ export function isBudgetGoal(value: unknown): value is BudgetGoal {
     typeof g.product === "string" &&
     /^\d+$/.test(g.product) &&
     typeof g.redeem === "boolean" &&
+    (g.exchangeThrough === undefined || (Number.isSafeInteger(g.exchangeThrough) && g.exchangeThrough > 0)) &&
     Array.isArray(g.targets) &&
     g.targets.length > 0 &&
     g.targets.every(
@@ -83,12 +94,13 @@ export function openGoal(path: string, data: Handoff): boolean {
   }
 }
 
-export function consumeGoal() {
+export function consumeGoal(month: string) {
   const url = new URL(location.href);
   const token = url.searchParams.get("goal");
   if (token) {
     sessionStorage.removeItem(prefix + token);
     url.searchParams.delete("goal");
+    url.searchParams.set("month", month);
     history.replaceState(history.state, "", url);
   }
 }

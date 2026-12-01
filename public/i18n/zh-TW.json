@@ -2288,6 +2288,24 @@
   },
   "tools": {
     "spendingBudget": {
+      "recruitment": {
+        "cost": "目標預算",
+        "window": "商品販售時間",
+        "first": "首個可負擔遊戲日",
+        "close": "轉蛋截止餘額",
+        "owned": "已持有目標",
+        "noDay": "販售期間未湊齊",
+        "unavailable": "該商品已無法購買",
+        "exact": "剛好足夠",
+        "left": "剩餘",
+        "short": "尚缺",
+        "claimBefore": "截止當天須在轉蛋結束前領取或入帳",
+        "beforeClaim": "尚未入帳時",
+        "exchange": "轉蛋點數兌換截止",
+        "opening": "起始餘額月份",
+        "manualIncome": "含同服手填預估",
+        "pendingSpending": "含待定開支"
+      },
       "income": {
         "title": "每月收入",
         "server": "伺服器",

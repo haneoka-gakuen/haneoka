@@ -6,6 +6,7 @@
 import type { Locale } from "../i18n/locales";
 import { staticVisibilityTime } from "../server/static-visibility";
 import { calendarDayAt } from "./calendar-model";
+import { budgetGameDay, type RecruitmentWindow } from "./budget-gacha-goal";
 import { contentPublished } from "./content-publication";
 import { drawCountOf, useLimitOf } from "./gacha-simulation";
 import { resolveLocalizedText } from "./localized-text";
@@ -52,6 +53,7 @@ export interface BudgetOffer {
   currencyName?: string;
   vipRank?: number;
   playerRank?: number;
+  recruitment?: RecruitmentWindow;
   product: BudgetProduct;
 }
 
@@ -69,11 +71,15 @@ const rows = (value: unknown): Row[] =>
 const name = (value: unknown, locale: Locale) => resolveLocalizedText(value, locale).text;
 const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
-function saleDate(value: unknown): string | undefined {
-  const ms = (Array.isArray(value) ? value : [value]).find(
+function saleTimestamp(value: unknown): number | undefined {
+  return (Array.isArray(value) ? value : [value]).find(
     (stamp): stamp is number => typeof stamp === "number" && stamp > 0,
   );
-  return ms === undefined ? undefined : calendarDayAt(ms, "Asia/Tokyo");
+}
+
+function saleDate(value: unknown, server?: Server): string | undefined {
+  const ms = saleTimestamp(value);
+  return ms === undefined ? undefined : server ? budgetGameDay(server, ms) : calendarDayAt(ms, "Asia/Tokyo");
 }
 
 const range = (row: Row) => ({ availableFrom: saleDate(row.startAt), availableThrough: saleDate(row.endAt) });
@@ -95,7 +101,7 @@ function bandReward(reward: Row) {
   return reward.resourceType === 1 ? bandRewards.get(Number(reward.resourceId)) : undefined;
 }
 
-function poolOffers(pool: Row, locale: Locale): BudgetOffer[] {
+function poolOffers(pool: Row, server: Server, locale: Locale): BudgetOffer[] {
   const poolId = String(pool.id);
   return rows(pool.drawOptions).flatMap((option) => {
     const payment = shopPaymentKind(option);
@@ -121,8 +127,11 @@ function poolOffers(pool: Row, locale: Locale): BudgetOffer[] {
         : undefined;
     const limitPeriod = resetPeriods[Number(option.resetType)] ?? legacyPeriod;
     const first = amount(option.firstPrice);
-    if ((limit > 0 && !limitPeriod) || (option.firstPrice != null && first === null)) return [];
+    if ((limit > 0 && !limitPeriod) || (option.firstPrice != null && option.firstPrice !== -1 && first === null)) return [];
     const id = `gacha:${poolId}:${option.id}`;
+    const opens = Math.max(saleTimestamp(pool.startAt) ?? 0, saleTimestamp(option.startAt) ?? 0);
+    const closes = Math.min(saleTimestamp(pool.endAt) ?? Infinity, saleTimestamp(option.endAt) ?? Infinity);
+    const recruitment = opens > 0 && Number.isFinite(closes) && opens <= closes ? { opens, closes } : undefined;
     return [
       {
         id,
@@ -132,6 +141,7 @@ function poolOffers(pool: Row, locale: Locale): BudgetOffer[] {
         kind: "draw",
         poolId,
         currencyName: name(option.currency, locale),
+        recruitment,
         product: {
           id,
           currency,
@@ -140,7 +150,8 @@ function poolOffers(pool: Row, locale: Locale): BudgetOffer[] {
           firstPrice: first && first > 0 ? first : undefined,
           limit,
           limitPeriod,
-          ...range(pool),
+          availableFrom: opens > 0 ? budgetGameDay(server, opens) : undefined,
+          availableThrough: Number.isFinite(closes) ? budgetGameDay(server, closes) : undefined,
         },
       },
     ];
@@ -307,8 +318,8 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
   const pools = poolRows.map((row) => ({
     id: String(row.id),
     title: name(row.title, locale),
-    start: saleDate(row.startAt) ?? "",
-    end: saleDate(row.endAt),
+    start: saleDate(row.startAt, server) ?? "",
+    end: saleDate(row.endAt, server),
     birthday: /birthday|バースデー|生日/iu.test(name(row.title, "ja")),
   }));
   const events = eventRows.flatMap((row) => {
@@ -332,7 +343,7 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     pools,
     funding: shopRows.flatMap((row) => fundingOffer(row, passes, server, locale)),
     products: [
-      ...poolRows.flatMap((row) => poolOffers(row, locale)),
+      ...poolRows.flatMap((row) => poolOffers(row, server, locale)),
       ...shopRows.flatMap((row) => shopOffers(row, server, locale)),
       ...exchangeRows.flatMap((row) => exchangeOffers(row, locale, now)),
     ],

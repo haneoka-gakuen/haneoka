@@ -2288,6 +2288,24 @@
   },
   "tools": {
     "spendingBudget": {
+      "recruitment": {
+        "cost": "目标预算",
+        "window": "商品售卖时间",
+        "first": "首个可负担游戏日",
+        "close": "招募截止余额",
+        "owned": "目标已持有",
+        "noDay": "售卖期内未凑齐",
+        "unavailable": "该商品已无法购买",
+        "exact": "刚好够",
+        "left": "剩余",
+        "short": "还缺",
+        "claimBefore": "截止当天须在关池前领取或到账",
+        "beforeClaim": "未到账时",
+        "exchange": "招募积分兑换截止",
+        "opening": "起始余额月份",
+        "manualIncome": "含同服手填预估",
+        "pendingSpending": "含待定开支"
+      },
       "income": {
         "title": "月收入",
         "server": "区服",

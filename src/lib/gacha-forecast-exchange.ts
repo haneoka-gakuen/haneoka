@@ -5,7 +5,7 @@
 // Effects/Dependencies: Assumes a fresh point balance and unused stock.
 import type { GachaTargetProgress } from "@haneoka/game-data-exporter/gacha-history-points";
 
-export type ForecastExchanges = Record<string, { cost: number; limit: number }[]>;
+export type ForecastExchanges = Record<string, { cost: number; limit: number; through?: number }[]>;
 
 function commonExchangeWindow(pool: Record<string, unknown>, targets: GachaTargetProgress[]) {
   const ends: unknown[] = Array.isArray(pool.endAt) ? pool.endAt : [];
@@ -45,12 +45,14 @@ export function projectForecastExchanges(
   );
   const offers = targets.filter(({ reward }) => featured.has(`${reward.resourceType}:${reward.resourceId}`));
   if (offers.length && !commonExchangeWindow(pool, offers)) return undefined;
+  const index = (Array.isArray(pool.endAt) ? pool.endAt : []).findIndex((stamp) => typeof stamp === "number" && stamp > 0);
   for (const target of offers) {
     const { resourceType, resourceId, count } = target.reward;
     if (resourceType !== 2 && resourceType !== 3) continue;
     if (count !== 1 || target.pointCost === null || target.resetType !== 1) return undefined;
     const key = `${resourceType === 2 ? "member" : "support"}:${resourceId}`;
-    (result[key] ??= []).push({ cost: target.pointCost, limit: target.limitCount });
+    const end = Math.min(target.exchangeEndAt?.[index] || Infinity, target.endAt?.[index] || Infinity);
+    (result[key] ??= []).push({ cost: target.pointCost, limit: target.limitCount, through: Number.isFinite(end) ? end : undefined });
   }
   for (const stock of Object.values(result)) stock.sort((a, b) => a.cost - b.cost);
   return result;
