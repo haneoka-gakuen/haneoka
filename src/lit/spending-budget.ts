@@ -21,6 +21,7 @@ import {
 import type { BudgetCatalog, BudgetOffer } from "../lib/spending-budget-catalog";
 import { accordion } from "./ui/accordion";
 import { segmented } from "./ui/controls";
+import "./budget-balance";
 import "../styles/spending-budget.css";
 
 const kinds: BudgetKind[] = ["dailyDraw", "materials", "shards", "event", "birthday"];
@@ -708,6 +709,14 @@ class SpendingBudget extends LitElement {
               `
         }
           </section>
+          <budget-balance
+            .server=${this.server}
+            .locale=${this.locale}
+            .month=${this.month}
+            .entries=${entries}
+            .planNames=${new Map(plans.map((plan) => [plan.id,
+              plan.offer && plan.offer.title !== plan.title ? `${plan.title} · ${plan.offer.title}` : plan.title]))}
+          ></budget-balance>
           ${this.planList()}
           <section class="surface stack">
             <h2 class="detail-section-title">${this.t("ledger")}</h2>
