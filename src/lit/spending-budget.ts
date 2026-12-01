@@ -1043,9 +1043,9 @@ class SpendingBudget extends LitElement {
               `
         }
             <div class="cluster">
-              <a class="button button--text" href="#budget-income" @click=${this.reopenFragment}>${this.t("income.title")}</a>
-              <a class="button button--text" href="#budget-top-ups" @click=${this.reopenFragment}>${this.t("funding.title")}</a>
-              <a class="button button--text" href="#budget-editor" @click=${this.reopenFragment}>${this.t("add")}</a>
+              <a class="button button--text" href="#budget-income" data-astro-reload @click=${this.reopenFragment}>${this.t("income.title")}</a>
+              <a class="button button--text" href="#budget-top-ups" data-astro-reload @click=${this.reopenFragment}>${this.t("funding.title")}</a>
+              <a class="button button--text" href="#budget-editor" data-astro-reload @click=${this.reopenFragment}>${this.t("add")}</a>
             </div>
           </section>
           ${this.importGoal()}
