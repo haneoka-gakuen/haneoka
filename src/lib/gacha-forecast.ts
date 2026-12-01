@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: One pool, one repeated product, desired/owned card counts and remaining exchange prices.
+// Input: Pool and release identity, repeated product, desired/owned card counts and remaining exchange prices.
 // Output: Unconditional mean and first 95% stopping point at product boundaries, in draws and product currency.
 // Pos: [Map](L2-2.md); recruitment target forecasts.
 // Effects/Dependencies: Pure calculation over the simulator's ordinary and guaranteed lot tables.
@@ -8,6 +8,33 @@ import { drawCountOf, gachaDrawTables, gachaUsePrice, useLimitOf } from "./gacha
 
 type Row = Record<string, unknown>;
 type DrawTables = ReturnType<typeof gachaDrawTables>;
+
+export interface ForecastSource {
+  server: string;
+  release?: string;
+}
+
+// On this Intl release the two groups give birthday picks for singles/tens.
+// Their event shops sell stickers and upgrade materials. Member copies use separate gacha points.
+const birthdayPickPools = new Map<string, { target: string; groups: number[] }>([
+  ["11", { target: "member:64", groups: [1, 2, 1, 2] }],
+  ["15", { target: "member:71", groups: [3, 4, 3, 4] }],
+  ["22", { target: "member:75", groups: [7, 8, 7, 8] }],
+  ["25", { target: "member:82", groups: [9, 10, 9, 10] }],
+]);
+
+function supportsBonuses(item: Row, targets: readonly ForecastTarget[], source?: ForecastSource) {
+  const groups = item.bonuses;
+  if (groups === undefined || (Array.isArray(groups) && !groups.length)) return true;
+  if (!Array.isArray(groups) || source?.server !== "intl" || source.release !== "r-4d2c0092692b9c499e95") return false;
+  const pool = birthdayPickPools.get(String(item.id));
+  return (
+    pool !== undefined &&
+    groups.length === pool.groups.length &&
+    pool.groups.every((group, index) => group === groups[index]) &&
+    targets.every((target) => target.key === pool.target)
+  );
+}
 
 export interface ForecastTarget {
   key: string;
@@ -133,7 +160,12 @@ function productLaw(tables: DrawTables, space: CountSpace, targets: ForecastTarg
 }
 
 /** Save points and exchange only when all remaining copies can be bought at once. */
-export function forecastGacha(item: Row, option: Row, targets: readonly ForecastTarget[]): ForecastResult {
+export function forecastGacha(
+  item: Row,
+  option: Row,
+  targets: readonly ForecastTarget[],
+  source?: ForecastSource,
+): ForecastResult {
   const size = drawCountOf(option);
   function result(
     status: ForecastResult["status"],
@@ -172,7 +204,7 @@ export function forecastGacha(item: Row, option: Row, targets: readonly Forecast
     !tables.ordinary.length ||
     option.guaranteedNew ||
     Number(item.pickUpSelectCount) > 0 ||
-    (Array.isArray(item.bonuses) && item.bonuses.length > 0) ||
+    !supportsBonuses(item, targets, source) ||
     (Array.isArray(item.ceilings) && item.ceilings.length > 0) ||
     (Number(option.guaranteedCount) > 0 &&
       (!tables.guarantee || !tables.ensured.length || !["slot", "redraw"].includes(String(item.guaranteeRule))))
