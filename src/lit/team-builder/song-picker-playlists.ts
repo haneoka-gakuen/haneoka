@@ -2,7 +2,7 @@
 // Input: Current catalogue, signed-in Box owner, and existing playlist summaries and tracks.
 // Output: Playlist source selector and membership of Our Notes songs in the chosen playlist.
 // Pos: [Map](../L2-2.md); song sources for the shared team-builder chart picker.
-// Effects/Dependencies: Reads the playlist library and community API on demand during one picker session.
+// Effects/Dependencies: Loads song aliases and playlist groups in parallel and refreshes matching as each becomes available.
 import { html, nothing } from "lit";
 import { clientText } from "../../i18n/client";
 import { separator } from "../../lib/natural-text";
@@ -54,7 +54,12 @@ function loadGroup(host: TeamBuilder, state: Sources, group: Group) {
     let lists: Playlist[] = [];
     if (group === "official") {
       const [library, games] = await Promise.all([
-        api.loadSongLibrary(state.server),
+        api.loadSongLibrary(state.server).then(result => {
+          state.library = result;
+          state.keys = new WeakMap();
+          if (current(host) === state) host.requestUpdate();
+          return result;
+        }),
         fetch("/api/v1/garupa/playlists", { headers: { accept: "application/json" } })
           .then(async response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -62,8 +67,6 @@ function loadGroup(host: TeamBuilder, state: Sources, group: Group) {
             return data.playlists;
           }).catch(() => null),
       ]);
-      state.library = library;
-      state.keys = new WeakMap();
       lists = api.officialPlaylists(library, games ?? []).filter(list => list.id !== "official:bgm");
       for (const list of lists) state.lists.set(list.id, { group, list });
       if (!games || library.partial.length) throw new Error("Playlist catalogue incomplete");
