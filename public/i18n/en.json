@@ -1892,6 +1892,7 @@
     },
     "share": {
       "exportVideo": "Export entrance video",
+      "exportStoryVideo": "Export story video",
       "cancelVideo": "Cancel recording",
       "videoFailed": "The video could not be exported",
       "selectLine": "Select dialogue line",

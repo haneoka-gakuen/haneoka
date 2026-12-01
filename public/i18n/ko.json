@@ -1892,6 +1892,7 @@
     },
     "share": {
       "exportVideo": "등장 영상 저장",
+      "exportStoryVideo": "스토리 영상 저장",
       "cancelVideo": "녹화 취소",
       "videoFailed": "영상을 저장할 수 없습니다",
       "selectLine": "대사 선택",

@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 故事资料、媒体地址、舞台选项与本地画面偏好。
-// Output: 共用 Our Notes 舞台、供应方故事运镜、Vega 播放、控制及生命周期适配。
+// Output: 共用 Our Notes 舞台、供应方故事运镜、Vega 播放及整段带字幕有声视频下载。
 // Pos: [Map](L2-2.md)；故事工作区与外部故事引擎的浏览器桥。
 // Effects/Dependencies: 按需加载引擎／资源，创建渲染与媒体状态，清理依赖 dispose／舞台生命周期。
 import { BESTDORI_CATALOG_VERSION } from "@haneoka/bestdori/resources";
@@ -9,6 +9,8 @@ import { ref } from "lit/directives/ref.js";
 import { resolveStoryRuntimeAssets, storySourceUrl } from "../../lib/story-assets";
 import { contentRequestUrl } from "../../lib/content-request";
 import { resolveLocalizedText } from "../../lib/localized-text";
+import { downloadBlob } from "../../lib/canvas-capture";
+import { snackbar } from "../../lib/snackbar";
 import { beginLoading, prepareMaterialProgress, type LoadingMetrics } from "../../lib/loading-progress";
 import { clientText } from "../../i18n/client";
 import { story as jaRelationships } from "../../../public/i18n/ja.json";
@@ -145,6 +147,7 @@ export class VegaStoryStage extends LitElement {
     transportCollapsed: { state: true },
     started: { state: true },
     completed: { state: true },
+    videoExport: { state: true },
   };
   declare story: RecordValue;
   declare initialCommand?: number;
@@ -166,6 +169,7 @@ export class VegaStoryStage extends LitElement {
   declare transportCollapsed: boolean;
   declare started: boolean;
   declare completed: boolean;
+  declare private videoExport?: AbortController;
   private loadedKey = "";
   private appliedLocale = "";
   offlineProgress?: { ordinal: number; save(ordinal: number): void };
@@ -528,7 +532,7 @@ export class VegaStoryStage extends LitElement {
       const completion = () => {
         if (!active() || this.completionEmitted || !player.player.state.finished) return;
         this.completionEmitted = true;
-        if (this.continuousPlay)
+        if (this.continuousPlay && !this.videoExport)
           this.dispatchEvent(
             new CustomEvent("haneoka-story-finished", {
               bubbles: true,
@@ -763,13 +767,13 @@ export class VegaStoryStage extends LitElement {
       const screen = shell?.currentScreen ?? shell?.snapshot().screen ?? "game";
       const timeline = handle.player.currentSeekProgress();
       const visible = this.phase === "ready" && screen === "game" && !state.loading && state.ready;
-      this.transportVisibility.setPlaying(Boolean(state.playing && !state.paused));
+      this.transportVisibility.setPlaying(Boolean(!this.videoExport && state.playing && !state.paused));
       if (visible !== this.transportVisible) this.transportVisible = visible;
       if (state.autoPlay !== this.autoMode) this.autoMode = state.autoPlay;
       if (Boolean(state.finished) !== this.completed) this.completed = Boolean(state.finished);
       if (timeline.maximum !== this.maximum) this.maximum = timeline.maximum;
       if (!this.scrubbing && timeline.ordinal !== this.ordinal) this.ordinal = timeline.ordinal;
-      if (visible && this.started && !this.scrubbing && this.offlineProgress && timeline.ordinal !== savedOrdinal) {
+      if (visible && this.started && !this.videoExport && !this.scrubbing && this.offlineProgress && timeline.ordinal !== savedOrdinal) {
         this.offlineProgress.save(timeline.ordinal);
         savedOrdinal = timeline.ordinal;
       }
@@ -779,9 +783,57 @@ export class VegaStoryStage extends LitElement {
   }
 
   private startPlayback = () => {
-    if (!this.handle || this.phase !== "ready") return;
+    if (!this.handle || this.phase !== "ready" || this.videoExport) return;
     this.started = true;
     this.handle.shell?.resume();
+  };
+
+  private exportVideo = async () => {
+    if (this.videoExport) {
+      this.videoExport.abort();
+      return;
+    }
+    const handle = this.handle;
+    if (!handle || this.phase !== "ready" || this.scrubbing) return;
+    const player = handle.player;
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.videoExport = controller;
+    let recording: import("@haneoka/vega/preview").FixedStageRecording | undefined;
+    const cancel = () => recording?.cancel();
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      const { FixedStageRecording } = await import("@haneoka/vega/preview");
+      signal.throwIfAborted();
+      player.pause();
+      player.narrativeStore.reset({ preserveSettings: true, preserveUnlocks: true });
+      await player.replayFromStartTo(0);
+      signal.throwIfAborted();
+      if (typeof player.story.vegaEntryKey === "string") player.navigateToKey(player.story.vegaEntryKey);
+      recording = await FixedStageRecording.start(
+        player,
+        { width: 1280, height: 720, fps: 24, container: "webm", burnSubtitles: true },
+        () => {},
+      );
+      signal.throwIfAborted();
+      this.started = true;
+      player.resume();
+      await recording.play();
+      signal.throwIfAborted();
+      this.completionEmitted = true;
+      const video = await recording.stop();
+      signal.throwIfAborted();
+      await downloadBlob(video, `${this.story.storyId}.webm`);
+    } catch (error) {
+      if (!signal.aborted) {
+        console.error("[vega-story] video export failed", error);
+        snackbar(uiText(this.locale, "story.share.videoFailed"), { error: true });
+      }
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      await recording?.dispose();
+      if (this.videoExport === controller) this.videoExport = undefined;
+    }
   };
 
   private toggleAutoMode() {
@@ -934,6 +986,8 @@ export class VegaStoryStage extends LitElement {
   }
 
   private async disposePlayer() {
+    this.videoExport?.abort();
+    this.videoExport = undefined;
     this.transportSeekRevision++;
     this.scrubbing = false;
     this.resumeAfterScrub = false;
@@ -1017,6 +1071,7 @@ export class VegaStoryStage extends LitElement {
         }
         <div
           class="vega-story-runtime__mount"
+          ?inert=${Boolean(this.videoExport)}
           aria-busy=${this.phase === "loading" || this.phase === "booting" ? "true" : "false"}
           @click=${(event: MouseEvent) => {
             if (
@@ -1027,7 +1082,7 @@ export class VegaStoryStage extends LitElement {
           }}
         ></div>
         ${
-          this.phase === "ready" && !this.started
+          this.phase === "ready" && !this.started && !this.videoExport
             ? html`
                 <div class="vega-story-runtime__start">
                   <button class="button button--tonal" type="button" @click=${this.startPlayback}>
@@ -1060,13 +1115,18 @@ export class VegaStoryStage extends LitElement {
     if (this.phase !== "ready") return nothing;
     return renderStoryTransport({
       visible: this.transportVisible,
-      collapsed: this.transportCollapsed,
+      collapsed: this.transportCollapsed && !this.videoExport,
       started: this.started,
       completed: this.completed,
       auto: this.autoMode,
       fullscreen: this.fullscreenActive,
       ordinal: this.ordinal,
       maximum: Math.max(0, this.maximum),
+      video: {
+        recording: Boolean(this.videoExport),
+        label: uiText(this.locale, this.videoExport ? "story.share.cancelVideo" : "story.share.exportStoryVideo"),
+        onClick: this.exportVideo,
+      },
       labels: {
         controls: uiText(this.locale, "media.audio.morePlaybackControls"),
         play: uiText(this.locale, "common.actions.play"),
