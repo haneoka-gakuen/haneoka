@@ -170,6 +170,7 @@ const sections: NavSection[] = [
       { route: "/catalog/band-rating", icon: "monitoring", label: "catalog.progression.bandRating" },
       { route: "/catalog/high-score-rating", icon: "leaderboard", label: "catalog.progression.highScoreRating" },
       { route: "/catalog/shop", icon: "storefront", label: "navigation.shop" },
+      { route: "/catalog/shop?compare=1", icon: "leaderboard", label: "catalog.shop.compareTitle" },
       { route: "/catalog/exchange", icon: "swap_horiz", label: "navigation.exchange" },
       { route: "/catalog/stamps", icon: "emoji_emotions", label: "navigation.stamps" },
       { route: "/catalog/stickers", icon: "style", label: "navigation.stickers" },
