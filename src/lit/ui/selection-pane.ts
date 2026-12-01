@@ -41,6 +41,7 @@ export function selectionPane(options: {
   selectedValues?: ReadonlySet<string>;
   select: (value: string) => void;
   countLabel: string;
+  countActions?: unknown;
   emptyLabel: string;
   /** Optional source paging for other tools. Team pickers pass the full domain. */
   moreLabel?: string;
@@ -172,7 +173,10 @@ export function selectionPane(options: {
           @input=${(event: Event) => options.search((event.currentTarget as HTMLInputElement).value)}
         ></md-outlined-text-field>
         ${options.quickFilters ?? nothing}
-        <p role="status" class="team-builder__hint">${options.countLabel}</p>
+        ${options.countActions ? html`<div class="row row--wrap selection-pane__results-heading">
+          <p role="status" class="team-builder__hint">${options.countLabel}</p>
+          ${options.countActions}
+        </div>` : html`<p role="status" class="team-builder__hint">${options.countLabel}</p>`}
         ${options.status ?? nothing}
         ${
           options.groups && options.renderGroup

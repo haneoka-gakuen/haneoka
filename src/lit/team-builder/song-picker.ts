@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Scene-specific chart choices, catalogue and browse preferences.
-// Output: Grid chart selection by song library and difficulty, optional lower difficulties, recommendations and explicit apply/cancel.
+// Output: Chart selection by song library and difficulty, with compact song rows or cover tiles and explicit apply/cancel.
 // Pos: [Map](../L2-2.md); shared team workspace chart chooser.
 // Effects/Dependencies: Lit modal, Box-persisted difficulty selection and lazy reads of release-pinned metadata and rates.
 import { normalizeSearchText } from "../../lib/search-text";
@@ -20,6 +20,8 @@ import { songPickerAppliedFilters, songPickerDifficultyFilters, songPickerFilter
 import { actionMenu } from "../ui/action-menu";
 import { asyncRegion } from "../ui/async-region";
 import { icon, iconFilled } from "../ui/icon";
+import { iconButton } from "../ui/controls";
+import { COMPACT, matches } from "../ui/media";
 import { chartDuration } from "./result-metric";
 import { snackbar } from "../../lib/snackbar";
 import { selectionPane } from "../ui/selection-pane";
@@ -126,6 +128,7 @@ export function includeDifficultySelect(host: TeamBuilder, through: number | nul
 export function renderSongPicker(host: TeamBuilder): TemplateResult {
   let state = host.songPicker!;
   const catalog = host.catalog!;
+  const compact = matches(COMPACT);
   // Under challenge rules a song plays with its challenge attribute.
   const songView = (id: number) => {
     const song = state.songRules ? arenaSongView(catalog.song(id), state.songRules) : catalog.song(id);
@@ -514,6 +517,8 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
       maxSeconds: null,
       query: removeCatalogQueryFacets(state.query, queryContext),
     });
+  const includeControl = state.expandDifficulties
+    ? includeDifficultySelect(host, state.includeThrough ?? null, includeThrough => update({ includeThrough })) : nothing;
   return selectionPane({
     id: "tb-song-picker",
     title: state.title ?? host.t("chooseSongs", "Choose songs"),
@@ -524,7 +529,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     search: (query) => update({ query }),
     filterLabel: `${host.t("filters", "Filters")}${applied.length ? `${separator()}${applied.length}` : ""}`,
     filtersOpen: state.filtersOpen,
-    layout: "grid",
+    layout: compact ? "list" : "grid",
     filterCount: applied.length,
     toggleFilters: () => update({ filtersOpen: !state.filtersOpen }),
     filterLayout: "facets",
@@ -545,80 +550,98 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
           selected: difficulties, change: (difficulties) => update({ difficulties }),
           allLabel: state.single ? undefined : host.t("allChartDifficulties", "All difficulties"),
         })}
-        ${state.expandDifficulties ? includeDifficultySelect(host, state.includeThrough ?? null, (includeThrough) => update({ includeThrough })) : nothing}
+        ${!compact ? includeControl : state.expandDifficulties && state.includeThrough != null ? html`
+          <button class="button button--text" type="button" @click=${() => update({ filtersOpen: true })}>
+            ${host.t("includeDifficultiesThrough", "Include difficulties up to")}${separator()}${DIFFICULTIES[state.includeThrough]}
+          </button>` : nothing}
         ${songPickerAppliedFilters({
           items: applied, removeLabel: host.common("common.actions.remove", "Remove"),
           clearLabel: host.t("clearFilters", "Clear filters"), clear: clearFilters,
         })}
-        ${offersRecommendations ? html`
-          <div class="row row--wrap" aria-busy=${String(!!state.recommendationRequest)}>
-            <button class="button button--tonal" type="button"
-              ?disabled=${!recommendation && (incomplete || !visible.length || !!state.recommendationRequest)}
-              @click=${() => recommendation ? update({ view: showingRecommendations ? "all" : "recommended" }) : void recommend()}>
-              ${showingRecommendations ? host.t("browseCharts", "Browse charts")
-                : recommendation ? host.t("recommendedCharts", "Recommended charts")
-                : state.recommendationRequest ? host.t("chartRecommendationLoading", "Finding charts…")
-                : host.t("recommendChartCount", "Recommend {count} charts", {
-                    count: host.searchSettings.goal === "gekiso" ? GEKISO_RECOMMENDATIONS : DEFAULT_RECOMMENDATIONS,
-                  })}
-            </button>
-            ${showingRecommendations && recommendation.coverage ? html`
-              <span class="supporting-text tabular" role="status">${host.t(
-                "chartRecommendationCoverage", "Screened {screened} / Scored {scored} of {candidates} / Verified {verified}", recommendation.coverage,
-              )}</span>` : nothing}
-            ${showingRecommendations && recommendation.charts.length > recommendation.count ? html`
-              <button class="button button--text" type="button" @click=${expandRecommendation}>
-                ${host.t("expandChartRecommendations", "Expand to {count}", { count: recommendation.charts.length })}
-              </button>
-            ` : nothing}
-            ${showingRecommendations && !recommendation.adopted ? html`
-              <button class="button button--text" type="button" @click=${adoptRecommendation}>
-                ${host.t("applyChartRecommendations", "Replace with recommendations")}
-              </button>
-            ` : nothing}
-          </div>
-        ` : nothing}
       </div>
     `,
-    filters: songPickerFilterGroups({
-      t: (key, fallback) => host.t(key, fallback),
-      common: (key, fallback) => host.common(key, fallback),
-      state: {
-        category: String(state.categories?.[0] ?? ""), band: String(state.bands[0] ?? ""),
-        attribute: String(state.attributes[0] ?? ""), gekisouTypes: state.gekisouTypes,
-        gekisouMatch: state.gekisouMatch ?? "only", minLevel, maxLevel, maxSeconds: state.maxSeconds ?? null,
-      },
-      categories: categoryOptions, bands: [...bandOptions.values()].filter(option => option.label),
-      attributes: (state.songRules ? [1, 2, 3, 4, 5, 99] : [1, 2, 3, 4, 5])
-        .map(id => ({ value: String(id), label: catalog.attributeName(id) })),
-      gekisou: true, duration: true, sort: renderResourceSort(host, "songs"),
-      change: ({ category, band, attribute, gekisouTypes, ...patch }) => update({
-        ...patch,
-        ...(category === undefined ? {} : { categories: category ? [Number(category)] : [] }),
-        ...(band === undefined ? {} : { bands: band ? [band.startsWith("credit:") ? band : Number(band)] : [] }),
-        ...(attribute === undefined ? {} : { attributes: attribute ? [Number(attribute)] : [] }),
-        ...(gekisouTypes === undefined ? {} : { gekisouTypes: [...gekisouTypes] }),
-      }),
-    }),
+    countActions: offersRecommendations ? html`
+      <div class="row row--wrap" aria-busy=${String(!!state.recommendationRequest)}>
+        <button class="button button--tonal" type="button"
+          ?disabled=${!recommendation && (incomplete || !visible.length || !!state.recommendationRequest)}
+          @click=${() => recommendation ? update({ view: showingRecommendations ? "all" : "recommended" }) : void recommend()}>
+          ${showingRecommendations ? host.t("browseCharts", "Browse charts")
+            : recommendation ? host.t("recommendedCharts", "Recommended charts")
+            : state.recommendationRequest ? host.t("chartRecommendationLoading", "Finding charts…")
+            : host.t("recommendChartCount", "Recommend {count} charts", {
+                count: host.searchSettings.goal === "gekiso" ? GEKISO_RECOMMENDATIONS : DEFAULT_RECOMMENDATIONS,
+              })}
+        </button>
+        ${showingRecommendations && recommendation.coverage ? html`
+          <span class="supporting-text tabular" role="status">${host.t(
+            "chartRecommendationCoverage", "Screened {screened} / Scored {scored} of {candidates} / Verified {verified}", recommendation.coverage,
+          )}</span>` : nothing}
+        ${showingRecommendations && recommendation.charts.length > recommendation.count ? html`
+          <button class="button button--text" type="button" @click=${expandRecommendation}>
+            ${host.t("expandChartRecommendations", "Expand to {count}", { count: recommendation.charts.length })}
+          </button>
+        ` : nothing}
+        ${showingRecommendations && !recommendation.adopted ? html`
+          <button class="button button--text" type="button" @click=${adoptRecommendation}>
+            ${host.t("applyChartRecommendations", "Replace with recommendations")}
+          </button>
+        ` : nothing}
+      </div>
+    ` : undefined,
+    filters: html`
+      ${compact && state.expandDifficulties && state.filtersOpen ? html`<div class="chooser-facet">${includeControl}</div>` : nothing}
+      ${songPickerFilterGroups({
+        t: (key, fallback) => host.t(key, fallback),
+        common: (key, fallback) => host.common(key, fallback),
+        state: {
+          category: String(state.categories?.[0] ?? ""), band: String(state.bands[0] ?? ""),
+          attribute: String(state.attributes[0] ?? ""), gekisouTypes: state.gekisouTypes,
+          gekisouMatch: state.gekisouMatch ?? "only", minLevel, maxLevel, maxSeconds: state.maxSeconds ?? null,
+        },
+        categories: categoryOptions, bands: [...bandOptions.values()].filter(option => option.label),
+        attributes: (state.songRules ? [1, 2, 3, 4, 5, 99] : [1, 2, 3, 4, 5])
+          .map(id => ({ value: String(id), label: catalog.attributeName(id) })),
+        gekisou: true, duration: true, sort: renderResourceSort(host, "songs"),
+        change: ({ category, band, attribute, gekisouTypes, ...patch }) => update({
+          ...patch,
+          ...(category === undefined ? {} : { categories: category ? [Number(category)] : [] }),
+          ...(band === undefined ? {} : { bands: band ? [band.startsWith("credit:") ? band : Number(band)] : [] }),
+          ...(attribute === undefined ? {} : { attributes: attribute ? [Number(attribute)] : [] }),
+          ...(gekisouTypes === undefined ? {} : { gekisouTypes: [...gekisouTypes] }),
+        }),
+      })}
+    `,
     kind: "song",
     items: shown.map((song) => {
       const options = catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, state.challengeEventId));
       const attribute = Number(songView(song.songId).musicType);
+      const attributeIcon = catalog.attributeIcon(attribute);
+      const chartMark = options.marks?.find(mark => mark?.at === "end");
       const liked = host.isFavoriteSong(song.songId);
       const favoriteLabel = host.t("favoriteSong", "Favorite {song}", { song: catalog.songTitle(song.songId) });
       return {
         ...options,
+        ...(compact ? {
+          adornment: nothing,
+          serverMark: undefined,
+          subtitle: html`<span class="row tb-picker-chart">
+            ${attributeIcon ? html`<img width="16" height="16" src=${attributeIcon} alt=${catalog.attributeName(attribute)}>` : nothing}
+            ${chartMark?.text}
+            ${options.serverMark?.image ? html`<img width="16" height="16" src=${options.serverMark.image} alt=${options.serverMark.label}>` : nothing}
+          </span>
+          <span class="tb-picker-artist">${options.subtitle}</span>`,
+        } : {}),
         value: chartKey(song),
         label: `${catalog.songTitle(song.songId)} ${catalog.difficultyLabel(song.songId, song.difficulty)}`,
         mediaAction: html`
-          <button type="button" class="icon-button icon-button--tonal icon-button--toggle"
+          <button type="button" class=${compact ? "icon-button" : "icon-button icon-button--tonal icon-button--toggle"}
             data-song-favorite=${song.songId} aria-label=${favoriteLabel} title=${favoriteLabel} aria-pressed=${String(liked)}
             @click=${(event: MouseEvent) => toggleFavorite(song.songId, event.currentTarget as HTMLButtonElement)}>
             ${liked ? iconFilled("favorite", 24) : icon("favorite", 24)}
           </button>
         `,
-        marks: [
-          { at: "start" as const, image: catalog.attributeIcon(attribute), label: catalog.attributeName(attribute) },
+        marks: compact ? [] : [
+          { at: "start" as const, image: attributeIcon, label: catalog.attributeName(attribute) },
           ...(options.marks ?? []).filter(mark => mark?.at !== "start"),
         ],
       };
@@ -702,7 +725,8 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
             </button>
             ${!state.single ? actionMenu({
               id: "tb-selection-actions",
-              label: host.t("selectionActions", "Selection actions"),
+              label: compact ? html`${icon("more_horiz")}<span class="sr-only">${host.t("selectionActions", "Selection actions")}</span>`
+                : host.t("selectionActions", "Selection actions"),
               items: [{
                 label: host.t("replaceSelection", "Use only filtered charts"),
                 disabled: incomplete || playlistPending,
@@ -717,16 +741,16 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
                 run: () => replace([]),
               }],
             }) : nothing}
-            <button class="button button--text" type="button" ?disabled=${!state.undo}
-              @click=${() => {
+            ${iconButton({
+              icon: "undo", label: host.t("undoSelection", "Undo"), disabled: !state.undo,
+              onClick: () => {
                 host.songPicker?.recommendationRequest?.abort();
                 if (state.undo) update({
                   songs: state.undo, undo: undefined, view: "all",
                   recommendation: undefined, recommendationRequest: undefined, recommendationError: undefined,
                 });
-              }}>
-              ${host.t("undoSelection", "Undo")}
-            </button>
+              },
+            })}
           </div>
         </div>
         <button

@@ -5,6 +5,7 @@
 // Effects/Dependencies: Reads the playlist library and community API on demand during one picker session.
 import { html, nothing } from "lit";
 import { clientText } from "../../i18n/client";
+import { separator } from "../../lib/natural-text";
 import type { Playlist, SongLibrary } from "../../lib/playlists/library";
 import type { TeamBuilder } from "../team-builder";
 import { localizedText } from "../shared/catalog";
@@ -146,23 +147,30 @@ export function renderPickerPlaylists(host: TeamBuilder, selectedId: string | nu
   const groups: Group[] = ["mine", "liked", "official"];
   const failed = groups.filter(group => state.failed.has(group));
   const trackError = selectedId && state.failed.has(selectedId);
+  const selectedList = selectedId ? state.lists.get(selectedId)?.list : undefined;
+  const selectedTitle = selectedList && title(host, selectedList);
+  // A nonempty Material display-text floats the field label; the sibling caption ellipsizes to the available width.
   return html`
-    <md-outlined-select label=${state.pending.size ? playlistText(host, "loading", "Loading playlists") : label}
-      aria-label=${label} aria-busy=${String(Boolean(state.pending.size))}
-      data-picker-playlist-select clamp-menu-width .value=${selectedId ?? ""}
-      @change=${(event: Event) => {
-        const id = (event.target as HTMLSelectElement).value || null;
-        select(id);
-        if (id) loadTracks(host, state, id);
-      }}>
-      <md-select-option value="" .selected=${!selectedId}><div slot="headline">
-        ${selectedId ? playlistText(host, "allSongs", "All songs") : label}
-      </div></md-select-option>
-      ${groups.map(group => [...state.lists.values()].filter(entry => entry.group === group).map(({ list }) =>
-        html`<md-select-option value=${list.id} .selected=${selectedId === list.id}>
-          <div slot="headline">${title(host, list)}</div><div slot="supporting-text">${playlistText(host, group, groupLabels[group])}</div>
-        </md-select-option>`))}
-    </md-outlined-select>
+    <div class="selection-pane__playlist-field">
+      <md-outlined-select label=${state.pending.size ? playlistText(host, "loading", "Loading playlists") : label}
+        aria-label=${selectedTitle ? `${label}${separator()}${selectedTitle}` : label}
+        title=${selectedTitle || nothing} aria-busy=${String(Boolean(state.pending.size))}
+        data-picker-playlist-select clamp-menu-width .value=${selectedId ?? ""}
+        @change=${(event: Event) => {
+          const id = (event.target as HTMLSelectElement).value || null;
+          select(id);
+          if (id) loadTracks(host, state, id);
+        }}>
+        <md-select-option value="" .selected=${!selectedId}><div slot="headline">
+          ${selectedId ? playlistText(host, "allSongs", "All songs") : label}
+        </div></md-select-option>
+        ${groups.map(group => [...state.lists.values()].filter(entry => entry.group === group).map(({ list }) =>
+          html`<md-select-option value=${list.id} display-text="&#160;" .selected=${selectedId === list.id}>
+            <div slot="headline">${title(host, list)}</div><div slot="supporting-text">${playlistText(host, group, groupLabels[group])}</div>
+          </md-select-option>`))}
+      </md-outlined-select>
+      ${selectedTitle ? html`<span class="selection-pane__playlist-value" aria-hidden="true">${selectedTitle}</span>` : nothing}
+    </div>
     ${failed.length || trackError ? html`<button type="button" class="button button--text" @click=${() => {
       for (const group of failed) loadGroup(host, state, group);
       if (trackError && selectedId) loadTracks(host, state, selectedId);

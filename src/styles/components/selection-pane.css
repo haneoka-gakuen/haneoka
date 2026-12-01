@@ -60,10 +60,31 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .selection-pane__sources md-outlined-select {
-    flex: 1 1 16rem;
+  .selection-pane__sources .selection-pane__playlist-field {
+    display: grid;
+    flex: 1 1 10rem;
+    min-width: 0;
     max-width: 100%;
-    overflow-wrap: anywhere;
+  }
+  @media (min-width: 600px) {
+    .selection-pane__sources .selection-pane__playlist-field {
+      max-width: 26rem;
+    }
+  }
+  .selection-pane__sources .selection-pane__playlist-field > * {
+    grid-area: 1 / 1;
+  }
+  .selection-pane__sources .selection-pane__playlist-value {
+    z-index: 1;
+    align-self: center;
+    min-width: 0;
+    margin-inline: var(--md-sys-spacing-4) var(--md-comp-control-height-touch);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+    font: var(--md-sys-typescale-body-large-weight) var(--md-sys-typescale-body-large-size) /
+      var(--md-sys-typescale-body-large-line-height) var(--app-font);
   }
   .selection-pane__choice-with-action {
     display: grid;
