@@ -2246,6 +2246,7 @@
     "teamBuilder": {
       "openPacePlanner": "用此积分规划",
       "onlineRoom": {
+        "searchInOtherTab": "另一个标签页正在为这个房间配队",
         "ssHits": "SS 达标次数",
         "readyToSearch": "已就绪",
         "connected": "已连接",

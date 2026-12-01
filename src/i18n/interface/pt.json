@@ -2161,6 +2161,9 @@
   },
   "tools": {
     "teamBuilder": {
+      "onlineRoom": {
+        "searchInOtherTab": "O cálculo desta sala está em andamento em outra aba."
+      },
       "rewardSearch": "Reward Team Busca",
       "improvementBound": "Até {percent}% melhoria",
       "recommendation": "Recomendação",

@@ -2161,6 +2161,9 @@
   },
   "tools": {
     "teamBuilder": {
+      "onlineRoom": {
+        "searchInOtherTab": "Расчёт для этой комнаты уже идёт в другой вкладке."
+      },
       "rewardSearch": "Отзывы о поиске команды",
       "improvementBound": "До {percent}% улучшение",
       "recommendation": "Рекомендации",

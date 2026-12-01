@@ -2246,6 +2246,7 @@
     "teamBuilder": {
       "openPacePlanner": "이 이벤트 Pt로 계획",
       "onlineRoom": {
+        "searchInOtherTab": "다른 탭에서 이 방의 편성을 계산 중입니다",
         "ssHits": "SS 달성 횟수",
         "readyToSearch": "탐색 준비 완료",
         "connected": "연결됨",

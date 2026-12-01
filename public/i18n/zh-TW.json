@@ -2246,6 +2246,7 @@
     "teamBuilder": {
       "openPacePlanner": "用這個積分規劃",
       "onlineRoom": {
+        "searchInOtherTab": "另一個分頁正在為這個房間配隊",
         "ssHits": "SS 達成次數",
         "readyToSearch": "已就緒",
         "connected": "已連線",

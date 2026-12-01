@@ -2161,6 +2161,9 @@
   },
   "tools": {
     "teamBuilder": {
+      "onlineRoom": {
+        "searchInOtherTab": "Obliczenia dla tego pokoju trwają w innej karcie."
+      },
       "rewardSearch": "Nagroda w wyszukiwarce zespołu",
       "improvementBound": "Do {percent}% poprawa",
       "recommendation": "Zalecenia",

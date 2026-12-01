@@ -2246,6 +2246,7 @@
     "teamBuilder": {
       "openPacePlanner": "Plan with these points",
       "onlineRoom": {
+        "searchInOtherTab": "Another tab is calculating this room.",
         "ssHits": "SS hits",
         "readyToSearch": "Ready to search",
         "connected": "Connected",
