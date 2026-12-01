@@ -615,6 +615,9 @@
     outline: none;
     scroll-margin-top: var(--md-sys-spacing-4);
   }
+  .tb-tool--desktop > .tb-results-column:has(.tb-manual__scores) {
+    overflow-anchor: none;
+  }
   .tb-tool--desktop > .tb-results-column {
     overflow: auto;
     overscroll-behavior: contain;

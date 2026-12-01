@@ -863,7 +863,7 @@ export class TeamBuilder extends LitElement {
         void evaluateManual(this);
       }
     }
-    if (this.task?.kind === "evaluation" && this.activeManualContext && this.activeManualContext !== this.manualContext())
+    if ((this.task?.kind === "evaluation" || this.task?.kind === "opponent-timing") && this.activeManualContext && this.activeManualContext !== this.manualContext())
       this.engine?.cancel();
     if (this.manualSuggestions || this.task?.kind === "suggestion") {
       const context = this.manualSuggestionContext();

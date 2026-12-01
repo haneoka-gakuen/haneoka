@@ -9,6 +9,7 @@ export interface ManualResultSource {
   input: EngineRequest;
   settings: BuildSettings;
   session: string;
+  unsupported?: readonly string[];
   selectedOrder: number;
   onOrderChange?: (index: number) => void;
 }

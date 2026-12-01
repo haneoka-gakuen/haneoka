@@ -1,6 +1,6 @@
 import { fullManualGrowth, validJustWindowInput } from "./workspace-state";
 import { rangeRankControl } from "./gekiso-rank";
-/** Saved teams, a manual formation and its evaluation across songs, with swap suggestions. */
+/** Saved teams, manual formation, per-chart evaluation and opponent-template comparison. */
 import { html, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { cache } from "lit/directives/cache.js";
@@ -12,7 +12,8 @@ import { tileMedia } from "../ui/tile";
 import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
 import { songRulesControl } from "./song-rules";
-import { formation, renderResultDetails, resultSong, saveTeam, teamFormation } from "./results";
+import { formation, manualTimingTools, renderResultDetails, resultSong, saveTeam, teamFormation } from "./results";
+import { renderOpponentComparison } from "./opponent-score";
 import { accordion } from "../ui/accordion";
 import { attachManualResults, clearManualOrders, manualOrderScore, manualResultHit, manualResultRequest, manualResultSettings, snapshotManualResults } from "./manual-results";
 import { resultRequest, resultSettings } from "./score-goal";
@@ -667,6 +668,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                           ], { numeric: true })}</div>
                           ${stale && hit ? formation(host, hit, false) : nothing}
                           ${row && hit ? html`
+                            ${renderOpponentComparison(host, hit, stale, manualTimingTools(host, hit))}
                             <div class="cluster">
                               <button class="button button--tonal" type="button" ?disabled=${host.running || stale}
                                 @click=${() => host.teamGrowth.openManual(row)}>${host.t("tg.title", "Team growth comparison")}</button>

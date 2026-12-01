@@ -1,9 +1,10 @@
 // L3 — GEB
 // Input: 冻结的自动／手动配队请求、结果、设置、已存编队槽位与目录。
-// Output: 排名卡片、按玩法选择的队伍操作、共用编队、评分及区间目标详情、卡面技能顺序和按谱面时间合并的技能／COMBO 凹分操作、逐步收益及贡献成员。
+// Output: 排名卡片、共用编队和评分详情、技能顺序、逐键凹分方案及其与手动实绩的分差。
 // Pos: [Map](../L2-2.md)；配队结果视图与网页／API 图片共同的展示逻辑。
 // Effects/Dependencies: 按冻结请求隔离时间线与展开时计算的联合教程；谱面片段按操作懒加载；导出沿用原结果。结果卡面在当前页打开卡牌编辑器。
 import { evaluateResult, rankRisk } from "./result-analysis";
+import { actualTimingGap } from "./opponent-score";
 import { cardScopeLabel } from "./card-input-controls";
 import { sectionResults } from "./section-results";
 import { justWindowResults } from "./just-window-results";
@@ -21,7 +22,7 @@ import { cardIdOf, engineInputs } from "../../lib/team-builder/sync/box-view";
 import { neededUpgrades } from "../../lib/team-builder/assumed-growth";
 import { downloadBlob } from "../../lib/canvas-capture";
 import { accordion } from "../ui/accordion";
-import { collectionList } from "../ui/collection-view";
+import { collectionList, collectionTable } from "../ui/collection-view";
 import { skillTimeline } from "../shared/skill-timeline";
 import { ORDERS } from "../../lib/team-builder/engine/order-equivalence";
 import { icon } from "../ui/icon";
@@ -48,7 +49,6 @@ import { isPublicReleaseServer } from "../../lib/temporary-public-routing";
 import "../runtime/timing-chart-preview";
 
 import { separator } from "../../lib/natural-text";
-import { collectionTable } from "../ui/collection-view";
 const RANK_NAMES: Record<string, string> = { "1": "E", "2": "D", "3": "C", "4": "B", "5": "A", "6": "S", "7": "SS" };
 export function justWindowValue(host: TeamBuilder, window: NonNullable<EngineHit["justWindow"]>): TemplateResult {
   const before = format(host, window.beforeMs, 2), after = format(host, window.afterMs, 2);
@@ -923,6 +923,53 @@ function timingDetails(host: TeamBuilder, hit: EngineHit, order: number, timing:
   </section>`;
 }
 
+function hasCumulativeSkill(host: TeamBuilder, hit: EngineHit) {
+  const input = resultInputs(host, hit), master = host.master;
+  return !!master && (input?.goal.kind === "score" || input?.goal.kind === "event") && hit.snaps.some(key => {
+    const snap = input.snaps.find(row => row.key === key);
+    return snap && master.snaps.get(snap.cardId)?.supportSkillIds.some(id => master.supportSkills.get(id)?.some(row => row.type === 2001));
+  });
+}
+
+const comparingTiming = new WeakSet<EngineHit>();
+export function manualTimingTools(host: TeamBuilder, hit: EngineHit) {
+  if (!hit.song || !hasCumulativeSkill(host, hit)) return undefined;
+  return {
+    open(order?: number) {
+      if (order !== undefined) setResultOrder(host, hit, order);
+      comparingTiming.add(hit);
+      host.requestUpdate();
+    },
+    view() {
+      if (!comparingTiming.has(hit)) return nothing;
+      const order = resultOrderIndex(host, hit);
+      const replay = orderTimeline(host, hit, order, true);
+      if (typeof replay !== "object") return html`<span role="status">${replay === "loading"
+        ? host.common("common.states.loading", "Loading") : host.t("timingFailed", "Timing could not be calculated")}</span>`;
+      const timing = replay.timing;
+      const firing = [...replay.windows].sort((a, b) => a.startMs - b.startMs || a.event - b.event).map(row => row.event);
+      const actions = timing?.guideAvailable ? replay.guide?.actions ?? guideActions(timing) : [];
+      return html`<section class="stack" aria-label=${host.t("timingGuide", "Timing guide")}>
+        <strong>${host.t("skillOrder", "Skill order")}</strong>
+        ${orderFaces(host, hit, order, firing)}
+        ${timing?.guideAvailable ? html`<dl class="spec-list spec-list--split spec-list--numeric">
+          <div><dt>${host.t("opponent.replay", "Replayed timing plan")}</dt><dd>${format(host, timing.best)}</dd></div>
+          ${actualTimingGap(host, hit, timing)}
+          <div><dt>${host.t("timingFrameOrigin", "Plan frame origin")}</dt><dd>${format(host, timing.frameOriginMs ?? 0, 2)} ms</dd></div>
+        </dl>
+        ${actions.length ? collectionTable(host.t("timingGuide", "Timing guide"), [
+          host.t("timingInputNote", "Note"), host.t("timingInputAction", "Input"), host.t("timingActualInputTime", "Input time"),
+        ], actions.flatMap(action => action.noteIndices.map((note, i) => [
+          `${host.t("timingNoteNumber", "Note {number}", { number: note + 1 })}${separator()}${chartClock(action.noteTimesMs[i]!)}`,
+          timingInputLabel(host, action.inputTimesMs[i]!, action.noteTimesMs[i]!, action.inputKinds?.[i]),
+          chartClock(action.inputTimesMs[i]!),
+        ]))) : host.t("timingOrderNoGain", "No extra gain in this order")}`
+          : host.t("timingPlanUnavailable", "Early-input plan unavailable")}
+      </section>`;
+    },
+  };
+}
+
 function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
   const score = hit.score;
   if (!hit.song || !score?.orders?.length) return html``;
@@ -944,12 +991,8 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
   const firing = firingOrder.get(key) ?? [0, 1, 2, 3, 4];
   const value = score.orders[current]!;
   const inputs = resultInputs(host, hit);
-  const master = host.master;
   const gekisoTiming = inputs?.goal.kind === "gekiso" || (inputs?.goal.kind === "event" && !!inputs.goal.gekiso);
-  const reserveTiming = gekisoTiming || ((inputs?.goal.kind === "score" || inputs?.goal.kind === "event") && !!master && hit.snaps.some(key => {
-    const snap = inputs.snaps.find(row => row.key === key);
-    return snap && master.snaps.get(snap.cardId)?.supportSkillIds.some(id => master.supportSkills.get(id)?.some(row => row.type === 2001));
-  }));
+  const reserveTiming = gekisoTiming || hasCumulativeSkill(host, hit);
   const timingKey = `${key}|timing`;
   const timingOpen = host.expanded.has(timingKey);
   const timingResult = reserveTiming && timingOpen ? orderTimeline(host, hit, current, true) : undefined;
