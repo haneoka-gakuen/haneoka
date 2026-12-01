@@ -16,6 +16,12 @@
   .gacha-forecast .gacha-forecast__quantities {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .gacha-forecast .spec-list--split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gacha-forecast .button {
+    min-height: var(--md-comp-control-height-touch, 48px);
+  }
   .gacha-forecast md-outlined-select {
     width: 100%;
     min-width: 0;
