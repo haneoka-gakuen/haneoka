@@ -2289,6 +2289,11 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "windowIncome": "開催期間中の獲得予定スター",
+        "balanceBasis": "残高の起点",
+        "monthOpening": "月初残高",
+        "poolOpening": "ガチャ開始時の残高",
+        "poolOpeningTiming": "開始日の収入は入力した受取時刻で計上します。予定した支出は差し引きます。",
         "overnightOpening": "開催後、04:00まで",
         "afterClaim": "受取後",
         "noPulls": "ガチャ不要",
@@ -2310,6 +2315,36 @@
         "pendingSpending": "金額未定の支出あり"
       },
       "income": {
+        "intlReset": "ゲーム日は 04:00 に切替（UTC+9）",
+        "intlDailyMissions": "デイリーミッションを毎日 5 件クリア",
+        "dailyLb": "毎日 LB を 20 消費",
+        "previousClaimed": "受取済みのライン",
+        "estimateTime": "受取時刻（UTC+9、任意）",
+        "plannedClaimAt": "受取予定時刻（UTC+9）",
+        "recurringClaimAt": "デイリー報酬の受取時刻（UTC+9）",
+        "setTime": "受取時刻を設定",
+        "removeTime": "受取時刻を削除",
+        "claimTimeNeeded": "有効な受取時刻を入力",
+        "unlock": "解放",
+        "firstRead": "初読了",
+        "newClaim": "条件を達成し、未受取",
+        "storyDuringEvent": "イベント期間中",
+        "storyAfterEvent": "イベント終了後",
+        "episode": "第 {n} 話",
+        "extraEpisode": "番外編 第 {n} 話",
+        "tier": "到達段階",
+        "intlSources": {
+          "maru-story": "まるくんイベントストーリー",
+          "mygo-kobe-login": "MyGO!!!!! 9th LIVE 記念ログインボーナス",
+          "maru-points": "まるくんイベント累計ポイント",
+          "maru-pass-lv10": "まるくんイベント通常パス",
+          "season-1-pass": "シーズン 1 通常パス",
+          "maintenance-120": "1.2.0 メンテナンス補填",
+          "issues-110": "1.1.0 不具合補填",
+          "light-points": "指先の光イベント累計ポイント",
+          "light-pass-lv10": "指先の光イベント通常パス",
+          "season-2-pass": "シーズン 2 通常パス"
+        },
         "title": "月間収入",
         "server": "サーバー",
         "jp": "日本版",

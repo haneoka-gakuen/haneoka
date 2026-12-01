@@ -10,12 +10,21 @@ import type { Locale } from "../i18n/locales";
 import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
 import { budgetGameDay } from "../lib/budget-gacha-goal";
 import { calendarDayAt } from "../lib/calendar-model";
-import { monthlyIncome, readIncome, type IncomeCategory, type IncomeSettings } from "../lib/budget-income";
+import { monthlyIncome, readIncome, readIntlCampaigns, type IncomeCategory, type IncomeChoice, type IncomeReceipt, type IncomeSettings } from "../lib/budget-income";
 import type { BudgetEntry, BudgetPlan } from "../lib/spending-budget";
 import { accordion } from "./ui/accordion";
 import "../styles/components/table.css";
 import "./budget-income";
 
+type OpeningAmounts = Pick<BalanceSettings, "paid" | "free">;
+
+interface IntlIncomeStorage {
+  months?: Record<string, IncomeSettings | null>;
+  campaigns?: Record<string, IncomeChoice>;
+}
+
+const intlIncomeKey = "haneoka.budget.income.v2.intl";
+const recruitmentOpeningKey = "haneoka.budget.recruitment-opening.v1.intl";
 const initial = (): BalanceSettings => ({ paid: 0, free: 0, order: "freeFirst" });
 const validBalance = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 
@@ -47,6 +56,9 @@ class BudgetBalance extends LitElement {
   declare grants?: readonly BudgetGrant[];
   private opening = initial();
   private appliedIncome: IncomeSettings | null = null;
+  private intlIncome: IntlIncomeStorage = {};
+  private recruitmentOpenings: Record<string, OpeningAmounts> = {};
+  private readonly openingEditors = new Set<string>();
   private dailyOpen = false;
   private storageError = false;
 
@@ -61,7 +73,36 @@ class BudgetBalance extends LitElement {
     return `haneoka.budget.income.v1.${this.server}.${month}`;
   }
   private savedIncome(month: string) {
-    return readIncome(JSON.parse(localStorage.getItem(this.incomeKey(month)) ?? "null"), this.server, month);
+    const months = this.intlIncome.months;
+    const saved = months && Object.hasOwn(months, month)
+      ? months[month]
+      : JSON.parse(localStorage.getItem(this.incomeKey(month)) ?? "null");
+    return readIncome(saved, this.server, month);
+  }
+
+  private loadIntlIncome() {
+    const saved = JSON.parse(localStorage.getItem(intlIncomeKey) ?? "null") as IntlIncomeStorage | null;
+    return { months: saved?.months, campaigns: readIntlCampaigns(saved?.campaigns) };
+  }
+
+  private loadRecruitmentOpenings() {
+    const saved = JSON.parse(localStorage.getItem(recruitmentOpeningKey) ?? "{}") as Record<string, OpeningAmounts>;
+    return Object.fromEntries(Object.entries(saved).filter(([, value]) =>
+      value && validBalance(value.paid) && validBalance(value.free)));
+  }
+
+  private setRecruitmentOpening(id: string, amounts?: OpeningAmounts) {
+    const next = { ...this.recruitmentOpenings };
+    if (amounts) next[id] = amounts;
+    else delete next[id];
+    this.recruitmentOpenings = next;
+    try {
+      localStorage.setItem(recruitmentOpeningKey, JSON.stringify(next));
+      this.storageError = false;
+    } catch {
+      this.storageError = true;
+    }
+    this.requestUpdate();
   }
   private readonly localeReady = () => this.requestUpdate();
   connectedCallback() {
@@ -76,9 +117,15 @@ class BudgetBalance extends LitElement {
     if (!changed.has("month") && !changed.has("server")) return;
     this.opening = initial();
     this.appliedIncome = null;
+    this.intlIncome = {};
+    this.recruitmentOpenings = {};
     this.storageError = false;
     try {
       this.opening = readOpening(localStorage.getItem(this.balanceKey()));
+      if (this.server === "intl") {
+        this.intlIncome = this.loadIntlIncome();
+        this.recruitmentOpenings = this.loadRecruitmentOpenings();
+      }
       this.appliedIncome = this.savedIncome(this.month);
     } catch {
       this.storageError = true;
@@ -87,7 +134,29 @@ class BudgetBalance extends LitElement {
   private applyIncome(settings: IncomeSettings | null) {
     this.appliedIncome = settings;
     try {
-      if (settings) localStorage.setItem(this.incomeKey(), JSON.stringify(settings));
+      if (this.server === "intl") {
+        const latest = this.loadIntlIncome();
+        const campaigns = latest.campaigns;
+        if (settings) {
+          const previous = this.intlIncome.campaigns ?? {};
+          const desired = readIntlCampaigns(settings.campaigns);
+          for (const id of new Set([...Object.keys(previous), ...Object.keys(desired)])) {
+            if (JSON.stringify(previous[id]) === JSON.stringify(desired[id])) continue;
+            if (desired[id]) campaigns[id] = desired[id];
+            else delete campaigns[id];
+          }
+        } else {
+          for (const [id, choice] of Object.entries(campaigns)) {
+            if (budgetGameDay(this.server, choice.at!).slice(0, 7) === this.month) delete campaigns[id];
+          }
+        }
+        this.appliedIncome = settings ? { ...settings, campaigns: {} } : null;
+        this.intlIncome = {
+          months: { ...latest.months, [this.month]: this.appliedIncome },
+          campaigns: readIntlCampaigns(campaigns),
+        };
+        localStorage.setItem(intlIncomeKey, JSON.stringify(this.intlIncome));
+      } else if (settings) localStorage.setItem(this.incomeKey(), JSON.stringify(settings));
       else localStorage.removeItem(this.incomeKey());
       this.storageError = false;
     } catch {
@@ -117,19 +186,27 @@ class BudgetBalance extends LitElement {
     const startMonth = budgetGameDay(this.server, opens).slice(0, 7);
     const endMonth = budgetGameDay(this.server, closes).slice(0, 7);
     const receipts = new Map<string, Record<IncomeCategory, number>>();
+    const rows: IncomeReceipt[] = [];
+    const openingKey = target.id + "/" + opens;
+    const snapshot = this.server === "intl" ? this.recruitmentOpenings[openingKey] : undefined;
     let opening: BalanceSettings;
     try {
       opening = startMonth === this.month ? this.opening : readOpening(localStorage.getItem(this.balanceKey(startMonth)));
       const cursor = new Date(startMonth + "-01T00:00:00Z");
       for (let month = startMonth; month <= endMonth; month = cursor.toISOString().slice(0, 7)) {
         const applied = month === this.month ? this.appliedIncome : this.savedIncome(month);
-        for (const [day, totals] of monthlyIncome(this.server, month, applied).byDate) receipts.set(day, totals);
+        const income = monthlyIncome(this.server, month, applied, this.intlIncome.campaigns);
+        for (const [day, totals] of income.byDate) receipts.set(day, totals);
+        rows.push(...income.rows);
         cursor.setUTCMonth(cursor.getUTCMonth() + 1);
       }
     } catch {
       return html`<span role="status">${clientText(this.locale, "tools.spendingBudget.storageError")}</span>`;
     }
-    const status = recruitmentBalance(this.server, target, this.plans ?? [], opening, receipts, this.grants);
+    const status = recruitmentBalance(
+      this.server, target, this.plans ?? [], { ...opening, ...snapshot }, receipts, this.grants,
+      this.server === "intl" ? { rows, openingAt: snapshot ? opens : undefined } : undefined,
+    );
     const openingDay = budgetGameDay(this.server, opens);
     const opensBeforeReset = openingDay !== calendarDayAt(opens, "Asia/Tokyo");
     const t = (key: string) => clientText(this.locale, `tools.spendingBudget.recruitment.${key}`);
@@ -163,8 +240,51 @@ class BudgetBalance extends LitElement {
           ${status.status === "budget" && target.exchangeThrough && target.exchangeThrough > closes
             ? html`<div><dt>${t("exchange")}<br />UTC+9</dt><dd data-recruitment-exchange><time datetime=${new Date(target.exchangeThrough).toISOString()}>${clock.format(target.exchangeThrough)}</time></dd></div>`
             : nothing}
-          ${status.status === "budget" ? html`<div><dt>${t("opening")}</dt><dd><a href=${`?month=${startMonth}#budget-opening`}>${startMonth}</a></dd></div>` : nothing}
+          ${status.status === "budget" && !snapshot ? html`<div><dt>${t("opening")}</dt><dd><a href=${`?month=${startMonth}#budget-opening`}>${startMonth}</a></dd></div>` : nothing}
+          ${status.status === "budget" && this.server === "intl" ? html`
+            <div><dt>${t("windowIncome")}</dt><dd data-recruitment-income=${status.windowIncome}>${this.num(status.windowIncome)}</dd></div>
+          ` : nothing}
         </dl>
+        ${status.status === "budget" && this.server === "intl" ? accordion({
+          id: `budget-opening-${target.id}`,
+          label: t("balanceBasis"),
+          metadata: t(snapshot ? "poolOpening" : "monthOpening"),
+          expanded: this.openingEditors.has(target.id),
+          headingLevel: 4,
+          onExpandedChange: (open) => {
+            if (open) this.openingEditors.add(target.id);
+            else this.openingEditors.delete(target.id);
+            this.requestUpdate();
+          },
+          content: html`
+            <div class="cluster">
+              <label class="field budget-field">
+                <span>${t("balanceBasis")}</span>
+                <select name="recruitment-opening-basis" @change=${(event: Event) => {
+                  const select = event.currentTarget as HTMLSelectElement;
+                  this.setRecruitmentOpening(openingKey, select.value === "pool" ? { paid: 0, free: 0 } : undefined);
+                }}>
+                  <option value="month" .selected=${live(!snapshot)}>${t("monthOpening")}</option>
+                  <option value="pool" .selected=${live(!!snapshot)}>${t("poolOpening")}</option>
+                </select>
+              </label>
+              ${(["paid", "free"] as const).map((kind) => html`
+                <label class="field budget-field">
+                  <span>${this.t(kind)}</span>
+                  <input type="number" name=${`recruitment-opening-${kind}`} min="0" max=${Number.MAX_SAFE_INTEGER}
+                    step="1" required ?disabled=${!snapshot} .value=${live(String(snapshot?.[kind] ?? 0))}
+                    @change=${(event: Event) => {
+                      const input = event.currentTarget as HTMLInputElement;
+                      if (snapshot && input.reportValidity()) {
+                        this.setRecruitmentOpening(openingKey, { ...snapshot, [kind]: input.valueAsNumber });
+                      }
+                    }} />
+                </label>
+              `)}
+            </div>
+            <span class="md-body-small">${t("poolOpeningTiming")}</span>
+          `,
+        }) : nothing}
         ${status.status === "budget" && (status.manualIncome || status.unresolved)
           ? html`<div class="cluster">
               ${status.manualIncome ? html`<span data-recruitment-manual>${t("manualIncome")}</span>` : nothing}
@@ -197,7 +317,7 @@ class BudgetBalance extends LitElement {
 
   render() {
     if (!this.month) return nothing;
-    const { byDate, hasIncome } = monthlyIncome(this.server, this.month, this.appliedIncome);
+    const { byDate, hasIncome } = monthlyIncome(this.server, this.month, this.appliedIncome, this.intlIncome.campaigns);
     const { days, first } = monthlyBalance(
       this.opening,
       this.entries ?? [],
@@ -266,6 +386,7 @@ class BudgetBalance extends LitElement {
           .server=${this.server}
           .month=${this.month}
           .applied=${this.appliedIncome}
+          .appliedCampaigns=${this.intlIncome.campaigns}
           @budget-income-apply=${(event: CustomEvent<IncomeSettings | null>) => this.applyIncome(event.detail)}
         ></budget-income>
         ${this.recruitment?.map((target) => this.renderRecruitment(target))}

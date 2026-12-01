@@ -81,6 +81,15 @@
     display: block;
     scroll-margin-top: 5rem;
   }
+  spending-budget .budget-claim-time {
+    justify-self: start;
+    max-inline-size: 100%;
+  }
+  spending-budget .budget-claim-time input,
+  spending-budget budget-income form input {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
   spending-budget budget-income time {
     white-space: nowrap;
   }

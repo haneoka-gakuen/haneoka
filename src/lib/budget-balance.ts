@@ -4,7 +4,7 @@
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Pure calculation. Each unmet amount is budgeted on its due date.
 import { spendingLedger, type BudgetEntry, type BudgetPlan } from "./spending-budget";
-import { incomeCategories, type monthlyIncome } from "./budget-income";
+import { incomeCategories, type IncomeReceipt, type monthlyIncome } from "./budget-income";
 import { budgetGameDay, type GoalBasis, type RecruitmentWindow } from "./budget-gacha-goal";
 
 export interface BudgetGrant {
@@ -122,6 +122,13 @@ export interface RecruitmentBudget extends BudgetPlan {
   exchangeThrough?: number;
 }
 
+export interface RecruitmentIncome {
+  rows: readonly IncomeReceipt[];
+  openingAt?: number;
+}
+
+const emptyIncome = () => ({ historical: 0, fixed: 0, announced: 0, estimate: 0 });
+
 export function recruitmentBalance(
   server: string,
   target: RecruitmentBudget,
@@ -129,6 +136,7 @@ export function recruitmentBalance(
   opening: BalanceSettings,
   receipts: Receipts,
   grants: readonly BudgetGrant[] = [],
+  income?: RecruitmentIncome,
 ) {
   const { cost } = target.forecast;
   const from = budgetGameDay(server, target.window.opens);
@@ -137,20 +145,41 @@ export function recruitmentBalance(
   if (cost === 0 && target.forecast.draws === 0) return { status: "owned" as const, openingMonth };
 
   const others = plans.filter((plan) => plan.id !== target.id);
-  const openingDay = openingMonth + "-01";
+  const snapshot = income?.openingAt;
+  const openingDay = snapshot === undefined ? openingMonth + "-01" : from;
   const entries = spendingLedger(others, openingDay, through);
-  const relevant = new Map([...receipts].filter(([day]) => day >= openingDay && day <= through));
-  const availableGrants = grants.filter((grant) => grant.notBefore === undefined || grant.notBefore <= target.window.closes);
+  const relevant = new Map([...receipts]
+    .filter(([day]) => day >= openingDay && day <= through)
+    .map(([day, totals]) => [day, income ? emptyIncome() : totals]));
+  const exact = new Map<string, number>();
+  let windowIncome = 0;
+  for (const { date, at, amount, category } of income?.rows ?? []) {
+    const day = relevant.get(date);
+    if (!day || (at !== undefined && at > target.window.closes) ||
+      (snapshot !== undefined && (at === undefined ? date === openingDay : at <= snapshot))) continue;
+    day[category] += amount;
+    if (at !== undefined) exact.set(date, (exact.get(date) ?? 0) + amount);
+    if (category !== "estimate" && date >= from && (at === undefined || at >= target.window.opens)) {
+      windowIncome += amount;
+    }
+  }
+  const availableGrants = grants.filter(({ date, notBefore }) =>
+    (notBefore === undefined || notBefore <= target.window.closes) &&
+    (snapshot === undefined || date > openingDay || (notBefore !== undefined && notBefore > snapshot)));
   const days = monthlyBalance(opening, entries, relevant, availableGrants).days;
   const close = days.at(-1)!;
-  const hasCloseReceipts = close.income + close.grantPaid + close.grantFree > 0;
-  // Day-only receipts on the last day are usable only if obtained before the sale ends.
-  const beforeClose = hasCloseReceipts
-    ? monthlyBalance(
-        { ...opening, paid: days.at(-2)?.paid ?? opening.paid, free: days.at(-2)?.free ?? opening.free },
-        entries.filter((entry) => entry.date === through),
-        new Map([[through, { historical: 0, fixed: 0, announced: 0, estimate: 0 }]]),
-      ).days[0]!
+  const beforeDayReceipts = (index: number, knownIncome: number) => {
+    const day = days[index]!;
+    const previous = days[index - 1] ?? opening;
+    return monthlyBalance(
+      { ...opening, paid: previous.paid, free: previous.free },
+      entries.filter((entry) => entry.date === day.date),
+      new Map([[day.date, { ...emptyIncome(), fixed: knownIncome }]]),
+    ).days[0]!;
+  };
+  // Day-only receipts are usable at close only if obtained before the sale ends.
+  const beforeClose = close.income + close.grantPaid + close.grantFree > (exact.get(through) ?? 0)
+    ? beforeDayReceipts(days.length - 1, exact.get(through) ?? 0)
     : close;
   const paidOnly = target.product.currency === "paid";
   const margin = (day: BalanceDay) => precision(day.paid + (paidOnly ? 0 : day.free) - cost);
@@ -162,6 +191,11 @@ export function recruitmentBalance(
 
   const eligible = days.filter((day) => day.date >= from && saleAvailable(day.date));
   const first = eligible.find((day) => margin(day) >= 0)?.date;
+  const firstIndex = days.findIndex((day) => day.date === first);
+  const atSaleStart = first === from && income
+    ? income.rows.reduce((sum, row) => sum + (row.date === from && row.at !== undefined &&
+      row.at <= target.window.opens && (snapshot === undefined || row.at > snapshot) ? row.amount : 0), 0)
+    : 0;
   const closeAvailable = eligible.at(-1)?.date === through;
   const beforeReceipts = closeAvailable ? margin(beforeClose) : undefined;
   const atClose = closeAvailable ? margin(close) : undefined;
@@ -171,7 +205,10 @@ export function recruitmentBalance(
     first,
     beforeReceipts,
     atClose,
-    firstRequiresReceipts: first === through && beforeReceipts !== undefined && beforeReceipts < 0,
+    firstRequiresReceipts: income && firstIndex >= 0
+      ? margin(beforeDayReceipts(firstIndex, atSaleStart)) < 0
+      : first === through && beforeReceipts !== undefined && beforeReceipts < 0,
+    windowIncome,
     manualIncome: [...relevant.values()].some((day) => day.estimate > 0),
     unresolved: days.some((day) => day.unresolved > 0),
   };

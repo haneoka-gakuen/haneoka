@@ -8,14 +8,17 @@ import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
 import type { Locale } from "../i18n/locales";
 import {
-  incomeSourceDate,
   initialIncome,
   monthlyIncome,
+  readIntlCampaigns,
   type IncomeAnnouncement,
   type IncomeChoice,
   type IncomeSettings,
 } from "../lib/budget-income";
+import { budgetGameDay } from "../lib/budget-gacha-goal";
 import { accordion } from "./ui/accordion";
+
+const localTime = (at: number) => new Date(at + 9 * 3_600_000).toISOString().slice(0, 19);
 
 class BudgetIncome extends LitElement {
   static properties = {
@@ -23,16 +26,19 @@ class BudgetIncome extends LitElement {
     server: { type: String },
     month: { type: String },
     applied: { attribute: false },
+    appliedCampaigns: { attribute: false },
   };
 
   declare locale: Locale;
   declare server: string;
   declare month: string;
   declare applied: IncomeSettings | null;
+  declare appliedCampaigns?: Record<string, IncomeChoice>;
 
   private draft = initialIncome();
   private open = false;
   private dailyOpen = false;
+  private campaignsOpen = false;
   private readonly localeReady = () => this.requestUpdate();
 
   createRenderRoot() {
@@ -50,7 +56,10 @@ class BudgetIncome extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues) {
-    if (changed.has("server") || changed.has("month")) this.draft = this.applied ?? initialIncome();
+    if (changed.has("server") || changed.has("month") || changed.has("applied") || changed.has("appliedCampaigns")) {
+      this.draft = this.applied ?? initialIncome(this.server);
+      if (this.server === "intl") this.draft = { ...this.draft, campaigns: this.appliedCampaigns ?? {} };
+    }
   }
 
   private t(key: string) {
@@ -90,9 +99,17 @@ class BudgetIncome extends LitElement {
       this.updateDraft({ campaigns: { ...this.draft.campaigns, [rule.id]: { ...choice, ...patch } } });
     };
     const tiers = [0, ...rule.tiers.map((tier) => tier.threshold)];
-    const field = (key: keyof IncomeChoice) => html`
+    const timed = rule.startsAt !== undefined && rule.endsAt !== undefined;
+    const eligible = choice.target > choice.previous;
+    const sourceKey = rule.story ? "maru-points" : rule.id.replace(/^(season-[12]-pass)-lv\d+$/, "$1");
+    const title = !timed ? rule.title : rule.story
+      ? this.t("intlSources.maru-story") + " · " + this.t(rule.story.extra ? "extraEpisode" : "episode")
+        .replace("{n}", this.num(rule.story.episode))
+      : this.t("intlSources." + sourceKey) + (rule.level === undefined ? "" : " · Lv." + this.num(rule.level));
+    const reward = rule.tiers[0]!.amount;
+    const field = (key: "previous" | "target") => html`
       <label class="field budget-field">
-        <span>${this.t(key)}</span>
+        <span>${this.t(timed && key === "previous" ? "previousClaimed" : key)}</span>
         <select name=${`${rule.id}-${key}`}
           @change=${(event: Event) => update({ [key]: Number((event.currentTarget as HTMLSelectElement).value) })}>
           ${tiers.map((tier) => html`
@@ -104,18 +121,71 @@ class BudgetIncome extends LitElement {
     return html`
       <li data-income-campaign=${rule.id}>
         <div class="budget-entry-head">
-          <strong lang="ja">${rule.title}</strong>
-          <span>${this.num(amount)}</span>
+          <strong lang=${timed ? this.locale : "ja"}>${title}</strong>
+          <span>${timed && amount === 0 ? this.num(reward) + (rule.condition === "points" ? " / " + this.t("tier") : "") : this.num(amount)}</span>
         </div>
         <span class="md-body-small">
-          ${rule.startDay} – ${rule.endDay}
-          ${rule.condition === "points" ? html` · ${this.t("pointsDeadline")}` : nothing}
+          ${rule.story
+            ? html`${this.t("unlock")} ${this.num(rule.story.unlockPoints)} pt ·
+              ${this.t("storyDuringEvent")} ${this.num(reward)} · ${this.t("storyAfterEvent")} ${this.num(rule.story.afterAmount)}`
+            : timed ? html`<time datetime=${new Date(rule.startsAt!).toISOString()}>${localTime(rule.startsAt!).replace("T", " ")}</time> –
+              <time datetime=${new Date(rule.endsAt!).toISOString()}>${localTime(rule.endsAt!).replace("T", " ")}</time> · UTC+9`
+            : html`${rule.startDay} – ${rule.endDay}
+              ${rule.condition === "points" ? html` · ${this.t("pointsDeadline")}` : nothing}`}
         </span>
         ${rule.condition === "points"
           ? html`<div class="cluster">${field("previous")}${field("target")}</div>`
-          : this.check(rule.id, this.t(rule.id), choice.target === 1, (checked) => update({ target: Number(checked) }))}
+          : this.check(rule.id, timed ? this.t(rule.story ? "firstRead" : "newClaim") : this.t(rule.id),
+            choice.target === 1, (checked) => update({ target: Number(checked), ...(checked ? {} : { at: undefined }) }))}
+        ${timed ? html`
+          <label class="field budget-field budget-claim-time">
+            <span>${this.t("plannedClaimAt")}</span>
+            <input type="datetime-local" name=${rule.id + "-at"} step="1" min=${localTime(rule.startsAt!)}
+              max=${localTime(rule.endsAt!)} required ?disabled=${!eligible}
+              .value=${live(choice.at === undefined ? "" : localTime(choice.at))}
+              @change=${(event: Event) => {
+                const input = event.currentTarget as HTMLInputElement;
+                update({ at: input.validity.valid ? Date.parse(input.value + "+09:00") : undefined });
+              }} />
+          </label>` : nothing}
         <div>${this.source(rule.source)}</div>
       </li>
+    `;
+  }
+
+  private recurringTimes(dates: string[]) {
+    const nextMonth = new Date(Date.parse(dates.at(-1)!) + 86_400_000).toISOString().slice(0, 10);
+    return html`
+      <form class="cluster" @submit=${(event: SubmitEvent) => {
+        event.preventDefault();
+        const input = (event.currentTarget as HTMLFormElement).elements.namedItem("recurring-at") as HTMLInputElement;
+        const at = Date.parse(input.value + "+09:00");
+        const day = budgetGameDay(this.server, at);
+        this.updateDraft({ dailyClaimTimes: { ...this.draft.dailyClaimTimes, [day]: at } });
+        input.value = "";
+      }}>
+        <label class="field budget-field">
+          <span>${this.t("recurringClaimAt")}</span>
+          <input type="datetime-local" name="recurring-at" step="1" required
+            min=${dates[0] + "T04:00"} max=${nextMonth + "T03:59:59"} />
+        </label>
+        <button type="submit" class="button button--tonal">${this.t("setTime")}</button>
+      </form>
+      <ul class="budget-entries" ?hidden=${!Object.keys(this.draft.dailyClaimTimes).length}>
+        ${Object.entries(this.draft.dailyClaimTimes).sort(([a], [b]) => a.localeCompare(b)).map(([day, at]) => html`
+          <li data-recurring-day=${day}>
+            <div class="budget-entry-head">
+              <span>${day} · <time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time></span>
+              <button type="button" class="button button--text" aria-label=${this.t("removeTime") + " " + day}
+                @click=${() => {
+                  const next = { ...this.draft.dailyClaimTimes };
+                  delete next[day];
+                  this.updateDraft({ dailyClaimTimes: next });
+                }}>${this.t("removeTime")}</button>
+            </div>
+          </li>
+        `)}
+      </ul>
     `;
   }
 
@@ -127,11 +197,17 @@ class BudgetIncome extends LitElement {
         const values = new FormData(form);
         const date = String(values.get("date"));
         const amount = Number(values.get("stars"));
+        const time = values.get("estimate-time");
+        const instant = time ? Date.parse(date + "T" + time + "+09:00") : undefined;
+        const at = instant !== undefined && budgetGameDay(this.server, instant) < date ? instant + 86_400_000 : instant;
         this.updateDraft({
-          estimates: [...this.draft.estimates.filter((entry) => entry.date !== date), { date, amount }]
+          estimates: [...this.draft.estimates.filter((entry) => entry.date !== date),
+            { date, amount, ...(at === undefined ? {} : { at }) }]
             .sort((a, b) => a.date.localeCompare(b.date)),
         });
         (form.elements.namedItem("stars") as HTMLInputElement).value = "";
+        const timeField = form.elements.namedItem("estimate-time") as HTMLInputElement | null;
+        if (timeField) timeField.value = "";
       }}>
         <label class="field budget-field">
           <span>${this.t("gameDay")}</span>
@@ -142,14 +218,20 @@ class BudgetIncome extends LitElement {
           <span>${this.t("freeStars")}</span>
           <input type="number" name="stars" required min="1" max="1000000000" step="1" />
         </label>
+        ${this.server === "intl" ? html`
+          <label class="field budget-field">
+            <span>${this.t("estimateTime")}</span>
+            <input type="time" name="estimate-time" step="1" />
+          </label>` : nothing}
         <button type="submit" class="button button--tonal">${this.t("setEstimate")}</button>
       </form>
       ${this.draft.estimates.length ? html`
         <ul class="budget-entries">
-          ${this.draft.estimates.map(({ date, amount }) => html`
+          ${this.draft.estimates.map(({ date, amount, at }) => html`
             <li data-estimate-date=${date}>
               <div class="budget-entry-head">
-                <span>${date} · ${this.num(amount)}</span>
+                <span>${date} · ${this.num(amount)}${at === undefined ? nothing : html`
+                  · <time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time>`}</span>
                 <button type="button" class="button button--text"
                   aria-label=${`${this.t("remove")} ${date}`}
                   @click=${() => this.updateDraft({ estimates: this.draft.estimates.filter((entry) => entry.date !== date) })}>
@@ -165,16 +247,27 @@ class BudgetIncome extends LitElement {
 
   render() {
     if (!this.month) return nothing;
-    const income = monthlyIncome(this.server, this.month, this.draft);
-    const { historical, recurring, announcements, byDate, bySource, totals } = income;
+    const intl = this.server === "intl";
+    const campaigns = intl ? readIntlCampaigns(this.draft.campaigns) : undefined;
+    const income = monthlyIncome(this.server, this.month, this.draft, campaigns);
+    const { historical, recurring, announcements, byDate, bySource, totals, sourceDate } = income;
     const total = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
     const known = totals.historical + totals.fixed + totals.announced;
-    const changed = JSON.stringify(this.draft) !== JSON.stringify(this.applied);
-    const canApply = changed && (!!this.applied || (historical ? totals.estimate > 0 : income.hasIncome));
+    const applied = intl
+      ? { ...(this.applied ?? initialIncome(this.server)), campaigns: this.appliedCampaigns ?? {} }
+      : this.applied;
+    const selected = intl ? { ...this.draft, campaigns: campaigns! } : this.draft;
+    const campaignChanged = intl && JSON.stringify(campaigns) !== JSON.stringify(this.appliedCampaigns ?? {});
+    const missingClaimTime = intl && Object.entries(this.draft.campaigns).some(([id, choice]) =>
+      choice.target > choice.previous && !Object.hasOwn(campaigns!, id));
+    const changed = JSON.stringify(selected) !== JSON.stringify(applied);
+    const canApply = changed && !missingClaimTime && (!!this.applied || campaignChanged ||
+      (historical ? totals.estimate > 0 : income.hasIncome));
     const columns = historical ? (["historical", "estimate"] as const) : (["fixed", "announced", "estimate"] as const);
-    const balanceText = changed && (this.applied || !historical || this.draft.estimates.length)
-      ? (this.applied ? "changesPending" : "notApplied")
-      : "applied";
+    const hasApplied = this.applied || (intl && totals.announced > 0 && !campaignChanged);
+    const balanceText = changed && (hasApplied || !historical || this.draft.estimates.length)
+      ? (hasApplied ? "changesPending" : "notApplied")
+      : hasApplied || historical ? "applied" : "notApplied";
 
     return accordion({
       id: "budget-income-terms",
@@ -209,13 +302,13 @@ class BudgetIncome extends LitElement {
               <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(totals.fixed)}</span></div>
               ${recurring.length ? html`
                 <span class="md-body-small">
-                  ${this.t("jpReset")} · <time datetime=${incomeSourceDate}>${incomeSourceDate}</time>
+                  ${this.t(intl ? "intlReset" : "jpReset")} · <time datetime=${sourceDate}>${sourceDate}</time>
                 </span>
                 <ul class="budget-entries">
                   ${recurring.map(({ id, source }) => html`
                     <li>
                       <div class="budget-entry-head budget-income-rule">
-                        ${this.check(id, this.t(id), this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}
+                        ${this.check(id, this.t(intl && id === "dailyMissions" ? "intlDailyMissions" : id), this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}
                         <span>${this.num(bySource.get(id) ?? 0)}</span>
                       </div>
                       ${id === "liveStamps"
@@ -226,16 +319,35 @@ class BudgetIncome extends LitElement {
                     </li>
                   `)}
                 </ul>
+                ${intl ? this.recurringTimes([...byDate.keys()]) : nothing}
               ` : html`<span>${this.t("pending")}</span>`}
             </div>
             <div class="budget-breakdown">
-              <div class="budget-entry-head"><strong>${this.t("announced")}</strong><span data-income-announced>${this.num(totals.announced)}</span></div>
-              ${announcements.length ? html`
-                <span class="md-body-small">${this.t("claimDay")}</span>
-                <ul class="budget-entries">
-                  ${announcements.map((rule) => this.campaign(rule, bySource.get(rule.id) ?? 0))}
-                </ul>
-              ` : html`<span>${this.t("pending")}</span>`}
+              ${intl ? accordion({
+                id: "budget-income-campaigns",
+                label: this.t("announced"),
+                metadata: html`<span data-income-announced>${this.num(totals.announced)}</span>`,
+                expanded: this.campaignsOpen,
+                headingLevel: 4,
+                onExpandedChange: (open) => {
+                  this.campaignsOpen = open;
+                  this.requestUpdate();
+                },
+                content: html`
+                  ${announcements.length ? html`
+                    <ul class="budget-entries">
+                      ${announcements.map((rule) => this.campaign(rule, bySource.get(rule.id) ?? 0))}
+                    </ul>` : html`<span>${this.t("pending")}</span>`}
+                `,
+              }) : html`
+                <div class="budget-entry-head"><strong>${this.t("announced")}</strong><span data-income-announced>${this.num(totals.announced)}</span></div>
+                ${announcements.length ? html`
+                  <span class="md-body-small">${this.t("claimDay")}</span>
+                  <ul class="budget-entries">
+                    ${announcements.map((rule) => this.campaign(rule, bySource.get(rule.id) ?? 0))}
+                  </ul>
+                ` : html`<span>${this.t("pending")}</span>`}
+              `}
               <span class="md-body-small">${this.t("coverage")}</span>
             </div>
           `}
@@ -245,10 +357,10 @@ class BudgetIncome extends LitElement {
           </div>
           <div class="stack">
             <button type="button" class="button button--filled" ?disabled=${!canApply}
-              @click=${() => this.apply(this.draft)}>${this.t("apply")}</button>
+              @click=${() => this.apply(selected)}>${this.t("apply")}</button>
             <div class="budget-entry-head">
-              <span role="status">${this.t(balanceText)}</span>
-              ${this.applied ? html`
+              <span role="status">${this.t(missingClaimTime ? "claimTimeNeeded" : balanceText)}</span>
+              ${(this.applied || (intl && totals.announced > 0)) ? html`
                 <button type="button" class="button button--text" @click=${() => this.apply(null)}>${this.t("undo")}</button>
               ` : nothing}
             </div>

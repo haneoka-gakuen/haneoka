@@ -2289,6 +2289,11 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "windowIncome": "售卖期可领星钻",
+        "balanceBasis": "计算起点",
+        "monthOpening": "月初余额",
+        "poolOpening": "开池时余额",
+        "poolOpeningTiming": "开池游戏日按填写的领取时间计入收入，计划开支照常扣除。",
         "overnightOpening": "开池后，04:00 前",
         "afterClaim": "当天到账后",
         "noPulls": "无需抽取",
@@ -2310,6 +2315,36 @@
         "pendingSpending": "含待定开支"
       },
       "income": {
+        "intlReset": "04:00 切换游戏日（UTC+9）",
+        "intlDailyMissions": "每天完成 5 项日常任务",
+        "dailyLb": "每天消耗 20 LB",
+        "previousClaimed": "已领取至",
+        "estimateTime": "领取时间（UTC+9，可选）",
+        "plannedClaimAt": "计划领取时间（UTC+9）",
+        "recurringClaimAt": "常驻奖励领取时间（UTC+9）",
+        "setTime": "设定领取时间",
+        "removeTime": "移除领取时间",
+        "claimTimeNeeded": "请填写有效的领取时间",
+        "unlock": "解锁",
+        "firstRead": "首次读完",
+        "newClaim": "达成条件且尚未领取",
+        "storyDuringEvent": "活动期间",
+        "storyAfterEvent": "活动结束后",
+        "episode": "第 {n} 话",
+        "extraEpisode": "番外第 {n} 话",
+        "tier": "档",
+        "intlSources": {
+          "maru-story": "小圆活动剧情",
+          "mygo-kobe-login": "MyGO!!!!! 第 9 场 LIVE 纪念签到",
+          "maru-points": "小圆活动累计积分",
+          "maru-pass-lv10": "小圆活动普通通行证",
+          "season-1-pass": "第 1 季普通通行证",
+          "maintenance-120": "1.2.0 维护补偿",
+          "issues-110": "1.1.0 问题补偿",
+          "light-points": "指间的光活动累计积分",
+          "light-pass-lv10": "指间的光活动普通通行证",
+          "season-2-pass": "第 2 季普通通行证"
+        },
         "title": "月收入",
         "server": "区服",
         "jp": "日服",

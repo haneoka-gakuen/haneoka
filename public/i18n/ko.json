@@ -2289,6 +2289,11 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "windowIncome": "모집 기간에 받을 수 있는 스타",
+        "balanceBasis": "잔액 기준",
+        "monthOpening": "월초 잔액",
+        "poolOpening": "모집 시작 시 잔액",
+        "poolOpeningTiming": "시작일 수입은 입력한 수령 시각을 적용합니다. 예정 지출은 그대로 차감합니다.",
         "overnightOpening": "열린 뒤 04:00 전",
         "afterClaim": "수령 후",
         "noPulls": "뽑기 불필요",
@@ -2310,6 +2315,36 @@
         "pendingSpending": "미정 금액 지출 포함"
       },
       "income": {
+        "intlReset": "게임 일자는 04:00에 변경 (UTC+9)",
+        "intlDailyMissions": "매일 일일 미션 5개 완료",
+        "dailyLb": "매일 LB 20 소모",
+        "previousClaimed": "수령한 단계",
+        "estimateTime": "수령 시각 (UTC+9, 선택)",
+        "plannedClaimAt": "수령 예정 시각 (UTC+9)",
+        "recurringClaimAt": "상시 보상 수령 시각 (UTC+9)",
+        "setTime": "수령 시각 설정",
+        "removeTime": "수령 시각 삭제",
+        "claimTimeNeeded": "유효한 수령 시각을 입력하세요",
+        "unlock": "해금",
+        "firstRead": "첫 열람 완료",
+        "newClaim": "조건 달성 및 미수령",
+        "storyDuringEvent": "이벤트 기간",
+        "storyAfterEvent": "이벤트 종료 후",
+        "episode": "제 {n}화",
+        "extraEpisode": "번외 제 {n}화",
+        "tier": "단계",
+        "intlSources": {
+          "maru-story": "마루 군 이벤트 스토리",
+          "mygo-kobe-login": "MyGO!!!!! 9th LIVE 기념 로그인 보너스",
+          "maru-points": "마루 군 이벤트 누적 포인트",
+          "maru-pass-lv10": "마루 군 이벤트 일반 패스",
+          "season-1-pass": "시즌 1 일반 패스",
+          "maintenance-120": "1.2.0 점검 보상",
+          "issues-110": "1.1.0 오류 보상",
+          "light-points": "손가락 사이로 비친 빛 이벤트 누적 포인트",
+          "light-pass-lv10": "손가락 사이로 비친 빛 이벤트 일반 패스",
+          "season-2-pass": "시즌 2 일반 패스"
+        },
         "title": "월간 수입",
         "server": "서버",
         "jp": "일본 서버",

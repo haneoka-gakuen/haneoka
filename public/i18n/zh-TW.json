@@ -2289,6 +2289,11 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "windowIncome": "販售期間可領星鑽",
+        "balanceBasis": "計算起點",
+        "monthOpening": "月初餘額",
+        "poolOpening": "開池時餘額",
+        "poolOpeningTiming": "開池遊戲日按填寫的領取時間計入收入，照常扣除計畫支出。",
         "overnightOpening": "開池後，04:00 前",
         "afterClaim": "當天入帳後",
         "noPulls": "無需抽取",
@@ -2310,6 +2315,36 @@
         "pendingSpending": "含待定開支"
       },
       "income": {
+        "intlReset": "04:00 切換遊戲日（UTC+9）",
+        "intlDailyMissions": "每天完成 5 項日常任務",
+        "dailyLb": "每天消耗 20 LB",
+        "previousClaimed": "已領取至",
+        "estimateTime": "領取時間（UTC+9，選填）",
+        "plannedClaimAt": "預計領取時間（UTC+9）",
+        "recurringClaimAt": "常駐獎勵領取時間（UTC+9）",
+        "setTime": "設定領取時間",
+        "removeTime": "移除領取時間",
+        "claimTimeNeeded": "請填寫有效的領取時間",
+        "unlock": "解鎖",
+        "firstRead": "首次讀完",
+        "newClaim": "達成條件且尚未領取",
+        "storyDuringEvent": "活動期間",
+        "storyAfterEvent": "活動結束後",
+        "episode": "第 {n} 話",
+        "extraEpisode": "番外第 {n} 話",
+        "tier": "檔",
+        "intlSources": {
+          "maru-story": "小圓活動劇情",
+          "mygo-kobe-login": "MyGO!!!!! 第 9 場 LIVE 紀念簽到",
+          "maru-points": "小圓活動累計積分",
+          "maru-pass-lv10": "小圓活動普通通行證",
+          "season-1-pass": "第 1 季普通通行證",
+          "maintenance-120": "1.2.0 維護補償",
+          "issues-110": "1.1.0 問題補償",
+          "light-points": "指間的光活動累計積分",
+          "light-pass-lv10": "指間的光活動普通通行證",
+          "season-2-pass": "第 2 季普通通行證"
+        },
         "title": "每月收入",
         "server": "伺服器",
         "jp": "日服",

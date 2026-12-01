@@ -2289,6 +2289,11 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "windowIncome": "Stars claimable during sale",
+        "balanceBasis": "Starting balance",
+        "monthOpening": "Start of month",
+        "poolOpening": "At recruitment opening",
+        "poolOpeningTiming": "On opening game day, income uses entered claim times. Planned spending still applies.",
         "overnightOpening": "After opening, before 04:00",
         "afterClaim": "After receipt",
         "noPulls": "No draws needed",
@@ -2310,6 +2315,36 @@
         "pendingSpending": "Includes spending with pending amounts"
       },
       "income": {
+        "intlReset": "Game day resets at 04:00 (UTC+9)",
+        "intlDailyMissions": "Complete 5 daily missions",
+        "dailyLb": "Spend 20 LB each day",
+        "previousClaimed": "Claimed through",
+        "estimateTime": "Claim time (UTC+9, optional)",
+        "plannedClaimAt": "Planned claim time (UTC+9)",
+        "recurringClaimAt": "Daily reward claim time (UTC+9)",
+        "setTime": "Set claim time",
+        "removeTime": "Remove claim time",
+        "claimTimeNeeded": "Enter a valid claim time",
+        "unlock": "Unlock at",
+        "firstRead": "First read",
+        "newClaim": "Eligible and still unclaimed",
+        "storyDuringEvent": "During event",
+        "storyAfterEvent": "After event",
+        "episode": "Episode {n}",
+        "extraEpisode": "Extra episode {n}",
+        "tier": "tier",
+        "intlSources": {
+          "maru-story": "You're Maru-kun story",
+          "mygo-kobe-login": "MyGO!!!!! 9th LIVE login bonus",
+          "maru-points": "You're Maru-kun event points",
+          "maru-pass-lv10": "You're Maru-kun free pass",
+          "season-1-pass": "Season 1 free pass",
+          "maintenance-120": "1.2.0 maintenance compensation",
+          "issues-110": "1.1.0 issue compensation",
+          "light-points": "Light, Through My Fingers event points",
+          "light-pass-lv10": "Light, Through My Fingers free pass",
+          "season-2-pass": "Season 2 free pass"
+        },
         "title": "Monthly income",
         "server": "Game server",
         "jp": "Japan",
