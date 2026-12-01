@@ -14,8 +14,9 @@ export interface ForecastSource {
   release?: string;
 }
 
-// On this Intl release the two groups give birthday picks for singles/tens.
+// On these verified Intl releases the two groups give birthday picks for singles/tens.
 // Their event shops sell stickers and upgrade materials. Member copies use separate gacha points.
+const birthdayPickReleases = new Set(["r-4d2c0092692b9c499e95", "r-b603f13ae156ed1b0c78"]);
 const birthdayPickPools = new Map<string, { target: string; groups: number[] }>([
   ["11", { target: "member:64", groups: [1, 2, 1, 2] }],
   ["15", { target: "member:71", groups: [3, 4, 3, 4] }],
@@ -26,7 +27,8 @@ const birthdayPickPools = new Map<string, { target: string; groups: number[] }>(
 function supportsBonuses(item: Row, targets: readonly ForecastTarget[], source?: ForecastSource) {
   const groups = item.bonuses;
   if (groups === undefined || (Array.isArray(groups) && !groups.length)) return true;
-  if (!Array.isArray(groups) || source?.server !== "intl" || source.release !== "r-4d2c0092692b9c499e95") return false;
+  if (!Array.isArray(groups) || source?.server !== "intl") return false;
+  if (!source.release || !birthdayPickReleases.has(source.release)) return false;
   const pool = birthdayPickPools.get(String(item.id));
   return (
     pool !== undefined &&
