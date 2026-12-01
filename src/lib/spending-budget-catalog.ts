@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: One pinned server release and its event, recruitment, shop and exchange entities.
-// Output: Localized budget offers, event-to-pool links and sale dates.
+// Output: Localized spending and funding offers, regional prices, claim days and sale dates.
 // Pos: [Map](L2-2.md) · spending budget tool.
 // Effects/Dependencies: Build-time catalog reads. The browser receives only selectable offers.
 import type { Locale } from "../i18n/locales";
@@ -9,7 +9,14 @@ import { calendarDayAt } from "./calendar-model";
 import { contentPublished } from "./content-publication";
 import { drawCountOf, useLimitOf } from "./gacha-simulation";
 import { resolveLocalizedText } from "./localized-text";
-import { shopPaymentKind, shopPaymentPrices, shopPriceEntries } from "./shop-currency";
+import {
+  jpShopReferencePrice,
+  shopPaymentKind,
+  shopPaymentPrices,
+  shopPriceEntries,
+  shopStarRewards,
+} from "./shop-currency";
+import type { FundingOffer } from "./budget-funding";
 import type { BudgetProduct } from "./spending-budget";
 import { asRecord, fetchStaticCatalog, fetchStaticCatalogBatch, staticCatalogRelease } from "./static-catalog-source";
 
@@ -52,6 +59,7 @@ export interface BudgetCatalog {
   events: BudgetEvent[];
   pools: BudgetPool[];
   products: BudgetOffer[];
+  funding: FundingOffer[];
   releaseId: string;
 }
 
@@ -222,6 +230,54 @@ function exchangeOffers(exchange: Row, locale: Locale, now: number): BudgetOffer
   });
 }
 
+function fundingOffer(shop: Row, passes: ReadonlyMap<string, Row>, server: Server, locale: Locale): FundingOffer[] {
+  const payment = asRecord(shop.payment);
+  if (!payment || shopPaymentKind(payment) !== "cash" || (shop.limit && shop.resetType !== 1)) return [];
+  const rewards = rows(shop.rewards);
+  const passReward = rewards.find((reward) => reward.resourceType === 6);
+  // Direct star packs and the three mutually exclusive Our Notes passes.
+  if (
+    passReward
+      ? ![1, 2, 3].includes(Number(passReward.resourceId)) || passReward.count !== 1
+      : !rewards.every((reward) => reward.resourceType === 1 && (reward.resourceId === 1 || reward.resourceId === 2))
+  )
+    return [];
+  const stars = shopStarRewards(rewards, passes);
+  if (!stars.total) return [];
+  const pass = passReward && passes.get(`monthly-${passReward.resourceId}`);
+  const claims = rows(pass?.rewards).flatMap((row) => {
+    const reward = asRecord(row.reward);
+    if (reward?.resourceType !== 1 || (reward.resourceId !== 1 && reward.resourceId !== 2)) return [];
+    return [
+      {
+        day: Number(row.day),
+        paid: reward.resourceId === 2 ? Number(reward.count) : 0,
+        free: reward.resourceId === 1 ? Number(reward.count) : 0,
+      },
+    ];
+  });
+  const prices = Object.fromEntries(
+    shopPriceEntries(shopPaymentPrices(payment, server)).map((p) => [p.code.toUpperCase(), p.amount]),
+  );
+  return [
+    {
+      id: String(shop.id),
+      title: name(shop.title, locale),
+      prices,
+      reference: jpShopReferencePrice(payment, server) !== undefined,
+      paid: stars.paid,
+      free: stars.free,
+      duration: stars.days,
+      claims,
+      limit: Number(shop.limit),
+      from: saleDate(shop.startAt),
+      through: saleDate(shop.endAt),
+      rank: Number(shop.playerRank),
+      vip: Number(shop.vipRank),
+    },
+  ];
+}
+
 export async function loadBudgetCatalog(server: Server, locale: Locale): Promise<BudgetCatalog> {
   const release = await staticCatalogRelease(server);
   const now = staticVisibilityTime();
@@ -238,6 +294,16 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     }),
   );
   const publishedPoolIds = new Set(poolRows.map((row) => String(row.id)));
+  const passIds = [
+    ...new Set(
+      shopRows.flatMap((shop) =>
+        rows(shop.rewards)
+          .filter((reward) => reward.resourceType === 6)
+          .map((reward) => `monthly-${reward.resourceId}`),
+      ),
+    ),
+  ];
+  const passes = await fetchStaticCatalogBatch("passes", passIds, server, release);
   const pools = poolRows.map((row) => ({
     id: String(row.id),
     title: name(row.title, locale),
@@ -264,6 +330,7 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     releaseId: release.releaseId,
     events,
     pools,
+    funding: shopRows.flatMap((row) => fundingOffer(row, passes, server, locale)),
     products: [
       ...poolRows.flatMap((row) => poolOffers(row, locale)),
       ...shopRows.flatMap((row) => shopOffers(row, server, locale)),

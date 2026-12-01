@@ -22,6 +22,8 @@ import type { BudgetCatalog, BudgetOffer } from "../lib/spending-budget-catalog"
 import { accordion } from "./ui/accordion";
 import { segmented } from "./ui/controls";
 import "./budget-balance";
+import "./budget-funding";
+import type { BudgetGrant } from "../lib/budget-balance";
 import "../styles/spending-budget.css";
 
 const kinds: BudgetKind[] = ["dailyDraw", "materials", "shards", "event", "birthday"];
@@ -94,6 +96,7 @@ class SpendingBudget extends LitElement {
   private period: BudgetPeriod = "month";
   private expanded = "";
   private storageError = false;
+  private fundingGrants: readonly BudgetGrant[] = [];
   private readonly localeReady = () => this.requestUpdate();
   createRenderRoot() {
     return this;
@@ -324,7 +327,7 @@ class SpendingBudget extends LitElement {
     const offers = this.offers(h);
     const offer = offers.find((o) => o.id === h.offer);
     return html`
-      <section class="surface stack budget-settings">
+      <section id="budget-editor" class="surface stack budget-settings">
         <h2 class="detail-section-title">${this.t(h.id ? "edit" : "add")}</h2>
         <form class="field-stack" @submit=${(e: Event) => this.commit(e)}>
           ${this.select(
@@ -538,7 +541,7 @@ class SpendingBudget extends LitElement {
                       @click=${() => {
           this.draft = { ...h };
           this.requestUpdate();
-          this.querySelector("form")?.scrollIntoView({ block: "nearest" });
+          this.querySelector(".budget-settings form")?.scrollIntoView({ block: "nearest" });
         }}
                     >
                       ${this.t("edit")}
@@ -708,6 +711,10 @@ class SpendingBudget extends LitElement {
                 <span>${this.t("emptyLedger")}</span>
               `
         }
+            <div class="cluster">
+              <a class="button button--text" href="#budget-top-ups">${this.t("funding.title")}</a>
+              <a class="button button--text" href="#budget-editor">${this.t("add")}</a>
+            </div>
           </section>
           <budget-balance
             .server=${this.server}
@@ -716,7 +723,18 @@ class SpendingBudget extends LitElement {
             .entries=${entries}
             .planNames=${new Map(plans.map((plan) => [plan.id,
               plan.offer && plan.offer.title !== plan.title ? `${plan.title} · ${plan.offer.title}` : plan.title]))}
+            .grants=${this.fundingGrants}
           ></budget-balance>
+          <budget-funding id="budget-top-ups"
+            .server=${this.server}
+            .locale=${this.locale}
+            .month=${this.month}
+            .offers=${this.catalog?.funding}
+            @budget-grants=${(event: CustomEvent<BudgetGrant[]>) => {
+              this.fundingGrants = event.detail;
+              this.requestUpdate();
+            }}
+          ></budget-funding>
           ${this.planList()}
           <section class="surface stack">
             <h2 class="detail-section-title">${this.t("ledger")}</h2>
