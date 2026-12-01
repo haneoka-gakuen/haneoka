@@ -26,6 +26,7 @@ import "@material/web/progress/linear-progress.js";
 import {
   createVega,
   createVegaPlayerState,
+  createVegaWebPlayerHost,
   vegaProjectToAdvStory,
   type AdvStory,
   type VegaEngine,
@@ -170,6 +171,7 @@ export class VegaStoryStage extends LitElement {
   declare started: boolean;
   declare completed: boolean;
   declare private videoExport?: AbortController;
+  private readonly captureSignals = new WeakMap<HTMLElement, AbortSignal>();
   private loadedKey = "";
   private appliedLocale = "";
   offlineProgress?: { ordinal: number; save(ordinal: number): void };
@@ -393,7 +395,23 @@ export class VegaStoryStage extends LitElement {
           project?.plugins?.some((plugin) => plugin.id === `haneoka.vega-richtext-${format}`) ?? false,
         ]),
       );
+      const webHost = createVegaWebPlayerHost();
       const engine = createVega({
+        playerHost: {
+          create: async (context, options) => {
+            const signal = options.surface instanceof HTMLElement ? this.captureSignals.get(options.surface) : undefined;
+            if (!signal) return webHost.create(context, options);
+            // The handle is published after preload; its host lifetime already owns the loader.
+            signal.throwIfAborted();
+            const cancel = () => context.lifetime.abort(signal.reason);
+            signal.addEventListener("abort", cancel, { once: true });
+            try {
+              return await webHost.create(context, options);
+            } finally {
+              signal.removeEventListener("abort", cancel);
+            }
+          },
+        },
         plugins: createVegaFullPreset({
           theme,
           ending: false,
@@ -802,6 +820,12 @@ export class VegaStoryStage extends LitElement {
     const { signal } = controller;
     this.videoExport = controller;
     if (resumeReader) reader.pause();
+    const restoreReader = () => {
+      if (this.videoExport !== controller) return;
+      this.videoExport = undefined;
+      if (resumeReader && this.handle === handle && this.isConnected) reader.resume();
+    };
+    signal.addEventListener("abort", restoreReader, { once: true });
     try {
       const video = await this.recordEpisode(engine, handle, signal);
       signal.throwIfAborted();
@@ -812,10 +836,8 @@ export class VegaStoryStage extends LitElement {
         snackbar(uiText(this.locale, "story.share.videoFailed"), { error: true });
       }
     } finally {
-      if (this.videoExport === controller) {
-        this.videoExport = undefined;
-        if (resumeReader && this.handle === handle && this.isConnected) reader.resume();
-      }
+      signal.removeEventListener("abort", restoreReader);
+      restoreReader();
     }
   };
 
@@ -826,6 +848,9 @@ export class VegaStoryStage extends LitElement {
     mount.inert = true;
     Object.assign(mount.style, { position: "fixed", left: "-200vw", top: "0", width: "1280px", height: "720px" });
     this.ownerDocument.body.append(mount);
+    this.captureSignals.set(mount, signal);
+    const removeMount = () => mount.remove();
+    signal.addEventListener("abort", removeMount, { once: true });
     let capture: VegaPlayerHandle | undefined;
     try {
       const storage = new Map<string, string>();
@@ -875,6 +900,8 @@ export class VegaStoryStage extends LitElement {
       try {
         await capture?.dispose();
       } finally {
+        this.captureSignals.delete(mount);
+        signal.removeEventListener("abort", removeMount);
         mount.remove();
       }
     }
@@ -967,7 +994,7 @@ export class VegaStoryStage extends LitElement {
   private retryTransportSeek = () => {
     const failed = this.failedSeek;
     const player = this.handle?.player;
-    if (!failed || !player) return;
+    if (!failed || !player || this.videoExport) return;
     this.scrubbing = true;
     this.resumeAfterScrub = failed.resume;
     this.transportVisibility.setScrubbing(true);
@@ -1030,8 +1057,9 @@ export class VegaStoryStage extends LitElement {
   }
 
   private async disposePlayer() {
-    this.videoExport?.abort();
+    const exporting = this.videoExport;
     this.videoExport = undefined;
+    exporting?.abort();
     this.transportSeekRevision++;
     this.scrubbing = false;
     this.resumeAfterScrub = false;
@@ -1141,7 +1169,7 @@ export class VegaStoryStage extends LitElement {
         }
         ${this.renderTransport()}
         ${
-          this.phase === "ready" && this.transportIssue
+          this.phase === "ready" && this.transportIssue && !this.videoExport
             ? html`
                 <div class="vega-story-runtime__transport-error" role="alert">
                   <p>${this.transportIssue}</p>
