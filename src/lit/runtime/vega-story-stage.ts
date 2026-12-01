@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 故事资料、媒体地址、舞台选项与本地画面偏好。
-// Output: 共用 Our Notes 舞台、供应方故事运镜、Vega 播放及整段带字幕有声视频下载。
+// Output: 共用 Our Notes 舞台、供应方故事运镜、Vega 播放及独立于阅读进度的带字幕有声视频下载。
 // Pos: [Map](L2-2.md)；故事工作区与外部故事引擎的浏览器桥。
 // Effects/Dependencies: 按需加载引擎／资源，创建渲染与媒体状态，清理依赖 dispose／舞台生命周期。
 import { BESTDORI_CATALOG_VERSION } from "@haneoka/bestdori/resources";
@@ -188,7 +188,6 @@ export class VegaStoryStage extends LitElement {
   private stopRenderQuality?: () => void;
   private completionEmitted = false;
   private transportFrame = 0;
-  private lastOfflineOrdinal?: number;
   private playbackError = "";
   private scrubbing = false;
   private resumeAfterScrub = false;
@@ -533,7 +532,7 @@ export class VegaStoryStage extends LitElement {
       const completion = () => {
         if (!active() || this.completionEmitted || !player.player.state.finished) return;
         this.completionEmitted = true;
-        if (this.continuousPlay && !this.videoExport)
+        if (this.continuousPlay)
           this.dispatchEvent(
             new CustomEvent("haneoka-story-finished", {
               bubbles: true,
@@ -740,7 +739,7 @@ export class VegaStoryStage extends LitElement {
     cancelAnimationFrame(this.transportFrame);
     let previousPaint = -Infinity;
     let preparedCommand = -1;
-    this.lastOfflineOrdinal = this.offlineProgress?.ordinal;
+    let savedOrdinal = this.offlineProgress?.ordinal;
     const paint = (time: number) => {
       const handle = this.handle;
       if (!handle) return;
@@ -774,9 +773,9 @@ export class VegaStoryStage extends LitElement {
       if (Boolean(state.finished) !== this.completed) this.completed = Boolean(state.finished);
       if (timeline.maximum !== this.maximum) this.maximum = timeline.maximum;
       if (!this.scrubbing && timeline.ordinal !== this.ordinal) this.ordinal = timeline.ordinal;
-      if (visible && this.started && !this.videoExport && !this.scrubbing && this.offlineProgress && timeline.ordinal !== this.lastOfflineOrdinal) {
+      if (visible && this.started && !this.videoExport && !this.scrubbing && this.offlineProgress && timeline.ordinal !== savedOrdinal) {
         this.offlineProgress.save(timeline.ordinal);
-        this.lastOfflineOrdinal = timeline.ordinal;
+        savedOrdinal = timeline.ordinal;
       }
       this.transportFrame = requestAnimationFrame(paint);
     };
@@ -795,34 +794,16 @@ export class VegaStoryStage extends LitElement {
       return;
     }
     const handle = this.handle;
-    if (!handle || this.phase !== "ready" || this.scrubbing) return;
-    const player = handle.player;
+    const engine = this.engine;
+    if (!engine || !handle || this.phase !== "ready" || this.scrubbing) return;
+    const reader = handle.player;
+    const resumeReader = reader.state.playing && !reader.state.paused;
     const controller = new AbortController();
     const { signal } = controller;
     this.videoExport = controller;
-    let recording: import("@haneoka/vega/preview").FixedStageRecording | undefined;
-    const cancel = () => recording?.cancel();
-    signal.addEventListener("abort", cancel, { once: true });
+    if (resumeReader) reader.pause();
     try {
-      const { FixedStageRecording } = await import("@haneoka/vega/preview");
-      signal.throwIfAborted();
-      player.pause();
-      player.narrativeStore.reset({ preserveSettings: true, preserveUnlocks: true });
-      await player.replayFromStartTo(0);
-      signal.throwIfAborted();
-      if (typeof player.story.vegaEntryKey === "string") player.navigateToKey(player.story.vegaEntryKey);
-      recording = await FixedStageRecording.start(
-        player,
-        { width: 1280, height: 720, fps: 24, container: "webm", burnSubtitles: true },
-        () => {},
-      );
-      signal.throwIfAborted();
-      this.started = true;
-      player.resume();
-      await recording.play();
-      signal.throwIfAborted();
-      this.completionEmitted = true;
-      const video = await recording.stop();
+      const video = await this.recordEpisode(engine, handle, signal);
       signal.throwIfAborted();
       await downloadBlob(video, `${this.story.storyId}.webm`);
     } catch (error) {
@@ -831,14 +812,73 @@ export class VegaStoryStage extends LitElement {
         snackbar(uiText(this.locale, "story.share.videoFailed"), { error: true });
       }
     } finally {
-      signal.removeEventListener("abort", cancel);
-      await recording?.dispose();
       if (this.videoExport === controller) {
-        this.lastOfflineOrdinal = player.currentSeekProgress().ordinal;
         this.videoExport = undefined;
+        if (resumeReader && this.handle === handle && this.isConnected) reader.resume();
       }
     }
   };
+
+  private async recordEpisode(engine: VegaEngine, reader: VegaPlayerHandle, signal: AbortSignal): Promise<Blob> {
+    const { FixedStageRecording } = await import("@haneoka/vega/preview");
+    signal.throwIfAborted();
+    const mount = this.ownerDocument.createElement("div");
+    mount.inert = true;
+    Object.assign(mount.style, { position: "fixed", left: "-200vw", top: "0", width: "1280px", height: "720px" });
+    this.ownerDocument.body.append(mount);
+    let capture: VegaPlayerHandle | undefined;
+    try {
+      const storage = new Map<string, string>();
+      capture = await engine.createPlayer({
+        mount,
+        story: reader.player.story,
+        ...(this.offlineResources ? { resources: this.offlineResources } : {}),
+        resolveLocalizedText: reader.player.resolveLocalizedText,
+        displayNameJoiner: reader.player.runtime.displayNameJoiner,
+        renderBackend: "vega-three-webgl2",
+        externalPlaybackControls: true,
+        theme: "haneoka",
+        shell: {
+          initialScreen: "game",
+          initialSettings: reader.shell?.snapshot().settings,
+          storage: {
+            read: async (key) => storage.get(key) ?? null,
+            write: async (key, value) => { storage.set(key, value); },
+            remove: async (key) => { storage.delete(key); },
+            list: async (prefix) => [...storage.keys()].filter((key) => key.startsWith(prefix)),
+          },
+        },
+      });
+      signal.throwIfAborted();
+      const player = capture.player;
+      player.setLocale("auto", { refresh: true });
+      player.importSeekDecisions(reader.player.exportSeekDecisions());
+      if (typeof player.story.vegaEntryKey === "string") player.navigateToKey(player.story.vegaEntryKey);
+      const recording = await FixedStageRecording.start(
+        player,
+        { width: 1280, height: 720, fps: 24, container: "webm", burnSubtitles: true },
+        () => {},
+      );
+      const cancel = () => recording.cancel();
+      signal.addEventListener("abort", cancel, { once: true });
+      try {
+        signal.throwIfAborted();
+        player.resume();
+        await recording.play();
+        signal.throwIfAborted();
+        return await recording.stop();
+      } finally {
+        signal.removeEventListener("abort", cancel);
+        await recording.dispose();
+      }
+    } finally {
+      try {
+        await capture?.dispose();
+      } finally {
+        mount.remove();
+      }
+    }
+  }
 
   private toggleAutoMode() {
     if (this.completed) {
