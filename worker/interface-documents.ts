@@ -132,6 +132,9 @@ export async function translateInterfaceDocument(document: InterfaceDocument, so
     .on("title", {
       element(element) {
         titleKey = element.getAttribute("data-interface-title-key");
+        const comparisonTitle = element.getAttribute("data-shop-comparison-title");
+        if (comparisonTitle !== null)
+          element.setAttribute("data-shop-comparison-title", titleText(comparisonTitle, "catalog.shop.compareTitle"));
         const original = element.getAttribute("data-interface-title-original");
         if (original !== null) {
           pageTitle = titleText(original, titleKey);

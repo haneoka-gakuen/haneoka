@@ -325,7 +325,8 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
         }
       })();
     </script>
-    <title data-interface-title-key={locale === "en" && !seoTitleValues && route !== "/" ? titleKey : undefined}
+    <title data-shop-comparison-title={resource?.kind === "shop" && !resource.id ? pageTitle(locale, route, t(locale, "catalog.shop.compareTitle")) : undefined}
+      data-interface-title-key={locale === "en" && !seoTitleValues && route !== "/" ? titleKey : undefined}
       data-interface-title-original={locale === "en" ? fullTitle : undefined}>{fullTitle}</title>
     <meta name="description" content={summary} data-interface-description-key={interfaceDescriptionKey} />
     {keywords && <meta name="keywords" content={keywords} />}

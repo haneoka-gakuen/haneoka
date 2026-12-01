@@ -394,6 +394,29 @@ const publicForumsDataId = "shell-public-forums";
   let navigationAnchor: { route: string; offset: number } | undefined;
 
   const shell = () => document.querySelector<HTMLElement>("[data-shell]");
+  function applyShopComparison(doc: Document, url: URL) {
+    const title = doc.querySelector<HTMLTitleElement>("title[data-shop-comparison-title]");
+    if (!title) return;
+    const shop = doc.querySelector<HTMLElement>('[data-nav-route="/catalog/shop"]')!;
+    const comparison = doc.querySelector<HTMLElement>('[data-nav-route="/catalog/shop?compare=1"]')!;
+    const active = url.searchParams.get("compare") === "1" ? comparison : shop;
+    if (active.getAttribute("aria-current") === "page") return;
+    const label = active.querySelector<HTMLElement>("[data-i18n]")!;
+    doc.querySelector("[data-top-app-bar] h1")!.replaceChildren(label.cloneNode(true));
+    title.dataset.shopTitle ??= title.textContent;
+    title.textContent = active === comparison ? title.dataset.shopComparisonTitle! : title.dataset.shopTitle;
+    if (title.hasAttribute("data-interface-title-key")) {
+      title.dataset.interfaceTitleKey = label.dataset.i18n;
+      title.dataset.interfaceTitleOriginal = title.textContent;
+    }
+    for (const link of [shop, comparison]) {
+      if (link === active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+      const glyph = link.querySelector("use")!;
+      const icon = glyph.getAttribute("href")!.replace(/-filled$/, "");
+      glyph.setAttribute("href", link === active ? `${icon}-filled` : icon);
+    }
+  }
   const syncToggles = (expanded: boolean) =>
     document
       .querySelectorAll("[data-nav-toggle]")
@@ -635,6 +658,12 @@ const publicForumsDataId = "shell-public-forums";
     }
   };
 
+  applyShopComparison(document, new URL(location.href));
+  window.addEventListener("haneoka:detail-popstate", (event) => {
+    queueMicrotask(() => {
+      if (event.defaultPrevented) applyShopComparison(document, new URL(location.href));
+    });
+  });
   initializeShell();
   syncEntityNavigation();
   document.addEventListener("astro:page-load", syncEntityNavigation);
@@ -643,7 +672,8 @@ const publicForumsDataId = "shell-public-forums";
   persistentQuery.addEventListener("change", () => setModal(false));
   document.addEventListener("astro:before-preparation", () => setModal(false));
   document.addEventListener("astro:before-swap", (event) => {
-    const next = (event as Event & { newDocument: Document }).newDocument;
+    const { newDocument: next, to } = event as Event & { newDocument: Document; to: URL };
+    applyShopComparison(next, to);
     next.documentElement.toggleAttribute("data-nav-indicator-static", !indicatorVisible(document));
     navigationAnchor = undefined;
     const scroller = shell()?.querySelector<HTMLElement>("[data-nav-scroll]");
