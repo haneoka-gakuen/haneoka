@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Selected daily income, opening balances, dated grants and the spending ledger in purchase order.
-// Output: Daily receipts, balances and additional paid or unrestricted stars needed at each deadline.
+// Output: Daily balances, purchase shortfalls and affordability within each selected recruitment sale window.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Pure calculation. Each unmet amount is budgeted on its due date.
 import { spendingLedger, type BudgetEntry, type BudgetPlan } from "./spending-budget";
@@ -11,6 +11,7 @@ export interface BudgetGrant {
   date: string;
   paid: number;
   free: number;
+  notBefore?: number;
 }
 
 export interface BalanceSettings {
@@ -136,9 +137,11 @@ export function recruitmentBalance(
   if (cost === 0 && target.forecast.draws === 0) return { status: "owned" as const, openingMonth };
 
   const others = plans.filter((plan) => plan.id !== target.id);
-  const entries = spendingLedger(others, openingMonth + "-01", through);
-  const relevant = new Map([...receipts].filter(([day]) => day >= openingMonth + "-01" && day <= through));
-  const days = monthlyBalance(opening, entries, relevant, grants).days;
+  const openingDay = openingMonth + "-01";
+  const entries = spendingLedger(others, openingDay, through);
+  const relevant = new Map([...receipts].filter(([day]) => day >= openingDay && day <= through));
+  const availableGrants = grants.filter((grant) => grant.notBefore === undefined || grant.notBefore <= target.window.closes);
+  const days = monthlyBalance(opening, entries, relevant, availableGrants).days;
   const close = days.at(-1)!;
   const hasCloseReceipts = close.income + close.grantPaid + close.grantFree > 0;
   // Day-only receipts on the last day are usable only if obtained before the sale ends.

@@ -2289,6 +2289,9 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "overnightOpening": "After opening, before 04:00",
+        "afterClaim": "After receipt",
+        "noPulls": "No draws needed",
         "cost": "Goal budget",
         "window": "Product sale window",
         "first": "First affordable game day",

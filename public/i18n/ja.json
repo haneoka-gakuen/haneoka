@@ -2289,6 +2289,9 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "overnightOpening": "開催後、04:00まで",
+        "afterClaim": "受取後",
+        "noPulls": "ガチャ不要",
         "cost": "目標予算",
         "window": "商品の販売期間",
         "first": "予算が足りる最初のゲーム日",

@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: One pinned server release and its event, recruitment, shop and exchange entities.
-// Output: Localized spending and funding offers, regional prices, claim days and sale dates.
+// Output: Localized offers, regional prices, claim days and precise recruitment sale windows.
 // Pos: [Map](L2-2.md) · spending budget tool.
 // Effects/Dependencies: Build-time catalog reads. The browser receives only selectable offers.
 import type { Locale } from "../i18n/locales";
@@ -281,8 +281,9 @@ function fundingOffer(shop: Row, passes: ReadonlyMap<string, Row>, server: Serve
       duration: stars.days,
       claims,
       limit: Number(shop.limit),
-      from: saleDate(shop.startAt),
-      through: saleDate(shop.endAt),
+      from: saleDate(shop.startAt, server),
+      through: saleDate(shop.endAt, server),
+      opensAt: saleTimestamp(shop.startAt),
       rank: Number(shop.playerRank),
       vip: Number(shop.vipRank),
     },

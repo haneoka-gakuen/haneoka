@@ -160,7 +160,7 @@ export function spendingLedger(plans: readonly BudgetPlan[], from: string, throu
               s.productKey === productKey &&
               plannedUses(s, product.firstPrice != null ? s.start : Math.max(s.start, windowStart), day) > 0,
           );
-        const state = !inRange ? "unavailable" : shared && uses > 0 ? "unknown" : "priced";
+        const state = uses === 0 ? "priced" : !inRange ? "unavailable" : shared ? "unknown" : "priced";
         entries.push({
           date,
           planId: plan.id,

@@ -2289,6 +2289,9 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "overnightOpening": "열린 뒤 04:00 전",
+        "afterClaim": "수령 후",
+        "noPulls": "뽑기 불필요",
         "cost": "목표 예산",
         "window": "상품 판매 기간",
         "first": "예산이 처음 충족되는 게임 날짜",

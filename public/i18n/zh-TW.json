@@ -2289,6 +2289,9 @@
   "tools": {
     "spendingBudget": {
       "recruitment": {
+        "overnightOpening": "開池後，04:00 前",
+        "afterClaim": "當天入帳後",
+        "noPulls": "無需抽取",
         "cost": "目標預算",
         "window": "商品販售時間",
         "first": "首個可負擔遊戲日",

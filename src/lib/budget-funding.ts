@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Regional shop offers, account eligibility and purchases dated by game day.
-// Output: The priced combination and the stars claimable on each date.
+// Output: The priced combination and dated grants with sale-opening limits where relevant.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Pure projection over a single server's catalogue.
 import type { BudgetGrant } from "./budget-balance";
@@ -17,6 +17,7 @@ export interface FundingOffer {
   limit: number;
   from?: string;
   through?: string;
+  opensAt?: number;
   rank: number;
   vip: number;
 }
@@ -43,11 +44,12 @@ export function fundingProjection(
   const credits = new Map<string, BudgetGrant>();
   let passThrough = "";
   let cents = 0;
-  function credit(date: string, paid: number, free: number) {
-    const grant = credits.get(date) ?? { date, paid: 0, free: 0 };
+  function credit(date: string, paid: number, free: number, notBefore?: number) {
+    const key = notBefore === undefined ? date : date + "/" + notBefore;
+    const grant = credits.get(key) ?? { date, paid: 0, free: 0, ...(notBefore === undefined ? {} : { notBefore }) };
     grant.paid += paid;
     grant.free += free;
-    credits.set(date, grant);
+    credits.set(key, grant);
   }
   const rows = [...choices]
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -66,8 +68,9 @@ export function fundingProjection(
         used.set(offer.id, (used.get(offer.id) ?? 0) + 1);
         if (offer.duration) passThrough = lastDate;
         cents += Math.round(price * 100);
-        credit(choice.date, offer.paid, offer.free);
-        for (const claim of offer.claims) credit(claimDate(choice.date, claim.day), claim.paid, claim.free);
+        const notBefore = choice.date === offer.from ? offer.opensAt : undefined;
+        credit(choice.date, offer.paid, offer.free, notBefore);
+        for (const claim of offer.claims) credit(claimDate(choice.date, claim.day), claim.paid, claim.free, claim.day === 1 ? notBefore : undefined);
       }
       return { choice, offer, status, price, lastDate };
     });

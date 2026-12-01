@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: A forecast for a specific server, release, pool, product and set of card targets.
-// Output: A budget snapshot and a same-tab link to the matching tool or forecast.
+// Output: A budget snapshot, its point deadline and a same-tab link to the matching tool or forecast.
 // Pos: [Map](L2-2.md); gacha forecasts and the spending budget.
 // Effects/Dependencies: Saves the cross-page selection in session storage.
 import type { ForecastResult, ForecastTarget } from "./gacha-forecast";
@@ -12,7 +12,7 @@ export interface RecruitmentWindow {
 }
 
 export const budgetGameDay = (server: string, timestamp: number) =>
-  calendarDayAt(timestamp - (server === "jp" ? 4 * 3_600_000 : 0), "Asia/Tokyo");
+  calendarDayAt(timestamp - (server === "jp" || server === "intl" ? 4 * 3_600_000 : 0), "Asia/Tokyo");
 
 export type GoalBasis = "mean" | "p95";
 export interface BudgetGoal {

@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: The budget month's ledger, selected income conditions and same-server grants.
-// Output: Editable opening balances, first underfunded purchase and a day-by-day reconciliation.
+// Output: Opening balances, the first underfunded purchase, daily reconciliation and dated birthday goal affordability.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Saves opening balances, spending order and applied income by server and month.
 import { LitElement, html, nothing, type PropertyValues } from "lit";
@@ -9,6 +9,7 @@ import { clientText } from "../i18n/client";
 import type { Locale } from "../i18n/locales";
 import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
 import { budgetGameDay } from "../lib/budget-gacha-goal";
+import { calendarDayAt } from "../lib/calendar-model";
 import { monthlyIncome, readIncome, type IncomeCategory, type IncomeSettings } from "../lib/budget-income";
 import type { BudgetEntry, BudgetPlan } from "../lib/spending-budget";
 import { accordion } from "./ui/accordion";
@@ -129,10 +130,12 @@ class BudgetBalance extends LitElement {
       return html`<span role="status">${clientText(this.locale, "tools.spendingBudget.storageError")}</span>`;
     }
     const status = recruitmentBalance(this.server, target, this.plans ?? [], opening, receipts, this.grants);
+    const openingDay = budgetGameDay(this.server, opens);
+    const opensBeforeReset = openingDay !== calendarDayAt(opens, "Asia/Tokyo");
     const t = (key: string) => clientText(this.locale, `tools.spendingBudget.recruitment.${key}`);
     const clock = new Intl.DateTimeFormat(this.locale, {
       year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
-      hourCycle: "h23", timeZone: "Asia/Tokyo", timeZoneName: "shortOffset",
+      hourCycle: "h23", timeZone: "Asia/Tokyo",
     });
     const currency = clientText(this.locale, `tools.spendingBudget.${target.product.currency}`);
     const margin = (value: number) => {
@@ -145,18 +148,20 @@ class BudgetBalance extends LitElement {
         <h3 class="detail-section-title">${target.title}</h3>
         <dl class="spec-list">
           <div><dt>${t("cost")}</dt><dd>${clientText(this.locale, `tools.spendingBudget.${target.basis}`)} · ${this.num(target.forecast.cost)} ${currency}</dd></div>
-          <div><dt>${t("window")}</dt><dd><time datetime=${new Date(opens).toISOString()}>${clock.format(opens)}</time> – <time datetime=${new Date(closes).toISOString()}>${clock.format(closes)}</time></dd></div>
+          <div><dt>${t("window")}<br />UTC+9</dt><dd><time datetime=${new Date(opens).toISOString()}>${clock.format(opens)}</time> – <time datetime=${new Date(closes).toISOString()}>${clock.format(closes)}</time></dd></div>
           <div><dt>${t("first")}</dt><dd data-recruitment-first=${status.status === "owned" ? "owned" : status.first ?? "none"}>
             ${status.status === "owned" ? t("owned") : status.first ?? t("noDay")}
-            ${status.status === "budget" && status.firstRequiresReceipts ? html`<span> · ${t("claimBefore")}</span>` : nothing}
+            ${status.status === "budget" && status.first === openingDay && opensBeforeReset
+              ? html`<span> · ${t("overnightOpening")}</span>` : nothing}
+            ${status.status === "budget" && status.firstRequiresReceipts ? html`<span> · ${t("afterClaim")}</span>` : nothing}
           </dd></div>
           <div><dt>${t("close")}</dt><dd data-recruitment-close=${status.status === "owned" ? "owned" : status.atClose ?? "unavailable"}>
-            ${status.status === "owned" ? t("owned") : status.atClose === undefined ? t("unavailable") : margin(status.atClose)}
+            ${status.status === "owned" ? t("noPulls") : status.atClose === undefined ? t("unavailable") : margin(status.atClose)}
             ${status.status === "budget" && status.beforeReceipts !== undefined && status.beforeReceipts !== status.atClose
               ? html`<div>${t("claimBefore")} · ${t("beforeClaim")} ${margin(status.beforeReceipts)}</div>` : nothing}
           </dd></div>
           ${status.status === "budget" && target.exchangeThrough && target.exchangeThrough > closes
-            ? html`<div><dt>${t("exchange")}</dt><dd data-recruitment-exchange><time datetime=${new Date(target.exchangeThrough).toISOString()}>${clock.format(target.exchangeThrough)}</time></dd></div>`
+            ? html`<div><dt>${t("exchange")}<br />UTC+9</dt><dd data-recruitment-exchange><time datetime=${new Date(target.exchangeThrough).toISOString()}>${clock.format(target.exchangeThrough)}</time></dd></div>`
             : nothing}
           ${status.status === "budget" ? html`<div><dt>${t("opening")}</dt><dd><a href=${`?month=${startMonth}#budget-opening`}>${startMonth}</a></dd></div>` : nothing}
         </dl>
