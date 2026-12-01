@@ -1313,6 +1313,8 @@
     },
     "recruitments": {
       "forecast": {
+        "budgetAction": "支出予算に追加",
+        "budgetStorage": "このタブに目標を保存できません",
         "noFiniteMean": "有限の平均なし",
         "p95NotReached": "95% 未到達",
         "title": "ピックアップのコンプリート予測",
@@ -2326,6 +2328,21 @@
         "paid": "有償",
         "free": "無償"
       },
+      "target": "ガチャ目標",
+      "mean": "平均消費",
+      "p95": "ガチャ別 P95 消費",
+      "goalUnreached": "未達成",
+      "goalOwned": "所持",
+      "goalRedeem": "ガチャと交換",
+      "goalDraw": "ガチャのみ",
+      "goalReplace": "置き換える予定",
+      "goalNew": "新しい目標を追加",
+      "goalBasis": "予算に使う金額",
+      "goalMismatch": "ガチャ・商品・データ版・元の予定を確認できません",
+      "goalEdit": "ガチャ目標を選ぶ",
+      "goalPool": "対象ガチャ",
+      "goalReplaceHere": "ガチャ目標に置き換える",
+      "goalShare": "同通貨の月間確定額に占める割合",
       "balance": {
         "dailyLedger": "日別収支",
         "title": "スター収支",

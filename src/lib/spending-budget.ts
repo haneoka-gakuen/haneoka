@@ -3,7 +3,7 @@
 // Output: Itemized purchases and day, Monday-week or month totals by currency, retaining unresolved quantities.
 // Pos: [Map](L2-2.md); spending calculation for the budget tool.
 // Effects/Dependencies: Pure calculation over the supplied plans and product identities.
-export type BudgetKind = "dailyDraw" | "materials" | "shards" | "event" | "birthday";
+export type BudgetKind = "dailyDraw" | "materials" | "shards" | "event" | "birthday" | "target";
 export type BudgetPeriod = "day" | "week" | "month";
 
 export interface BudgetProduct {
@@ -25,6 +25,7 @@ export interface BudgetPlan {
   weekday?: number;
   quantity: number;
   product: BudgetProduct;
+  forecast?: { draws: number; cost: number };
 }
 
 export interface BudgetEntry {
@@ -77,11 +78,11 @@ interface Schedule {
 
 function schedules(plans: readonly BudgetPlan[]): Schedule[] {
   return plans
-    .filter((plan) => plan.quantity > 0)
+    .filter((plan) => plan.quantity > 0 || !!plan.forecast)
     .map((plan) => {
       const product = plan.product;
       let start = dayOf(plan.start);
-      const step = { dailyDraw: 1, materials: 1, shards: 7, event: 0, birthday: 0 }[plan.kind];
+      const step = { dailyDraw: 1, materials: 1, shards: 7, event: 0, birthday: 0, target: 0 }[plan.kind];
       if (step === 7) start += ((plan.weekday ?? 1) - weekdayOf(start) + 7) % 7;
       return {
         plan,
@@ -102,7 +103,10 @@ function plannedUses(schedule: Schedule, from: number, through: number): number 
   const count = step
     ? Math.floor((last - start) / step) - Math.ceil((first - start) / step) + 1
     : Number(first === start);
-  return count * Math.floor(plan.quantity / plan.product.unitsPerPurchase);
+  const uses = plan.forecast
+    ? Math.ceil(plan.forecast.draws / plan.product.unitsPerPurchase)
+    : Math.floor(plan.quantity / plan.product.unitsPerPurchase);
+  return count * uses;
 }
 
 interface Usage {
@@ -140,6 +144,44 @@ export function spendingLedger(plans: readonly BudgetPlan[], from: string, throu
     for (const { plan, productKey, start, step, availableFrom, availableThrough } of all) {
       if (day < start || (step ? (day - start) % step !== 0 : day !== start)) continue;
       const { product, quantity } = plan;
+      if (plan.forecast) {
+        const { draws, cost } = plan.forecast;
+        const uses = draws / product.unitsPerPurchase;
+        const inRange = day >= availableFrom && day <= availableThrough;
+        // D assumes the first purchase and the full limit are available to this forecast.
+        const period =
+          product.limitPeriod && product.limitPeriod !== "total" ? periodOf(date, product.limitPeriod) : "";
+        const windowStart = period ? dayOf(period.length === 7 ? period + "-01" : period) : -Infinity;
+        const shared =
+          (product.firstPrice != null || !!product.limit) &&
+          all.some(
+            (s) =>
+              s.plan !== plan &&
+              s.productKey === productKey &&
+              plannedUses(s, product.firstPrice != null ? s.start : Math.max(s.start, windowStart), day) > 0,
+          );
+        const state = !inRange ? "unavailable" : shared && uses > 0 ? "unknown" : "priced";
+        entries.push({
+          date,
+          planId: plan.id,
+          kind: plan.kind,
+          currency: product.currency,
+          quantity: draws,
+          purchases: uses,
+          unitPrice: uses ? cost / uses : product.unitPrice,
+          amount: state === "priced" ? cost : null,
+          state,
+        });
+        if (inRange && uses > 0) {
+          const usage = history.get(productKey);
+          history.set(productKey, {
+            usedBefore: true,
+            period,
+            uses: (usage?.period === period ? usage.uses : 0) + Math.ceil(uses),
+          });
+        }
+        continue;
+      }
       const units = product.unitsPerPurchase;
       const requested = Math.floor(quantity / units);
       function append(state: BudgetEntry["state"], quantity: number, purchases: number, unitPrice: number | null) {

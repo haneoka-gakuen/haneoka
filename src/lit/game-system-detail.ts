@@ -1763,8 +1763,15 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
       const scope = [server, payload?.releaseId ?? c.nativeCatalogPin?.releaseId, payload?.sourceId ?? c.nativeCatalogPin?.sourceId, item.id].join("/");
       return html`
         ${renderRotatingOverview(c, item)}
-        ${keyed(scope, html`<gacha-forecast-panel .item=${item} .locale=${c.settings.locale}
-          .exchanges=${payload?.aux?.forecastExchanges}></gacha-forecast-panel>`)}
+        ${keyed(scope, html`
+          <gacha-forecast-panel
+            .item=${item}
+            .locale=${c.settings.locale}
+            .server=${server}
+            .release=${payload?.releaseId ?? c.nativeCatalogPin?.releaseId}
+            .exchanges=${payload?.aux?.forecastExchanges}
+          ></gacha-forecast-panel>
+        `)}
         ${renderSimulator(c, item)}
         ${featuredGrid(c, (Array.isArray(item.featured) ? item.featured : []) as Item[])} ${renderRates(c, item)}
       `;

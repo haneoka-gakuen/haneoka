@@ -1313,6 +1313,8 @@
     },
     "recruitments": {
       "forecast": {
+        "budgetAction": "帶入支出預算",
+        "budgetStorage": "此分頁無法儲存目標",
         "noFiniteMean": "無有限平均值",
         "p95NotReached": "無法達到 95%",
         "title": "UP 卡集齊預測",
@@ -2326,6 +2328,21 @@
         "paid": "付費",
         "free": "免費"
       },
+      "target": "轉蛋目標",
+      "mean": "平均支出",
+      "p95": "單池 P95 支出",
+      "goalUnreached": "未達到",
+      "goalOwned": "已持有",
+      "goalRedeem": "抽取與兌換",
+      "goalDraw": "僅抽取",
+      "goalReplace": "取代計畫",
+      "goalNew": "新增目標計畫",
+      "goalBasis": "計入預算",
+      "goalMismatch": "轉蛋、商品、資料版本或原計畫無法使用",
+      "goalEdit": "選擇轉蛋目標",
+      "goalPool": "目標轉蛋",
+      "goalReplaceHere": "以轉蛋目標取代",
+      "goalShare": "占本月同類貨幣已知支出",
       "balance": {
         "dailyLedger": "每日收支",
         "title": "星鑽收支",

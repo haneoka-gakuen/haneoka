@@ -1313,6 +1313,8 @@
     },
     "recruitments": {
       "forecast": {
+        "budgetAction": "Use in budget",
+        "budgetStorage": "Cannot save this selection in this tab",
         "noFiniteMean": "No finite mean",
         "p95NotReached": "95% not reached",
         "title": "Featured card forecast",
@@ -2326,6 +2328,21 @@
         "paid": "Paid",
         "free": "Free"
       },
+      "target": "Card target",
+      "mean": "Mean cost",
+      "p95": "Per-pool P95 cost",
+      "goalUnreached": "Not reached",
+      "goalOwned": "Owned",
+      "goalRedeem": "Draw and exchange",
+      "goalDraw": "Draw only",
+      "goalReplace": "Replace plan",
+      "goalNew": "New target plan",
+      "goalBasis": "Budget basis",
+      "goalMismatch": "Pool, product, release or plan unavailable",
+      "goalEdit": "Choose targets",
+      "goalPool": "Target pool",
+      "goalReplaceHere": "Replace with pool targets",
+      "goalShare": "Share of known monthly spending in this currency",
       "balance": {
         "dailyLedger": "Daily balance",
         "title": "Star gem balance",

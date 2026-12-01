@@ -1,18 +1,27 @@
 // L3 — GEB
 // Input: The selected server's catalog and the player's locally saved spending plans.
-// Output: Editable schedules, currency subtotals and dated purchase entries.
+// Output: Editable schedules, goal budgets, dated purchases, funding and daily balances.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Stores plans per release server in this browser.
 import { LitElement, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
 import type { Locale } from "../i18n/locales";
+import {
+  consumeGoal,
+  goalHandoff,
+  isBudgetGoal,
+  openGoal,
+  type BudgetGoal,
+  type GoalBasis,
+} from "../lib/budget-gacha-goal";
 import { calendarDayAt, parseCalendarDate } from "../lib/calendar-model";
 import { readPageData, waitForPageData } from "../lib/page-data";
 import {
   groupSpending,
   spendingLedger,
   type BudgetGroup,
+  type BudgetEntry,
   type BudgetKind,
   type BudgetPeriod,
   type BudgetPlan,
@@ -42,6 +51,8 @@ interface Habit {
   currency: string;
   unit: string;
   price: string;
+  goal?: BudgetGoal;
+  basis?: GoalBasis;
 }
 
 function newHabit(kind: BudgetKind, start: string): Habit {
@@ -64,7 +75,11 @@ function savedHabit(value: unknown): value is Habit {
   if (!value || typeof value !== "object") return false;
   const h = value as Habit;
   return (
-    kinds.includes(h.kind) &&
+    (kinds.includes(h.kind) ||
+      (h.kind === "target" &&
+        isBudgetGoal(h.goal) &&
+        (h.basis === "mean" || h.basis === "p95") &&
+        h.goal.result[`${h.basis}Cost`] !== null)) &&
     ["id", "start", "subject", "name", "offer", "currency", "unit", "price"].every(
       (k) => typeof h[k as keyof Habit] === "string",
     ) &&
@@ -97,6 +112,10 @@ class SpendingBudget extends LitElement {
   private expanded = "";
   private storageError = false;
   private fundingGrants: readonly BudgetGrant[] = [];
+  private incoming?: ReturnType<typeof goalHandoff>;
+  private replaceId = "";
+  private goalBasis: GoalBasis = "mean";
+  private selectedPool = "";
   private readonly localeReady = () => this.requestUpdate();
   createRenderRoot() {
     return this;
@@ -122,6 +141,19 @@ class SpendingBudget extends LitElement {
       } catch {
         this.storageError = true;
       }
+      this.incoming = goalHandoff(this.server);
+      if (this.incoming) {
+        const { goal, plan, basis } = this.incoming;
+        const same = this.habits.filter(
+          (h) => h.subject === goal.pool && (h.kind === "target" || h.kind === "birthday"),
+        );
+        this.replaceId = plan || (same.length === 1 ? same[0]!.id : "");
+        this.goalBasis = goal.result[`${basis}Cost`] !== null ? basis : basis === "mean" ? "p95" : "mean";
+        const start =
+          this.habits.find((h) => h.id === this.replaceId)?.start ||
+          this.catalog?.pools.find((p) => p.id === goal.pool)?.start;
+        if (start) this.month = start.slice(0, 7);
+      }
     }
     window.addEventListener("haneoka:locale-ready", this.localeReady);
     this.requestUpdate();
@@ -137,8 +169,8 @@ class SpendingBudget extends LitElement {
   private t(key: string) {
     return clientText(this.locale, `tools.spendingBudget.${key}`);
   }
-  private num(n: number) {
-    return n.toLocaleString(this.locale, { maximumFractionDigits: 8 });
+  private num(n: number, digits = 8) {
+    return n.toLocaleString(this.locale, { maximumFractionDigits: digits });
   }
   private currency(key: string) {
     const [kind, ...rest] = key.split(":");
@@ -201,6 +233,24 @@ class SpendingBudget extends LitElement {
     );
     for (const h of this.habits) {
       const singleOffer = this.catalog?.products.find((o) => o.id === h.offer);
+      if (h.kind === "target" && h.goal && h.basis) {
+        const cost = h.goal.result[`${h.basis}Cost`];
+        const draws = h.goal.result[`${h.basis}Draws`];
+        const current = singleOffer && h.goal.release === this.catalog?.releaseId && h.goal.server === this.server;
+        const product = current ? singleOffer.product : { currency: h.currency, unitPrice: null, unitsPerPurchase: 1 };
+        result.push({
+          id: h.id,
+          start: h.start,
+          title: this.habitTitle(h),
+          product,
+          offer: singleOffer,
+          habit: h,
+          kind: h.kind,
+          quantity: current ? (draws ?? 0) : 1,
+          forecast: current && cost !== null && draws !== null ? { draws, cost } : undefined,
+        });
+        continue;
+      }
       const add = (id: string, start: string, title: string, offer?: BudgetOffer) => {
         const product = this.product(h, offer);
         result.push({
@@ -515,52 +565,240 @@ class SpendingBudget extends LitElement {
   private rule(h: Habit) {
     return h.kind === "shards"
       ? `${this.t("week")} · ${this.weekday(h.weekday)}`
-      : this.t(h.kind === "event" || h.kind === "birthday" ? "once" : "day");
+      : this.t(h.kind === "event" || h.kind === "birthday" || h.kind === "target" ? "once" : "day");
   }
-  private planList() {
+  private goalCosts(goal: BudgetGoal, currency: string) {
+    return html`
+      <dl class="spec-list spec-list--split spec-list--numeric">
+        ${(["mean", "p95"] as const).map((basis) => {
+        const amount = goal.result[`${basis}Cost`];
+        return html`
+          <div>
+            <dt>${this.t(basis)}</dt>
+            <dd>
+              ${
+                amount === null
+                  ? this.t("goalUnreached")
+                  : `${amount.toLocaleString(this.locale, { maximumFractionDigits: 2 })} ${this.currency(currency)}`
+              }
+            </dd>
+          </div>
+        `;
+      })}
+      </dl>
+    `;
+  }
+  private goalTargets(goal: BudgetGoal) {
+    return goal.targets
+      .filter((t) => t.wanted || t.owned)
+      .map((t) => {
+        const [kind, id] = t.key.split(":");
+        const label = clientText(this.locale, kind === "member" ? "navigation.memberCards" : "navigation.supportCards");
+        return `${label} #${id} × ${t.wanted} (${this.t("goalOwned")} ${t.owned})`;
+      })
+      .join(" · ");
+  }
+  private importGoal() {
+    if (!this.incoming || !this.catalog) return nothing;
+    const { goal, plan } = this.incoming;
+    const pool = this.catalog.pools.find((p) => p.id === goal.pool);
+    const offer = this.catalog.products.find((p) => p.id === `gacha:${goal.pool}:${goal.product}`);
+    const candidates = this.habits.filter(
+      (h) =>
+        (h.kind === "target" && h.subject === goal.pool) ||
+        (h.kind === "birthday" && (!h.subject || h.subject === goal.pool)),
+    );
+    const replacement = candidates.find((h) => h.id === this.replaceId);
+    const date = replacement?.start ?? pool?.start;
+    const valid =
+      goal.release === this.catalog.releaseId &&
+      !!offer &&
+      !!date &&
+      (!this.replaceId || !!replacement) &&
+      (!plan || plan === replacement?.id);
+    return html`
+      <section class="surface stack" data-goal-import>
+        <h2 class="detail-section-title">${this.t("target")} · ${pool?.title ?? goal.pool}</h2>
+        <div>${this.goalTargets(goal)}</div>
+        <div>${this.t("product")} #${goal.product} · ${this.t(goal.redeem ? "goalRedeem" : "goalDraw")}</div>
+        ${offer ? this.goalCosts(goal, offer.product.currency) : nothing}
+        ${this.select(
+        "goalReplace",
+        this.replaceId,
+        [
+          { value: "", label: this.t("goalNew") },
+          ...candidates.map((h) => ({ value: h.id, label: `${h.start} · ${this.habitTitle(h)}` })),
+        ].filter((o) => !plan || o.value === plan),
+        (v) => {
+          this.replaceId = v;
+          this.requestUpdate();
+        },
+      )}
+        ${this.select(
+        "goalBasis",
+        this.goalBasis,
+        (["mean", "p95"] as const)
+          .filter((b) => goal.result[`${b}Cost`] !== null)
+          .map((b) => ({ value: b, label: this.t(b) })),
+        (v) => {
+          this.goalBasis = v as GoalBasis;
+          this.requestUpdate();
+        },
+      )}
+        <div>${valid ? `${this.t("chargeDate")} · ${date}` : this.t("goalMismatch")}</div>
+        <button
+          type="button"
+          class="button button--filled"
+          data-goal-apply
+          ?disabled=${!valid}
+          @click=${() => {
+        if (!offer || !date || !valid) return;
+        const item: Habit = {
+          ...newHabit("target", date),
+          id: replacement?.id ?? crypto.randomUUID(),
+          subject: goal.pool,
+          name: pool?.title ?? "",
+          offer: offer.id,
+          currency: offer.product.currency,
+          goal,
+          basis: this.goalBasis,
+        };
+        this.habits = replacement
+          ? this.habits.map((h) => (h.id === replacement.id ? item : h))
+          : [...this.habits, item];
+        this.replaceId = item.id;
+        this.month = date.slice(0, 7);
+        this.persist();
+        if (!this.storageError) {
+          this.incoming = undefined;
+          consumeGoal();
+        }
+      }}
+        >
+          ${this.t("save")}
+        </button>
+      </section>
+    `;
+  }
+  private planList(entries: BudgetEntry[]) {
+    const pools = this.catalog?.pools ?? [];
+    const pool = this.selectedPool || pools.find((p) => p.birthday)?.id || pools[0]?.id;
+    const goalLink = (poolId: string, planId = "") =>
+      `/${this.server}/${this.locale}/gacha/${encodeURIComponent(poolId)}/${planId ? "?budgetPlan=" + encodeURIComponent(planId) : ""}#budget-forecast`;
+    const share = (h: Habit) => {
+      const same = entries.filter((e) => e.currency === h.currency);
+      const cost = same.find((e) => e.planId === h.id)?.amount;
+      const total = same.reduce((sum, e) => sum + (e.amount ?? 0), 0);
+      return cost != null && total > 0
+        ? html`
+            <div>
+              ${this.t("goalShare")} ·
+              ${(cost / total).toLocaleString(this.locale, { style: "percent", maximumFractionDigits: 1 })}
+            </div>
+          `
+        : nothing;
+    };
     return html`
       <section class="surface stack">
         <h2 class="detail-section-title">${this.t("plans")}</h2>
         ${
-        this.habits.length === 0
-          ? html`
-              <span>${this.t("emptyPlans")}</span>
-            `
-          : this.habits.map(
-              (h) => html`
-                <div class="budget-plan">
-                  <div>
-                    <strong>${this.habitTitle(h)}</strong>
-                    <div class="md-body-small">
-                      ${this.rule(h)} · ${h.start} · ${h.quantity} ${this.t(bandsPlan(h.kind) ? "portions" : "draws")}
+          pool
+            ? html`
+                <div class="cluster">
+                  ${this.select(
+            "goalPool",
+            pool,
+            pools.map((p) => ({ value: p.id, label: p.title })),
+            (v) => {
+              this.selectedPool = v;
+              this.requestUpdate();
+            },
+          )}
+                  <a class="button button--tonal" href=${goalLink(pool)}>${this.t("goalEdit")}</a>
+                </div>
+              `
+            : nothing
+        }
+        ${
+          this.habits.length === 0
+            ? html`
+                <span>${this.t("emptyPlans")}</span>
+              `
+            : this.habits.map(
+                (h) => html`
+                  <div class="budget-plan">
+                    <div>
+                      <strong>${this.habitTitle(h)}</strong>
+                      ${
+                      h.goal && h.basis
+                        ? html`
+                            <div>${h.start} · ${this.t(h.basis)} · ${this.t("product")} #${h.goal.product}</div>
+                            <div>${this.goalTargets(h.goal)}</div>
+                            ${this.goalCosts(h.goal, h.currency)}${share(h)}
+                            ${this.select(
+                        "goalBasis",
+                        h.basis,
+                        (["mean", "p95"] as const)
+                          .filter((b) => h.goal!.result[`${b}Cost`] !== null)
+                          .map((b) => ({ value: b, label: this.t(b) })),
+                        (v) => {
+                          this.habits = this.habits.map((p) => (p.id === h.id ? { ...p, basis: v as GoalBasis } : p));
+                          this.persist();
+                        },
+                      )}
+                          `
+                        : html`
+                            <div class="md-body-small">
+                              ${this.rule(h)} · ${h.start} · ${h.quantity}
+                              ${this.t(bandsPlan(h.kind) ? "portions" : "draws")}
+                            </div>
+                          `
+                    }
+                    </div>
+                    <div class="cluster">
+                      ${
+                      h.kind === "birthday" && (h.subject || pool)
+                        ? html`
+                            <a class="button button--text" data-goal-replace href=${goalLink(h.subject || pool!, h.id)}>
+                              ${this.t("goalReplaceHere")}
+                            </a>
+                          `
+                        : nothing
+                    }
+                      <button
+                        class="button button--text"
+                        @click=${() => {
+                        if (h.goal && h.basis) {
+                          this.storageError = !openGoal(`/${this.server}/${this.locale}/gacha/${h.subject}/`, {
+                            goal: h.goal,
+                            plan: h.id,
+                            basis: h.basis,
+                          });
+                          this.requestUpdate();
+                          return;
+                        }
+                        this.draft = { ...h };
+                        this.requestUpdate();
+                        this.querySelector(".budget-settings form")?.scrollIntoView({ block: "nearest" });
+                      }}
+                      >
+                        ${this.t(h.goal ? "goalEdit" : "edit")}
+                      </button>
+                      <button
+                        class="button button--text"
+                        @click=${() => {
+                        this.habits = this.habits.filter((x) => x.id !== h.id);
+                        if (this.draft.id === h.id) this.draft = newHabit(h.kind, this.month + "-01");
+                        this.persist();
+                      }}
+                      >
+                        ${this.t("remove")}
+                      </button>
                     </div>
                   </div>
-                  <div class="cluster">
-                    <button
-                      class="button button--text"
-                      @click=${() => {
-          this.draft = { ...h };
-          this.requestUpdate();
-          this.querySelector(".budget-settings form")?.scrollIntoView({ block: "nearest" });
-        }}
-                    >
-                      ${this.t("edit")}
-                    </button>
-                    <button
-                      class="button button--text"
-                      @click=${() => {
-          this.habits = this.habits.filter((x) => x.id !== h.id);
-          if (this.draft.id === h.id) this.draft = newHabit(h.kind, this.month + "-01");
-          this.persist();
-        }}
-                    >
-                      ${this.t("remove")}
-                    </button>
-                  </div>
-                </div>
-              `,
-            )
-      }
+                `,
+              )
+        }
         ${
         this.storageError
           ? html`
@@ -578,12 +816,14 @@ class SpendingBudget extends LitElement {
         <div class="budget-total">
           <span>${this.currency(t.currency)}</span>
           ${
-          hasAmount
-            ? html`
-                <strong>${this.num(t.amount)}</strong>
-              `
-            : nothing
-        }
+            hasAmount
+              ? html`
+                  <strong>
+                    ${this.num(t.amount, group.entries.some((e) => e.kind === "target" && e.currency === t.currency) ? 2 : 8)}
+                  </strong>
+                `
+              : nothing
+          }
           ${
           t.pendingEntries
             ? html`
@@ -612,13 +852,17 @@ class SpendingBudget extends LitElement {
             <div class="stack">
               <div class="budget-breakdown">
                 <strong>${this.t("breakdown")}</strong>
-                ${kinds.map((kind) => {
+                ${([...kinds, "target"] as BudgetKind[]).map((kind) => {
                   const entries = group.entries.filter((e) => e.kind === kind);
                   if (!entries.length) return nothing;
                   return html`
                     <div>
                       <span>
-                        ${this.t(kind)} · ${this.num(entries.reduce((sum, e) => sum + e.quantity, 0))}
+                        ${this.t(kind)} ·
+                        ${this.num(
+                          entries.reduce((sum, e) => sum + e.quantity, 0),
+                          2,
+                        )}
                         ${this.t(bandsPlan(kind) ? "portions" : "draws")}
                       </span>
                       ${this.totals(groupSpending(entries, "month")[0]!)}
@@ -631,7 +875,9 @@ class SpendingBudget extends LitElement {
                 ${group.entries.map((e) => {
                   const s = byId.get(e.planId)!;
                   const amount =
-                    e.amount === null ? this.t(e.state === "unknown" ? "pending" : e.state) : this.num(e.amount);
+                    e.amount === null
+                      ? this.t(e.state === "unknown" ? "pending" : e.state)
+                      : this.num(e.amount, e.kind === "target" ? 2 : 8);
                   const source = s.offer;
                   return html`
                     <li>
@@ -641,8 +887,8 @@ class SpendingBudget extends LitElement {
                       </div>
                       <div class="md-body-small">${e.date} · ${this.rule(s.habit)} · ${this.t(e.kind)}</div>
                       <div>
-                        ${this.num(e.quantity)} ${this.t(bandsPlan(e.kind) ? "items" : "draws")} ·
-                        ${this.num(e.purchases)} ${this.t("purchases")} ×
+                        ${this.num(e.quantity, 2)} ${this.t(bandsPlan(e.kind) ? "items" : "draws")} ·
+                        ${this.num(e.purchases, 2)} ${this.t("purchases")} ×
                         ${e.unitPrice === null ? this.t("pending") : this.num(e.unitPrice)}
                       </div>
                       ${
@@ -716,6 +962,7 @@ class SpendingBudget extends LitElement {
               <a class="button button--text" href="#budget-editor">${this.t("add")}</a>
             </div>
           </section>
+          ${this.importGoal()}
           <budget-balance
             .server=${this.server}
             .locale=${this.locale}
@@ -735,7 +982,7 @@ class SpendingBudget extends LitElement {
               this.requestUpdate();
             }}
           ></budget-funding>
-          ${this.planList()}
+          ${this.planList(entries)}
           <section class="surface stack">
             <h2 class="detail-section-title">${this.t("ledger")}</h2>
             ${segmented({

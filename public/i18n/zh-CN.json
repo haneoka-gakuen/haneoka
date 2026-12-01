@@ -1313,6 +1313,8 @@
     },
     "recruitments": {
       "forecast": {
+        "budgetAction": "带入开支预算",
+        "budgetStorage": "此标签页无法保存目标",
         "noFiniteMean": "无有限均值",
         "p95NotReached": "达不到 95%",
         "title": "UP 卡抽齐预测",
@@ -2326,6 +2328,21 @@
         "paid": "付费",
         "free": "免费"
       },
+      "target": "卡池目标",
+      "mean": "平均开支",
+      "p95": "单池 P95 开支",
+      "goalUnreached": "未达到",
+      "goalOwned": "已有",
+      "goalRedeem": "抽取及兑换",
+      "goalDraw": "仅抽取",
+      "goalReplace": "替换计划",
+      "goalNew": "新增目标计划",
+      "goalBasis": "计入预算",
+      "goalMismatch": "卡池、商品、资料版本或原计划不可用",
+      "goalEdit": "选择卡池目标",
+      "goalPool": "目标卡池",
+      "goalReplaceHere": "用卡池目标替换",
+      "goalShare": "占本月同类货币已知开支",
       "balance": {
         "dailyLedger": "逐日收支",
         "title": "星钻收支",

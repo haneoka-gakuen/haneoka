@@ -5,6 +5,7 @@
 // Effects/Dependencies: 参数变化或离开卡池时终止预测 Worker。
 import { LitElement, html, nothing } from "lit";
 import { clientText } from "../i18n/client";
+import { goalHandoff, openGoal, type GoalBasis } from "../lib/budget-gacha-goal";
 import type { ForecastResult, ForecastTarget } from "../lib/gacha-forecast";
 import type { ForecastExchanges } from "../lib/gacha-forecast-exchange";
 import { drawCountOf, prizeKind, useLimitOf } from "../lib/gacha-simulation";
@@ -31,10 +32,17 @@ class GachaForecastPanel extends LitElement {
     item: { attribute: false },
     locale: { attribute: false },
     exchanges: { attribute: false },
+    server: { attribute: false },
+    release: { attribute: false },
   };
   declare item: Row;
   declare locale: string;
   declare exchanges?: ForecastExchanges;
+  declare server: string;
+  declare release?: string;
+  private plan = "";
+  private basis: GoalBasis = "mean";
+  private storageError = false;
   private copies = new Map<string, Copies>();
   private productIndex?: number;
   private redeem = false;
@@ -44,6 +52,28 @@ class GachaForecastPanel extends LitElement {
 
   createRenderRoot() {
     return this;
+  }
+
+  protected willUpdate(changed: Map<PropertyKey, unknown>) {
+    if (
+      typeof window === "undefined" ||
+      (!changed.has("item") && !changed.has("release")) ||
+      !this.item ||
+      !this.release
+    )
+      return;
+    const transfer = goalHandoff(this.server);
+    if (!transfer || transfer.goal.pool !== String(this.item.id)) {
+      this.plan = new URL(location.href).searchParams.get("budgetPlan") || "";
+      return;
+    }
+    this.plan = transfer.plan;
+    this.basis = transfer.basis;
+    const options = (this.item.drawOptions ?? []) as Row[];
+    const index = options.findIndex((option) => String(option.id) === transfer.goal.product);
+    if (index >= 0) this.productIndex = index;
+    this.copies = new Map(transfer.goal.targets.map((t) => [t.key, { wanted: t.wanted, owned: t.owned }]));
+    this.redeem = transfer.goal.redeem;
   }
 
   disconnectedCallback() {
@@ -220,6 +250,25 @@ class GachaForecastPanel extends LitElement {
     `;
   }
 
+  private sendToBudget(option: Row, targets: ForecastTarget[]) {
+    if (!this.result || !this.release) return;
+    const { meanDraws, meanCost, p95Draws, p95Cost } = this.result;
+    this.storageError = !openGoal(`/${this.server}/${this.locale}/spending-budget/`, {
+      plan: this.plan,
+      basis: this.basis,
+      goal: {
+        server: this.server,
+        release: this.release,
+        pool: String(this.item.id),
+        product: String(option.id),
+        redeem: this.redeem,
+        targets,
+        result: { meanDraws, meanCost, p95Draws, p95Cost },
+      },
+    });
+    this.requestUpdate();
+  }
+
   render() {
     if (!this.item) return nothing;
     const cards = pickupCards(this.item);
@@ -248,7 +297,7 @@ class GachaForecastPanel extends LitElement {
     const limit = useLimitOf(option);
     const strategy = this.t(this.redeem ? "redeem" : "drawOnly");
     return html`
-      <section class="detail-section gacha-forecast" data-gacha-forecast>
+      <section id="budget-forecast" class="detail-section gacha-forecast" data-gacha-forecast>
         ${renderDetailSectionHeading(this.t("title"), "stats")}
         <ul class="detail-object-list" role="list">
           ${rows}
@@ -311,7 +360,7 @@ class GachaForecastPanel extends LitElement {
                 <button
                   class="button"
                   type="button"
-                  ?disabled=${!valid}
+                  ?disabled=${!valid || (this.redeem && !exchangeAvailable)}
                   @click=${() => this.calculate(option, targets)}
                 >
                   ${this.t("calculate")}
@@ -320,6 +369,23 @@ class GachaForecastPanel extends LitElement {
         }
         </div>
         ${this.renderResults(option)}
+        ${
+          this.result && this.release && option.id && (this.result.meanCost !== null || this.result.p95Cost !== null)
+            ? html`
+                <button class="button button--tonal" type="button" data-goal-export
+                  @click=${() => this.sendToBudget(option, targets)}>
+                  ${this.t("budgetAction")}
+                </button>
+              `
+            : nothing
+        }
+        ${
+          this.storageError
+            ? html`
+                <span role="status">${this.t("budgetStorage")}</span>
+              `
+            : nothing
+        }
       </section>
     `;
   }

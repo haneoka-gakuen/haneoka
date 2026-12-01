@@ -1313,6 +1313,8 @@
     },
     "recruitments": {
       "forecast": {
+        "budgetAction": "지출 예산에 추가",
+        "budgetStorage": "이 탭에 목표를 저장할 수 없습니다",
         "noFiniteMean": "유한한 평균 없음",
         "p95NotReached": "95% 미도달",
         "title": "픽업 카드 수집 예측",
@@ -2326,6 +2328,21 @@
         "paid": "유료",
         "free": "무료"
       },
+      "target": "뽑기 목표",
+      "mean": "평균 지출",
+      "p95": "뽑기별 P95 지출",
+      "goalUnreached": "미도달",
+      "goalOwned": "보유",
+      "goalRedeem": "뽑기 및 교환",
+      "goalDraw": "뽑기만",
+      "goalReplace": "교체할 계획",
+      "goalNew": "새 목표 계획",
+      "goalBasis": "예산 기준",
+      "goalMismatch": "뽑기, 상품, 데이터 버전 또는 기존 계획을 확인할 수 없습니다",
+      "goalEdit": "뽑기 목표 선택",
+      "goalPool": "대상 뽑기",
+      "goalReplaceHere": "뽑기 목표로 교체",
+      "goalShare": "이번 달 같은 재화의 확인된 지출 중 비중",
       "balance": {
         "dailyLedger": "일별 수지",
         "title": "스타 수지",
