@@ -108,14 +108,14 @@ class BudgetIncome extends LitElement {
       : this.t("intlSources." + sourceKey) + (rule.level === undefined ? "" : " · Lv." + this.num(rule.level));
     const reward = rule.tiers[0]!.amount;
     const field = (key: "previous" | "target") => html`
-      <label class="field budget-field">
-        <span>${this.t(timed && key === "previous" ? "previousClaimed" : key)}</span>
-        <select name=${`${rule.id}-${key}`}
+      <label class="budget-field">
+        <span class="md-label-large">${this.t(timed && key === "previous" ? "previousClaimed" : key)}</span>
+        <span class="field"><select name=${`${rule.id}-${key}`}
           @change=${(event: Event) => update({ [key]: Number((event.currentTarget as HTMLSelectElement).value) })}>
           ${tiers.map((tier) => html`
             <option value=${tier} .selected=${live(choice[key] === tier)}>${this.num(tier)} pt</option>
           `)}
-        </select>
+        </select></span>
       </label>
     `;
     return html`
@@ -138,15 +138,15 @@ class BudgetIncome extends LitElement {
           : this.check(rule.id, timed ? this.t(rule.story ? "firstRead" : "newClaim") : this.t(rule.id),
             choice.target === 1, (checked) => update({ target: Number(checked), ...(checked ? {} : { at: undefined }) }))}
         ${timed ? html`
-          <label class="field budget-field budget-claim-time">
-            <span>${this.t("plannedClaimAt")}</span>
-            <input type="datetime-local" name=${rule.id + "-at"} step="1" min=${localTime(rule.startsAt!)}
+          <label class="budget-field budget-claim-time">
+            <span class="md-label-large">${this.t("plannedClaimAt")}</span>
+            <span class="field"><input type="datetime-local" name=${rule.id + "-at"} step="1" min=${localTime(rule.startsAt!)}
               max=${localTime(rule.endsAt!)} required ?disabled=${!eligible}
               .value=${live(choice.at === undefined ? "" : localTime(choice.at))}
               @change=${(event: Event) => {
                 const input = event.currentTarget as HTMLInputElement;
                 update({ at: input.validity.valid ? Date.parse(input.value + "+09:00") : undefined });
-              }} />
+              }} /></span>
           </label>` : nothing}
         <div>${this.source(rule.source)}</div>
       </li>
@@ -164,10 +164,10 @@ class BudgetIncome extends LitElement {
         this.updateDraft({ dailyClaimTimes: { ...this.draft.dailyClaimTimes, [day]: at } });
         input.value = "";
       }}>
-        <label class="field budget-field">
-          <span>${this.t("recurringClaimAt")}</span>
-          <input type="datetime-local" name="recurring-at" step="1" required
-            min=${dates[0] + "T04:00"} max=${nextMonth + "T03:59:59"} />
+        <label class="budget-field">
+          <span class="md-label-large">${this.t("recurringClaimAt")}</span>
+          <span class="field"><input type="datetime-local" name="recurring-at" step="1" required
+            min=${dates[0] + "T04:00"} max=${nextMonth + "T03:59:59"} /></span>
         </label>
         <button type="submit" class="button button--tonal">${this.t("setTime")}</button>
       </form>
@@ -209,19 +209,19 @@ class BudgetIncome extends LitElement {
         const timeField = form.elements.namedItem("estimate-time") as HTMLInputElement | null;
         if (timeField) timeField.value = "";
       }}>
-        <label class="field budget-field">
-          <span>${this.t("gameDay")}</span>
-          <input type="date" name="date" required min=${dates[0]} max=${dates.at(-1)}
-            .value=${dates[0]!} />
+        <label class="budget-field">
+          <span class="md-label-large">${this.t("gameDay")}</span>
+          <span class="field"><input type="date" name="date" required min=${dates[0]} max=${dates.at(-1)}
+            .value=${dates[0]!} /></span>
         </label>
-        <label class="field budget-field">
-          <span>${this.t("freeStars")}</span>
-          <input type="number" name="stars" required min="1" max="1000000000" step="1" />
+        <label class="budget-field">
+          <span class="md-label-large">${this.t("freeStars")}</span>
+          <span class="field"><input type="number" name="stars" required min="1" max="1000000000" step="1" /></span>
         </label>
         ${this.server === "intl" ? html`
-          <label class="field budget-field">
-            <span>${this.t("estimateTime")}</span>
-            <input type="time" name="estimate-time" step="1" />
+          <label class="budget-field">
+            <span class="md-label-large">${this.t("estimateTime")}</span>
+            <span class="field"><input type="time" name="estimate-time" step="1" /></span>
           </label>` : nothing}
         <button type="submit" class="button button--tonal">${this.t("setEstimate")}</button>
       </form>

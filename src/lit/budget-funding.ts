@@ -6,6 +6,7 @@
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
+import { snackbar } from "../lib/snackbar";
 import type { Locale } from "../i18n/locales";
 import { parseCalendarDate } from "../lib/calendar-model";
 import { fundingProjection, type FundingChoice, type FundingOffer } from "../lib/budget-funding";
@@ -34,6 +35,7 @@ class BudgetFunding extends LitElement {
     currency: { state: true },
   };
   declare offers?: readonly FundingOffer[];
+  declare confirmRemoval: (title: string, apply: () => void) => void;
   declare server: string;
   declare locale: Locale;
   declare month: string;
@@ -42,7 +44,7 @@ class BudgetFunding extends LitElement {
   private offerId = "";
   private date = "";
   private qualification: FundingChoice["eligibility"] = "unknown";
-  private storageError = false;
+  private editorOpen = false;
   private detailsOpen = false;
   private lastGrants = "";
   private projection: ReturnType<typeof fundingProjection> = { rows: [], grants: [], total: 0, complete: true };
@@ -72,13 +74,12 @@ class BudgetFunding extends LitElement {
       this.choices = [];
       this.offerId = "";
       this.qualification = "unknown";
-      this.storageError = false;
       try {
         const saved = JSON.parse(localStorage.getItem(this.key) ?? "null");
         if (saved && Array.isArray(saved.choices)) this.choices = saved.choices.filter(validChoice);
         if (this.regions.includes(saved?.currency)) this.currency = saved.currency;
       } catch {
-        this.storageError = true;
+        snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
       }
     }
     if (changed.has("month") || !this.date) this.date = this.month ? this.month + "-01" : "";
@@ -98,9 +99,8 @@ class BudgetFunding extends LitElement {
   private persist() {
     try {
       localStorage.setItem(this.key, JSON.stringify({ currency: this.currency, choices: this.choices }));
-      this.storageError = false;
     } catch {
-      this.storageError = true;
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
     this.requestUpdate();
   }
@@ -228,6 +228,13 @@ class BudgetFunding extends LitElement {
     return html`
       <section class="surface stack">
         <h2 class="detail-section-title">${this.t("title")}</h2>
+        ${accordion({
+          id: "budget-funding-editor",
+          label: this.t("add"),
+          expanded: this.editorOpen,
+          headingLevel: 3,
+          onExpandedChange: (open) => { this.editorOpen = open; this.requestUpdate(); },
+          content: html`<div class="stack">
         ${this.field(
           "region",
           html`
@@ -296,13 +303,8 @@ class BudgetFunding extends LitElement {
           })}
           <button type="submit" class="button button--filled" ?disabled=${!selected}>${this.t("add")}</button>
         </form>
-        ${
-          this.storageError
-            ? html`
-                <span role="status">${clientText(this.locale, "tools.spendingBudget.storageError")}</span>
-              `
-            : nothing
-        }
+        </div>`,
+        })}
         ${
           rows.length
             ? html`
@@ -346,10 +348,12 @@ class BudgetFunding extends LitElement {
                         <button
                           type="button"
                           class="button button--text"
-                          @click=${() => {
+                          @click=${() => this.confirmRemoval(r.offer?.title || `#${r.choice.offerId}`, async () => {
                           this.choices = this.choices.filter((c) => c.id !== r.choice.id);
                           this.persist();
-                        }}
+                          await this.updateComplete;
+                          this.querySelector<HTMLElement>("#budget-funding-editor-trigger")?.focus();
+                        })}
                         >
                           ${this.t("remove")}
                         </button>

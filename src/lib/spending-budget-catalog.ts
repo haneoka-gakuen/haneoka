@@ -1,13 +1,13 @@
 // L3 — GEB
 // Input: One pinned server release and its event, recruitment, shop and exchange entities.
-// Output: Localized offers, regional prices, claim days and precise recruitment sale windows.
+// Output: Localized offers and recruitment targets, regional prices, claim days and recruitment sale windows.
 // Pos: [Map](L2-2.md) · spending budget tool.
 // Effects/Dependencies: Build-time catalog reads. The browser receives only selectable offers.
 import type { Locale } from "../i18n/locales";
 import { staticVisibilityTime } from "../server/static-visibility";
 import { budgetGameDay, type RecruitmentWindow } from "./budget-gacha-goal";
 import { contentPublished } from "./content-publication";
-import { drawCountOf, useLimitOf } from "./gacha-simulation";
+import { drawCountOf, prizeKind, useLimitOf } from "./gacha-simulation";
 import { resolveLocalizedText } from "./localized-text";
 import {
   jpShopReferencePrice,
@@ -38,6 +38,7 @@ export interface BudgetPool {
   start: string;
   end?: string;
   birthday: boolean;
+  targetNames: Record<string, string>;
 }
 
 export interface BudgetOffer {
@@ -320,6 +321,11 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     start: saleDate(row.startAt, server) ?? "",
     end: saleDate(row.endAt, server),
     birthday: /birthday|バースデー|生日/iu.test(name(row.title, "ja")),
+    targetNames: Object.fromEntries(rows(row.featured).flatMap((card) => {
+      const kind = prizeKind(card);
+      const title = name(card.name, locale);
+      return kind !== "item" && title ? [[`${kind}:${card.resourceId}`, title]] : [];
+    })),
   }));
   const events = eventRows.flatMap((row) => {
     const start = saleDate(row.startAt, server);

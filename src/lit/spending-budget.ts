@@ -18,6 +18,7 @@ import {
 } from "../lib/budget-gacha-goal";
 import { parseCalendarDate } from "../lib/calendar-model";
 import { readPageData, waitForPageData } from "../lib/page-data";
+import { snackbar } from "../lib/snackbar";
 import {
   groupSpending,
   spendingLedger,
@@ -30,6 +31,7 @@ import {
 } from "../lib/spending-budget";
 import type { BudgetCatalog, BudgetOffer } from "../lib/spending-budget-catalog";
 import { accordion } from "./ui/accordion";
+import { modal } from "./ui/modal";
 import { segmented } from "./ui/controls";
 import "./budget-balance";
 import "./budget-funding";
@@ -111,12 +113,20 @@ class SpendingBudget extends LitElement {
   private month = "";
   private period: BudgetPeriod = "month";
   private expanded = "";
-  private storageError = false;
   private fundingGrants: readonly BudgetGrant[] = [];
   private incoming?: ReturnType<typeof goalHandoff>;
   private replaceId = "";
   private goalBasis: GoalBasis = "mean";
   private selectedPool = "";
+  private removal?: { title: string; apply: () => void };
+  private readonly confirmRemoval = (title: string, apply: () => void) => {
+    this.removal = { title, apply };
+    this.requestUpdate();
+  };
+  private readonly closeRemoval = () => {
+    this.removal = undefined;
+    this.requestUpdate();
+  };
   private readonly localeReady = () => this.requestUpdate();
   createRenderRoot() {
     return this;
@@ -129,6 +139,7 @@ class SpendingBudget extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("haneoka:locale-ready", this.localeReady);
+    window.removeEventListener("hashchange", this.focusFragment);
   }
   private load() {
     this.adoptPageData();
@@ -142,7 +153,7 @@ class SpendingBudget extends LitElement {
         const items: unknown = JSON.parse(localStorage.getItem(this.key) || "[]");
         if (Array.isArray(items)) this.habits = items.filter(savedHabit);
       } catch {
-        this.storageError = true;
+        snackbar(this.t("storageError"), { error: true });
       }
       this.incoming = goalHandoff(this.server);
       if (this.incoming) {
@@ -154,12 +165,14 @@ class SpendingBudget extends LitElement {
         this.goalBasis = goal.result[`${basis}Cost`] !== null ? basis : basis === "mean" ? "p95" : "mean";
         const start =
           this.habits.find((h) => h.id === this.replaceId)?.start ||
-          this.catalog?.pools.find((p) => p.id === goal.pool)?.start;
+          (this.catalog?.releaseId === goal.release ? this.catalog.pools.find((p) => p.id === goal.pool)?.start : undefined);
         if (start) this.month = start.slice(0, 7);
       }
     }
     window.addEventListener("haneoka:locale-ready", this.localeReady);
+    window.addEventListener("hashchange", this.focusFragment);
     this.requestUpdate();
+    void this.focusFragment();
   }
   adoptPageData() {
     this.catalog = readPageData<BudgetCatalog>(this);
@@ -186,15 +199,52 @@ class SpendingBudget extends LitElement {
     this.requestUpdate();
   }
   private persist() {
+    this.requestUpdate();
     try {
       localStorage.setItem(this.key, JSON.stringify(this.habits));
-      this.storageError = false;
+      return true;
     } catch {
-      this.storageError = true;
+      snackbar(this.t("storageError"), { error: true });
+      return false;
     }
-    this.requestUpdate();
   }
+  private async focusControl(selector: string) {
+    await this.updateComplete;
+    const control = this.querySelector<HTMLElement>(selector);
+    control?.scrollIntoView({ block: "nearest" });
+    control?.focus({ preventScroll: true });
+  }
+  private focusPlan(id: string) {
+    return this.focusControl(`[data-edit-plan="${CSS.escape(id)}"]`);
+  }
+  private readonly reopenFragment = (event: MouseEvent) => {
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+        (event.currentTarget as HTMLAnchorElement).hash === location.hash) {
+      event.preventDefault();
+      void this.focusFragment();
+    }
+  };
+  private readonly focusFragment = async () => {
+    const hash = location.hash;
+    if (hash === "#budget-editor") {
+      void this.focusControl("#budget-editor select");
+      return;
+    }
+    if (hash !== "#budget-income" && hash !== "#budget-top-ups") return;
+    await this.updateComplete;
+    if (hash === "#budget-income") await this.querySelector<LitElement>("budget-balance")?.updateComplete;
+    const section = this.querySelector<LitElement>(hash);
+    await section?.updateComplete;
+    if (location.hash !== hash) return;
+    const trigger = section?.querySelector<HTMLButtonElement>(".md-accordion__trigger");
+    if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
+    trigger?.scrollIntoView({ block: "start" });
+    trigger?.focus({ preventScroll: true });
+  };
   private habitTitle(h: Habit) {
+    if (h.goal && (h.goal.server !== this.server || h.goal.release !== this.catalog?.releaseId)) {
+      return h.name.trim() || this.t(h.kind);
+    }
     if (h.kind === "event" && h.subject === "all") return this.t("allEvents");
     if (bandsPlan(h.kind) && h.offer) {
       const offer = this.catalog?.products.find((o) => o.id === h.offer);
@@ -313,6 +363,7 @@ class SpendingBudget extends LitElement {
     this.habits = existing ? retained.map((p) => (p.id === item.id ? item : p)) : [...retained, item];
     this.draft = newHabit(h.kind, this.month + "-01");
     this.persist();
+    void this.focusPlan(item.id);
   }
   private field(label: string, node: unknown) {
     return html`
@@ -550,6 +601,7 @@ class SpendingBudget extends LitElement {
                 @click=${() => {
                   this.draft = newHabit(h.kind, this.month + "-01");
                   this.requestUpdate();
+                  void this.focusPlan(h.id);
                 }}
               >
                 ${this.t("cancel")}
@@ -588,20 +640,33 @@ class SpendingBudget extends LitElement {
     `;
   }
   private goalTargets(goal: BudgetGoal) {
+    const names = goal.release === this.catalog?.releaseId && goal.server === this.server
+      ? this.catalog.pools.find((pool) => pool.id === goal.pool)?.targetNames
+      : undefined;
     return goal.targets
       .filter((t) => t.wanted || t.owned)
       .map((t) => {
         const [kind, id] = t.key.split(":");
         const label = clientText(this.locale, kind === "member" ? "navigation.memberCards" : "navigation.supportCards");
-        return `${label} #${id} × ${t.wanted} (${this.t("goalOwned")} ${t.owned})`;
+        return `${label} · ${names?.[t.key] || `#${id}`} × ${t.wanted} (${this.t("goalOwned")} ${t.owned})`;
       })
       .join(" · ");
+  }
+  private goalProduct(goal: BudgetGoal) {
+    const offer = goal.release === this.catalog?.releaseId && goal.server === this.server
+      ? this.catalog.products.find((o) => o.id === `gacha:${goal.pool}:${goal.product}`)
+      : undefined;
+    if (!offer) return `${this.t("product")} #${goal.product}`;
+    const { unitsPerPurchase, unitPrice, currency } = offer.product;
+    return [`${this.num(unitsPerPurchase)} ${this.t("draws")}`,
+      unitPrice === null ? this.t("pending") : `${this.num(unitPrice)} ${this.currency(currency)}`].join(" · ");
   }
   private importGoal() {
     if (!this.incoming || !this.catalog) return nothing;
     const { goal, plan } = this.incoming;
-    const pool = this.catalog.pools.find((p) => p.id === goal.pool);
-    const offer = this.catalog.products.find((p) => p.id === `gacha:${goal.pool}:${goal.product}`);
+    const sameRelease = this.catalog.releaseId === goal.release;
+    const pool = sameRelease ? this.catalog.pools.find((p) => p.id === goal.pool) : undefined;
+    const offer = sameRelease ? this.catalog.products.find((p) => p.id === `gacha:${goal.pool}:${goal.product}`) : undefined;
     const candidates = this.habits.filter(
       (h) =>
         (h.kind === "target" && h.subject === goal.pool) ||
@@ -610,7 +675,6 @@ class SpendingBudget extends LitElement {
     const replacement = candidates.find((h) => h.id === this.replaceId);
     const date = replacement?.start ?? offer?.product.availableFrom ?? pool?.start;
     const valid =
-      goal.release === this.catalog.releaseId &&
       !!offer &&
       !!date &&
       (!this.replaceId || !!replacement) &&
@@ -619,7 +683,7 @@ class SpendingBudget extends LitElement {
       <section class="surface stack" data-goal-import>
         <h2 class="detail-section-title">${this.t("target")} · ${pool?.title ?? goal.pool}</h2>
         <div>${this.goalTargets(goal)}</div>
-        <div>${this.t("product")} #${goal.product} · ${this.t(goal.redeem ? "goalRedeem" : "goalDraw")}</div>
+        <div>${this.goalProduct(goal)} · ${this.t(goal.redeem ? "goalRedeem" : "goalDraw")}</div>
         ${offer ? this.goalCosts(goal, offer.product.currency) : nothing}
         ${this.select(
         "goalReplace",
@@ -667,10 +731,10 @@ class SpendingBudget extends LitElement {
           : [...this.habits, item];
         this.replaceId = item.id;
         this.month = date.slice(0, 7);
-        this.persist();
-        if (!this.storageError) {
+        if (this.persist()) {
           this.incoming = undefined;
           consumeGoal(this.month);
+          void this.focusPlan(item.id);
         }
       }}
         >
@@ -731,7 +795,7 @@ class SpendingBudget extends LitElement {
                       ${
                       h.goal && h.basis
                         ? html`
-                            <div>${h.start} · ${this.t(h.basis)} · ${this.t("product")} #${h.goal.product}</div>
+                            <div>${h.start} · ${this.t(h.basis)} · ${this.goalProduct(h.goal)}</div>
                             <div>${this.goalTargets(h.goal)}</div>
                             ${this.goalCosts(h.goal, h.currency)}${share(h)}
                             ${this.select(
@@ -766,30 +830,34 @@ class SpendingBudget extends LitElement {
                     }
                       <button
                         class="button button--text"
+                        data-edit-plan=${h.id}
                         @click=${() => {
                         if (h.goal && h.basis) {
-                          this.storageError = !openGoal(`/${this.server}/${this.locale}/gacha/${h.subject}/`, {
+                          if (!openGoal(`/${this.server}/${this.locale}/gacha/${h.subject}/`, {
                             goal: h.goal,
                             plan: h.id,
                             basis: h.basis,
-                          });
-                          this.requestUpdate();
+                          })) snackbar(this.t("storageError"), { error: true });
                           return;
                         }
                         this.draft = { ...h };
                         this.requestUpdate();
-                        this.querySelector(".budget-settings form")?.scrollIntoView({ block: "nearest" });
+                        void this.focusControl("#budget-editor select");
                       }}
                       >
                         ${this.t(h.goal ? "goalEdit" : "edit")}
                       </button>
                       <button
                         class="button button--text"
-                        @click=${() => {
+                        @click=${() => this.confirmRemoval(this.habitTitle(h), () => {
+                        const index = this.habits.indexOf(h);
                         this.habits = this.habits.filter((x) => x.id !== h.id);
                         if (this.draft.id === h.id) this.draft = newHabit(h.kind, this.month + "-01");
                         this.persist();
-                      }}
+                        const next = this.habits[Math.min(index, this.habits.length - 1)];
+                        if (next) void this.focusPlan(next.id);
+                        else void this.focusControl("#budget-editor select");
+                      })}
                       >
                         ${this.t("remove")}
                       </button>
@@ -798,13 +866,6 @@ class SpendingBudget extends LitElement {
                 `,
               )
         }
-        ${
-        this.storageError
-          ? html`
-              <span role="status">${this.t("storageError")}</span>
-            `
-          : nothing
-      }
       </section>
     `;
   }
@@ -930,13 +991,11 @@ class SpendingBudget extends LitElement {
     const groups = groupSpending(entries, this.period);
     const byId = new Map(plans.map((p) => [p.id, p]));
     return html`
-      <div class="budget-layout">
-        <div class="stack budget-results">
+      <div class="budget-layout budget-results">
           <section class="surface stack">
             <h2 class="detail-section-title">${this.t("monthly")}</h2>
             <div class="cluster">
-              <label class="field budget-field">
-                <span>${this.t("income.server")}</span>
+              ${this.field("income.server", html`
                 <select name="budget-server" @change=${(event: Event) => {
                   const server = (event.currentTarget as HTMLSelectElement).value;
                   location.assign(`/${server}/${this.locale}/spending-budget/?month=${this.month}`);
@@ -944,8 +1003,7 @@ class SpendingBudget extends LitElement {
                   ${["jp", "intl"].map((server) => html`
                     <option value=${server} .selected=${live(this.server === server)}>${this.t(`income.${server}`)}</option>
                   `)}
-                </select>
-              </label>
+                </select>`)}
               ${this.field(
           "monthOf",
           html`
@@ -985,12 +1043,13 @@ class SpendingBudget extends LitElement {
               `
         }
             <div class="cluster">
-              <a class="button button--text" href="#budget-income">${this.t("income.title")}</a>
-              <a class="button button--text" href="#budget-top-ups">${this.t("funding.title")}</a>
-              <a class="button button--text" href="#budget-editor">${this.t("add")}</a>
+              <a class="button button--text" href="#budget-income" @click=${this.reopenFragment}>${this.t("income.title")}</a>
+              <a class="button button--text" href="#budget-top-ups" @click=${this.reopenFragment}>${this.t("funding.title")}</a>
+              <a class="button button--text" href="#budget-editor" @click=${this.reopenFragment}>${this.t("add")}</a>
             </div>
           </section>
           ${this.importGoal()}
+          ${this.habits.length === 0 ? this.editor() : nothing}
           <budget-balance
             .server=${this.server}
             .locale=${this.locale}
@@ -1003,6 +1062,7 @@ class SpendingBudget extends LitElement {
             .grants=${this.fundingGrants}
           ></budget-balance>
           <budget-funding id="budget-top-ups"
+            .confirmRemoval=${this.confirmRemoval}
             .server=${this.server}
             .locale=${this.locale}
             .month=${this.month}
@@ -1013,6 +1073,7 @@ class SpendingBudget extends LitElement {
             }}
           ></budget-funding>
           ${this.planList(entries)}
+          ${this.habits.length ? this.editor() : nothing}
           <section class="surface stack">
             <h2 class="detail-section-title">${this.t("ledger")}</h2>
             ${segmented({
@@ -1027,9 +1088,20 @@ class SpendingBudget extends LitElement {
         })}
             ${groups.map((g) => this.groupView(g, byId))}
           </section>
-        </div>
-        ${this.editor()}
       </div>
+      ${this.removal ? html`
+        <dialog class="dialog" aria-labelledby="budget-remove-title" ${modal(this.closeRemoval)}>
+          <div class="dialog__surface">
+            <header class="dialog__header"><h2 id="budget-remove-title">${this.t("remove")} · ${this.removal.title}</h2></header>
+            <footer class="dialog__actions">
+              <button type="button" class="button button--text" autofocus @click=${this.closeRemoval}>${this.t("cancel")}</button>
+              <button type="button" class="button button--danger" @click=${() => {
+                this.removal?.apply();
+                this.closeRemoval();
+              }}>${this.t("remove")}</button>
+            </footer>
+          </div>
+        </dialog>` : nothing}
     `;
   }
 }

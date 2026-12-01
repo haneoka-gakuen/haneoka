@@ -6,6 +6,7 @@
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
+import { snackbar } from "../lib/snackbar";
 import type { Locale } from "../i18n/locales";
 import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
 import { budgetGameDay } from "../lib/budget-gacha-goal";
@@ -60,7 +61,6 @@ class BudgetBalance extends LitElement {
   private recruitmentOpenings: Record<string, OpeningAmounts> = {};
   private readonly openingEditors = new Set<string>();
   private dailyOpen = false;
-  private storageError = false;
 
   createRenderRoot() {
     return this;
@@ -98,9 +98,8 @@ class BudgetBalance extends LitElement {
     this.recruitmentOpenings = next;
     try {
       localStorage.setItem(recruitmentOpeningKey, JSON.stringify(next));
-      this.storageError = false;
     } catch {
-      this.storageError = true;
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
     this.requestUpdate();
   }
@@ -119,7 +118,6 @@ class BudgetBalance extends LitElement {
     this.appliedIncome = null;
     this.intlIncome = {};
     this.recruitmentOpenings = {};
-    this.storageError = false;
     try {
       this.opening = readOpening(localStorage.getItem(this.balanceKey()));
       if (this.server === "intl") {
@@ -128,7 +126,7 @@ class BudgetBalance extends LitElement {
       }
       this.appliedIncome = this.savedIncome(this.month);
     } catch {
-      this.storageError = true;
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
   }
   private applyIncome(settings: IncomeSettings | null) {
@@ -158,9 +156,8 @@ class BudgetBalance extends LitElement {
         localStorage.setItem(intlIncomeKey, JSON.stringify(this.intlIncome));
       } else if (settings) localStorage.setItem(this.incomeKey(), JSON.stringify(settings));
       else localStorage.removeItem(this.incomeKey());
-      this.storageError = false;
     } catch {
-      this.storageError = true;
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
     this.requestUpdate();
   }
@@ -168,9 +165,8 @@ class BudgetBalance extends LitElement {
     this.opening = { ...this.opening, ...value };
     try {
       localStorage.setItem(this.balanceKey(), JSON.stringify(this.opening));
-      this.storageError = false;
     } catch {
-      this.storageError = true;
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
     this.requestUpdate();
   }
@@ -201,7 +197,10 @@ class BudgetBalance extends LitElement {
         cursor.setUTCMonth(cursor.getUTCMonth() + 1);
       }
     } catch {
-      return html`<span role="status">${clientText(this.locale, "tools.spendingBudget.storageError")}</span>`;
+      return html`<section class="stack" data-recruitment-budget>
+        <h3 class="detail-section-title">${target.title}</h3>
+        <span role="status">${clientText(this.locale, "tools.spendingBudget.storageError")}</span>
+      </section>`;
     }
     const status = recruitmentBalance(
       this.server, target, this.plans ?? [], { ...opening, ...snapshot }, receipts, this.grants,
@@ -258,27 +257,27 @@ class BudgetBalance extends LitElement {
           },
           content: html`
             <div class="cluster">
-              <label class="field budget-field">
-                <span>${t("balanceBasis")}</span>
-                <select name="recruitment-opening-basis" @change=${(event: Event) => {
+              <label class="budget-field">
+                <span class="md-label-large">${t("balanceBasis")}</span>
+                <span class="field"><select name="recruitment-opening-basis" @change=${(event: Event) => {
                   const select = event.currentTarget as HTMLSelectElement;
                   this.setRecruitmentOpening(openingKey, select.value === "pool" ? { paid: 0, free: 0 } : undefined);
                 }}>
                   <option value="month" .selected=${live(!snapshot)}>${t("monthOpening")}</option>
                   <option value="pool" .selected=${live(!!snapshot)}>${t("poolOpening")}</option>
-                </select>
+                </select></span>
               </label>
               ${(["paid", "free"] as const).map((kind) => html`
-                <label class="field budget-field">
-                  <span>${this.t(kind)}</span>
-                  <input type="number" name=${`recruitment-opening-${kind}`} min="0" max=${Number.MAX_SAFE_INTEGER}
+                <label class="budget-field">
+                  <span class="md-label-large">${this.t(kind)}</span>
+                  <span class="field"><input type="number" name=${`recruitment-opening-${kind}`} min="0" max=${Number.MAX_SAFE_INTEGER}
                     step="1" required ?disabled=${!snapshot} .value=${live(String(snapshot?.[kind] ?? 0))}
                     @change=${(event: Event) => {
                       const input = event.currentTarget as HTMLInputElement;
                       if (snapshot && input.reportValidity()) {
                         this.setRecruitmentOpening(openingKey, { ...snapshot, [kind]: input.valueAsNumber });
                       }
-                    }} />
+                    }} /></span>
                 </label>
               `)}
             </div>
@@ -295,9 +294,9 @@ class BudgetBalance extends LitElement {
   }
   private amount(kind: "paid" | "free", label: string) {
     return html`
-      <label class="field budget-field">
-        <span>${this.t(label)}</span>
-        <input
+      <label class="budget-field">
+        <span class="md-label-large">${this.t(label)}</span>
+        <span class="field"><input
           type="number"
           name=${`opening-${kind}`}
           min="0"
@@ -310,7 +309,7 @@ class BudgetBalance extends LitElement {
             if (!input.reportValidity()) return;
             this.setOpening({ [kind]: input.valueAsNumber });
           }}
-        />
+        /></span>
       </label>
     `;
   }
@@ -359,9 +358,9 @@ class BudgetBalance extends LitElement {
         </div>
         <div class="cluster" id="budget-opening">
           ${this.amount("paid", "openingPaid")}${this.amount("free", "openingFree")}
-          <label class="field budget-field">
-            <span>${this.t("order")}</span>
-            <select
+          <label class="budget-field">
+            <span class="md-label-large">${this.t("order")}</span>
+            <span class="field"><select
               name="balance-order"
               @change=${(event: Event) => this.setOpening({ order: (event.currentTarget as HTMLSelectElement).value as BalanceSettings["order"] })}
             >
@@ -370,16 +369,9 @@ class BudgetBalance extends LitElement {
                   <option value=${order} .selected=${live(order === this.opening.order)}>${this.t(order)}</option>
                 `,
               )}
-            </select>
+            </select></span>
           </label>
         </div>
-        ${
-          this.storageError
-            ? html`
-                <span role="status">${clientText(this.locale, "tools.spendingBudget.storageError")}</span>
-              `
-            : nothing
-        }
         <budget-income
           id="budget-income"
           .locale=${this.locale}

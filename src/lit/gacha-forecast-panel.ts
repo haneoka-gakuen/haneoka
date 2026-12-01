@@ -10,6 +10,7 @@ import type { ForecastResult, ForecastTarget } from "../lib/gacha-forecast";
 import type { ForecastExchanges } from "../lib/gacha-forecast-exchange";
 import { drawCountOf, prizeKind, useLimitOf } from "../lib/gacha-simulation";
 import { separator } from "../lib/natural-text";
+import { snackbar } from "../lib/snackbar";
 import type { ForecastRequest } from "./gacha-forecast-worker";
 import { localizedText } from "./shared/catalog";
 import { renderDetailSectionHeading } from "./shared/detail-section-heading";
@@ -42,7 +43,6 @@ class GachaForecastPanel extends LitElement {
   declare release?: string;
   private plan = "";
   private basis: GoalBasis = "mean";
-  private storageError = false;
   private copies = new Map<string, Copies>();
   private productIndex?: number;
   private redeem = false;
@@ -259,7 +259,7 @@ class GachaForecastPanel extends LitElement {
           (this.exchanges?.[target.key] ?? []).flatMap((offer) => offer.through ?? []),
         )
       : [];
-    this.storageError = !openGoal(`/${this.server}/${this.locale}/spending-budget/`, {
+    if (!openGoal(`/${this.server}/${this.locale}/spending-budget/`, {
       plan: this.plan,
       basis: this.basis,
       goal: {
@@ -272,8 +272,7 @@ class GachaForecastPanel extends LitElement {
         targets,
         result: { meanDraws, meanCost, p95Draws, p95Cost },
       },
-    });
-    this.requestUpdate();
+    })) snackbar(this.t("budgetStorage"), { error: true });
   }
 
   render() {
@@ -383,13 +382,6 @@ class GachaForecastPanel extends LitElement {
                   @click=${() => this.sendToBudget(option, targets)}>
                   ${this.t("budgetAction")}
                 </button>
-              `
-            : nothing
-        }
-        ${
-          this.storageError
-            ? html`
-                <span role="status">${this.t("budgetStorage")}</span>
               `
             : nothing
         }

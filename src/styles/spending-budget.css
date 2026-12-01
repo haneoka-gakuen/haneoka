@@ -11,8 +11,19 @@
   spending-budget .budget-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: repeat(5, auto);
     align-items: start;
     gap: var(--page-gap, 16px);
+  }
+  spending-budget .budget-layout:has(> [data-goal-import]) {
+    grid-template-rows: repeat(6, auto);
+  }
+  spending-budget .budget-layout > * {
+    grid-column: 1;
+  }
+  spending-budget .budget-layout > .budget-settings {
+    grid-column: 2;
+    grid-row: 1 / -1;
   }
   spending-budget .budget-field {
     display: grid;
@@ -81,6 +92,9 @@
     display: block;
     scroll-margin-top: 5rem;
   }
+  spending-budget :is(#budget-editor, #budget-editor select, .md-accordion__trigger) {
+    scroll-margin-block-start: 5rem;
+  }
   spending-budget .budget-claim-time {
     justify-self: start;
     max-inline-size: 100%;
@@ -99,14 +113,15 @@
     align-items: center;
   }
   @container (max-width: 720px) {
-    spending-budget .budget-layout {
+    spending-budget .budget-layout,
+    spending-budget .budget-layout:has(> [data-goal-import]) {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
     }
-    spending-budget .budget-results {
-      display: contents;
-    }
-    spending-budget .budget-results > :last-child {
-      order: 1;
+    spending-budget .budget-layout > *,
+    spending-budget .budget-layout > .budget-settings {
+      grid-column: auto;
+      grid-row: auto;
     }
   }
 }
