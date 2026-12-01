@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: 当前招募的 UP 卡、商品与同版兑换资料、玩家输入的份数。
+// Input: 当前区服和版本、招募的 UP 卡、商品与同版兑换资料、玩家输入的份数。
 // Output: 可停抽节点的平均／95% 抽数、消耗与求解状态。
 // Pos: [Map](L2-2.md)；招募实体详情。
 // Effects/Dependencies: 参数变化或离开卡池时终止预测 Worker。
@@ -132,9 +132,10 @@ class GachaForecastPanel extends LitElement {
         this.clearResult();
         this.failed = true;
       };
-      const { rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses } = this.item;
+      const { id, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses } = this.item;
       worker.postMessage({
-        item: { rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses },
+        source: { server: this.server, release: this.release },
+        item: { id, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses },
         option,
         targets,
         exchanges: this.redeem ? this.exchanges : undefined,
