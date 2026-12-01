@@ -1279,6 +1279,16 @@
       }
     },
     "shop": {
+      "compareTitle": "パック・チャージ比較",
+      "currency": "通貨",
+      "metric": "比較項目",
+      "paidPerAmount": "{amount}あたりの有償スター",
+      "freePerAmount": "{amount}あたりの無償スター（日別受取分を含む）",
+      "totalPerAmount": "{amount}あたりの合計スター",
+      "missingPrice": "価格情報なし",
+      "itemsOnly": "アイテムのみ",
+      "masterReference": "マスターデータの参考価格",
+      "rank": "順位",
       "paymentMethod": "支払い方法",
       "paymentKinds": {
         "cash": "現金",
@@ -1289,9 +1299,9 @@
         "other": "その他の通貨"
       },
       "officialRecharge": "Biligame公式チャージ",
-      "paidStars": "有償スター",
+      "paidStars": "購入時の有償スター",
       "freeStars": "購入時の無償スター",
-      "passStars": "パスのスター",
+      "passStars": "日別受取のスター",
       "totalStars": "スター合計",
       "starsPer100": "スター / 100",
       "starsPerAmount": "{amount}あたりのスター",

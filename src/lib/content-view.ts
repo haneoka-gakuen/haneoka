@@ -133,6 +133,7 @@ const resourcePreviewFields: Partial<Record<VisibilityType, readonly string[]>> 
   events: ["backgroundImage", "logo", "eventType"],
   items: ["description", "itemTypeName", "max", "value"],
   missions: ["group", "groupId", "groupCategory", "releaseDay", "priority", "goal", "missionType"],
+  shop: ["limit", "vipRank"],
   skills: ["family", "skillName", "icon"],
   stickers: ["description", "closedAt"],
   "tgw-card": ["rank", "pointsRequired"],
@@ -221,7 +222,7 @@ export function contentPreview(value: Record<string, unknown>, kind: VisibilityT
     if (object(value.payment))
       preview.payment = pickPreviewFields(value.payment, ["advertisement", "paymentType", "prices", "price", "currencyImage", "currency", "storePurchase"]);
     if (object(value.starRewards))
-      preview.starRewards = pickPreviewFields(value.starRewards, ["paid", "free", "pass", "days", "total"]);
+      preview.starRewards = pickPreviewFields(value.starRewards, ["paid", "free", "pass", "passPaid", "days", "total"]);
   }
   const imageVariants = value.imageVariants;
   if (object(imageVariants)) {

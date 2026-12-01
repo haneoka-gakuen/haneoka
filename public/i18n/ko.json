@@ -1279,6 +1279,16 @@
       }
     },
     "shop": {
+      "compareTitle": "패키지·충전 비교",
+      "currency": "통화",
+      "metric": "비교 기준",
+      "paidPerAmount": "{amount}당 유료 스타",
+      "freePerAmount": "{amount}당 무료 스타 (일일 수령분 포함)",
+      "totalPerAmount": "{amount}당 총 스타",
+      "missingPrice": "가격 정보 없음",
+      "itemsOnly": "아이템만 포함",
+      "masterReference": "마스터 데이터 참고 가격",
+      "rank": "순위",
       "paymentMethod": "결제 수단",
       "paymentKinds": {
         "cash": "현금",
@@ -1289,9 +1299,9 @@
         "other": "기타 재화"
       },
       "officialRecharge": "Biligame 공식 충전",
-      "paidStars": "유료 스타",
+      "paidStars": "구매 시 유료 스타",
       "freeStars": "구매 시 무료 스타",
-      "passStars": "패스 스타",
+      "passStars": "일일 수령 스타",
       "totalStars": "스타 합계",
       "starsPer100": "스타 / 100",
       "starsPerAmount": "{amount}당 스타",

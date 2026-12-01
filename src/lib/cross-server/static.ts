@@ -38,9 +38,12 @@ function collectionWithDerivedFields(resource: CrossCatalogResource, identity: S
           (item.rewards as Array<Record<string, unknown>>).filter((reward) => reward.resourceType === 6)
             .map((reward) => `monthly-${reward.resourceId}`)))];
         const passes = await completeRows("passes", passIds, identity);
-        return { ...document, entries: Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, {
-          ...row, starRewards: shopStarRewards(details.get(id)!.rewards as Array<Record<string, unknown>>, passes),
-        }])) };
+        const entries = Object.entries(rows).map(([id, row]) => {
+          const { limit, vipRank, rewards } = details.get(id)!;
+          const starRewards = shopStarRewards(rewards as Array<Record<string, unknown>>, passes);
+          return [id, { ...row, limit, vipRank, starRewards }];
+        });
+        return { ...document, entries: Object.fromEntries(entries) };
       })();
       shopCollections.set(key, pending);
     }

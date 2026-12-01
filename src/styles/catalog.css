@@ -553,3 +553,34 @@
     box-shadow: var(--md-sys-elevation-level1);
   }
 }
+
+@layer pages {
+  catalog-screen .shop-comparison .field {
+    max-inline-size: 100%;
+  }
+  catalog-screen .shop-comparison select {
+    min-block-size: 48px;
+  }
+  catalog-screen [data-shop-comparison] thead th:first-child .truncate {
+    max-inline-size: 9em;
+    white-space: normal;
+  }
+  catalog-screen [data-shop-comparison] .table-entity {
+    min-block-size: 48px;
+  }
+  @media (max-width: 599px) {
+    catalog-screen .shop-comparison .field:has([data-shop-metric]) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 8px;
+      inline-size: 100%;
+      padding-block-start: 4px;
+    }
+    catalog-screen .shop-comparison .field:has([data-shop-metric]) .field__label {
+      grid-column: 1 / -1;
+    }
+    catalog-screen [data-shop-comparison] th[scope="row"] {
+      max-width: 180px;
+    }
+  }
+}

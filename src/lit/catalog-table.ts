@@ -7,7 +7,7 @@ import { difficultyEstimatesEnabled, observeDifficultyDisplay } from "../lib/dif
 import { icon } from "./ui/icon";
 import { retryImageCandidates } from "./ui/lazy-images";
 import { gekisoTimingView } from "./shared/gekiso-timing";
-import { formatMoney, shopPaymentPrices, shopStarsPer100, type ShopStarRewards } from "../lib/shop-currency";
+import { formatMoney, shopPaymentKind, shopPaymentPrices, shopStarsPer100, type ShopStarRewards } from "../lib/shop-currency";
 
 import { separator } from "../lib/natural-text";
 /**
@@ -217,6 +217,17 @@ const COLUMNS: Record<string, Column[]> = {
     column("category", "text"),
     column("release", "text", "release"),
   ],
+  "shop-compare": [
+    column("comparison", "numeric", "shopEfficiency"),
+    column("title", "entity"),
+    column("price", "numeric", "shopPrice"),
+    column("paidStars", "numeric"),
+    column("freeStars", "numeric"),
+    column("passStars", "numeric"),
+    column("totalStars", "numeric"),
+    column("limit"),
+    column("status"),
+  ],
   shop: [
     column("title", "entity", "title", true),
     column("status"),
@@ -277,13 +288,14 @@ export class CatalogTable extends LitElement {
   render() {
     const c = this.controller;
     if (!c) return nothing;
+    const currency: string = c.shopComparison ? c.comparisonCurrency() : "";
     const columns =
       COLUMNS[
         c.profile.perDifficulty
           ? this.meta?.mode === "gekisou"
             ? "song-meta-gekisou"
             : "song-meta"
-          : ["chat-customizations", "shop"].includes(c.settings.resource) ? c.settings.resource : c.profile.presentation
+          : c.shopComparison ? "shop-compare" : ["chat-customizations", "shop"].includes(c.settings.resource) ? c.settings.resource : c.profile.presentation
       ] || COLUMNS.item;
     const visibleColumns = columns.filter((entry) =>
       (!entry.key.startsWith("gekisouPhase") || c.settings.origin !== "bestdori") &&
@@ -305,12 +317,13 @@ export class CatalogTable extends LitElement {
       eventItemsHour: ["catalog.analysis.fields.metaEventItemsHour", "Event items per hour"],
     };
     const rankLabel = (key: string) => c.label("catalog.analysis.fields.metaRankScore", "{rank} score").replace("{rank}", key.slice(4));
-    const label = (key: string) => c.settings.resource === "shop" && ["paidStars", "freeStars", "passStars", "totalStars", "starsPer100"].includes(key)
+    const label = (key: string) => key === "comparison" ? c.shopMetricLabel(c.shopComparison.metric, currency)
+      : c.settings.resource === "shop" && ["paidStars", "freeStars", "passStars", "totalStars", "starsPer100", "limit", "price"].includes(key)
       ? c.label(`catalog.shop.${key}`, key)
       : /^rank(?:C|B|A|S|SS)$/u.test(key) ? rankLabel(key) : (c.profile.presentation === "song" || c.profile.perDifficulty) && metricLabels[key] ? c.label(...metricLabels[key]) : key === "nativeScore" ? c.label("metaNativeScore", "Score") : key === "score" ? c.label("metaScoreFactor", c.label("metaScore", "Factor")) : c.detailLabel(key);
     return html`
       <div class="table-scroll" role="region" tabindex="0" aria-label=${c.label("table", "Table")} data-scroll-region>
-        <table class="data-table">
+        <table class="data-table" ?data-shop-comparison=${Boolean(c.shopComparison)}>
           <thead>
             <tr>${visibleColumns.map((entry) => this.header(entry, label(entry.key)))}</tr>
           </thead>
@@ -323,7 +336,7 @@ export class CatalogTable extends LitElement {
                     if (!(event.target as Element).closest("a, button")) c.open(item);
                   }}
                 >
-                  ${visibleColumns.map((entry) => this.cell(item, entry))}
+                  ${visibleColumns.map((entry) => this.cell(item, entry, currency))}
                 </tr>
               `,
             )}
@@ -383,7 +396,7 @@ export class CatalogTable extends LitElement {
     `;
   }
 
-  private cell(item: Item, entry: Column) {
+  private cell(item: Item, entry: Column, currency: string) {
     const c = this.controller;
     const key = entry.key;
     const classes = [
@@ -399,8 +412,22 @@ export class CatalogTable extends LitElement {
     if (c.settings.resource === "shop") {
       const rewards = item.starRewards as ShopStarRewards | undefined;
       const number = (value: number) => value.toLocaleString(this.locale, { maximumFractionDigits: 1 });
+      if (c.shopComparison) {
+        const score = c.shopScores.get(item);
+        if (key === "comparison") return wrap(score?.rank
+          ? html`<span aria-label=${`${c.label("catalog.shop.rank", "Rank")} ${number(score.rank)}`}>#${number(score.rank)}</span><br><strong>${number(score.efficiency)}</strong>`
+          : rewards?.total === 0 ? c.label("catalog.shop.itemsOnly", "Items only") : "—");
+        if (key === "price") {
+          if (!score?.price) return wrap(shopPaymentKind((item.payment ?? {}) as Item) === "cash"
+            ? c.label("catalog.shop.missingPrice", "Price unavailable") : c.shopPriceLabel(item));
+          return wrap(html`${formatMoney(score.price, currency, this.locale)}${c.shopCatalog.reference.has(item)
+            ? html`<br>${c.label("catalog.shop.masterReference", "Master reference")}` : nothing}`);
+        }
+        if (key === "limit") return wrap(html`${Number(item.limit) > 0 ? number(Number(item.limit)) : "—"}
+          ${Number(item.vipRank) > 0 ? html`<br>${c.detailLabel("tgwCard")} ${number(Number(item.vipRank))}` : nothing}`);
+      }
       if (key === "price") return wrap(c.shopPriceLabel(item));
-      const field = { paidStars: "paid", freeStars: "free", passStars: "pass", totalStars: "total" }[key] as keyof ShopStarRewards | undefined;
+      const field = { paidStars: "paid", freeStars: "free", passStars: "pass", totalStars: "total" }[key] as "paid" | "free" | "pass" | "total" | undefined;
       if (field) return wrap(rewards ? key === "passStars" && rewards.days
         ? c.label("catalog.shop.passTerm", "{stars} / {days} days").replace("{stars}", number(rewards.pass)).replace("{days}", number(rewards.days))
         : number(rewards[field]) : "—");

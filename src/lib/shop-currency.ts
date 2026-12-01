@@ -120,6 +120,7 @@ export interface ShopStarRewards {
   paid: number;
   free: number;
   pass: number;
+  passPaid?: number;
   days: number;
   total: number;
 }
@@ -138,10 +139,13 @@ export function shopStarRewards(
       const id = `monthly-${reward.resourceId}`;
       const pass = passes.get(id);
       if (!pass) throw new Error(`Missing monthly pass: ${id}`);
+      result.passPaid ??= 0;
       result.days = Math.max(result.days, Number(pass.durationDays));
       for (const day of pass.rewards as Array<{ reward: Record<string, unknown> }>) {
-        if (day.reward.resourceType === 1 && [1, 2].includes(Number(day.reward.resourceId)))
-          result.pass += Number(day.reward.count) * Number(reward.count);
+        if (day.reward.resourceType !== 1 || ![1, 2].includes(Number(day.reward.resourceId))) continue;
+        const count = Number(day.reward.count) * Number(reward.count);
+        result.pass += count;
+        if (day.reward.resourceId === 2) result.passPaid += count;
       }
     }
   }
@@ -149,9 +153,20 @@ export function shopStarRewards(
   return result;
 }
 
+export const SHOP_METRICS = ["paid", "free", "total"] as const;
+export type ShopMetric = typeof SHOP_METRICS[number];
+
+export function shopEfficiency(rewards: ShopStarRewards | undefined, amount: number | undefined, metric: ShopMetric): number | undefined {
+  if (!rewards?.total || !amount) return undefined;
+  if (metric === "total") return rewards.total * 100 / amount;
+  if (rewards.pass && rewards.passPaid === undefined) return undefined;
+  const paid = rewards.paid + (rewards.passPaid ?? 0);
+  return (metric === "paid" ? paid : rewards.total - paid) * 100 / amount;
+}
+
 export function shopStarsPer100(rewards: ShopStarRewards, prices: unknown): Array<{ code: string; stars: number }> {
   return rewards.total > 0
-    ? shopPriceEntries(prices).map(({ code, amount }) => ({ code, stars: rewards.total * 100 / amount }))
+    ? shopPriceEntries(prices).map(({ code, amount }) => ({ code, stars: shopEfficiency(rewards, amount, "total")! }))
     : [];
 }
 

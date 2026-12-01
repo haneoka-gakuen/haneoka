@@ -1279,6 +1279,16 @@
       }
     },
     "shop": {
+      "compareTitle": "Compare packs and top-ups",
+      "currency": "Currency",
+      "metric": "Compare by",
+      "paidPerAmount": "Paid Stars / {amount}",
+      "freePerAmount": "Free Stars incl. daily claims / {amount}",
+      "totalPerAmount": "Total Stars / {amount}",
+      "missingPrice": "No listed price",
+      "itemsOnly": "Items only",
+      "masterReference": "Master data reference price",
+      "rank": "Rank",
       "paymentMethod": "Payment method",
       "paymentKinds": {
         "cash": "Cash",
@@ -1289,9 +1299,9 @@
         "other": "Other currencies"
       },
       "officialRecharge": "Biligame official recharge",
-      "paidStars": "Paid Stars",
+      "paidStars": "Paid Stars at purchase",
       "freeStars": "Free Stars at purchase",
-      "passStars": "Pass Stars",
+      "passStars": "Stars from daily claims",
       "totalStars": "Total Stars",
       "starsPer100": "Stars / 100",
       "starsPerAmount": "Stars / {amount}",
