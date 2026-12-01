@@ -188,6 +188,7 @@ export class VegaStoryStage extends LitElement {
   private stopRenderQuality?: () => void;
   private completionEmitted = false;
   private transportFrame = 0;
+  private lastOfflineOrdinal?: number;
   private playbackError = "";
   private scrubbing = false;
   private resumeAfterScrub = false;
@@ -739,7 +740,7 @@ export class VegaStoryStage extends LitElement {
     cancelAnimationFrame(this.transportFrame);
     let previousPaint = -Infinity;
     let preparedCommand = -1;
-    let savedOrdinal = this.offlineProgress?.ordinal;
+    this.lastOfflineOrdinal = this.offlineProgress?.ordinal;
     const paint = (time: number) => {
       const handle = this.handle;
       if (!handle) return;
@@ -773,9 +774,9 @@ export class VegaStoryStage extends LitElement {
       if (Boolean(state.finished) !== this.completed) this.completed = Boolean(state.finished);
       if (timeline.maximum !== this.maximum) this.maximum = timeline.maximum;
       if (!this.scrubbing && timeline.ordinal !== this.ordinal) this.ordinal = timeline.ordinal;
-      if (visible && this.started && !this.videoExport && !this.scrubbing && this.offlineProgress && timeline.ordinal !== savedOrdinal) {
+      if (visible && this.started && !this.videoExport && !this.scrubbing && this.offlineProgress && timeline.ordinal !== this.lastOfflineOrdinal) {
         this.offlineProgress.save(timeline.ordinal);
-        savedOrdinal = timeline.ordinal;
+        this.lastOfflineOrdinal = timeline.ordinal;
       }
       this.transportFrame = requestAnimationFrame(paint);
     };
@@ -832,7 +833,10 @@ export class VegaStoryStage extends LitElement {
     } finally {
       signal.removeEventListener("abort", cancel);
       await recording?.dispose();
-      if (this.videoExport === controller) this.videoExport = undefined;
+      if (this.videoExport === controller) {
+        this.lastOfflineOrdinal = player.currentSeekProgress().ordinal;
+        this.videoExport = undefined;
+      }
     }
   };
 
