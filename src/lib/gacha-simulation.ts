@@ -94,6 +94,17 @@ function guaranteedLots(table: Lot[], option: Row): Lot[] {
     });
 }
 
+export function gachaDrawTables(item: Row, option: Row) {
+  const ordinary = lots(item);
+  const guarantee = gachaGuarantee(option);
+  return { ordinary, guarantee, ensured: guarantee ? guaranteedLots(ordinary, option) : [] };
+}
+
+export function gachaUsePrice(option: Row, previousUses: number) {
+  const first = Number(option.firstPrice) || 0;
+  return previousUses === 0 && first > 0 ? first : Math.max(0, Number(option.price) || 0);
+}
+
 function pick<T extends { weight: number }>(entries: readonly T[], random: () => number): T {
   let roll = random() * entries.reduce((sum, entry) => sum + entry.weight, 0);
   for (const entry of entries) {
@@ -129,9 +140,7 @@ export function simulateGacha(
   previousUses = 0,
   random: () => number = Math.random,
 ): GachaRun {
-  const table = lots(item);
-  const guarantee = gachaGuarantee(option);
-  const ensured = guarantee ? guaranteedLots(table, option) : [];
+  const { ordinary: table, guarantee, ensured } = gachaDrawTables(item, option);
   const size = drawCountOf(option);
   const rule = item.guaranteeRule === "redraw" ? "redraw" : "slot";
   const pulls: GachaPrize[][] = [];
@@ -151,8 +160,7 @@ export function simulateGacha(
       }
     }
     pulls.push(pull);
-    const first = Number(option.firstPrice) || 0;
-    cost += previousUses + use === 0 && first > 0 ? first : Math.max(0, Number(option.price) || 0);
+    cost += gachaUsePrice(option, previousUses + use);
   }
   return { option, pulls, draws: uses * size, cost, points: uses * (Number(option.gachaPoint) || 0) };
 }

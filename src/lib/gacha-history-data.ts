@@ -15,7 +15,8 @@ import { resourcePath } from "./resource-route";
 
 import { historyObject, type HistorySnapshot } from "@haneoka/game-data-exporter/gacha-history";
 import { gachaHistoryExpectation, gachaPoolRates } from "@haneoka/game-data-exporter/gacha-history-analysis";
-import { gachaTargetProgress, type GachaTargetProgress } from "@haneoka/game-data-exporter/gacha-history-points";
+import type { GachaTargetProgress } from "@haneoka/game-data-exporter/gacha-history-points";
+import { poolExchangeTargets } from "./gacha-exchange-targets";
 import { cardRarityName } from "./card-rarity";
 import { compileGachaLuckRules, GACHA_RATE_KEYS, type GachaLuckRules, type GachaLuckLaw } from "./gacha-history-luck";
 
@@ -154,46 +155,6 @@ function historyExchangeTargets(
   locale: string,
   snapshot?: HistorySnapshot,
 ): GachaTargetProgress[] {
-  const exchanges = historyObject(catalog.metadata.exchanges ?? catalog.exchanges),
-    entries = historyObject(exchanges.entries);
-  const options = Array.isArray(pool.drawOptions) ? pool.drawOptions.map(historyObject) : [];
-  const matching = Object.values(entries)
-    .map(historyObject)
-    .filter((exchange) => {
-      const currency = historyObject(exchange.currency);
-      return currency.resourceType === 7 && String(currency.resourceId) === pool.id;
-    });
-  // Older public releases omit product identities and reset/stepped-price fields.
-  if (
-    !pool.id ||
-    !options.length ||
-    options.some((option) => option.id == null) ||
-    !matching.length ||
-    matching.some(
-      (exchange) =>
-        !Array.isArray(exchange.products) ||
-        exchange.products.some((value) => {
-          const target = historyObject(value);
-          return (
-            target.id == null ||
-            target.resetType == null ||
-            !Array.isArray(target.paymentSteps) ||
-            !Array.isArray(target.paymentStepResourceCounts)
-          );
-        }),
-    )
-  )
-    return [];
-  const selected = options
-    .filter(
-      (option) =>
-        typeof option.gachaPoint === "number" &&
-        option.gachaPoint > 0 &&
-        typeof option.drawCount === "number" &&
-        option.drawCount > 0,
-    )
-    .sort((a, b) => Number(a.drawCount) - Number(b.drawCount))[0];
-  if (!selected) return [];
   const server = snapshot?.source.server ?? (catalog.server === "jp" ? "jp" : "global-hmt");
   const publicServer = server === "jp" ? "jp" : "intl";
   if (catalog.server && catalog.server !== publicServer) return [];
@@ -201,10 +162,7 @@ function historyExchangeTargets(
     const path = catalog.marks?.[name];
     return typeof path === "string" && path ? `/runtime/${publicServer}/${path.replace(/^runtime\//u, "")}` : undefined;
   };
-  return gachaTargetProgress(pool, exchanges, snapshot?.accountState ?? null, {
-    server,
-    gachaProductId: String(selected.id),
-  })
+  return (poolExchangeTargets(pool, catalog.metadata.exchanges ?? catalog.exchanges, server, snapshot?.accountState) ?? [])
     .filter((target) => target.reward.resourceType === 2 || target.reward.resourceType === 3)
     .map((target) => {
       const reward = target.reward,

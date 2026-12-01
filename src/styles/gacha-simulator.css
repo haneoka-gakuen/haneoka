@@ -1,5 +1,30 @@
 /* Recruitment simulator: draw controls, per-draw rows and the merged summary. */
 @layer pages {
+  .gacha-forecast {
+    container: gacha-forecast / inline-size;
+    padding-inline: 0;
+  }
+  .gacha-forecast .gacha-forecast__card,
+  .gacha-forecast .gacha-forecast__quantities {
+    display: grid;
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+  }
+  .gacha-forecast .gacha-forecast__card {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 38%);
+  }
+  .gacha-forecast .gacha-forecast__quantities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gacha-forecast md-outlined-select {
+    width: 100%;
+    min-width: 0;
+  }
+  @container gacha-forecast (max-width: 430px) {
+    .gacha-forecast .gacha-forecast__card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .gacha-sim__controls {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(120px, 160px) auto;
