@@ -1,4 +1,6 @@
 import { gachaPrizeCard } from "./shared/gacha-prize-card";
+import "./gacha-forecast-panel";
+import { keyed } from "lit/directives/keyed.js";
 import { cardRarityRank } from "../lib/card-rarity";
 import { EVENT_LABEL_PATHS, SYSTEM_LABEL_PATHS } from "../i18n/system-labels";
 import { cardRarityName, rarityIcon } from "./shared/rarity-icon";
@@ -1755,11 +1757,18 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
             : nothing
         }
       `;
-    case "gacha":
+    case "gacha": {
+      const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
+      const payload = c.payload?.server === server && String(c.payload.id) === String(item.id) ? c.payload : undefined;
+      const scope = [server, payload?.releaseId ?? c.nativeCatalogPin?.releaseId, payload?.sourceId ?? c.nativeCatalogPin?.sourceId, item.id].join("/");
       return html`
-        ${renderRotatingOverview(c, item)} ${renderSimulator(c, item)}
+        ${renderRotatingOverview(c, item)}
+        ${keyed(scope, html`<gacha-forecast-panel .item=${item} .locale=${c.settings.locale}
+          .exchanges=${payload?.aux?.forecastExchanges}></gacha-forecast-panel>`)}
+        ${renderSimulator(c, item)}
         ${featuredGrid(c, (Array.isArray(item.featured) ? item.featured : []) as Item[])} ${renderRates(c, item)}
       `;
+    }
     case "login-campaigns":
       return renderLoginDays(c, rewards);
     case "shop": {
