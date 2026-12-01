@@ -6,19 +6,19 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import { live } from "lit/directives/live.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import type { EngineHit, EngineRequest, OrderTiming } from "../../lib/team-builder/engine/api";
 import { resolveBox } from "../../lib/team-builder/engine/box";
 import { isAllPerfect } from "../../lib/team-builder/engine/live";
 import { separator } from "../../lib/natural-text";
 import type { TeamBuilder } from "../team-builder";
 import { accordion } from "../ui/accordion";
-import { collectionTable } from "../ui/collection-view";
 import { specList } from "../ui/spec";
 import { manualResultSource } from "./score-goal";
 import { evaluateResult } from "./result-analysis";
 import { ORDERS } from "../../lib/team-builder/engine/order-equivalence";
 
-const actualScores = new WeakMap<TeamBuilder, Map<string, string>>();
+const actualScores = new WeakMap<TeamBuilder, Map<string, { value: string; invalid: boolean }>>();
 const maxScore = 2147483647;
 const bestTimings = new WeakMap<EngineHit, "running" | "error" | { score: number; order: number }>();
 
@@ -71,29 +71,29 @@ function signed(host: TeamBuilder, value: number) {
   return new Intl.NumberFormat(host.locale, { signDisplay: "exceptZero" }).format(value);
 }
 
-function skillTable(host: TeamBuilder, hit: EngineHit, input: EngineRequest) {
+function templateSkills(host: TeamBuilder, hit: EngineHit, input: EngineRequest) {
   const catalog = host.catalog!;
   const box = resolveBox(host.master!, input.members, input.snaps, input.unknownPolicy);
   const skill = (group: string, id: number, level: number) => {
     const name = catalog.text(host.data!.skills[group]?.[String(id)]?.skillName) || `#${id}`;
     return level ? `${name} ${host.t("practiceShort_level", "Lv.")}${level}` : `${name} · ${host.t("editorPreview.locked", "Locked")}`;
   };
-  return collectionTable(host.t("opponent.skills", "Template skills"), [
-    host.t("members", "Members"), host.t("editorPreview.terms.liveSkill", "LIVE Skill"),
-    host.t("snapshots", "Snapshots"), host.t("editorPreview.terms.supportSkill", "Support Skill"),
-  ], hit.members.map((key, index) => {
+  return html`<ul class="list stack" aria-label=${host.t("opponent.skills", "Template skills")}>${hit.members.map((key, index) => {
     const member = box.members.find(item => item.key === key)!;
     const snap = box.snaps.find(item => item.key === hit.snaps[index]);
     const leader = key === input.constraints.leader;
     const memberName = catalog.cardName("members", member.card.id);
-    return [
-      html`${memberName}<br><span class="supporting-text">${[catalog.characterName(member.card.characterId), ...(leader ? [host.t("leader", "Leader")] : [])].join(separator())}</span>`,
-      html`${skill("live", member.card.liveSkillId, member.growth.liveSkillLevel)}
-        ${leader ? html`<br>${host.t("editorPreview.terms.leaderSkill", "Leader Skill")}${separator()}${skill("leader", member.card.leaderSkillId, member.leaderSkillLevel)}` : nothing}`,
-      snap ? catalog.cardName("snaps", snap.card.id) : host.t("noSnap", "No Snapshot"),
-      snap ? snap.card.supportSkillIds.flatMap((id, slot) => id ? [skill("support", id, snap.skillLevels[slot]!)] : []).join(separator()) || "—" : "—",
-    ];
-  }));
+    const support = snap?.card.supportSkillIds.flatMap((id, slot) => id ? [skill("support", id, snap.skillLevels[slot]!)] : []).join(separator());
+    return html`<li class="stack stack--tight">
+      <div><strong>${memberName}</strong><br><span class="supporting-text">${[catalog.characterName(member.card.characterId), ...(leader ? [host.t("leader", "Leader")] : [])].join(separator())}</span></div>
+      ${specList([
+        { label: host.t("editorPreview.terms.liveSkill", "LIVE Skill"), value: html`${skill("live", member.card.liveSkillId, member.growth.liveSkillLevel)}
+          ${leader ? html`<br>${host.t("editorPreview.terms.leaderSkill", "Leader Skill")}${separator()}${skill("leader", member.card.leaderSkillId, member.leaderSkillLevel)}` : nothing}` },
+        { label: host.t("snapshots", "Snapshots"), value: snap ? html`${catalog.cardName("snaps", snap.card.id)}
+          ${support ? html`<br>${host.t("editorPreview.terms.supportSkill", "Support Skill")}${separator()}${support}` : nothing}` : host.t("noSnap", "No Snapshot") },
+      ], { split: true })}
+    </li>`;
+  })}</ul>`;
 }
 
 export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stale: boolean, timing?: {
@@ -104,8 +104,15 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
   const { song, score } = hit;
   if (input?.goal.kind !== "score" || input.goal.challengeEventId !== null || !song || !score) return nothing;
   const scope = chartScope(host, hit, input);
-  const raw = actualScores.get(host)?.get(scope) ?? "";
+  const entry = actualScores.get(host)?.get(scope);
+  const raw = entry?.value ?? "";
   const actual = parseScore(raw);
+  const validate = () => {
+    if (entry && actual === null && !entry.invalid) {
+      entry.invalid = true;
+      host.requestUpdate();
+    }
+  };
   const id = `tb-opponent-${song.songId}-${song.difficulty}`;
   const open = host.expanded.has(id);
   const position = actual === null ? "—" : actual < score.min ? host.t("opponent.behind", "Below range")
@@ -120,24 +127,28 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
   ].join(separator());
   return accordion({
     id, label: host.t("opponent.title", "Compare with opponent template"), expanded: open,
-    metadata: source?.unsupported?.length ? host.t("parking.unsupportedTeam", "Unsupported skill") : actual !== null ? position : nothing,
+    metadata: open ? nothing : source?.unsupported?.length ? host.t("parking.unsupportedTeam", "Unsupported skill") : actual !== null ? position : nothing,
     onExpandedChange: expanded => {
       if (expanded) host.expanded.add(id); else host.expanded.delete(id);
       host.requestUpdate();
     },
     content: open && source?.unsupported?.length ? html`<div class="stack">
-      <span>${host.t("parking.unsupportedTeam", "Unsupported skill")} · ${source.unsupported.join(separator())}</span>
-      ${guard([hit, host.catalog, host.locale], () => skillTable(host, hit, input))}
+      <span>${host.t("parking.unsupportedTeam", "Unsupported skill")}</span>
+      ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
     </div>` : open ? html`<div class="stack">
       <md-outlined-text-field id=${`tb-actual-${song.songId}-${song.difficulty}`} inputmode="numeric"
         label=${host.t("opponent.actual", "My score")} .value=${live(raw)}
-        .error=${raw !== "" && actual === null}
+        .error=${entry?.invalid ?? false}
         error-text=${host.t("invalidIntegerRange", "Enter an integer from {min} to {max}", { min: 0, max: maxScore })}
+        @focusout=${validate}
+        @keydown=${(event: KeyboardEvent) => {
+          if (event.key === "Enter" && !event.isComposing) validate();
+        }}
         @input=${(event: Event) => {
-          const value = (event.target as HTMLInputElement).value;
+          const value = (event.currentTarget as MdOutlinedTextField).value;
           let records = actualScores.get(host);
           if (!records) actualScores.set(host, records = new Map());
-          if (value === "") records.delete(scope); else records.set(scope, value);
+          if (value === "") records.delete(scope); else records.set(scope, { value, invalid: false });
           host.requestUpdate();
         }}></md-outlined-text-field>
       ${specList([
@@ -171,7 +182,7 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
       <strong>${host.t("opponent.skills", "Template skills")}</strong>
       <span>${accuracy}${separator()}${play.frameRate ?? 60} FPS${separator()}${host.t("power", "Power")} ${format(hit.power)}
         ${unfilled ? html`${separator()}${host.t("unknownPolicy", "Growth not entered")} · ${input.unknownPolicy === "max" ? host.t("unknownMax", "Count as max") : host.t("unknownMin", "Count as minimum")}` : nothing}</span>
-      ${guard([hit, host.catalog, host.locale], () => skillTable(host, hit, input))}
+      ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
     </div>` : nothing,
   });
 }
@@ -179,7 +190,7 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
 export function actualTimingGap(host: TeamBuilder, hit: EngineHit, timing: OrderTiming | undefined | null) {
   const input = manualResultSource(hit)?.input;
   if (!timing?.guideAvailable || input?.goal.kind !== "score" || input.goal.challengeEventId !== null) return nothing;
-  const actual = parseScore(actualScores.get(host)?.get(chartScope(host, hit, input)) ?? "");
+  const actual = parseScore(actualScores.get(host)?.get(chartScope(host, hit, input))?.value ?? "");
   return actual === null ? nothing : html`
     <div><dt>${host.t("opponent.planGap", "My score − selected order’s timing plan")}</dt>
       <dd data-opponent-plan-gap>${signed(host, actual - timing.best)}</dd></div>`;
