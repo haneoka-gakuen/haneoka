@@ -1,10 +1,10 @@
 // L3 — GEB
 // Input: Persistent local Box, release data, seat conditions and authenticated room state.
-// Output: Room lobby, invitation, seat settings and shared score and team views.
+// Output: Room lobby, invitation, seat settings, room score and per-seat cards in the common result layout.
 // Pos: [Map](../L2-2.md); GEKISO section of the team builder.
 // Effects/Dependencies: Only an explicit submission shares the current player's calculation input.
 import { LitElement, html, nothing, type PropertyValues } from "lit";
-import { teamFormation } from "./results";
+import { resultCard, teamFormation } from "./results";
 import { LazyImages } from "../ui/lazy-images";
 import { modal } from "../ui/modal";
 import { navigationDocumentUrl } from "../../lib/document-url";
@@ -16,6 +16,7 @@ import type { RoomSettings } from "../../lib/team-builder/cooperative-room";
 import type { TeamBuilder } from "../team-builder";
 import { RoomConnection, RoomRequestError, lastRoomId, roomIdValid, type RoomView } from "./room-connection";
 import { toolLayout } from "./tool-layout";
+import { specList } from "../ui/spec";
 
 import { separator } from "../../lib/natural-text";
 type SeatDraft = { difficulty: number | null; just: number; great: number; missEvery: number; team: string };
@@ -673,44 +674,31 @@ class OnlineRoom extends LitElement {
                   </div>
                 </dl>
                 <div class="tb-room-result-teams">
-                ${result.teams.map(
-                (team, index) => html`
-                  <section class="tb-room-result-team" data-room-team=${view.seats[index]?.id}>
-                    <header class="row row--between row--wrap">
-                      <strong>${this.t("seat", "Seat {id}", { id: view.seats[index]?.id ?? index + 1 })}</strong>
-                      <span>${this.t("meanSeat", "Mean score")}${separator()}${format(team.meanScore)}</span>
-                    </header>
-                    ${teamFormation(
-              this.builder,
-              team.members.map((member, i) => ({
-                member,
-                snap: team.snaps[i] ?? null,
-                memberGrowth: null,
-                snapGrowth: null,
-              })),
-              team.members.indexOf(team.leader),
-              false,
-            )}
-                    <span>
-                      ${this.t("leader", "Leader")}${separator()}${this.builder.catalog!.cardName("members", team.leader)}
-                    </span>
-                      <details>
-                        <summary>${this.t("cardList", "Cards by slot")}</summary>
-                        <ol>
-                          ${team.members.map((member, slot) => {
-                            const catalog = this.builder.catalog!;
-                            const snap = team.snaps[slot];
-                            return html`<li>
-                              ${catalog.characterName(catalog.member(member)?.characterId ?? 0)} ·
-                              ${catalog.cardName("members", member)} (#${member})
-                              ${snap != null ? html`${separator()}${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
-                            </li>`;
-                          })}
-                        </ol>
-                      </details>
-                  </section>
-                `,
-              )}
+                ${result.teams.map((team, index) => {
+                  const seat = this.t("seat", "Seat {id}", { id: view.seats[index]?.id ?? index + 1 });
+                  const catalog = this.builder.catalog!;
+                  return html`<section data-room-team=${view.seats[index]?.id}>
+                    ${resultCard({
+                      label: `${seat}${separator()}${this.t("meanSeat", "Mean score")}`,
+                      value: format(team.meanScore),
+                      content: html`${specList([{ label: this.builder.t("power", "Power"), value: format(team.power) }])}`,
+                      formation: teamFormation(this.builder, team.members.map((member, i) => ({
+                        member, snap: team.snaps[i] ?? null,
+                      })), team.members.indexOf(team.leader), false),
+                      details: html`<details>
+                        <summary class="button button--text">${this.t("cardList", "Cards by slot")}</summary>
+                        <ol>${team.members.map((member, slot) => {
+                          const snap = team.snaps[slot];
+                          return html`<li>
+                            ${catalog.characterName(catalog.member(member)?.characterId ?? 0)}${separator()}
+                            ${catalog.cardName("members", member)} (#${member})
+                            ${snap != null ? html`${separator()}${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
+                          </li>`;
+                        })}</ol>
+                      </details>`,
+                    })}
+                  </section>`;
+                })}
                 </div>
               `
             : html`

@@ -731,14 +731,6 @@
       & dd { margin: 0; font-size: var(--md-sys-typescale-headline-small-size, 1.5rem); font-variant-numeric: tabular-nums; }
     }
     & .tb-room-result-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--tb-room-gap); }
-    & .tb-room-result-team {
-      display: grid; gap: var(--tb-room-gap-s); align-content: start;
-      min-inline-size: 0; padding: var(--tb-room-gap);
-      border-radius: var(--md-sys-shape-corner-large, 16px);
-      background: var(--md-sys-color-surface-container);
-      overflow-x: auto; overscroll-behavior-inline: contain;
-      & > details > summary { min-block-size: var(--tb-room-tap); display: flex; align-items: center; cursor: pointer; }
-    }
 
     @container tb-room (inline-size < 30rem) {
       & .tb-room-heading { grid-template-columns: minmax(0, 1fr); }
