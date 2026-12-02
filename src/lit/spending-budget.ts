@@ -637,7 +637,7 @@ class SpendingBudget extends LitElement {
       ? this.catalog.pools.find((pool) => pool.id === goal.pool)?.targetNames
       : undefined;
     return goal.targets
-      .filter((t) => t.wanted || t.owned)
+      .filter((t) => t.wanted > 0)
       .map((t) => {
         const [kind, id] = t.key.split(":");
         const label = clientText(this.locale, kind === "member" ? "navigation.memberCards" : "navigation.supportCards");
