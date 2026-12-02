@@ -696,7 +696,7 @@
     color: var(--md-sys-color-primary);
   }
   .playlist-song.is-silent .playlist-song__text,
-  .playlist-song.is-unavailable {
+  .playlist-song.is-unavailable:not(:has(.playlist-song__actions)) {
     opacity: 0.5;
   }
   .playlist-song.is-unavailable {

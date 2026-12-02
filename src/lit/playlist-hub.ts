@@ -1075,6 +1075,7 @@ export class PlaylistHub extends LitElement {
       : [];
     const missing = this.missingFavoriteSources(refs);
     const failed = [...missing].filter(server => this.failedSources.has(server));
+    const loading = new Set([...missing].filter(server => !this.failedSources.has(server)));
     return accordion({
       id: "playlist-favorites",
       label: clientText(this.locale, "tools.teamBuilder.favoriteSongs"),
@@ -1091,7 +1092,7 @@ export class PlaylistHub extends LitElement {
           for (const server of failed) this.failedSources.delete(server);
           this.requestUpdate();
         }) : nothing}
-        ${this.renderTrackList(rows, !this.favorites.ready || missing.size > failed.length, undefined, true)}
+        ${this.renderTrackList(rows, !this.favorites.ready, undefined, loading)}
       ` : nothing,
     });
   }
@@ -1416,8 +1417,13 @@ export class PlaylistHub extends LitElement {
     `;
   }
 
-  private renderTrackList(rows: TrackRow[], pending: boolean, emptyAction?: TemplateResult, favorites = false) {
-    const playable = !pending && rows.some(({ song }) => song?.audio);
+  private renderTrackList(
+    rows: TrackRow[],
+    pending: boolean,
+    emptyAction?: TemplateResult,
+    loadingFavoriteSources?: ReadonlySet<string>,
+  ) {
+    const playable = !pending && !loadingFavoriteSources?.size && rows.some(({ song }) => song?.audio);
     return html`
         <section class="playlist-songlist" aria-label=${this.t("tracks", "Songs")}>
           <header class="playlist-songlist__bar">
@@ -1446,7 +1452,7 @@ export class PlaylistHub extends LitElement {
                       ${repeat(
                         rows,
                         ({ ref }) => refKey(ref),
-                        (row, index) => this.trackRow(rows, row, index, favorites),
+                        (row, index) => this.trackRow(rows, row, index, loadingFavoriteSources),
                       )}
                     </ol>
                   `
@@ -1455,21 +1461,34 @@ export class PlaylistHub extends LitElement {
     `;
   }
 
-  private trackRow(rows: TrackRow[], { ref, song }: TrackRow, index: number, favorites: boolean): TemplateResult {
-    if (!song)
+  private trackRow(
+    rows: TrackRow[],
+    { ref, song }: TrackRow,
+    index: number,
+    loadingFavoriteSources?: ReadonlySet<string>,
+  ): TemplateResult {
+    const inFavorites = loadingFavoriteSources !== undefined;
+    const source = inFavorites
+      ? clientText(this.locale, `community.stories.assetRegions.${ref.server}`)
+      : song?.ref.provider === "our-notes" ? "Our Notes" : "GBP";
+    if (!song) {
+      const identity = `${source} #${ref.musicId}`;
+      const loading = loadingFavoriteSources?.has(ref.server);
       return html`
         <li class="playlist-song is-unavailable">
           <span class="playlist-song__index">${index + 1}</span>
           <span class="playlist-song__art">${icon("music_off", 20)}</span>
           <span class="playlist-song__text">
-            <span class="playlist-song__title">${this.t("songUnavailable", "Song unavailable")}</span>
+            <span class="playlist-song__title">${loading ? clientText(this.locale, "common.states.loading") : this.t("songUnavailable", "Song unavailable")}</span>
+            ${inFavorites ? html`<span class="playlist-song__artist">${identity}</span>` : nothing}
           </span>
+          ${inFavorites ? html`<span class="playlist-song__actions">
+            ${songFavoriteButton(this.favorites, ref, this.locale, identity)}
+          </span>` : nothing}
         </li>
       `;
+    }
     const playing = this.nowPlaying === song.key;
-    const source = favorites
-      ? clientText(this.locale, `community.stories.assetRegions.${ref.server}`)
-      : song.ref.provider === "our-notes" ? "Our Notes" : "GBP";
     return html`
       <li class=${`playlist-song${playing ? " is-playing" : ""}${song.audio ? "" : " is-silent"}`}>
         <button
@@ -1492,7 +1511,7 @@ export class PlaylistHub extends LitElement {
           </span>
         </button>
         ${song.bgm ? nothing : html`<span class="playlist-song__actions">
-          ${favorites ? songFavoriteButton(this.favorites, ref, this.locale, this.songName(song)) : nothing}
+          ${inFavorites ? songFavoriteButton(this.favorites, ref, this.locale, this.songName(song)) : nothing}
           ${iconButton({
             icon: "add",
             label: this.t("addToPlaylist", "Add to playlist"),
