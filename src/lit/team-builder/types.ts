@@ -4,6 +4,7 @@ import type { ArenaGoal, SongRef } from "../../lib/team-builder/engine/api";
 import type { Criterion } from "../../lib/team-builder/engine/objectives";
 import type { FrameRate } from "../../lib/team-builder/engine/live";
 import type { RewardPlan } from "../../lib/team-builder/reward-plan";
+import type { Formation } from "../../lib/team-builder/song-comparison";
 import { emptyManualEvent, type ManualEventDraft } from "../../lib/team-builder/manual-event";
 
 export type Tab = "build" | "live" | "challenge" | "arena" | "room" | "box" | "account" | "teams" | "pt" | "song-comparison";
@@ -44,6 +45,8 @@ export interface BuildSettings {
   /** Pattern play: every Nth note is a Miss (0 none). */
   missEvery: number;
   eventId: number | null;
+  /** The newest started event when the event was last chosen; a newer one replaces the choice. */
+  eventLatestSeen: number | null;
   manualEventEnabled: boolean;
   manualEvent: ManualEventDraft;
   measure: "points" | "items" | "challenge-points";
@@ -78,6 +81,7 @@ export interface BuildSettings {
   assumeSnapTargets: Record<string, number | null>;
   maxAccountBonuses: boolean;
   manualFullGrowth: boolean;
+  liveFormation?: Formation | null;
   leader: number | null;
   /** member card → snap card (null keeps it empty). */
   bindings: [number, number | null][];
@@ -113,17 +117,24 @@ export interface BuildSettings {
   /** Opponents' scores per range as typed (numbers separated by spaces or commas). */
   gekisoOpponents: [string, string, string];
 }
+export type SkipRecord = {
+  chart: SongRef | null;
+  rank: number | null;
+} & ({ mode: "live" } | { mode: "challenge"; eventId: number | null });
+
 export interface FarmingSettings extends Pick<BuildSettings,
   "aggregation" | "playMode" | "great" | "good" | "miss" | "missEvery" | "measure" | "weighted" |
   "weightPoints" | "weightItems" | "weightCp" | "rewardPlan" | "rewardRoomMode" | "rewardPlayers" | "rewardOtherScore" | "unknownPolicy" | "fullRanking" | "k" | "timeLimit" | "ptCycle"> {
   fixedTeam?: import("../../lib/team-builder/song-comparison").Formation | null;
   play: "solo" | "gekiso" | "challenge" | "skip";
+  skipRecord: SkipRecord;
   requireGrowth: boolean;
   includeMemory: boolean;
 }
 export const DEFAULT_FARMING: FarmingSettings = {
   aggregation: "individual",
   play: "solo", playMode: "ap", great: 3, good: 0, miss: 0, missEvery: 0,
+  skipRecord: { mode: "live", chart: null, rank: null },
   measure: "points", weighted: false, weightPoints: 1, weightItems: 0, weightCp: 0,
   rewardPlan: null, rewardRoomMode: "battle", rewardPlayers: 5, rewardOtherScore: null,
   requireGrowth: true, unknownPolicy: "min", includeMemory: false,
@@ -155,6 +166,7 @@ export const DEFAULT_SETTINGS: BuildSettings = {
   miss: 0,
   missEvery: 0,
   eventId: null,
+  eventLatestSeen: null,
   manualEventEnabled: false,
   manualEvent: emptyManualEvent(),
   measure: "points",

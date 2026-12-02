@@ -7,8 +7,19 @@ import { CANONICAL_ORIGIN, siteOrigin } from "../src/lib/site-origin.ts";
 import { interfaceLanguageFromPath, interfacePath } from "../src/i18n/interface-route.ts";
 import type { InterfaceLanguageId } from "../src/i18n/interface-language-options";
 
-function rewriteSitemap(body: ReadableStream<Uint8Array>, origin: string, locale?: InterfaceLanguageId): ReadableStream<Uint8Array> {
+function rewriteSitemap(
+  body: ReadableStream<Uint8Array>,
+  origin: string,
+  locale?: InterfaceLanguageId,
+): ReadableStream<Uint8Array> {
   const close = "</loc>";
+  const rewrite = (fragment: string) =>
+    fragment
+      .replace(/<loc>(https:\/\/[^/<]+)(\/[^<]*)<\/loc>/gu, (match, source: string, path: string) =>
+        source === CANONICAL_ORIGIN ? `<loc>${origin}${locale ? interfacePath(path, locale) : path}${close}` : match,
+      )
+      .replaceAll(`href="${CANONICAL_ORIGIN}/`, `href="${origin}/`)
+      .replaceAll(`<image:loc>${CANONICAL_ORIGIN}/`, `<image:loc>${origin}/`);
   let pending = "";
   return body
     .pipeThrough(new TextDecoderStream())
@@ -19,22 +30,11 @@ function rewriteSitemap(body: ReadableStream<Uint8Array>, origin: string, locale
           const end = pending.lastIndexOf(close);
           if (end === -1) return;
           const length = end + close.length;
-          controller.enqueue(
-            pending
-              .slice(0, length)
-              .replace(
-                /<loc>(https:\/\/[^/<]+)(\/[^<]*)<\/loc>/gu,
-                (match, source: string, path: string) => source === CANONICAL_ORIGIN
-                  ? `<loc>${origin}${locale ? interfacePath(path, locale) : path}${close}` : match,
-              )
-              // Language alternates and artwork stay on the site that serves the sitemap.
-              .replaceAll(`href="${CANONICAL_ORIGIN}/`, `href="${origin}/`)
-              .replaceAll(`<image:loc>${CANONICAL_ORIGIN}/`, `<image:loc>${origin}/`),
-          );
+          controller.enqueue(rewrite(pending.slice(0, length)));
           pending = pending.slice(length);
         },
         flush(controller) {
-          if (pending) controller.enqueue(pending);
+          if (pending) controller.enqueue(rewrite(pending));
         },
       }),
     )
@@ -65,7 +65,7 @@ export async function serveSiteDiscovery(request: Request, env: Env): Promise<Re
   for (const name of ["Content-Encoding", "Content-Length", "ETag", "Last-Modified", "Accept-Ranges", "Content-Range"])
     headers.delete(name);
   const sourceTag = /^(?:W\/)?"([^"]+)"$/u.exec(source.headers.get("ETag") ?? "")?.[1];
-  const tag = sourceTag && `"${sourceTag}:discovery-v3:${origin}:${language?.value ?? ""}"`;
+  const tag = sourceTag && `"${sourceTag}:discovery-v4:${origin}:${language?.value ?? "static"}"`;
   if (tag) headers.set("ETag", `W/${tag}`);
   if (request.headers.get("If-None-Match")?.split(",").some((value) => {
     const candidate = value.trim();

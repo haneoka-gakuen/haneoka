@@ -9,7 +9,7 @@ export const EVENT_RANK_HOUR_MS = 3_600_000;
 export const EVENT_RANK_DAY_MS = 24 * EVENT_RANK_HOUR_MS;
 export const EVENT_RANK_JST_MS = 9 * EVENT_RANK_HOUR_MS;
 export const EVENT_RANK_SAMPLE_MS = 15 * 60_000;
-export type EventRankKind = "total" | "challenge" | "point";
+export type EventRankKind = "total" | "challenge" | "point" | "arena";
 export type EventRankIdentity = [GameRecordsRegion, string, EventRankKind, string, number];
 export type EventRankPoint = [atMs: number, scores: (string | null)[], pin?: "opening" | "closing" | "final"];
 export interface EventRankArchive {
@@ -19,7 +19,8 @@ export interface EventRankArchive {
 }
 
 export const eventRankArchiveKey = ([region, event, kind, challenge, start]: EventRankIdentity) =>
-  `official/3/${region}/event-series/${event}/${kind}/${challenge || "_"}/${start}.json`;
+  kind === "arena" ? `official/3/${region}/arena-series/${event}/${challenge}.json`
+    : `official/3/${region}/event-series/${event}/${kind}/${challenge || "_"}/${start}.json`;
 
 export async function readEventRankArchive(bucket: R2Bucket, identity: EventRankIdentity) {
   const object = await bucket.get(eventRankArchiveKey(identity));
@@ -42,7 +43,7 @@ export function compactEventRankPoints(points: readonly EventRankPoint[], now: n
     const size = age > 14 * EVENT_RANK_DAY_MS ? EVENT_RANK_DAY_MS : EVENT_RANK_HOUR_MS;
     const key = pin ?? `${size}:${Math.floor((at + EVENT_RANK_JST_MS) / size)}`;
     const current = slots.get(key);
-    if (!current || (pin === "opening" || pin === "final" ? at < current[0] : at > current[0])) slots.set(key, point);
+    if (!current || (pin === "opening" ? at < current[0] : at > current[0])) slots.set(key, point);
   }
   return [...slots.values()].sort((left, right) => right[0] - left[0]);
 }

@@ -87,7 +87,7 @@ export async function translateInterfaceDocument(document: InterfaceDocument, so
     : undefined;
   const dictionary = sourceTag || source.body ? await interfaceDictionary(language.value) : null;
   if (sourceTag && dictionary) {
-    const etag = `"interface-v2-${url.host}-${language.value}-${dictionary.revision}-${sourceTag}"`;
+    const etag = `"interface-v3-${url.host}-${language.value}-${dictionary.revision}-${sourceTag}"`;
     headers.set("ETag", "W/" + etag);
     const validator = document.ifNoneMatch;
     if (validator?.trim() === "*" || validator?.split(",").some((value) => value.trim().replace(/^W\//u, "") === etag)) {
@@ -108,9 +108,11 @@ export async function translateInterfaceDocument(document: InterfaceDocument, so
   };
   const { catalog } = dictionary;
   const message = (key: string | null) => (key ? messageAtPath(catalog, key) : undefined);
-  const siteTitle = message("common.seo.siteTitle") ?? "BanG Dream! Our Notes Database";
   const englishPath = new URL(document.request.url).pathname;
   const home = /^\/(?:(?:jp|intl)\/)?en\/?$/u.test(englishPath);
+  const siteTitle = home
+    ? message("common.seo.homeTitle") ?? "BanG Dream! Our Notes Database & Wiki"
+    : message("common.seo.siteTitle") ?? "BanG Dream! Our Notes Database";
   const titleText = (original: string, key: string | null) =>
     formatDocumentTitle(home ? "" : (message(key) ?? withoutSiteSuffix(original)), siteTitle);
   const socialImage = new URL(

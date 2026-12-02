@@ -24,7 +24,7 @@ import "../runtime/timing-chart-preview";
 import { separator } from "../../lib/natural-text";
 import { automaticRestartRank, DEFAULT_RESTART_CHANCE, restartValue, type RestartValue } from "../../lib/team-builder/restart";
 
-const RESTART_RANKS: Record<number, string> = { 4: "B", 5: "A", 6: "S", 7: "SS" };
+const RESTART_RANKS: Record<number, string> = { 3: "C", 4: "B", 5: "A", 6: "S", 7: "SS" };
 const RANK_LABELS = ["C", "B", "A", "S", "SS"];
 
 interface Source {
@@ -199,7 +199,7 @@ export class ResultAnalysis {
   }
   openMistakes(hit: EngineHit) {
     const input = resultRequest(this.host, hit);
-    if (!input || !hit.song || !this.host.catalog?.resultDetailsVisible(hit)) return;
+    if (!input || !hit.song) return;
     this.close();
     this.sources = [{ hit: structuredClone(hit), input: structuredClone(input) }];
     this.mode = "mistakes";
@@ -759,7 +759,7 @@ export class ResultAnalysis {
         </div>` : nothing}
       ${this.field(t("restart"), html`
         <div class="cluster" role="group" aria-label=${t("restart")}>
-          ${(["off", "auto", 7, 6, 5, 4] as const).map((value) => filterChip({
+          ${(["off", "auto", 7, 6, 5, 4, 3] as const).map((value) => filterChip({
             label: value === "off" ? t("restartOff") : value === "auto" ? t("restartAuto") : RESTART_RANKS[value]!,
             selected: this.restart === value,
             onToggle: () => { this.restart = value; this.host.requestUpdate(); },

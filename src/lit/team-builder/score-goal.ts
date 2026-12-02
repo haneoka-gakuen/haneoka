@@ -1,5 +1,5 @@
 import type { TemplateResult } from "lit";
-import type { EngineHit, EngineRequest } from "../../lib/team-builder/engine/api";
+import { PLAYER_SCORE_RANKS, type EngineHit, type EngineRequest } from "../../lib/team-builder/engine/api";
 import { manualEventFromEffects } from "../../lib/team-builder/manual-event";
 import { DEFAULT_SETTINGS, type BuildSettings } from "./types";
 import { choiceField } from "./catalog";
@@ -17,7 +17,7 @@ const selectedOrders = new WeakMap<object, Map<string, number>>();
 export const manualResultSource = (hit: EngineHit) => manualSources.get(hit);
 export const registerManualResult = (hit: EngineHit, source: ManualResultSource) => manualSources.set(hit, source);
 function orderContext(host: TeamBuilder, hit: EngineHit) {
-  const source = manualResultSource(hit)?.input ?? resultRequest(host) ?? host;
+  const source = manualResultSource(hit)?.input ?? host.challenge.total.resultSource(hit)?.input ?? resultRequest(host) ?? host;
   const key = JSON.stringify([hit.song, hit.members, hit.snaps, resultSettings(host, hit).route]);
   let choices = selectedOrders.get(source);
   if (!choices) selectedOrders.set(source, choices = new Map());
@@ -108,13 +108,13 @@ export function renderScoreGoal(host: TeamBuilder, s: BuildSettings, set: (patch
   });
 }
 
-export const scoreRankName = (rank: number) => ["", "", "D", "C", "B", "A", "S", "SS"][rank] ?? "";
+export const scoreRankName = (rank: number) => ["", "< C", "< C", "C", "B", "A", "S", "SS"][rank] ?? "";
 
 export function rankTargetControl(host: TeamBuilder, rank: number | null, other: string | null, onSelect: (rank: number | null) => void, label: string) {
   return choiceField({
     type: "select", label, value: String(rank ?? 0),
     options: [...(other === null ? [] : [{ value: "0", label: other }]),
-      ...[3, 4, 5, 6, 7].map(value => ({ value: String(value), label: scoreRankName(value) }))],
+      ...PLAYER_SCORE_RANKS.map(value => ({ value: String(value), label: scoreRankName(value) }))],
     onSelect: value => onSelect(Number(value) || null),
   });
 }
@@ -132,8 +132,8 @@ export const usesPtResults = (host: TeamBuilder) =>
 export const isCpChallenge = (host: TeamBuilder, hit: EngineHit) =>
   hit === host.results?.cpChallenge || host.results?.cpChallengeAlternatives?.includes(hit) === true;
 export const resultRequest = (host: TeamBuilder, hit?: EngineHit): EngineRequest | null => {
-  const manual = hit && manualResultSource(hit);
-  if (manual) return manual.input;
+  const source = hit && (manualResultSource(hit) ?? host.challenge.total.resultSource(hit));
+  if (source) return source.input;
   const input = usesPtResults(host) ? (host.pt.job?.request ?? null) : host.resultInputs;
   if (!input || !hit || !isCpChallenge(host, hit) || input.goal.kind !== "event") return input;
   const auto = input.goal.rewardPlan?.autoCp;
@@ -142,7 +142,8 @@ export const resultRequest = (host: TeamBuilder, hit?: EngineHit): EngineRequest
     rewardPhase: _rewardPhase, completed: _completed, seeds: _seeds, seedOnly: _seedOnly, seeded: _seeded,
     resolveRewardPlan: _resolveRewardPlan, ...request } = input;
   const { autoCp: _autoCp, ...plan } = input.goal.rewardPlan!;
-  return { ...request, k: 1, goal: { ...input.goal, route: "challenge", songs: auto.songs,
+  const { skipRank: _skipRank, ...goal } = input.goal;
+  return { ...request, k: 1, goal: { ...goal, route: "challenge", songs: auto.songs,
     consumption: auto.consumption, ranking: "primary", gekiso: undefined, cpExchange: undefined,
     rewardPlan: { ...plan, levels: plan.levels.slice(0, 1) } } };
 };
@@ -151,8 +152,8 @@ export const resultSettings = (
   hit?: EngineHit,
   source?: Pick<BuildSettings, "route" | "measure">,
 ): BuildSettings => {
-  const manual = hit && manualResultSource(hit);
-  if (manual) return manual.settings;
+  const frozen = hit && (manualResultSource(hit) ?? host.challenge.total.resultSource(hit));
+  if (frozen) return frozen.settings;
   if (usesPtResults(host)) {
     const job = host.pt.job,
       request = job?.request,

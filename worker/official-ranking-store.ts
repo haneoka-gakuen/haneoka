@@ -3,11 +3,11 @@
 // Output: Immediate staged or archived observations, D1 ranking indexes, preserved daily/final archives and rank timelines.
 // Pos: [Map](L2.md); official ranking persistence, separate from legacy provider history.
 // Effects/Dependencies: Reads and writes private R2 and D1; profile writes use the collector host’s local observation clock; reads preserve original observation timestamps.
-import { OFFICIAL_EVENT_QUERY_GRACE_MS, officialEventQueryOpen } from "../src/lib/official-ranking";
+import { OFFICIAL_ARENA_FINAL_GRACE_MS, OFFICIAL_EVENT_QUERY_GRACE_MS, officialEventQueryOpen } from "../src/lib/official-ranking";
 import { rankingSearchRows, saveRankingSearchWindow } from "./ranking-search";
 import { retainRequestRead } from "./request-work";
 import { officialHostModule, readOfficialHotEventRank, readStagedOfficialPayload, type CollectorBindings } from "./official-host";
-import { EVENT_RANK_DAY_MS, EVENT_RANK_JST_MS, readEventRankArchive, type EventRankIdentity, type EventRankPoint } from "./event-rank-archive";
+import { EVENT_RANK_DAY_MS, EVENT_RANK_HOUR_MS, EVENT_RANK_JST_MS, readEventRankArchive, type EventRankIdentity, type EventRankPoint } from "./event-rank-archive";
 import { EVENT_HISTORY_MILESTONES, type EventRankMilestoneTimeline, type EventRankTimeline, type GameRecordsRegion } from "../src/lib/game-records";
 import { exactEventScore } from "../src/lib/game-event-history";
 import type { OfficialArenaObservation, OfficialArenaPopulationObservation, OfficialArenaProgress, OfficialCatalog, OfficialEventWindow, OfficialObservation } from "../src/lib/official-ranking";
@@ -15,6 +15,7 @@ import type { OfficialArenaObservation, OfficialArenaPopulationObservation, Offi
 export interface OfficialRankingStoreBindings extends CollectorBindings {
   DB?: D1Database;
   OFFICIAL_RANKING_DATA?: R2Bucket;
+  OFFICIAL_ARENA_HISTORY?: { record(observation: OfficialArenaObservation): void };
   OFFICIAL_EVENT_RANK_BUFFER?: {
     record(identity: EventRankIdentity, point: EventRankPoint, endAt?: number, finalAt?: number): void;
   };
@@ -332,28 +333,36 @@ export async function queueOfficialFinalEventWindows(env: OfficialRankingStoreBi
     starts.map(start => ({ key: `event-window/${definition.event.id}/${start}`, end: definition.event.endAtMs })));
 }
 
-export async function takeOfficialFinalTarget(env: OfficialRankingStoreBindings, region: GameRecordsRegion, now: number) {
+export async function takeOfficialFinalTarget(env: OfficialRankingStoreBindings, region: GameRecordsRegion, now: number,
+  viewedArenaWindows: readonly { seasonId: string; bandId: string; startRank: number }[] = []) {
   const { db } = storage(env);
-  const next = await db.prepare(`SELECT kind,id,definition FROM (
-    SELECT 'event' AS kind,event_id AS id,event_json AS definition,last_dispatch_at_ms,due_at_ms FROM official_ranking_finals
-    WHERE region=? AND snapshot_id IS NULL AND due_at_ms<=?
-      AND json_extract(event_json,'$.endAtMs')+?>?
-    UNION ALL SELECT 'arena',season_id,arena_json,last_dispatch_at_ms,due_at_ms FROM official_arena_finals
-    WHERE region=? AND snapshot_id IS NULL AND due_at_ms<=?
-    ) ORDER BY last_dispatch_at_ms,due_at_ms,id,kind LIMIT 1`).bind(region, now, OFFICIAL_EVENT_QUERY_GRACE_MS, now, region, now)
-    .first<{ kind: string; id: string; definition: string }>();
+  const next = await db.prepare(`SELECT kind,id,definition,dispatchKey FROM (
+    SELECT 'event' AS kind,event_id AS id,event_json AS definition,MAX(last_dispatch_at_ms) AS dispatched,
+      MIN(due_at_ms) AS due,MIN(board_key) AS dispatchKey FROM official_ranking_finals
+    WHERE region=? AND due_at_ms<=? AND json_extract(event_json,'$.endAtMs')+?>?
+    GROUP BY event_id,event_json
+    UNION ALL SELECT 'arena',season_id,arena_json,MAX(last_dispatch_at_ms),MIN(due_at_ms),MIN(board_key)
+    FROM official_arena_finals WHERE region=? AND due_at_ms<=? AND due_at_ms>?
+    GROUP BY season_id,arena_json
+    HAVING SUM(board_key LIKE 'arena/%' OR snapshot_id IS NULL)>0
+    ) ORDER BY dispatched,due,id,kind LIMIT 1`)
+    .bind(region, now, OFFICIAL_EVENT_QUERY_GRACE_MS, now, region, now, now - OFFICIAL_ARENA_FINAL_GRACE_MS)
+    .first<{ kind: string; id: string; definition: string; dispatchKey: string }>();
   if (!next) return null;
   if (next.kind === "arena") {
-    await db.prepare(`UPDATE official_arena_finals SET last_dispatch_at_ms=?
-      WHERE region=? AND season_id=? AND arena_json=? AND snapshot_id IS NULL AND due_at_ms<=?`)
-      .bind(now, region, next.id, next.definition, now).run();
+    await db.prepare("UPDATE official_arena_finals SET last_dispatch_at_ms=? WHERE region=? AND board_key=?")
+      .bind(now, region, next.dispatchKey).run();
+    const arena = JSON.parse(next.definition) as NonNullable<OfficialCatalog["arena"]>;
+    const viewed = viewedArenaWindows.filter((row) => row.seasonId === arena.seasonId && arena.bandIds.includes(row.bandId)).slice(0, 2)
+      .map(({ bandId, startRank }) => `arena/${arena.seasonId}/${bandId}/${startRank}`);
     const { results } = await db.prepare(`SELECT board_key,progress_json FROM official_arena_finals
-      WHERE region=? AND season_id=? AND arena_json=? AND snapshot_id IS NULL AND due_at_ms<=? ORDER BY last_attempt_at_ms,board_key`)
-      .bind(region, next.id, next.definition, now).all<{ board_key: string; progress_json: string | null }>();
+      WHERE region=? AND season_id=? AND arena_json=? AND due_at_ms<=? AND (board_key LIKE 'arena/%' OR snapshot_id IS NULL)
+      ORDER BY CASE WHEN board_key IN (?,?) THEN 0 ELSE 1 END,last_attempt_at_ms,board_key`)
+      .bind(region, next.id, next.definition, now, viewed[0] ?? "", viewed[1] ?? "").all<{ board_key: string; progress_json: string | null }>();
     const populations = results.filter((row) => row.board_key.startsWith("population/")).slice(0, 1);
     if (populations.length) await db.prepare(`UPDATE official_arena_finals SET last_attempt_at_ms=? WHERE region=? AND board_key=?`)
       .bind(now, region, populations[0]!.board_key).run();
-    return { kind: "arena" as const, arena: JSON.parse(next.definition) as NonNullable<OfficialCatalog["arena"]>,
+    return { kind: "arena" as const, arena,
       windows: results.filter((row) => row.board_key.startsWith("arena/")).slice(0, 20).map(({ board_key }) => {
         const [, seasonId, bandId, rank] = board_key.split("/") as [string, string, string, string];
         const startRank = Number(rank);
@@ -362,12 +371,14 @@ export async function takeOfficialFinalTarget(env: OfficialRankingStoreBindings,
       progress: populations.filter((row) => row.progress_json !== null).map((row) => JSON.parse(row.progress_json!) as OfficialArenaProgress) };
   }
   const { results } = await db.prepare(`SELECT board_key FROM official_ranking_finals
-    WHERE region=? AND event_id=? AND event_json=? AND snapshot_id IS NULL AND due_at_ms<=? ORDER BY last_attempt_at_ms,board_key`)
+    WHERE region=? AND event_id=? AND event_json=? AND due_at_ms<=? ORDER BY last_attempt_at_ms,board_key`)
     .bind(region, next.id, next.definition, now).all<{ board_key: string }>();
-  await db.prepare(`UPDATE official_ranking_finals SET last_dispatch_at_ms=?,
-    last_attempt_at_ms=CASE WHEN board_key LIKE 'event/%' THEN ? ELSE last_attempt_at_ms END
-    WHERE region=? AND event_id=? AND event_json=? AND snapshot_id IS NULL AND due_at_ms<=?`)
-    .bind(now, now, region, next.id, next.definition, now).run();
+  await db.batch([
+    db.prepare("UPDATE official_ranking_finals SET last_dispatch_at_ms=? WHERE region=? AND board_key=?")
+      .bind(now, region, next.dispatchKey),
+    db.prepare(`UPDATE official_ranking_finals SET last_attempt_at_ms=? WHERE region=? AND event_id=? AND event_json=?
+      AND due_at_ms<=? AND board_key LIKE 'event/%'`).bind(now, region, next.id, next.definition, now),
+  ]);
   return { kind: "event" as const, event: JSON.parse(next.definition) as NonNullable<OfficialCatalog["event"]>,
     boards: results.filter(({ board_key }) => board_key.startsWith("event/")).map(({ board_key }) => {
       const [, , kind, challengeId] = board_key.split("/") as [string, string, OfficialObservation["kind"], string];
@@ -408,20 +419,32 @@ export async function readOfficialCatalog(env: OfficialRankingStoreBindings, reg
   return { ...await entry.value, catalogObservedAtMs: row.observed_at_ms };
 }
 
+function saveFinalCandidate(db: D1Database, board: string, region: GameRecordsRegion, checkedAtMs: number,
+  candidate: { snapshotId: string; payloadKey: string; payloadHash: string }) {
+  const arena = board.startsWith("arena/") || board.startsWith("population/");
+  const table = arena ? "official_arena_finals" : "official_ranking_finals";
+  const closes = arena ? `due_at_ms+${OFFICIAL_ARENA_FINAL_GRACE_MS}`
+    : `json_extract(event_json,'$.endAtMs')+${OFFICIAL_EVENT_QUERY_GRACE_MS}`;
+  return db.prepare(`UPDATE ${table} SET snapshot_id=?,observed_at_ms=?,payload_key=?,payload_hash=?
+    WHERE region=? AND board_key=? AND due_at_ms<=? AND ?<${closes}
+      AND snapshot_id IS NOT ? AND (observed_at_ms IS NULL OR observed_at_ms<=?)`)
+    .bind(candidate.snapshotId, checkedAtMs, candidate.payloadKey, candidate.payloadHash, region, board, checkedAtMs,
+      checkedAtMs, candidate.snapshotId, checkedAtMs);
+}
+
 async function saveDailyObservation(db: D1Database, board: string,
-  observation: { region: string; snapshotId: string; observedAtMs: number }, key: string, hash: string): Promise<void> {
+  observation: { region: GameRecordsRegion; snapshotId: string; observedAtMs: number }, key: string, hash: string): Promise<void> {
   await db.prepare(`INSERT INTO official_ranking_daily
     (region, board_key, day, observed_at_ms, snapshot_id, payload_key, payload_hash)
     VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(region, board_key, day) DO UPDATE SET
     observed_at_ms=excluded.observed_at_ms, snapshot_id=excluded.snapshot_id,
     payload_key=excluded.payload_key, payload_hash=excluded.payload_hash
-    WHERE excluded.observed_at_ms >= official_ranking_daily.observed_at_ms`)
+    WHERE excluded.observed_at_ms >= official_ranking_daily.observed_at_ms
+      AND excluded.snapshot_id IS NOT official_ranking_daily.snapshot_id`)
     .bind(observation.region, board, Math.floor((observation.observedAtMs + JST_MS) / 86_400_000),
       observation.observedAtMs, observation.snapshotId, key, hash).run();
-  const finals = board.startsWith("arena/") || board.startsWith("population/") ? "official_arena_finals" : "official_ranking_finals";
-  await db.prepare(`UPDATE ${finals} SET snapshot_id=?,observed_at_ms=?,payload_key=?,payload_hash=?
-    WHERE region=? AND board_key=? AND snapshot_id IS NULL AND due_at_ms<=?`)
-    .bind(observation.snapshotId, observation.observedAtMs, key, hash, observation.region, board, observation.observedAtMs).run();
+  await saveFinalCandidate(db, board, observation.region, observation.observedAtMs,
+    { snapshotId: observation.snapshotId, payloadKey: key, payloadHash: hash }).run();
 }
 
 export async function readOfficialDailyArchives(env: OfficialRankingStoreBindings, region: GameRecordsRegion, day: number) {
@@ -441,27 +464,33 @@ export async function readOfficialDailyArchives(env: OfficialRankingStoreBinding
 export async function readOfficialFinalArchives(env: OfficialRankingStoreBindings, region: GameRecordsRegion,
   selection?: { kind: "event" | "arena"; id: string }) {
   const { db } = storage(env);
+  const now = Date.now();
+  const eventCloses = `json_extract(event_json,'$.endAtMs')+${OFFICIAL_EVENT_QUERY_GRACE_MS}`;
+  const arenaCloses = `due_at_ms+${OFFICIAL_ARENA_FINAL_GRACE_MS}`;
   const { results: targets } = await db.prepare(`SELECT 'event' AS kind,event_id AS id,MAX(due_at_ms) AS dueAtMs,
-    COUNT(*) AS total,SUM(snapshot_id IS NOT NULL) AS completed FROM official_ranking_finals WHERE region=? GROUP BY event_id
-    UNION ALL SELECT 'arena',season_id,MAX(due_at_ms),COUNT(*),SUM(snapshot_id IS NOT NULL)
+    COUNT(*) AS total,SUM(snapshot_id IS NOT NULL AND ${eventCloses}<=?) AS completed
+    FROM official_ranking_finals WHERE region=? GROUP BY event_id
+    UNION ALL SELECT 'arena',season_id,MAX(due_at_ms),COUNT(*),SUM(snapshot_id IS NOT NULL AND ${arenaCloses}<=?)
     FROM official_arena_finals WHERE region=? GROUP BY season_id ORDER BY dueAtMs DESC,kind,id`)
-    .bind(region, region).all<{ kind: "event" | "arena"; id: string; dueAtMs: number; total: number; completed: number }>();
+    .bind(now, region, now, region).all<{ kind: "event" | "arena"; id: string; dueAtMs: number; total: number; completed: number }>();
   const target = selection ? targets.find((row) => row.kind === selection.kind && row.id === selection.id) : targets[0];
   if (!target) return selection ? null : { targets, selected: null, snapshots: [] };
   const table = target.kind === "event" ? "official_ranking_finals" : "official_arena_finals";
   const column = target.kind === "event" ? "event_id" : "season_id";
+  const closes = target.kind === "event" ? eventCloses : arenaCloses;
   const { results: snapshots } = await db.prepare(`SELECT board_key AS boardKey,due_at_ms AS dueAtMs,
     snapshot_id AS snapshotId,observed_at_ms AS observedAtMs,payload_hash AS payloadHash,
-    CASE WHEN snapshot_id IS NOT NULL THEN 'archived' WHEN due_at_ms<=? THEN 'pending' ELSE 'waiting' END AS state
+    CASE WHEN snapshot_id IS NOT NULL AND ${closes}<=? THEN 'archived'
+      WHEN due_at_ms<=? THEN 'pending' ELSE 'waiting' END AS state
     FROM ${table} WHERE region=? AND ${column}=? ORDER BY due_at_ms,board_key`)
-    .bind(Date.now(), region, target.id).all<{
+    .bind(now, now, region, target.id).all<{
       boardKey: string; dueAtMs: number; snapshotId: string | null; observedAtMs: number | null; payloadHash: string | null;
       state: "archived" | "pending" | "waiting";
     }>();
   return { targets, selected: { kind: target.kind, id: target.id }, snapshots };
 }
 
-export async function saveOfficialObservation(env: OfficialRankingStoreBindings, observation: OfficialObservation): Promise<void> {
+export async function saveOfficialObservation(env: OfficialRankingStoreBindings, observation: OfficialObservation, rechecking = false): Promise<void> {
   const { db } = storage(env);
   const body = JSON.stringify(observation);
   if (new TextEncoder().encode(body).byteLength > MAX_PAYLOAD_BYTES) throw new Error("official_observation_too_large");
@@ -472,6 +501,23 @@ export async function saveOfficialObservation(env: OfficialRankingStoreBindings,
     if (previous.payload_hash !== hash) throw new Error("official_observation_conflict");
     if (!observation.error) await saveDailyObservation(db, `event/${observation.eventId}/${observation.kind}/${observation.challengeId}`, observation, previous.payload_key, hash);
     return;
+  }
+  if (rechecking && !observation.error && observation.players) {
+    const { region, eventId, kind, challengeId } = observation;
+    const row = await latestOfficialObservationRow(db, region, eventId, kind, challengeId);
+    if (row) {
+      const latest = await observationPayload(env, row, region, eventId, kind, challengeId).catch(() => null);
+      if (latest && JSON.stringify(latest.players) === JSON.stringify(observation.players)) {
+        await saveDailyObservation(db, `event/${eventId}/${kind}/${challengeId}`,
+          { ...latest, observedAtMs: observation.observedAtMs }, row.payload_key, row.payload_hash);
+        await db.prepare(`UPDATE official_ranking_board_status SET last_attempt_ms=MAX(last_attempt_ms,?),
+          last_success_ms=?,consecutive_failures=0 WHERE region=? AND event_id=? AND board_kind=? AND challenge_id=?
+          AND last_success_cursor=? AND last_success_ms<?`)
+          .bind(observation.observedAtMs, observation.observedAtMs, region, eventId, ...boardKey(kind, challengeId),
+            row.cursor, observation.observedAtMs).run();
+        return;
+      }
+    }
   }
   const payload = await prepareObservationPayload(env, observation, "observations", body, hash);
   const key = payload.key;
@@ -543,13 +589,23 @@ async function observationPayload(env: OfficialRankingStoreBindings, row: Observ
   return { ...observation, cursor: row.cursor, payloadHash: row.payload_hash };
 }
 
+function latestOfficialObservationRow(db: D1Database, region: GameRecordsRegion, eventId: string,
+  kind: OfficialObservation["kind"], challengeId: string) {
+  return db.prepare(`SELECT o.cursor,o.payload_key,o.payload_hash,s.last_success_ms AS checkedAtMs
+    FROM official_ranking_observations AS o LEFT JOIN official_ranking_board_status AS s
+      ON s.region=o.region AND s.event_id=o.event_id AND s.board_kind=o.board_kind
+      AND s.challenge_id=o.challenge_id AND s.last_success_cursor=o.cursor
+    WHERE o.region=? AND o.event_id=? AND o.board_kind=? AND o.challenge_id=? AND o.error IS NULL
+    ORDER BY o.observed_at_ms DESC,o.cursor DESC LIMIT 1`)
+    .bind(region, eventId, ...boardKey(kind, challengeId)).first<ObservationRow & { checkedAtMs: number | null }>();
+}
+
 export async function readOfficialLatest(env: OfficialRankingStoreBindings, region: GameRecordsRegion, eventId: string,
   kind: OfficialObservation["kind"], challengeId: string): Promise<StoredOfficialObservation | null> {
-  const { db } = storage(env);
-  const row = await db.prepare(`SELECT cursor, payload_key, payload_hash FROM official_ranking_observations
-    WHERE region = ? AND event_id = ? AND board_kind = ? AND challenge_id = ? AND error IS NULL
-    ORDER BY observed_at_ms DESC, cursor DESC LIMIT 1`).bind(region, eventId, ...boardKey(kind, challengeId)).first<ObservationRow>();
-  return row ? observationPayload(env, row, region, eventId, kind, challengeId) : null;
+  const row = await latestOfficialObservationRow(storage(env).db, region, eventId, kind, challengeId);
+  if (!row) return null;
+  const observation = await observationPayload(env, row, region, eventId, kind, challengeId);
+  return { ...observation, observedAtMs: Math.max(observation.observedAtMs, row.checkedAtMs ?? 0) };
 }
 
 export async function readOfficialHistory(env: OfficialRankingStoreBindings, region: GameRecordsRegion, eventId: string,
@@ -596,7 +652,10 @@ async function readOfficialRankSeries(
   const archive = env.OFFICIAL_RANKING_DATA ? await readEventRankArchive(env.OFFICIAL_RANKING_DATA, identity).catch(() => null) : null;
   const needsLegacy = archive?.archive.legacyBefore !== null;
   const latestArchived = archive?.archive.points[0]?.[0] ?? 0;
-  const needsHot = before > latestArchived && !archive?.archive.points.some(([, , pin]) => pin === "final");
+  const finalPoint = archive?.archive.points.find(([, , pin]) => pin === "final");
+  const beforeFlush = Date.now() - EVENT_RANK_HOUR_MS - 60_000;
+  const needsHot = before > latestArchived && (!finalPoint || beforeFlush < finalPoint[0] + OFFICIAL_EVENT_QUERY_GRACE_MS
+    && await readOfficialQueryableEvent(env, region, eventId, beforeFlush).catch(() => null));
   const hot = env.OFFICIAL_HOST_ORIGIN && (needsHot || needsLegacy)
     ? await readOfficialHotEventRank(env, identity, before, needsLegacy).catch(() => [])
     : [];
@@ -780,9 +839,9 @@ function arenaFinalAttempt(db: D1Database, observation: Pick<OfficialArenaObserv
       observation.region, `arena/${observation.seasonId}/${observation.bandId}/1`);
 }
 
-/** An unchanged window still archives its stored snapshot for a new Japan-time day and fills an open final target. */
-async function retainUnchangedWindow(db: D1Database, finals: "official_ranking_finals" | "official_arena_finals",
-  board: string, observation: { region: string; observedAtMs: number },
+/** An unchanged window can reuse its snapshot for the day and for the final candidate. */
+async function retainUnchangedWindow(db: D1Database,
+  board: string, observation: { region: GameRecordsRegion; observedAtMs: number },
   stored: { snapshotId: string; observedAtMs: number; payloadKey: string; payloadHash: string }) {
   await db.batch([
     db.prepare(`INSERT INTO official_ranking_daily
@@ -793,10 +852,7 @@ async function retainUnchangedWindow(db: D1Database, finals: "official_ranking_f
       WHERE excluded.snapshot_id IS NOT official_ranking_daily.snapshot_id`)
       .bind(observation.region, board, Math.floor((observation.observedAtMs + JST_MS) / 86_400_000),
         stored.observedAtMs, stored.snapshotId, stored.payloadKey, stored.payloadHash),
-    db.prepare(`UPDATE ${finals} SET snapshot_id=?,observed_at_ms=?,payload_key=?,payload_hash=?
-      WHERE region=? AND board_key=? AND snapshot_id IS NULL AND due_at_ms<=?`)
-      .bind(stored.snapshotId, stored.observedAtMs, stored.payloadKey, stored.payloadHash,
-        observation.region, board, observation.observedAtMs),
+    saveFinalCandidate(db, board, observation.region, observation.observedAtMs, stored),
   ]);
 }
 
@@ -819,7 +875,8 @@ export async function saveOfficialArenaObservation(env: OfficialRankingStoreBind
       db.prepare("UPDATE official_arena_window_metadata SET observed_at_ms=? WHERE region=? AND season_id=? AND band_id=? AND start_rank=? AND observed_at_ms<?")
         .bind(observation.observedAtMs, observation.region, observation.seasonId, observation.bandId, observation.startRank, observation.observedAtMs),
     ]);
-    await retainUnchangedWindow(db, "official_arena_finals", `${board}/${observation.startRank}`, observation, stored);
+    await retainUnchangedWindow(db, `${board}/${observation.startRank}`, observation, stored);
+    env.OFFICIAL_ARENA_HISTORY?.record(observation);
     return false;
   }
   await arenaFinalAttempt(db, observation).run();
@@ -851,6 +908,7 @@ export async function saveOfficialArenaObservation(env: OfficialRankingStoreBind
         observation.observedAtMs, key, hash).run();
     await saveRankingSearchWindow(db, observation.region, board, observation, observation.players);
     await saveDailyObservation(db, `${board}/${observation.startRank}`, observation, key, hash);
+    env.OFFICIAL_ARENA_HISTORY?.record(observation);
     if (replaced) await dropReplaced(env, "official_arena_ranking_observations", observation, replaced);
   }
   return true;
@@ -912,7 +970,7 @@ export async function saveOfficialEventWindow(env: OfficialRankingStoreBindings,
       db.prepare("UPDATE official_event_window_metadata SET observed_at_ms=? WHERE region=? AND event_id=? AND start_rank=? AND observed_at_ms<?")
         .bind(observation.observedAtMs, observation.region, observation.eventId, observation.startRank, observation.observedAtMs),
     ]);
-    await retainUnchangedWindow(db, "official_ranking_finals", `event-window/${observation.eventId}/${observation.startRank}`, observation, stored);
+    await retainUnchangedWindow(db, `event-window/${observation.eventId}/${observation.startRank}`, observation, stored);
     return false;
   }
   await eventFinalAttempt(db, observation).run();
@@ -1022,7 +1080,7 @@ export async function readOfficialArenaSearchMatch(env: OfficialRankingStoreBind
 
 /** The latest successful aligned window of a league board that contains `rank`. */
 export async function readOfficialArenaLatest(env: OfficialRankingStoreBindings, region: GameRecordsRegion, seasonId: string,
-  bandId: string, rank: number): Promise<OfficialArenaObservation | null> {
+  bandId: string, rank: number): Promise<(OfficialArenaObservation & { snapshotObservedAtMs: number }) | null> {
   const { db } = storage(env);
   const start = Math.floor((rank - 1) / 100) * 100 + 1;
   const current = await db.prepare(`SELECT end_rank, snapshot_id, observed_at_ms, payload_key, payload_hash FROM official_arena_window_metadata
@@ -1038,16 +1096,18 @@ export async function readOfficialArenaLatest(env: OfficialRankingStoreBindings,
     || observation.startRank !== start || current && observation.snapshotId !== current.snapshot_id) {
     throw new Error("official_observation_identity_mismatch");
   }
-  return current ? { ...observation, observedAtMs: Math.max(observation.observedAtMs, current.observed_at_ms) } : observation;
+  return { ...observation, snapshotObservedAtMs: observation.observedAtMs,
+    observedAtMs: Math.max(observation.observedAtMs, current?.observed_at_ms ?? 0) };
 }
 
 export async function readOfficialArenaMetadata(env: OfficialRankingStoreBindings, region: GameRecordsRegion,
-  seasonId: string, bandId: string): Promise<{ snapshotId: string; observedAtMs: number; maxRank: number | null } | null> {
+  seasonId: string, bandId: string): Promise<{ snapshotId: string; observedAtMs: number; maxRank: number | null; seasonCutoffMs?: number | null } | null> {
   const { db } = storage(env);
-  type Metadata = { snapshotId: string; observedAtMs: number; maxRank: number | null };
-  const latest = await db.prepare(`SELECT snapshot_id AS snapshotId, observed_at_ms AS observedAtMs, max_rank AS maxRank
+  type Metadata = { snapshotId: string; observedAtMs: number; maxRank: number | null; seasonCutoffMs?: number | null };
+  const latest = await db.prepare(`SELECT snapshot_id AS snapshotId, observed_at_ms AS observedAtMs, max_rank AS maxRank,
+    (SELECT due_at_ms FROM official_arena_finals WHERE region=? AND board_key=?) AS seasonCutoffMs
     FROM official_arena_window_metadata WHERE region=? AND season_id=? AND band_id=?
-    ORDER BY observed_at_ms DESC, start_rank LIMIT 1`).bind(region, seasonId, bandId).first<Metadata>();
+    ORDER BY observed_at_ms DESC, start_rank LIMIT 1`).bind(region, `arena/${seasonId}/${bandId}/1`, region, seasonId, bandId).first<Metadata>();
   return latest ?? db.prepare(`SELECT snapshot_id AS snapshotId, observed_at_ms AS observedAtMs, max_rank AS maxRank
     FROM official_arena_ranking_observations WHERE region = ? AND season_id = ? AND band_id = ? AND error IS NULL
     ORDER BY observed_at_ms DESC, cursor DESC LIMIT 1`).bind(region, seasonId, bandId).first<Metadata>();

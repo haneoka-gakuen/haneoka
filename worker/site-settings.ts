@@ -128,7 +128,7 @@ export async function applySiteSettings(
   const generalDocumentTitle = () => formatDocumentTitle(generalTitle(), siteTitle || "BanG Dream! Our Notes Database");
   const etag = assetEtag?.replace(
     /"$/u,
-    `${providerId ? `:entity-${encodeURIComponent(providerId)}` : ""}:web-${buildId}:canonical-self-v5-${url.host}:${view.key}:public-${Number(publicDiscovery)}:content-${visibilityEpoch}:community-${community ? 1 : 0}"`,
+    `${providerId ? `:entity-${encodeURIComponent(providerId)}` : ""}:web-${buildId}:canonical-self-v6-${url.host}:${view.key}:public-${Number(publicDiscovery)}:content-${visibilityEpoch}:community-${community ? 1 : 0}"`,
   );
   if (etag) {
     headers.set("ETag", etag);

@@ -3,7 +3,7 @@
 // Output: What a play that is restarted until a rank earns, how often it reaches that rank, and the automatic rank.
 // Pos: [Map](L2-2.md); prices restarting below a rank, which costs nothing because a live left before its result is refunded.
 // Effects/Dependencies: Pure; uses only the engine's own rank payouts, so every reward stays the client's settlement.
-import type { EngineHit } from "./engine/api";
+import { isPlayerScoreRank, type EngineHit } from "./engine/api";
 
 /** Below this, a rank is too rare to restart for. */
 export const DEFAULT_RESTART_CHANCE = 0.25;
@@ -31,6 +31,7 @@ export function automaticRestartRank(hit: EngineHit, chance = DEFAULT_RESTART_CH
   if (!total) return null;
   let reached = 0;
   for (const [rank, count] of rows) {
+    if (!isPlayerScoreRank(rank)) continue;
     reached += count;
     if (reached / total >= chance) return rank;
   }

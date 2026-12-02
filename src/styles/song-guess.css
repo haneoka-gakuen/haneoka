@@ -1,4 +1,4 @@
-/* Song guess: the jacket crop and its choices beside the score panel. */
+/* Song and card artwork guessing games. */
 @layer pages {
   .song-guess {
     width: min(100%, var(--content-max));
@@ -33,6 +33,21 @@
     height: 100%;
     object-fit: cover;
     transition: transform var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized);
+  }
+  .song-guess__jacket--card {
+    display: grid;
+    width: min(100%, 480px);
+    aspect-ratio: 4 / 3;
+    place-items: center;
+  }
+  .song-guess__jacket--card img {
+    object-fit: contain;
+  }
+  .song-guess__prompt {
+    width: 100%;
+    margin: 0;
+    font: var(--md-sys-typescale-title-medium-weight) var(--md-sys-typescale-title-medium-size) /
+      var(--md-sys-typescale-title-medium-line-height) var(--app-font);
   }
   .song-guess__options {
     display: grid;
@@ -72,6 +87,14 @@
     color: var(--md-sys-color-on-primary-container);
     background: var(--md-sys-color-primary-container);
   }
+  .song-guess__option[aria-pressed="true"] {
+    border-color: var(--md-sys-color-secondary);
+    color: var(--md-sys-color-on-secondary-container);
+    background: var(--md-sys-color-secondary-container);
+  }
+  .song-guess__option .material-icon {
+    flex: none;
+  }
   .song-guess__bar {
     display: flex;
     width: 100%;
@@ -81,6 +104,16 @@
   }
   .song-guess__panel {
     padding: var(--md-sys-spacing-4);
+  }
+  .song-guess__bar > [role="status"] {
+    overflow-wrap: anywhere;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .song-guess__bar > .cluster {
+    flex: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .song-guess__jacket img { transition: none; }
   }
   @media (max-width: 839px) {
     .song-guess__layout {

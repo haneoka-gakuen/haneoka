@@ -6,7 +6,7 @@
 import { html, nothing } from "lit";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
-import { playConditions, renderBuildRun, renderCandidates } from "./build-tab";
+import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates } from "./build-tab";
 import { choiceField, sectionHeading } from "./catalog";
 import { renderResults, searchMobileAction } from "./results";
 import { countChallengeSongs } from "../../lib/team-builder/challenge-total";
@@ -14,6 +14,7 @@ import { ChallengeTotal, totalControls, totalResults } from "./challenge-total";
 import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { icon } from "../ui/icon";
 import { coverRail } from "../ui/cover-rail";
+import { GAME_RECORDS_REGIONS } from "../shared/game-records";
 
 import { separator } from "../../lib/natural-text";
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
@@ -74,33 +75,47 @@ export class ChallengeController {
     return difficulty !== undefined && levels.includes(difficulty) ? [{ songId, difficulty }] : [];
   }
 
+  private trackFor(eventId: number | null, tracks = this.tracks(eventId)) {
+    if (!this.wantedChart || (this.wantedEvent && eventId !== queryInteger(this.route, "event"))) return undefined;
+    const challenge = queryInteger(this.route, "challenge");
+    const song = queryInteger(this.route, "song");
+    return tracks.find(track => (challenge === null || challenge === track.id) && (song === null || song === track.liveMusicId));
+  }
+
+  get waitingForDifficulty() {
+    return this.fromSingleBoard && !this.route.has("difficulty") && !!this.trackFor(this.settings.eventId);
+  }
+
   applyRoute() {
     const host = this.host;
     if (!host.view || !host.catalog || (this.route.has("server") && this.route.get("server") !== host.data?.identity.server)) return;
     const current = host.settings;
     const events = this.events();
     const requestedEvent = queryInteger(this.route, "event");
-    const eventId = requestedEvent ?? current.eventId ?? events.find(event => this.tracks(event.id).length)?.id ?? null;
+    // A newer started event replaces a remembered choice once, as in the other event workspaces.
+    const latest = latestStartedEvent(events);
+    const follow = requestedEvent === null && latest !== undefined && (current.eventId === null || current.eventLatestSeen !== latest.id);
+    const newest = latestStartedEvent(events.filter(event => this.tracks(event.id).length));
+    const eventId = requestedEvent ?? (follow ? newest?.id ?? null : current.eventId) ?? newest?.id ?? null;
     const event = events.find(row => row.id === eventId);
     const tracks = this.tracks(event?.id ?? null);
-    const challenge = queryInteger(this.route, "challenge");
-    const song = queryInteger(this.route, "song");
     const difficulty = queryInteger(this.route, "difficulty", 0);
+    const selected = this.trackFor(event?.id ?? null, tracks);
+    const waiting = !!selected && this.fromSingleBoard && difficulty === null;
     let songs = current.songs.filter(ref => tracks.some(track => track.liveMusicId === ref.songId)).slice(0, 1);
-    if (challenge !== null || song !== null) {
-      const selected = tracks.find(track => (challenge === null || challenge === track.id) && (song === null || song === track.liveMusicId));
-      songs = selected ? this.chart(selected.liveMusicId, difficulty) : [];
+    if (this.wantedChart) {
+      songs = selected && !waiting ? this.chart(selected.liveMusicId, difficulty) : [];
     } else if (requestedEvent !== null && current.eventId !== requestedEvent) songs = [];
     const challengeTotal = this.route.get("ranking") === "total" ||
       (!this.wantedEvent && !!current.challengeTotal);
-    const selection = { eventId: event?.id ?? null, songs, challengeTotal };
-    if ((requestedEvent !== null && !event) || (this.wantedChart && !songs.length)) {
+    const selection = { eventId: event?.id ?? null, eventLatestSeen: follow || requestedEvent !== null ? latest?.id ?? null : current.eventLatestSeen, songs, challengeTotal };
+    if ((requestedEvent !== null && !event) || (this.wantedChart && !songs.length && !waiting)) {
       this.unavailable = selection;
     } else {
       this.unavailable = null;
       const challengeBoard = this.routeBoard();
       const oldSong = current.songs[0], newSong = songs[0];
-      if (challengeTotal !== !!current.challengeTotal || selection.eventId !== current.eventId || oldSong?.songId !== newSong?.songId || oldSong?.difficulty !== newSong?.difficulty ||
+      if (challengeTotal !== !!current.challengeTotal || selection.eventId !== current.eventId || selection.eventLatestSeen !== current.eventLatestSeen || oldSong?.songId !== newSong?.songId || oldSong?.difficulty !== newSong?.difficulty ||
           challengeBoard?.region !== current.challengeBoard?.region || challengeBoard?.eventId !== current.challengeBoard?.eventId ||
           challengeBoard?.challengeId !== current.challengeBoard?.challengeId) {
         const patch = { ...selection, challengeBoard };
@@ -113,9 +128,9 @@ export class ChallengeController {
 
   select(eventId: number, challengeId?: number, difficulty?: number, total = false) {
     const track = this.tracks(eventId).find(row => row.id === challengeId);
-    const songs = track ? this.chart(track.liveMusicId, difficulty ?? null) : [];
     const url = new URL(location.href);
     const board = this.routeBoard();
+    const songs = track && (difficulty !== undefined || !this.fromSingleBoard) ? this.chart(track.liveMusicId, difficulty ?? null) : [];
     url.searchParams.set("event", String(eventId));
     for (const key of ["challenge", "song", "difficulty", "returnEvent", "returnChallenge", "ranking", "returnBoard"]) url.searchParams.delete(key);
     if (board) {
@@ -146,6 +161,11 @@ export class ChallengeController {
       (this.host.server === "intl" && (region === "en" || region === "tw" || region === "kr"))) ? { eventId, challengeId, region } : null;
   }
   get region() { return this.routeBoard()?.region; }
+  get fromSingleBoard() { return (this.routeBoard()?.challengeId ?? 0) > 0; }
+
+  selectedTrack(eventId: number | null, songId: number | undefined, tracks = this.tracks(eventId)) {
+    return songId === undefined ? this.trackFor(eventId, tracks) : tracks.find(row => row.liveMusicId === songId);
+  }
 
   get returnHref() {
     const { host } = this;
@@ -171,23 +191,42 @@ export function renderChallengeTab(host: TeamBuilder) {
   const event = events.find(row => row.id === s.eventId);
   const tracks = challenge.tracks(event?.id ?? null);
   const song = s.songs[0];
-  const track = tracks.find(row => row.liveMusicId === song?.songId);
+  const track = challenge.selectedTrack(event?.id ?? null, song?.songId, tracks);
   const total = challenge.total.selected;
   const title = host.t("challenge.title", "Challenge song ranking");
   const max = host.t("criterionMax", "Single-run maximum (ranking)");
   const unavailable = host.t("unavailable", "Unavailable");
-  const summary = total ? [event?.name, host.t("challenge.all", "All challenge songs"), host.t(challenge.total.shared ? "challenge.shared" : "challenge.individual", max)].join(separator()) : [event?.name, track && catalog!.songTitle(track.liveMusicId),
-    song && catalog!.difficultyLabel(song.songId, song.difficulty), max].filter(Boolean).join(separator());
+  const region = GAME_RECORDS_REGIONS.find(option => option.value === challenge.region);
+  const scope = region && [
+    host.common(`community.stories.assetRegions.${host.server}`, host.server === "jp" ? "Japan" : "Global"),
+    host.common(`catalog.rankings.songs.${region.key}`, region.value),
+  ].join(host.locale.startsWith("zh") ? "、" : separator(host.locale));
+  const compact = host.compactConditions && !host.classicLayout;
+  const summary = (total ? [event?.name, host.t("challenge.all", "All challenge songs"), host.t(challenge.total.shared ? "challenge.shared" : "challenge.individual", max)] :
+    [scope, event?.name, track && catalog!.songTitle(track.liveMusicId), song && catalog!.difficultyLabel(song.songId, song.difficulty), max])
+    .filter(Boolean).join(separator());
   const back = challenge.returnHref;
+  const returnLink = back ? html`<a class="button button--text" href=${back}>${icon("arrow_back", 18)}${host.t(
+    challenge.sourceIsTotal ? "challenge.backTotal" : challenge.region ? "challenge.backRanking" : "challenge.backEvent",
+    challenge.region ? "Return to ranking" : "Return to event")}</a>` : nothing;
+  const returnWithResults = challenge.fromSingleBoard && !total && !!host.results?.results.length && !host.stale;
+  const quickChart = compact && challenge.fromSingleBoard && !total && !!track;
+  const difficulty = (type: "buttons" | "select") => track ? choiceField({
+    type, label: host.t("difficulty", "Difficulty"), value: String(song?.difficulty ?? ""),
+    options: catalog!.difficultyRows(track.liveMusicId).map(row => ({
+      value: String(row.difficulty), label: catalog!.difficultyLabel(track.liveMusicId, Number(row.difficulty)),
+    })),
+    onSelect: value => challenge.select(event!.id, track.id, Number(value)),
+  }) : nothing;
   const completed = total && challenge.total.result && !challenge.total.stale && !challenge.total.resumable
     ? countChallengeSongs(challenge.total.result) : null;
   return toolLayout(host, () => html`
     <section class="surface stack">
-      <div class="row row--between">
+      <div class="row row--between row--wrap">
         ${sectionHeading({ icon: "emoji_events", label: title })}
-        ${back ? html`<a class="button button--text" href=${back}>${icon("arrow_back", 18)}${host.t(challenge.sourceIsTotal ? "challenge.backTotal" : challenge.region ? "challenge.backRanking" : "challenge.backEvent",
-          challenge.region ? "Return to ranking" : "Return to event")}</a>` : nothing}
+        ${!compact && !returnWithResults ? returnLink : nothing}
       </div>
+      ${scope ? html`<span class="tb-results__meta">${scope}</span>` : nothing}
       <div id="tb-event" data-tb-field tabindex="-1">${choiceField({
         type: "select", label: host.t("event", "Event"), value: String(event?.id ?? ""),
         options: [...(event ? [] : [{ value: "", label: challenge.wantedEvent ? unavailable : host.t("needEvent", "Choose an event"), disabled: true }]),
@@ -209,20 +248,25 @@ export function renderChallengeTab(host: TeamBuilder) {
           onSelect: (id) => challenge.select(event!.id, id),
           items: tracks.map((row) => {
             const band = catalog!.bandIcon(catalog!.songBands(row.liveMusicId)[0] ?? 0);
-            return { id: row.id, options: catalog!.songOptions(row.liveMusicId), band: band || undefined };
+            return { id: row.id, options: catalog!.songOptions(row.liveMusicId, undefined, row.musicType), band: band || undefined };
           }),
         }) : html`<span class="tb-results__meta">${unavailable}</span>` : nothing}
-        ${total ? totalControls(host) : track ? choiceField({ type: "buttons", label: host.t("difficulty", "Difficulty"), value: String(song?.difficulty),
-          options: catalog!.difficultyRows(track.liveMusicId).map(row => ({
-            value: String(row.difficulty), label: catalog!.difficultyLabel(track.liveMusicId, Number(row.difficulty)),
-          })),
-          onSelect: value => challenge.select(event!.id, track.id, Number(value)),
-        }) : nothing}
+        ${total ? totalControls(host) : track ? html`
+          <div id=${quickChart && !host.conditionsOpen ? nothing : "tb-challenge-difficulty"} data-tb-field tabindex="-1">${difficulty("buttons")}</div>` : nothing}
       </div>
       <span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${separator()}${total && challenge.total.shared ? host.t("criterionMean", "Average score") : max}</span>
       ${playConditions(host, s)}
     </section>
     ${renderCandidates(host)}`, renderBuildRun(host), html`
       ${total ? html`${totalResults(host)}
-        ${!challenge.sourceIsTotal ? html`<a class="button button--text" href=${`/${host.server}/${host.locale}/events/tracker/?event=${s.eventId}&region=${challenge.total.region}&board=total`}>${host.t("challenge.regional","Regional leaderboard")}</a>` : nothing}` : renderResults(host)}`, { summary, mobileAction: total ? mobileSaveAction(host, completed?.covered ?? 0) : searchMobileAction(host) });
+        ${!challenge.sourceIsTotal ? html`<a class="button button--text" href=${`/${host.server}/${host.locale}/events/tracker/?event=${s.eventId}&region=${challenge.total.region}&board=total`}>${host.t("challenge.regional","Regional leaderboard")}</a>` : nothing}` :
+        renderResults(host, { resultAction: returnWithResults ? returnLink : nothing })}`, {
+    summary,
+    quickInputs: compact && (quickChart || (back && !returnWithResults)) ? html`
+      <div class="row row--between row--wrap tb-challenge-quick">
+        ${quickChart && !host.conditionsOpen ? html`<div id="tb-challenge-difficulty" data-tb-field tabindex="-1">${difficulty("select")}</div>` : nothing}
+        ${!returnWithResults ? returnLink : nothing}
+      </div>` : nothing,
+    mobileAction: total ? mobileSaveAction(host, completed?.covered ?? 0) : searchMobileAction(host),
+  });
 }

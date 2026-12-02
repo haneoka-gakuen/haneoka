@@ -10,7 +10,7 @@ import { contentPublished } from "../../lib/content-publication";
 import { teamCardDetailsVisible } from "../../lib/team-builder/visibility";
 import { eventSongReleases, withEventSongRelease, type EventSongReleases } from "../../lib/event-song-release";
 import { crossServerPublicCache } from "../../lib/cross-server/cache";
-import type { EngineHit, SongRef } from "../../lib/team-builder/engine/api";
+import type { SongRef } from "../../lib/team-builder/engine/api";
 /** Names, tiles and growth helpers shared by the team builder views. */
 import { html, nothing } from "lit";
 import { clientText, getI18nClient } from "../../i18n/client";
@@ -35,7 +35,7 @@ import {
 } from "../../lib/team-builder/engine/box";
 import { memberLevelCap, snapLevelCap } from "../../lib/team-builder/engine/power";
 import type { fetchCatalogVisuals } from "../../lib/catalog-visuals";
-import { cardIdOf, type OwnedMember } from "../../lib/team-builder/sync/box-view";
+import type { OwnedMember } from "../../lib/team-builder/sync/box-view";
 import { cardRarityName } from "../shared/rarity-icon";
 import { cardTile } from "../shared/card-tile";
 import { cardGrowthIcons } from "../../lib/ui-marks";
@@ -189,10 +189,6 @@ export class Catalog {
     const card = kind === "members" ? this.member(id) : this.snap(id);
     return Boolean(card && teamCardDetailsVisible(kind, card));
   }
-  resultDetailsVisible(hit: Pick<EngineHit, "members" | "snaps">): boolean {
-    return hit.members.every((key) => this.cardDetailsVisible("members", cardIdOf(key))) &&
-      hit.snaps.every((key) => !key || this.cardDetailsVisible("snaps", cardIdOf(key)));
-  }
   characterName(id: number) {
     return this.text(this.data.characters[String(id)]?.characterName);
   }
@@ -254,8 +250,17 @@ export class Catalog {
   cardFilterItem(kind: "members" | "snaps", id: number): Record<string, unknown> {
     const card = kind === "members" ? this.member(id) : this.snap(id);
     if (!card) return {};
+    const metadata = (
+      this.visuals
+        ? ((kind === "members" ? this.visuals.cards : this.visuals.supportCards)[String(id)] ?? card.catalogMetadata)
+        : card.catalogMetadata
+    ) as Record<string, unknown> | undefined;
+    // A catalogue-only card shows who and what it is; its numbers and skills stay hidden.
     if (!this.cardDetailsVisible(kind, id))
-      return { id, cardType: card.attribute, rarity: card.rarity, images: { thumbnail: card.image }, releasedAt: card.catalogMetadata?.releasedAt };
+      return {
+        ...Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => !/skill|stat|param|power|bonus|effect/iu.test(key))),
+        id, cardType: card.attribute, rarity: card.rarity, images: { thumbnail: card.image },
+      };
     const keys: Record<string, number[]> =
       kind === "members"
         ? {
@@ -267,11 +272,6 @@ export class Catalog {
             support: (card as SnapshotCatalog).supportSkillIds,
             gekisouSupport: (card as SnapshotCatalog).gekisoSupportSkillIds,
           };
-    const metadata = (
-      this.visuals
-        ? ((kind === "members" ? this.visuals.cards : this.visuals.supportCards)[String(id)] ?? card.catalogMetadata)
-        : card.catalogMetadata
-    ) as Record<string, unknown> | undefined;
     const resolvedSkills = { ...(metadata?.resolvedSkills as Record<string, unknown>) };
     for (const [role, ids] of Object.entries(keys)) {
       const group = role.replace("gekisou", "gekiso");
@@ -435,7 +435,12 @@ export class Catalog {
     const row = this.difficultyRows(songId).find((item) => Number(item.difficulty) === difficulty);
     return row ? `${difficultyKey(row).toUpperCase()} ${row.displayLevel ?? row.playLevel ?? ""}` : "";
   }
-  songOptions(id: number, difficulty?: number): TileOptions {
+  /** A challenge song's own attribute, which can differ from the original song's. */
+  challengeMusicType(songId: number, eventId: number | null | undefined): number | undefined {
+    if (eventId == null) return undefined;
+    return this.master.challengeMusics.find((row) => row.eventId === eventId && row.liveMusicId === songId)?.musicType;
+  }
+  songOptions(id: number, difficulty?: number, musicType?: number): TileOptions {
     const messages = getI18nClient()?.current();
     const displayChoice = japaneseSongTitles(this.host.locale);
     if (messages !== this.songMessages || displayChoice !== this.songDisplayChoice) {
@@ -443,7 +448,7 @@ export class Catalog {
       this.songMessages = messages;
       this.songDisplayChoice = displayChoice;
     }
-    const key = `${this.host.locale}:${id}:${difficulty ?? "default"}`;
+    const key = `${this.host.locale}:${id}:${difficulty ?? "default"}:${musicType ?? ""}`;
     const cached = this.songTiles.get(key);
     if (cached) return cached;
     const song = this.song(id);
@@ -462,8 +467,8 @@ export class Catalog {
         bandIcon: () => this.bandIcon(this.songBands(id)[0] ?? 0),
         performerAdornment: () => songPerformerAdornment(this.songPerformer(id)),
         imageForLocale: (source) => source,
-        attributeMark: (item) => liveMusicTypeMark(this.visuals?.marks ?? new Map(), item.musicType),
-        attributeLabel: (item) => this.attributeName(Number(item.musicType)),
+        attributeMark: (item) => liveMusicTypeMark(this.visuals?.marks ?? new Map(), musicType ?? item.musicType),
+        attributeLabel: (item) => this.attributeName(Number(musicType ?? item.musicType)),
       },
       "",
       [],

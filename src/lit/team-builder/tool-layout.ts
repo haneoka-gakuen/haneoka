@@ -13,6 +13,11 @@ import { SCORE_GOALS, scoreGoal, scoreRankName, scoreText } from "./score-goal";
 
 import { separator } from "../../lib/natural-text";
 export function conditionSummary(host: TeamBuilder) {
+  if (host.tab === "song-comparison" && !host.classicLayout) {
+    const { players, target, ranks } = host.songComparison.settings;
+    return [host.t("roomPlayers", "{count} players", { count: players }), target,
+      `${host.t("placementRank", "Specified placement")} ${ranks.map(rank => rank ?? "—").join(" / ")}`].join(separator());
+  }
   const s = host.searchSettings;
   const manual = host.tab === "teams" || host.tab === "build" && host.buildMode === "manual";
   const songs = host.tab === "song-comparison" ? host.songComparison.effectiveSettings.songs : s.songs;
@@ -22,7 +27,7 @@ export function conditionSummary(host: TeamBuilder) {
       ? songs.length
       : goal?.kind === "power"
         ? Number(!!goal.song)
-        : goal?.kind === "potential" || (goal?.kind === "event" && goal.route === "skip")
+        : goal?.kind === "potential"
           ? 0
           : songs.length;
   if (host.tab === "build" && !host.classicLayout) {
@@ -36,7 +41,9 @@ export function conditionSummary(host: TeamBuilder) {
       : s.goal === "potential" ? host.t("goalPotential", "Songless potential")
       : s.goal === "power" ? host.t("goalPower", "Highest power")
       : [scoreText(host, SCORE_GOALS[scoreGoal(s)].label), target].filter(Boolean).join(" ");
-    return [chartLabel, chartLabel && count > 1 ? `+${count - 1}` : null, goalLabel].filter(Boolean).join(separator());
+    return manual || host.compactConditions && host.hasTaskResults && !host.stale
+      ? [chartLabel, chartLabel && count > 1 ? `+${count - 1}` : null, goalLabel].filter(Boolean).join(separator())
+      : goalLabel;
   }
   const gekiso = host.tab === "song-comparison" || s.goal === "gekiso" || (s.goal === "event" && s.ptMode === "gekiso");
   const requirements = host.tab !== "song-comparison" && !manual ? [
@@ -53,6 +60,8 @@ export function conditionSummary(host: TeamBuilder) {
       ? host.t("manualTeam", "Build a team by hand")
       : cardScopeLabel(host, s),
     host.t("chartCount", "{count} charts", { count }),
+    ...(s.goal === "event" && s.route === "skip" && s.farming.skipRecord.rank !== null
+      ? [`${host.t("farm.skipRecordRank", "Highest recorded score rank")} ${scoreRankName(s.farming.skipRecord.rank)}`] : []),
     ...(gekiso
       ? [
           host.tab === "song-comparison"
@@ -76,13 +85,17 @@ interface StepAction {
   disabled?: boolean;
 }
 
-function fixAction(host: TeamBuilder, issue: InputIssue): StepAction {
+export function fixAction(host: TeamBuilder, issue: InputIssue): StepAction {
+  if (issue.field === "tb-cards" && host.liveFixedTeam)
+    return { label: host.t("liveFormation.edit", "Edit lineup"), run: () => host.openLiveTeamEditor(host.liveFixedTeam!) };
   if (issue.rosterFix === "add")
     return { label: host.t("quickEntry", "Quick add"), run: () => host.openRoster(true) };
   if (issue.rosterFix === "include")
     return { label: host.t("includeOwned", "Include owned cards"), run: () => host.openRoster(false) };
   if (issue.field === "tb-cards")
     return { label: host.t("adjustCardRange", "Adjust card range"), run: () => void host.focusInput("tb-candidates-trigger") };
+  if (issue.field === "tb-challenge-difficulty")
+    return { label: issue.message, run: () => void host.focusInput(issue.field) };
   const songs = issue.field === "tb-songs" || issue.field === "tb-challenge-songs";
   return {
     label: songs ? host.t("chooseSongs", "Choose songs") : host.t("pt.fixInput", "Edit"),
@@ -113,9 +126,14 @@ export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) 
       </span>
     </li>
   `;
-  const cardActions = cardIssue ? [fixAction(host, cardIssue)]
+  const cardActions = cardIssue?.rosterFix === "add" && host.classicLayout
+    ? [{ label: host.t("addCards", "Add cards"), run: () => { host.rosterEntryOpen = true; host.requestUpdate(); } }]
+    : cardIssue ? [fixAction(host, cardIssue)]
     : [{ label: host.t("manageCards", "Manage"), run: () => host.setTab("box") }];
-  if (cardIssue?.rosterFix === "add") cardActions.push(
+  const rosterStatus = host.classicLayout && cardIssue?.rosterFix === "add" && !host.view!.members.size
+    ? host.t("emptyBox", "No cards yet")
+    : cardIssue?.message ?? host.t("eligibleCharacters", "{count}/5 eligible characters", { count: 5 });
+  if (cardIssue?.rosterFix === "add" && !host.classicLayout) cardActions.push(
     { label: host.t("boxImport.groupSave", "Game save"), run: () => host.imports.openBox() },
     { label: host.t("boxImport.screenshots", "Screenshots or screen recording"), run: () => host.imports.openScreenshots() },
   );
@@ -130,7 +148,7 @@ export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) 
           !cardIssue,
           1,
           cardScopeLabel(host, host.searchSettings),
-          cardIssue?.message ?? host.t("eligibleCharacters", "{count}/5 eligible characters", { count: 5 }),
+          rosterStatus,
           cardActions,
           !!cardIssue,
         )}
@@ -157,9 +175,13 @@ export function mobilePrerequisite(host: TeamBuilder) {
   return html`<button class="button button--full" type="button" @click=${action.run}>${action.label}</button>`;
 }
 
-export function mobileSaveAction(host: TeamBuilder, count: number) {
+export function mobileSaveAction(host: TeamBuilder, count: number, saveSingle?: () => void) {
   if (!host.compactConditions || host.classicLayout || host.running || !count) return null;
   return html`<button class="button button--full tb-run__button" type="button" @click=${() => {
+    if (saveSingle) {
+      saveSingle();
+      return;
+    }
     const save = host.querySelector<HTMLButtonElement>(".tb-results-column [data-tb-save-team]:enabled");
     if (count === 1) save?.click();
     else {
@@ -169,29 +191,36 @@ export function mobileSaveAction(host: TeamBuilder, count: number) {
   }}>${count === 1 ? host.t("saveTeam", "Save team") : host.t("chooseTeamToSave", "Choose a team to save")}</button>`;
 }
 
-export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, results: unknown, options?: { summary?: string; validate?: boolean; mobileAction?: unknown }) {
+export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, results: unknown, options?: {
+  summary?: string; validate?: boolean; mobileAction?: unknown; quickInputs?: unknown; inlineConditions?: "before-results" | "after-results";
+  plainMobile?: boolean;
+}) {
   const settings = () => typeof body === "function" ? body() : body;
-  const summary = options?.summary ?? conditionSummary(host);
+  const plainMobile = host.compactConditions && options?.plainMobile;
+  const compactSheet = host.compactConditions && !options?.inlineConditions && !plainMobile;
+  const inlineResultsFirst = host.compactConditions && options?.inlineConditions === "after-results";
   const issues = options?.validate !== false && host.submitted && (["arena", "pt", "live", "challenge"].includes(host.tab) || host.tab === "build" && host.buildMode !== "manual")
     ? host.inputIssues(host.tab === "pt" && host.searchSettings.rewardMode === "recommendation") : [];
-  // The modern layout switches modes beside the section tabs.
-  const mode = host.classicLayout && (host.tab === "build" || host.tab === "live")
+  const mode = host.tab === "build" || host.classicLayout && host.tab === "live"
     ? html`<div class="tb-mode">${host.renderBuildMode()}</div>` : nothing;
   const footer = (mobile = false) => html`
     <div class="tb-operation">${mobile && options?.mobileAction ? options.mobileAction : actions}${host.renderCompareTray()}</div>
   `;
+  const workSurface = () => html`<div class="tb-results-column" id="tb-progress" tabindex="-1">${issues.length ? renderChecklist(host, issues) : results}</div>`;
   return html`
     <div class=${`tb-tool${host.compactConditions ? " tb-tool--compact" : " tb-tool--desktop"}`}>
+      ${inlineResultsFirst ? workSurface() : nothing}
       ${
-        host.compactConditions
+        compactSheet
           ? html`
               <section class="tb-condition-summary">
                 ${mode}
+                ${options?.quickInputs ?? nothing}
                 <button id="tb-adjust" class="tb-condition-summary__open" type="button" @click=${() => host.openConditions()}>
                   ${icon("tune", 20)}
                   <span class="tb-condition-summary__text">
                     <strong>${host.t("conditionsTitle", "Conditions")}</strong>
-                    <span>${summary}</span>
+                    <span>${options?.summary ?? conditionSummary(host)}</span>
                   </span>
                   ${icon("chevron_right", 20)}
                 </button>
@@ -216,16 +245,16 @@ export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, r
                   : nothing
               }
             `
-          : html`
+          : plainMobile ? nothing : html`
               <aside class="tb-config" aria-label=${host.t("conditionsTitle", "Conditions")}>
                 <div class="tb-config-body stack">${mode}${settings()}</div>
                 ${footer()}
               </aside>
             `
       }
-      <div class="tb-results-column" id="tb-progress" tabindex="-1">${issues.length ? renderChecklist(host, issues) : results}</div>
+      ${inlineResultsFirst ? nothing : workSurface()}
       ${
-        host.compactConditions && !host.conditionsOpen
+        (plainMobile || compactSheet && !host.conditionsOpen)
           ? html`
               <div class="tb-mobile-operation">${footer(true)}</div>
             `

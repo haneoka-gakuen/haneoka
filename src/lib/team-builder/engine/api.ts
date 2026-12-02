@@ -140,6 +140,9 @@ export interface ConstraintInput {
 }
 export type RewardMetric = "points" | "challenge-points" | "items";
 export interface RewardTerm { metric: RewardMetric; weight: number }
+export const PLAYER_SCORE_RANKS = [3, 4, 5, 6, 7] as const;
+export const isPlayerScoreRank = (rank: unknown): rank is number =>
+  typeof rank === "number" && Number.isInteger(rank) && rank >= 3 && rank <= 7;
 /** Plays below a rank are restarted; without a rank, the highest rank `chance` percent of plays reach. */
 export interface RewardRestart { rank?: number; chance: number }
 export interface RewardRankingPlan {
@@ -173,6 +176,8 @@ export type Goal =
       eventId: number;
       eventEffects?: readonly EventEffectRow[];
       songs: SongRef[];
+      /** The player's recorded C–SS grade (3–7) on the sole chart of a skip request. */
+      skipRank?: number;
       /** Boosts per normal live (0–10) or challenge points per challenge live. */
       consumption: number;
       play: PlayModel;
@@ -553,6 +558,17 @@ export const GEKISO_CLOSED_FORM_MARGIN = 3e-5;
 
 export async function runEngine(master: EngineMaster, charts: ChartCache, request: EngineRequest, onProgress?: (done: number, total: number) => void, onSnapshot?: (snapshot: EngineSnapshot) => void): Promise<EngineResponse> {
   const activity=request.goal;
+  const recordedSkip = activity.kind === "event" && activity.skipRank !== undefined;
+  if (recordedSkip) {
+    if (activity.route !== "skip") throw new RangeError("skip-rank-requires-skip-event");
+    if (!isPlayerScoreRank(activity.skipRank)) throw new RangeError("invalid-skip-rank");
+    if (activity.songs.length !== 1) throw new RangeError("skip-record-requires-one-chart");
+    const { songId, difficulty } = activity.songs[0]!;
+    if (!master.songs.get(songId)?.difficulties.some((row) => row.difficulty === difficulty))
+      throw new RangeError(`unknown-skip-record-chart:${songId}:${difficulty}`);
+    if (activity.consumption > 10 && !master.challengeMusics.some((row) => row.eventId === activity.eventId && row.liveMusicId === songId))
+      throw new RangeError("skip-record-not-an-event-challenge-chart");
+  }
   if(activity.kind==="event")master=plannerMaster(master,activity.eventId,activity.route==="challenge"||activity.route==="skip"&&activity.consumption>10);
   else if((activity.kind==="score"||activity.kind==="power")&&activity.challengeEventId)master=plannerMaster(master,activity.challengeEventId,true);
   request = singleSongRequest(request);
@@ -670,7 +686,7 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
     if (completed) { results.push(completed); continue; }
     if (!remaining(deadline)) { results.push(...songs.slice(index).map(song => request.completed?.find(result => result.proven && result.song?.songId === song?.songId && result.song?.difficulty === song?.difficulty) ?? pendingSong(song))); break; }
     currentSong = song;
-    if (ptTrial && song) {
+    if (ptTrial && song && !recordedSkip) {
       const source = await charts.source(song);
       validatePtChart(master, song, source);
       if (goal.kind === "event" && goal.gekiso && (!source.enumeration?.length || source.feverMs.length !== 3))
@@ -678,10 +694,11 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
     }
     songsLeft = songs.length - index;
     onProgress?.(index, songs.length);
-    const challengeId = goal.kind === "power" || goal.kind === "score" ? goal.challengeEventId : goal.kind === "event" && goal.route === "challenge" ? goal.eventId : null;
+    const challengeId = goal.kind === "power" || goal.kind === "score" ? goal.challengeEventId
+      : goal.kind === "event" && (goal.route === "challenge" || goal.route === "skip" && goal.skipRank !== undefined && goal.consumption > 10) ? goal.eventId : null;
     const music = song ? musicView(master, song.songId, challengeId) : null;
     const powerEffects = challengeId !== null ? (master.events.get(challengeId)?.effects ?? []) : [];
-    const chart = song && goal.kind !== "power" ? await charts.chart(song) : null;
+    const chart = song && goal.kind !== "power" && !recordedSkip ? await charts.chart(song) : null;
     currentChart = chart;
     const live = chart ? charts.live(chart) : null;
     if (!remaining(deadline)) { results.push(...songs.slice(index).map(pendingSong)); break; }
@@ -810,6 +827,7 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
     } else if (goal.kind === "event") {
       const route = eventRoute(master, goal.eventId, goal.route, goal.consumption, goal.eventEffects);
       const measure = goal.measure === "items" ? "items" : "points";
+      const skipRank = goal.skipRank ?? master.params.skipRank;
       // Under another song's cutoff, the uncapped bounds alone usually prove this song cannot reach it: try that
       // before paying for the score cap and the seed sweeps.
       if (request.rewardCutoff !== undefined && chart && goal.route !== "skip" && goal.measure !== "challenge-points") {
@@ -822,7 +840,7 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
           continue;
         }
       }
-      const early = eventObjective(chart && goal.route !== "skip" ? { ...shared, live: live!, play: goal.play, chart } : { ...shared, chart: null }, route, measure, master.params.skipRank, 0, Infinity, goal.ranking ?? "primary", goal.cpExchange);
+      const early = eventObjective(chart && goal.route !== "skip" ? { ...shared, live: live!, play: goal.play, chart } : { ...shared, chart: null }, route, measure, skipRank, 0, Infinity, goal.ranking ?? "primary", goal.cpExchange);
       const earlySeeds: Team[] = [];
       if (goal.measure !== "challenge-points") {
         targets.add(early);
@@ -842,7 +860,7 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
           scoreCaps.set(capKey, scoreCap);
         }
       }
-      const objective = eventObjective(chart && goal.route !== "skip" ? { ...shared, live: live!, play: goal.play, chart } : { ...shared, chart: null }, route, measure, master.params.skipRank, 0, scoreCap, goal.ranking ?? "primary", goal.cpExchange);
+      const objective = eventObjective(chart && goal.route !== "skip" ? { ...shared, live: live!, play: goal.play, chart } : { ...shared, chart: null }, route, measure, skipRank, 0, scoreCap, goal.ranking ?? "primary", goal.cpExchange);
       let adapter: ObjectiveAdapter<unknown> = objective as ObjectiveAdapter<unknown>;
       if (goal.measure === "challenge-points" && chart) adapter = challengePointObjective(liveScoreObjective({ ...shared, live: live!, play: goal.play }, "mean"), chart, route);
       targets.add(adapter);

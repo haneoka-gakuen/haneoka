@@ -79,6 +79,7 @@ export type EngineCall = (
   | { type: "roomStep"; id: number; searchId: number; maxWork: number; budgetMs: number }
   | { type: "roomSsReference"; id: number; song: SongRef }
   | { type: "pauseEventGrowth"; id: number; paused: boolean }
+  | { type: "pauseSectionSearch"; id: number }
   | { type: "evaluate"; id: number; request: EvaluateRequest }
   | { type: "sectionMetrics"; id: number; request: EvaluateRequest }
   | { type: "sample"; id: number; request: SampleRequest }

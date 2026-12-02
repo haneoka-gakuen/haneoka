@@ -8,7 +8,7 @@
  * serves searches and evaluations. */
 import { chartKey, EngineCharts } from "./charts";
 import type { EngineHit, EngineRequest, EngineResponse, SongRef, TeamEvaluation, Timeline, RewardFloor } from "./api";
-import { emptyResponse, requestChartSongs } from "./execution";
+import { emptyResponse, requestChartSongs, requestSongs } from "./execution";
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineReply, ExplainRequest } from "./protocol";
 import type { EventTeamSearchResult } from "../../event-team-analysis";
 
@@ -20,6 +20,7 @@ interface Exports {
   haneoka_context_json(input: number): number;
   haneoka_context_stream_wasm(input: number): number;
   haneoka_cooperative_clock?: (enabled: number) => void;
+  haneoka_cancel: () => void;
   haneoka_search_floor?: (value: number) => void;
   haneoka_search_reward?: (primary: number, other: number, mean: number) => void;
 }
@@ -50,6 +51,7 @@ let pendingReward: RewardFloor | null = null;
 let nextYield = 0;
 const eventGrowthPaused = new Map<number, boolean>();
 const eventGrowthResumes = new Map<number, () => void>();
+const sectionPauses = new Map<number, boolean>();
 const milliseconds = () => performance.timeOrigin + performance.now();
 const continuation = new MessageChannel();
 let resume: ((time: number) => void) | null = null;
@@ -207,11 +209,20 @@ async function execute(call: EngineCall) {
       pendingFloor = call.initialFloor ?? -Infinity;
       pendingReward = call.initialReward ?? request.rewardIncumbent ?? null;
       const songs = requestChartSongs(request).filter((song): song is SongRef => song !== null);
-      const rows = await charts(songs, loaded);
+      const rows = sectionPauses.get(call.id) ? [] : await charts(songs, loaded);
+      if (sectionPauses.get(call.id)) {
+        pendingFloor = null;
+        pendingReward = null;
+        post({ type: "result", id: call.id, result: { ...emptyResponse(request), stopReason: "cancelled" }, cachedCharts: cached });
+        return;
+      }
+      const goal = request.goal;
+      const recordedSkip = goal.kind === "event" && goal.route === "skip" && goal.skipRank !== undefined;
+      const floorSong = recordedSkip ? goal.songs[0] : songs[0];
       if (pendingFloor !== null && Number.isFinite(pendingFloor)) {
         request = request.rewardPhase && request.rewardPhase.kind !== "primary"
           ? { ...request, rewardPhase: { ...request.rewardPhase, floor: Math.max(request.rewardPhase.floor ?? -Infinity, pendingFloor) } }
-          : { ...request, floors: { ...request.floors, [chartKey(songs[0]!)]: Math.max(request.floors?.[chartKey(songs[0]!)] ?? -Infinity, pendingFloor) } };
+          : floorSong ? { ...request, floors: { ...request.floors, [chartKey(floorSong)]: Math.max(request.floors?.[chartKey(floorSong)] ?? -Infinity, pendingFloor) } } : request;
       }
       // Each improvement arrives as one song's best teams so far.
       onProgress = (value) => {
@@ -228,11 +239,11 @@ async function execute(call: EngineCall) {
         post({ type: "snapshot", id: call.id, snapshot: { requestId: request.requestId!, contextKey: request.contextKey!, response, coverage: { completed: 0, total: response.results.length } } });
       };
       try {
-        cooperativeRun = call.cooperativeFloor === true && !!promiseWasm.Suspending && !!promiseWasm.promising && !!engine?.haneoka_search_floor;
+        cooperativeRun = (sectionPauses.has(call.id) || call.cooperativeFloor === true) && !!promiseWasm.Suspending && !!promiseWasm.promising && !!engine?.haneoka_search_floor;
         nextYield = milliseconds() + 16;
         post({ type: "phase", id: call.id, phase: "computation" });
         const output = await invoke(requestWithCharts({
-          op: "run", handle, request: { ...request, ...(call.deferScores ? { deferScores: true } : {}), ...(pendingReward ? { rewardIncumbent: pendingReward } : {}), cooperativeFloor: cooperativeRun },
+          op: "run", handle, request: { ...request, ...(call.deferScores ? { deferScores: true } : {}), ...(pendingReward ? { rewardIncumbent: pendingReward } : {}), cooperativeFloor: call.cooperativeFloor === true && cooperativeRun },
           scoredSeeds: call.scoredSeeds, reportRankChecks: call.reportRankChecks,
           exportScores: request.goal.kind === "gekiso" || (request.goal.kind === "event" && !!request.goal.gekiso),
         }, rows), true);
@@ -241,7 +252,8 @@ async function execute(call: EngineCall) {
         const result = output as unknown as EngineResponse;
         // Native runs that exhaust the budget before evaluating a chart return null here.
         if (result.unknownCards === null) result.unknownCards = [];
-        post({ type: "progress", id: call.id, done: songs.length, total: songs.length });
+        const total = recordedSkip ? requestSongs(request).length : songs.length;
+        post({ type: "progress", id: call.id, done: total, total });
         post({ type: "result", id: call.id, result, scoredSeeds, cachedCharts: cached });
       } finally {
         cooperativeRun = false;
@@ -334,6 +346,8 @@ async function execute(call: EngineCall) {
     eventGrowthPaused.delete(call.id);
     eventGrowthResumes.delete(call.id);
     post({ type: "error", id: call.id, message: error instanceof Error ? error.message : String(error) });
+  } finally {
+    sectionPauses.delete(call.id);
   }
 }
 let operations = Promise.resolve();
@@ -345,6 +359,11 @@ self.onmessage = (event: MessageEvent<EngineCall>) => {
       eventGrowthPaused.set(call.id, call.paused);
       if (!call.paused) { eventGrowthResumes.get(call.id)?.(); eventGrowthResumes.delete(call.id); }
     }
+  } else if (call.type === "pauseSectionSearch") {
+    if (sectionPauses.has(call.id)) {
+      sectionPauses.set(call.id, true);
+      if (call.id === activeId && cooperativeRun) engine?.haneoka_cancel();
+    }
   } else if (call.type === "floor") {
     if (call.id === activeId && pendingFloor !== null && Number.isFinite(call.value)) {
       pendingFloor = Math.max(pendingFloor, call.value);
@@ -354,6 +373,8 @@ self.onmessage = (event: MessageEvent<EngineCall>) => {
     }
   } else {
     if (call.type === "eventGrowth" || call.type === "eventGrowthPage") eventGrowthPaused.set(call.id, call.paused ?? false);
+    if (call.type === "run" && call.request.goal.kind === "gekiso" && call.request.goal.arena?.objective === "sections")
+      sectionPauses.set(call.id, false);
     operations = operations.then(() => execute(call));
   }
 };

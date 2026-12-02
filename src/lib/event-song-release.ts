@@ -1,6 +1,7 @@
 type Row = Record<string, unknown>;
 export type EventSongReleases = Record<string, number>;
-export type ChallengeEvent = { id: string; startAt: number };
+/** A song's challenge in an event; it may play with its own attribute. */
+export type ChallengeEvent = { id: string; startAt: number; musicType?: number };
 export type EventSongAvailability = {
   releases: EventSongReleases;
   challengeEvents: Record<string, ChallengeEvent[]>;
@@ -54,7 +55,8 @@ export function eventSongAvailability(events: unknown, challenges: unknown): Eve
     const id = String(songId);
     releases[id] = Math.min(releases[id] ?? Infinity, at);
     const linked = related.get(id) ?? new Map<string, ChallengeEvent>();
-    linked.set(eventId, { id: eventId, startAt: start });
+    const musicType = Number(row.musicType ?? row._musicType);
+    linked.set(eventId, { id: eventId, startAt: start, ...(musicType > 0 ? { musicType } : {}) });
     related.set(id, linked);
   }
   const challengeEvents = Object.fromEntries([...related].map(([id, events]) => [id, [...events.values()]]));

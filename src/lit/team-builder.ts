@@ -3,6 +3,7 @@
 // Output: 配队、成长、活动、导入和结果展示的 Lit 工作区；提供已加载的单服发行资料用于 SS 参考查询。
 // Pos: [Map](L2-2.md)；当前配队界面状态所有者，连接子视图与控制器。
 // Effects/Dependencies: 创建 BoxStore／EngineClient，加载资料、按命名空间恢复配队默认选项，复用固定谱面缓存按 JUST 覆盖条件更新上限、预取已选谱面、同步账户数据并管理 Worker 与 DOM 生命周期；仅为当前挑战演出投影活动属性；本次配队的卡牌参与状态按任务覆盖，临时卡仅覆盖工作视图，离页或切换账号／区服清除；连接期间更新标题栏，按任务隔离结果并恢复滚动。
+// 资料页保留来源任务及其参选视图；激奏编辑草稿在资料往返和版式切换中保留，应用后才成为固定阵容。
 import { observeDetailLocation, openDetailLocation } from "../lib/detail-navigation";
 import { scrollableTabBar } from "./ui/scrollable-tabs";
 import { observeSongDisplay } from "../lib/song-display";
@@ -42,6 +43,7 @@ import "@material/web/slider/slider.js";
 import "@material/web/textfield/outlined-text-field.js";
 import { clientText } from "../i18n/client";
 import { beginLoading } from "../lib/loading-progress";
+import { COMPACT, watchMedia } from "./ui/media";
 import { isPublicReleaseServer, readReleaseServer } from "../lib/release-server";
 import { fetchCatalogVisuals } from "../lib/catalog-visuals";
 import { fetchCrossServerTeamBuilderData, mergeTeamBuilderData } from "../lib/team-builder/data/cross-server";
@@ -52,6 +54,7 @@ import { maxAccountPlayer, maxMemberGrowth, maxSnapGrowth } from "../lib/team-bu
 import { clock, completeResponse, emptyResponse, singleSongRequest } from "../lib/team-builder/engine/execution";
 import { ENGINE_MODEL_VERSION, EngineClient, type ProofProgress } from "../lib/team-builder/engine/client";
 import type { EngineChart } from "../lib/team-builder/engine/protocol";
+import { isPlayerScoreRank } from "../lib/team-builder/engine/api";
 import type {
   EngineHit,
   EngineRequest,
@@ -78,6 +81,7 @@ import {
 import { cardRarityAtLeast } from "../lib/card-rarity";
 import {
   challengeEventForGoal,
+  farmingChallenge,
   farmingConditions,
   farmingSettings,
   fullManualGrowth,
@@ -85,13 +89,14 @@ import {
   justWindowGoal,
   resolveLuckSamples,
   resolveJustWindow,
+  skipRecordForEvent,
   validJustWindowInput,
   BUILD_DRAFTS,
   restoreTaskDrafts,
   type BuildDraftKind,
 } from "./team-builder/workspace-state";
 import { renderGekisoHelp } from "./team-builder/gekiso-help";
-import { renderBuildTab } from "./team-builder/build-tab";
+import { latestStartedEvent, renderBuildTab } from "./team-builder/build-tab";
 import { snackbar } from "../lib/snackbar";
 import { renderBoxTab, renderCardEditor, renderUndoAction, renderTemporaryActions } from "./team-builder/box-tab";
 import { renderAccountTab } from "./team-builder/account-tab";
@@ -100,15 +105,17 @@ import {
   manualReady,
   renderTeamsTab,
   renderManualTeamTab,
+  renderLiveTeamPicker,
   renderSongComparisonTab,
 } from "./team-builder/teams-tab";
 import { renderSongPicker, type SongPickerState } from "./team-builder/song-picker";
 import { ImportController } from "./team-builder/importers";
-import { Catalog } from "./team-builder/catalog";
+import { Catalog, sectionHeading } from "./team-builder/catalog";
 import { songMissions } from "../lib/catalog-filters";
 import { PtController, renderPtTab } from "./team-builder/pt-tab";
 import { SongComparison } from "./team-builder/song-comparison";
 import "./team-builder/online-room";
+import type { EventRoomDraft } from "../lib/team-builder/cooperative-room";
 import { ArenaController, renderArenaTab } from "./team-builder/arena-tab";
 import { ChallengeController, renderChallengeTab } from "./team-builder/challenge-tab";
 import { stopParking } from "./team-builder/parking-view";
@@ -136,8 +143,8 @@ const sectionFor = {
   challenge: "challenge", pt: "challenge", box: "box", account: "box", teams: "box",
 } as const satisfies Record<Tab, Tab>;
 
-function linkedTab(value: string | null): Tab {
-  return value && Object.hasOwn(sectionFor, value) ? value as Tab : "build";
+function linkedTab(value: string | null): Tab | undefined {
+  return value && Object.hasOwn(sectionFor, value) ? value as Tab : undefined;
 }
 
 /** Message paths for this view's finite control/metadata identifiers. */
@@ -270,6 +277,7 @@ export class TeamBuilder extends LitElement {
     this.participation.clear();
     this.manualBaseline = null;
     this.manualPin = false;
+    this.swapOriginal = null;
     this.autoEvaluated = "";
     clearManualOrders(this);
     this.comparisons.clear();
@@ -282,6 +290,8 @@ export class TeamBuilder extends LitElement {
     this.songPicker?.recommendationRequest?.abort();
     this.songPicker = null;
     this.slotPicker = null;
+    this.liveTeamDraft = null;
+    this.liveTeamPickerOpen = false;
     this.songPickerPreferences.clear();
   }
 
@@ -386,6 +396,19 @@ export class TeamBuilder extends LitElement {
   setSongPickerPreferences(difficulties: number[], includeThrough: number | null) {
     this.write([{ key: "pref.song-picker", value: { difficulties, includeThrough } }]);
   }
+  private favoriteSongKey(songId: number) {
+    if (!this.catalog?.data.songs[String(songId)]) return null;
+    return `pref.fav-${this.catalog.songIdentity(songId).server}-${songId}`;
+  }
+  isFavoriteSong(songId: number): boolean {
+    const key = this.favoriteSongKey(songId);
+    return key !== null && this.snapshot?.entries[key]?.v != null;
+  }
+  setFavoriteSong(songId: number, liked: boolean): void {
+    const key = this.favoriteSongKey(songId);
+    if (key && (this.snapshot?.entries[key]?.v != null) !== liked)
+      this.store?.set([{ key, value: liked ? { favorite: true } : null }]);
+  }
   filters: BoxFilters = {
     kind: "members",
     query: "",
@@ -398,6 +421,7 @@ export class TeamBuilder extends LitElement {
   };
   filtersOpen = false;
   boxQuickEntry = false;
+  rosterEntryOpen = false;
   selection = new Set<string>();
   editing: { kind: "members" | "snaps"; cardId: number } | null = null;
   songPicker: SongPickerState | null = null;
@@ -415,6 +439,7 @@ export class TeamBuilder extends LitElement {
   >();
   private get resultScope() {
     const tab = sectionFor[this.tab] !== "box" ? this.tab : this.lastTaskTab;
+    if (tab === "live" && !this.classicLayout && this.buildDrafts.live.liveFormation) return "live-formation";
     return tab === "pt" ? (this.buildDrafts.pt.rewardMode === "plan" ? "plan" : "farm") : tab;
   }
   private get taskResult() {
@@ -496,10 +521,25 @@ export class TeamBuilder extends LitElement {
   expanded = new Set<string>();
   private manualFormation = readFormation();
   comparisonFormation = readFormation();
+  liveTeamPickerOpen = false;
+  private liveTeamDraft: Formation | null = null;
+  get liveTeamEdit() {
+    return this.tab === "live" && !this.classicLayout ? this.liveTeamDraft : null;
+  }
+  get liveFixedTeam() {
+    return this.tab === "live" && !this.classicLayout ? this.buildDrafts.live.liveFormation ?? null : null;
+  }
+  private get fixedSearchTeam() {
+    return this.liveFixedTeam ?? this.pt.fixedTeam;
+  }
   get manual(): ManualTeam {
-    return this.tab === "song-comparison" ? this.comparisonFormation : this.manualFormation;
+    return this.liveTeamEdit ?? (this.tab === "song-comparison" ? this.comparisonFormation : this.manualFormation);
   }
   set manual(formation: ManualTeam) {
+    if (this.liveTeamEdit) {
+      this.liveTeamDraft = formation;
+      return;
+    }
     const comparison = this.tab === "song-comparison";
     if (comparison) this.comparisonFormation = formation;
     else this.manualFormation = formation;
@@ -515,6 +555,7 @@ export class TeamBuilder extends LitElement {
   manualBaseline: { team: ManualTeam; results: TeamEvaluation[]; conditions: string } | null = null;
   /** The next manual evaluation becomes the baseline. */
   manualPin = false;
+  swapOriginal: ManualTeam | null = null;
   private autoEvaluated = "";
   /** Training priorities for the searched goal: each owned card raised to full growth on its own. */
   growth: { context: string; done: number; total: number; result: GrowthResult | null } | null = null;
@@ -577,6 +618,7 @@ export class TeamBuilder extends LitElement {
   }
   private disposeSongDisplay?: () => void;
   private disposeVisibility?: () => void;
+  private disposePickerMedia?: () => void;
   private disposeNavigation?: () => void;
   private sectionTabs = new Map<Tab, Tab>();
   classicLayout = false;
@@ -584,11 +626,37 @@ export class TeamBuilder extends LitElement {
   private classicAutoTab: "build" | "live" = "build";
   private profileReturn?: Tab;
 
+  get participationTask() {
+    return sectionFor[this.tab] === "box" ? this.profileReturn : this.tab;
+  }
+
+  get cardCandidateScope() {
+    switch (this.participationTask) {
+      case "build":
+        return this.buildMode === "manual" ? "fixed" : this.buildDrafts.free.scope;
+      case "live":
+        return !this.classicLayout && (this.liveTeamDraft || this.buildDrafts.live.liveFormation) ? "fixed" : this.buildDrafts.live.scope;
+      case "challenge":
+        return this.buildDrafts.challenge.scope;
+      case "pt": {
+        const draft = this.buildDrafts.pt;
+        return this.pt.parking || (draft.rewardMode !== "plan" && draft.farming.fixedTeam) ? "fixed" : draft.scope;
+      }
+      case "arena":
+        return this.arena.draft.build.scope;
+      case "song-comparison":
+        return "fixed";
+      case "room":
+        return "box";
+      default:
+        return undefined;
+    }
+  }
+
   private restoreRoute(params: URLSearchParams) {
-    const tab = linkedTab(params.get("tab"));
-    const origin = params.get("fromTask");
-    this.profileReturn = sectionFor[tab] === "box" && origin && sectionFor[linkedTab(origin)] !== "box"
-      ? linkedTab(origin) : undefined;
+    const tab = linkedTab(params.get("tab")) ?? "build";
+    const origin = linkedTab(params.get("fromTask"));
+    this.profileReturn = sectionFor[tab] === "box" && origin && sectionFor[origin] !== "box" ? origin : undefined;
     if (this.profileReturn) this.lastTaskTab = this.profileReturn;
     if (tab === "build" || this.profileReturn === "build")
       this.freeMode = params.get("mode") === "manual" ? "manual" : "automatic";
@@ -597,6 +665,7 @@ export class TeamBuilder extends LitElement {
     if (tab === "arena" && this.snapshot && this.requestedArenaLeague && this.requestedArenaLeague !== this.arena.draft.leagueId)
       this.arena.restore(this.arena.draft.build.required);
     this.challenge.readRoute(params);
+    if (this.tab === tab && this.participation.size) this.refreshTemporaryView();
     this.setTab(tab, { focusPanel: false, writeHistory: false });
     if (tab === "challenge") this.challenge.applyRoute();
     this.requestUpdate();
@@ -610,6 +679,9 @@ export class TeamBuilder extends LitElement {
     super.connectedCallback();
     this.disposeSongDisplay = observeSongDisplay(() => this.requestUpdate());
     this.disposeVisibility = observeSpoilerContent(() => this.refreshVisibleData());
+    this.disposePickerMedia = watchMedia(COMPACT, () => {
+      if (this.songPicker) this.requestUpdate();
+    });
     this.layoutObserver = new ResizeObserver(() => {
       const surface = this.querySelector<HTMLElement>(".team-builder");
       const style = surface ? getComputedStyle(surface) : null;
@@ -750,6 +822,7 @@ export class TeamBuilder extends LitElement {
     this.songPicker?.recommendationRequest?.abort();
     this.planner.dispose();
     this.disposeVisibility?.();
+    this.disposePickerMedia?.();
     this.temporary.clear();
     this.temporaryDraft = null;
     this.temporaryPicker = null;
@@ -855,6 +928,7 @@ export class TeamBuilder extends LitElement {
     if (!this.isConnected) return;
     this.challenge.total.sync();
     this.stopChangedSearch();
+    this.pt.skipRecordPlan.sync();
     if (
       (this.manualPin || this.manualBaseline) &&
       this.tab === "build" &&
@@ -1153,7 +1227,8 @@ export class TeamBuilder extends LitElement {
       return false;
     }
   }
-  setParticipation(kind: TemporaryCardKind, choices: readonly { id: number; use: boolean }[], task = this.lastTaskTab) {
+  setParticipation(kind: TemporaryCardKind, choices: readonly { id: number; use: boolean }[], task = this.participationTask) {
+    if (!task) return;
     let overrides = this.participation.get(task);
     if (!overrides) {
       overrides = { members: new Map(), snaps: new Map() };
@@ -1184,7 +1259,8 @@ export class TeamBuilder extends LitElement {
   refreshTemporaryView() {
     if (!this.snapshot) return;
     const view = this.readVisibleBox(this.temporary.merge(this.planner.merge(this.snapshot.entries)));
-    this.view = this.withParticipation(view, this.lastTaskTab);
+    const task = this.participationTask;
+    this.view = task ? this.withParticipation(view, task) : view;
     this.requestUpdate();
   }
   removeTemporary(kind: TemporaryCardKind, id: number) {
@@ -1337,9 +1413,20 @@ export class TeamBuilder extends LitElement {
       patch.rewardMode !== undefined &&
       (patch.rewardMode === "plan") !== (this.settings.rewardMode === "plan");
     if (scopeChanged) this.saveScroll();
+    // A chosen event stays chosen until a newer event starts.
+    if (patch.eventId != null && patch.eventLatestSeen === undefined && this.catalog)
+      patch = { ...patch, eventLatestSeen: latestStartedEvent(this.catalog.events())?.id ?? null };
+    if (patch.eventId !== undefined) {
+      const farming = patch.farming ?? this.settings.farming;
+      const skipRecord = skipRecordForEvent(farming.skipRecord, patch.eventId);
+      if (skipRecord !== farming.skipRecord) patch = { ...patch, farming: { ...farming, skipRecord } };
+    }
     this.settings = { ...this.settings, ...patch };
     this.stopChangedSearch();
-    this.engine?.prefetch(this.searchSettings.songs);
+    if (this.engine) {
+      const search = this.searchSettings;
+      if (search.goal !== "event" || search.route !== "skip") this.engine.prefetch(search.songs);
+    }
     if (Object.keys(patch).some((key) => key !== "required")) this.persistBuildDraft(this.draftKind);
     this.requestUpdate();
     if (scopeChanged) {
@@ -1399,15 +1486,14 @@ export class TeamBuilder extends LitElement {
     if (config) config.scrollTop = saved?.config ?? 0;
     if (focusPanel) this.querySelector<HTMLElement>(".tb-tabpanel")?.focus({ preventScroll: true });
   }
-  renderBuildMode(compact = false) {
+  renderBuildMode() {
     const current = this.tab === "live" ? "automatic" : this.buildMode;
     return segmented({
       label: this.t("buildMode", "Team building"),
       value: current,
-      ...(compact ? { grow: false } : {}),
       options: [
-        { value: "automatic", label: this.t("automaticTeam", "Find a team"), ...(compact ? {} : { icon: "auto_awesome" }) },
-        { value: "manual", label: this.t("manualTeam", "Build a team by hand"), ...(compact ? {} : { icon: "edit_square" }) },
+        { value: "automatic", label: this.t("automaticTeam", "Find a team"), icon: "auto_awesome" },
+        { value: "manual", label: this.t("manualTeam", "Build a team by hand"), icon: "edit_square" },
       ],
       onSelect: (mode) => {
         if (mode === current) return;
@@ -1427,6 +1513,30 @@ export class TeamBuilder extends LitElement {
       },
     });
   }
+  eventRoomDraft?: EventRoomDraft;
+
+  openEventRoom(draft: EventRoomDraft) {
+    this.eventRoomDraft = draft;
+    this.setTab("room");
+  }
+
+  openLiveTeamEditor(team: Formation) {
+    this.liveTeamPickerOpen = false;
+    this.conditionsOpen = false;
+    this.liveTeamDraft = this.visibleFormation(team);
+    this.requestUpdate();
+    void this.updateComplete.then(() => this.querySelector<HTMLElement>("#sc-formation")?.focus());
+  }
+
+  closeLiveTeamEditor(useTeam = false) {
+    const team = this.liveTeamDraft;
+    this.liveTeamDraft = null;
+    this.slotPicker = null;
+    if (useTeam && team) this.updateSettings({ liveFormation: team });
+    this.requestUpdate();
+    void this.updateComplete.then(() => this.querySelector<HTMLElement>("#tb-live-team-edit, #tb-live-team-load")?.focus());
+  }
+
   setTab(tab: Tab, { focusPanel = true, writeHistory = true, keepPanel = false } = {}) {
     if (this.tab === tab) return;
     this.songPicker?.recommendationRequest?.abort();
@@ -1434,6 +1544,7 @@ export class TeamBuilder extends LitElement {
     if (this.running) this.cancel();
     if (!keepPanel) this.conditionsOpen = false;
     this.slotPicker = null;
+    this.liveTeamPickerOpen = false;
     this.saveScroll();
     this.boxQuickEntry = false;
     const previous = this.tab;
@@ -1448,6 +1559,7 @@ export class TeamBuilder extends LitElement {
       if (tab === "live" || this.buildMode === "automatic") this.classicAutoTab = tab;
     }
     this.tab = tab;
+    if (tab !== "room" && this.profileReturn !== "room") this.eventRoomDraft = undefined;
     if (sectionFor[previous] === "box" && tab === "build" && this.buildMode === "manual" && this.manualResults)
       this.autoEvaluated = this.manualContext();
     if (this.participation.size) this.refreshTemporaryView();
@@ -1494,6 +1606,31 @@ export class TeamBuilder extends LitElement {
     this.requestUpdate();
   }
 
+  private renderRosterEntry() {
+    if (!this.rosterEntryOpen) return nothing;
+    const close = () => {
+      this.rosterEntryOpen = false;
+      this.requestUpdate();
+    };
+    return html`<dialog class="dialog tb-roster-entry" data-managed-modal aria-labelledby="tb-roster-entry-title" ${modal(close)}>
+      <div class="row row--between">
+        <div id="tb-roster-entry-title">${sectionHeading({ icon: "style", label: this.t("addCards", "Add cards") })}</div>
+        ${iconButton({ icon: "close", label: this.common("common.actions.close", "Close"), onClick: close })}
+      </div>
+      <div class="stack">
+        <button class="button button--tonal" type="button" @click=${() => { close(); this.openRoster(true); }}>
+          ${icon("add", 18)}${this.t("quickEntry", "Quick add")}
+        </button>
+        <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openBox(); }}>
+          ${icon("upload_file", 18)}${this.t("boxImport.groupSave", "Game save")}
+        </button>
+        <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openScreenshots(); }}>
+          ${icon("image", 18)}${this.t("boxImport.screenshots", "Screenshots or screen recording")}
+        </button>
+      </div>
+    </dialog>`;
+  }
+
   private memberAvailableForTask(cardId: number) {
     return this.tab !== "arena" || (
       this.master?.members.get(cardId)?.bandId === this.arena.bandId &&
@@ -1505,9 +1642,12 @@ export class TeamBuilder extends LitElement {
   /** Cards taking part in a search, after the candidate filters. */
   engineCards() {
     if (!this.master || !this.view) return { members: [], snaps: [] };
-    if (this.pt.fixedTeam) {
-      const { members, snaps } = this.manualInputs(this.pt.fixedTeam, this.searchSettings);
-      return { members, snaps };
+    const fixedTeam = this.fixedSearchTeam;
+    if (fixedTeam) {
+      const settings = this.searchSettings;
+      const live = !!this.liveFixedTeam;
+      const { members, snaps } = this.manualInputs(fixedTeam, live ? { ...settings, manualFullGrowth: true } : settings);
+      return live && settings.scope === "box" ? this.assumedInputs({ members, snaps }, settings) : { members, snaps };
     }
     const s = this.tab === "arena" ? this.searchSettings : this.settings;
     const base =
@@ -1597,12 +1737,6 @@ export class TeamBuilder extends LitElement {
       ? maxAccountPlayer(this.master!, this.view!.player)
       : this.view!.player;
   }
-  get manualDetailsVisible(): boolean {
-    const catalog = this.catalog;
-    return !!catalog &&
-      this.manual.members.every((id) => id !== null && catalog.cardDetailsVisible("members", id)) &&
-      this.manual.snaps.every((id) => id === null || catalog.cardDetailsVisible("snaps", id));
-  }
   manualInputs(team = this.manual, settings = this.settings) {
     const owned = this.view ? engineInputs(this.view, true) : { members: [], snaps: [] };
     const theoretical = settings.scope === "theoretical";
@@ -1629,9 +1763,11 @@ export class TeamBuilder extends LitElement {
         return [{ key: `s${id}`, cardId: card.id, ...maxSnapGrowth(this.master!, card), ...planning.growth }];
       return card && theoretical ? [{ key: `s${id}`, cardId: card.id, ...maxSnapGrowth(this.master!, card) }] : [];
     });
+    const cards = this.swapOriginal && this.tab === "build" && this.buildMode === "manual" && !theoretical
+      ? this.assumedInputs({ members, snaps }, settings)
+      : { members, snaps };
     return {
-      members,
-      snaps,
+      ...cards,
       player: this.view ? this.playerInput(settings) : undefined,
       unknownPolicy: fullGrowth ? ("max" as const) : settings.unknownPolicy,
     };
@@ -1666,13 +1802,15 @@ export class TeamBuilder extends LitElement {
       this.settings.scope,
       this.view && this.playerInput(this.settings),
       this.settings.unknownPolicy,
+      this.swapOriginal ? [this.settings.assumeGrowth, this.settings.assumeTargets, this.settings.assumeSnapTargets] : null,
       this.manualGoal(),
       this.songRules(this.manualGoal()),
     ]);
   }
   /** Opens a result's formation in the manual editor and pins its evaluation as the baseline. */
   compareTeam(hit: EngineHit) {
-    const settings = manualSettingsFromResult(this, hit);
+    const freeSwap = this.tab === "build" && !this.classicLayout && !!hit.song && !!hit.score && !hit.aggregate;
+    const settings = manualSettingsFromResult(this, hit, freeSwap);
     seedManualOrder(this, hit);
     this.buildMode = "manual";
     this.setTab("build");
@@ -1685,6 +1823,7 @@ export class TeamBuilder extends LitElement {
     this.manualResults = null;
     this.manualBaseline = null;
     this.manualPin = true;
+    this.swapOriginal = freeSwap ? structuredClone(this.manual) : null;
   }
   manualContext() {
     return JSON.stringify([
@@ -1713,13 +1852,14 @@ export class TeamBuilder extends LitElement {
     return this.tab === "pt" ? { ...settings, goal: settings.rewardMode === "plan" ? "plan" : "event" } : settings;
   }
   get searchSettings(): BuildSettings {
-    const settings = this.compatibleSettings(this.workspaceSettings);
-    // Event challenge scoring lives in its own workspace; Free build scores ordinary lives.
-    return this.tab === "build" && !this.classicLayout && settings.challengeRules ? { ...settings, challengeRules: false } : settings;
+    const settings = this.workspaceSettings;
+    // Event challenge scoring lives in its own workspace; Free build scores ordinary lives,
+    // so its charts are not narrowed to the event's challenge songs either.
+    return this.compatibleSettings(this.tab === "build" && !this.classicLayout && settings.challengeRules ? { ...settings, challengeRules: false } : settings);
   }
   get settlementMaster() {
     const s = this.searchSettings;
-    return this.master ? plannerMaster(this.master, s.eventId, s.route === "challenge") : null;
+    return this.master ? plannerMaster(this.master, s.eventId, farmingChallenge(s)) : null;
   }
   challengeSongType(eventId: number | null): number | undefined {
     if (eventId === null || !this.catalog) return undefined;
@@ -1816,9 +1956,21 @@ export class TeamBuilder extends LitElement {
           ? settings.manualScoreMode
           : settings.goal);
     const challengeIds = new Set(this.catalog.challengeSongs(settings.eventId).map((row) => row.liveMusicId));
+    const recordedSkip = this.tab === "pt" && goal === "event" && settings.route === "skip";
+    if (recordedSkip) {
+      const event = settings.eventId === null ? undefined : this.master?.events.get(settings.eventId);
+      const canSkipChallenge = event && !settings.manualEventEnabled && challengeIds.size > 0 &&
+        (event.challengePoints.size > 0 || event.challengeRewards.length > 0) &&
+        (event.plannerRules?.challengeBoosts ?? this.master!.challengeBoosts).some(row => row.consumed > 10);
+      const record = settings.farming.skipRecord;
+      const skipRecord = !canSkipChallenge && record.mode === "challenge" ? { mode: "live" as const, chart: null, rank: null }
+        : canSkipChallenge && record.mode === "live" && !event.livePoints.size && !event.liveRewards.length
+          ? { mode: "challenge" as const, eventId: settings.eventId, chart: null, rank: null } : record;
+      if (skipRecord !== record) settings = { ...settings, farming: { ...settings.farming, skipRecord } };
+    }
     const challenge =
       goal === "event"
-        ? settings.route === "challenge"
+        ? farmingChallenge(settings)
         : (goal === "score" || goal === "power") && settings.challengeRules;
     const normalEvent = goal === "event" || goal === "plan" || goal === "recommendation";
     if (!["event", "recommendation"].includes(goal)) settings = { ...settings, manualEventEnabled: false };
@@ -1829,17 +1981,31 @@ export class TeamBuilder extends LitElement {
         : undefined;
     const exists = (song: { songId: number; difficulty: number }) =>
       this.catalog!.difficultyRows(song.songId).some((row) => Number(row.difficulty) === song.difficulty);
-    const availableSongs = settings.songs.filter((song) => exists(song) && (!allowed || allowed.has(song.songId)));
+    const selected = recordedSkip ? settings.farming.skipRecord.chart : null;
+    const availableSongs = (recordedSkip ? selected ? [selected] : [] : settings.songs).filter((song) =>
+      exists(song) && (!allowed || allowed.has(song.songId)) &&
+      (!recordedSkip || !challenge || this.catalog!.songVisible(song.songId, settings.eventId ?? undefined)));
     const songs =
       goal === "power"
         ? settings.powerSong
           ? availableSongs.slice(0, 1)
           : []
-        : goal === "potential" || (goal === "event" && settings.route === "skip")
+        : goal === "potential" || (goal === "event" && settings.route === "skip" && !recordedSkip)
           ? []
           : availableSongs;
+    const formation = goal === "gekiso" ? this.liveFixedTeam : null;
     return {
       ...settings,
+      ...(formation ? {
+        leader: formation.members[formation.leader] ?? null,
+        bindings: formation.members.flatMap((member, slot): [number, number | null][] =>
+          member === null ? [] : [[member, formation.snaps[slot] ?? null]]),
+        required: { members: formation.members.filter(id => id !== null), snaps: [] },
+        theoreticalExcluded: { members: [], snaps: [] },
+        noSnaps: false,
+        k: 1,
+        timeLimit: null,
+      } : {}),
       ...(settings.aggregation === "mean" && (goal === "score" || goal === "gekiso")
         ? { criterion: "mean" as const, scoreTarget: "none" as const, gekisoPlacementMode: "rank" as const }
         : {}),
@@ -1914,7 +2080,7 @@ export class TeamBuilder extends LitElement {
     const gekiso =
       request.goal.kind === "gekiso" ? request.goal : request.goal.kind === "event" ? request.goal.gekiso : undefined;
     const songs =
-      "songs" in request.goal && settings.justWindowMode !== "off"
+      "songs" in request.goal && settings.justWindowMode !== "off" && !(request.goal.kind === "event" && request.goal.route === "skip")
         ? request.goal.songs.filter((song) => this.hasMission("JustCount", [song])).slice(0, 4)
         : [];
     const chartKey = JSON.stringify(songs);
@@ -2014,10 +2180,20 @@ export class TeamBuilder extends LitElement {
           (s.goal === "power" && s.powerSong) ||
           (s.goal === "event" && s.route !== "skip")) &&
         !s.songs.length
-      )
-        add("tb-songs", "needSongs", "Choose playable charts");
+      ) {
+        if (this.tab === "challenge" && this.challenge.waitingForDifficulty)
+          add("tb-challenge-difficulty", "challenge.chooseDifficulty", "Choose a difficulty");
+        else add("tb-songs", "needSongs", "Choose playable charts");
+      }
       if (s.goal === "plan" && !s.planChallengeSongs.length)
         add("tb-challenge-songs", "needChallengeSongs", "Choose challenge charts");
+      if (this.tab === "pt" && s.goal === "event" && s.route === "skip") {
+        if (!s.songs.length) add("tb-skip-chart", "farm.needSkipChart", "Choose a chart to skip");
+        else if (!isPlayerScoreRank(s.farming.skipRecord.rank))
+          add("tb-skip-rank", "farm.needSkipRank", "Choose the recorded score rank");
+        if (farmingChallenge(s) && !this.settlementMaster?.challengeBoosts.some((row) => row.consumed > 10 && row.consumed === s.challengePoints))
+          add("tb-skip-consumption", "farm.needSkipCp", "Choose a challenge point cost");
+      }
       if (
         s.goal === "score" &&
         s.scoreTarget !== "none" &&
@@ -2076,13 +2252,24 @@ export class TeamBuilder extends LitElement {
     if (
       s.goal === "event" &&
       s.rewardPlan &&
-      !compileRewardPlan(effectiveRewardPlan(s.rewardPlan, s.route === "challenge"), {
+      !compileRewardPlan(effectiveRewardPlan(s.rewardPlan, farmingChallenge(s)), {
         songs: s.planChallengeSongs,
         consumption: s.challengePoints,
-      })
+      }, s.route === "skip")
     )
       add("tb-reward-plan", "rewardPlan.invalidRate", "Enter conversion rates and challenge charts");
     const gekiso = s.goal === "gekiso" || (s.goal === "event" && s.ptMode === "gekiso" && s.route === "live");
+    if (this.tab === "arena" && s.songs.length && hasSkillRoleLimits(s.skillRoles)) {
+      const just = this.hasMission("JustCount", s.songs);
+      const conversion = just || this.hasMission("Combo", s.songs);
+      const { member, snap } = s.skillRoles;
+      if (
+        (s.noSnaps && Object.values(snap).some(([minimum]) => minimum > 0)) ||
+        (!just && (member.window[0] > 0 || snap.window[0] > 0)) ||
+        (!conversion && (member.conversion[0] > 0 || snap.conversion[0] > 0))
+      )
+        add("tb-skill-roles-trigger", "conditionsUnreachable", "These conditions cannot be met together", true);
+    }
     if (
       gekiso &&
       s.justWindowMode !== "off" &&
@@ -2134,7 +2321,7 @@ export class TeamBuilder extends LitElement {
     }
     const fixed = new Set([
       ...s.required.members,
-      ...(s.scope === "box" && !this.pt.fixedTeam
+      ...(s.scope === "box" && !this.fixedSearchTeam
         ? [...(this.view?.members.values() ?? [])].filter((row) => row.use && row.lock).map((row) => row.cardId)
         : []),
       ...s.bindings.map(([member]) => member),
@@ -2148,7 +2335,7 @@ export class TeamBuilder extends LitElement {
       add("tb-cards", "fixedConflict", "Fixed members must be at most five different characters");
     const fixedSnaps = new Set([
       ...s.required.snaps,
-      ...(s.scope === "box" && !this.pt.fixedTeam
+      ...(s.scope === "box" && !this.fixedSearchTeam
         ? [...(this.view?.snaps.values() ?? [])].filter((row) => row.use && row.lock).map((row) => row.cardId)
         : []),
       ...s.bindings.flatMap(([, snap]) => (snap === null ? [] : [snap])),
@@ -2233,6 +2420,7 @@ export class TeamBuilder extends LitElement {
     if (!issues.length && emptyProof) {
       const fields = [
         ...(s.arena?.objective === "sections" ? ["tb-section-loss"] : []),
+        ...(gekiso && hasSkillRoleLimits(s.skillRoles) ? ["tb-skill-roles-trigger"] : []),
         ...(gekiso && s.minComboBonus > 1 ? ["tb-combo"] : []),
         ...(gekiso && s.justWindowMs > 0 ? ["tb-just-window"] : []),
         ...(s.goal === "gekiso" && s.minMissionMembers.some(Boolean) ? ["tb-mission-members"] : []),
@@ -2266,12 +2454,17 @@ export class TeamBuilder extends LitElement {
       this.requestUpdate();
       await this.updateComplete;
     }
+    if (field === "tb-reward-plan" && !this.classicLayout) {
+      this.expanded.add("farm-reward-options");
+      this.requestUpdate();
+      await this.updateComplete;
+    }
     if (field === "tb-manual-cards") {
       this.expanded.add("manual-pickups");
       this.requestUpdate();
       await this.updateComplete;
     }
-    if (this.querySelector(`#${field}`)?.closest(".tb-results-column")) {
+    if (this.querySelector(`#${field}`)?.closest(".tb-results-column, .tb-condition-summary")) {
       if (this.conditionsOpen) this.closeConditions();
       await this.updateComplete;
     } else await this.ensureConditionsVisible();
@@ -2365,9 +2558,17 @@ export class TeamBuilder extends LitElement {
         };
       case "gekiso":
         return s.songs.length ? { ...this.gekisoGoal(s), ...(s.arena ? { arena: s.arena } : {}) } : null;
-      case "event":
+      case "event": {
         if (s.eventId === null) return null;
         if (s.route !== "skip" && !s.songs.length) return null;
+        const record = s.farming.skipRecord;
+        const recordedSkip = this.tab === "pt" && s.route === "skip";
+        const skipRank = recordedSkip && isPlayerScoreRank(record.rank) ? record.rank : undefined;
+        if (recordedSkip && (!s.songs.length || skipRank === undefined)) return null;
+        const challenge = farmingChallenge(s);
+        const consumption = challenge ? s.challengePoints : s.boosts;
+        const songs = s.route === "skip" && !recordedSkip ? [] : s.songs;
+        if (recordedSkip && challenge && consumption <= 10) return null;
         if (
           !s.rewardPlan &&
           s.weighted &&
@@ -2375,14 +2576,13 @@ export class TeamBuilder extends LitElement {
         )
           return null;
         if (s.rewardPlan || s.weighted) {
-          const plan = effectiveRewardPlan(s.rewardPlan ?? legacyRewardPlan(s), s.route === "challenge");
+          const plan = effectiveRewardPlan(s.rewardPlan ?? legacyRewardPlan(s), challenge);
           const compiled = compileRewardPlan(
             plan,
             { songs: s.planChallengeSongs, consumption: s.challengePoints },
             s.route === "skip",
           );
           if (!compiled) return null;
-          if (s.route === "skip") delete compiled.minimumRank;
           return {
             kind: "event",
             rewardPlan: compiled,
@@ -2402,8 +2602,9 @@ export class TeamBuilder extends LitElement {
             ranking: s.ptMode === "gekiso" && s.route === "live" ? "pt-only" : "primary",
             route: s.route,
             eventId: s.eventId,
-            songs: s.route === "skip" ? [] : s.songs,
-            consumption: s.route === "challenge" ? s.challengePoints : s.boosts,
+            songs,
+            consumption,
+            ...(skipRank === undefined ? {} : { skipRank }),
             play,
             ...(s.ptMode === "gekiso" && s.route === "live"
               ? {
@@ -2432,7 +2633,7 @@ export class TeamBuilder extends LitElement {
                       },
               }
             : {}),
-          measure: s.weighted
+          measure: recordedSkip && challenge && s.measure === "challenge-points" ? "points" : s.weighted
             ? s.weightPoints > 0
               ? "points"
               : s.weightItems > 0
@@ -2462,10 +2663,12 @@ export class TeamBuilder extends LitElement {
           ranking: s.ptMode === "gekiso" && s.route === "live" ? "pt-only" : s.fullRanking ? undefined : "primary",
           route: s.route,
           eventId: s.eventId,
-          songs: s.route === "skip" ? [] : s.songs,
-          consumption: s.route === "challenge" ? s.challengePoints : s.boosts,
+          songs,
+          consumption,
+          ...(skipRank === undefined ? {} : { skipRank }),
           play,
         };
+      }
       case "potential":
         return { kind: "potential", windowSeconds: s.window };
       case "plan":
@@ -2500,7 +2703,7 @@ export class TeamBuilder extends LitElement {
     const theoretical = s.scope === "theoretical";
     const locked = (kind: "m" | "s") => [
       ...new Set([
-        ...(theoretical || this.pt.fixedTeam
+        ...(theoretical || this.fixedSearchTeam
           ? []
           : [...(kind === "m" ? view.members : view.snaps).values()]
               .filter((row) => row.lock && row.use)
@@ -2741,6 +2944,7 @@ export class TeamBuilder extends LitElement {
 
   cancel() {
     if (this.activeSearch) { this.activeSearch.stop(); return; }
+    if (this.taskKind === "skip-record-plan") { this.pt.skipRecordPlan.stop(); return; }
     if (this.taskKind === "challenge-total") { this.challenge.total.stop(); return; }
     if (this.taskKind === "parking") { stopParking(this); return; }
     if (this.taskKind === "team-growth") {
@@ -2766,14 +2970,16 @@ export class TeamBuilder extends LitElement {
   private renderTabs(): TemplateResult {
     const section = sectionFor[this.tab];
     const groups = [
-      ["build", this.t("nav.free", "Free LIVE")], ["arena", this.t("arena.tab", "GEKISO Arena")],
-      ["live", this.t("nav.gekiso", "GEKISO LIVE")],
-      ["challenge", this.t("nav.event", "Event")], ["box", this.t("nav.profile", "My profile")],
+      ["build", this.t("nav.free", "Free LIVE"), icon("groups", 20)],
+      ["arena", this.t("arena.tab", "GEKISO Arena"), icon("swords", 20)],
+      ["live", this.t("nav.gekiso", "GEKISO LIVE"), icon("music_note", 20)],
+      ["challenge", this.t("nav.event", "Event"), icon("emoji_events", 20)],
+      ["box", this.t("nav.profile", "My profile"), icon("style", 20)],
     ] as const;
     const row = (items: readonly (readonly [Tab, string, TemplateResult?, number?])[], current: Tab, title: string,
       destination = (id: Tab) => id, main = false) => {
       const choose = (id: Tab, focusPanel = false) => this.setTab(destination(id), { focusPanel });
-      return scrollableTabBar(this.locale, html`
+      const tabs = html`
         <nav class=${`tabs tb-tabs ${main ? "tb-sections" : "tabs--secondary"}`} role="tablist" aria-label=${title}
           @keydown=${rovingKeydown(items.map(([id]) => id), current, (id) => choose(id), { preventScroll: true })}>
           ${items.map(([id, name, glyph, count]) => html`<button class="tab" type="button" role="tab"
@@ -2782,12 +2988,13 @@ export class TeamBuilder extends LitElement {
             ${glyph ?? nothing}<span>${name}</span>
             ${count ? html`<span class="tab__count">${count}</span>` : nothing}<span class="tab__indicator"></span>
           </button>`)}
-        </nav>`);
+        </nav>`;
+      return main ? tabs : scrollableTabBar(this.locale, tabs);
     };
     const eventTabs = () => row([["challenge", this.t("nav.challenge", "Challenge song ranking")],
       ["pt", this.t("nav.rewards", "Farming recommendations")]], this.tab, this.t("nav.event", "Event"));
-    const returnToTask = section === "box" && this.profileReturn ? html`<button type="button" class="button button--text"
-      @click=${() => this.setTab(this.profileReturn!)}>${icon("arrow_back", 20)}${this.t("nav.resume", "Return to task")}</button>` : nothing;
+    const origin = section === "box" ? this.profileReturn : undefined;
+    const returnToTask = origin ? this.renderProfileReturn(origin) : nothing;
     if (this.classicLayout) {
       const current = this.tab === "live" ? "build" : this.tab === "challenge" ? "pt" : this.tab;
       const classic = [
@@ -2806,29 +3013,51 @@ export class TeamBuilder extends LitElement {
     return html`
       <div class="tb-nav">
         ${row(groups, section, this.t("title", "Team builder"), id => this.sectionTabs.get(id) ?? id, true)}
-        <div class="tb-subnav">${this.renderSubnav(section)}</div>
+        ${this.renderSubnav(section)}
       </div>
       ${returnToTask}
     `;
   }
-  /** Each section's pages, and Free build's two ways to build, as one compact switch beside the section tabs. */
+
+  private renderProfileReturn(origin: Tab) {
+    const names: Partial<Record<Tab, string>> = {
+      build: this.buildMode === "manual" ? this.t("manualTeam", "Build a team by hand") : this.t("nav.free", "Free LIVE"),
+      arena: this.t("arena.tab", "GEKISO Arena"),
+      live: this.t("nav.findShort", "Team recommendations"),
+      "song-comparison": this.t("nav.pickSong", "Song comparison"),
+      room: this.t("nav.coOp", "Co-op rooms"),
+      challenge: this.t("nav.challenge", "Challenge song ranking"),
+      pt: this.t("nav.rewards", "Farming recommendations"),
+    };
+    const chart = (origin === "arena" ? this.arena.settings.songs
+      : origin === "song-comparison" ? this.songComparison.settings.songs
+      : origin === "room" ? []
+      : this.buildDrafts[origin === "live" || origin === "challenge" || origin === "pt" ? origin : "free"].songs)[0];
+    const catalog = this.catalog!;
+    const song = chart && catalog.songTitle(chart.songId);
+    return html`<button type="button" class="button button--text tb-task-return"
+      @click=${() => this.setTab(origin)}>${icon("arrow_back", 20)}<span>
+        ${this.t("nav.resumeTask", "Back to {task}", { task: names[origin] ?? "" })}
+        ${song && chart ? html`<small>${song} · ${catalog.difficultyLabel(chart.songId, chart.difficulty)}</small>` : nothing}
+      </span></button>`;
+  }
+  /** The related workspaces within each main section. */
   private renderSubnav(section: Tab) {
     const pages: Partial<Record<Tab, readonly (readonly [Tab, string])[]>> = {
-      live: [["live", this.t("nav.findShort", "Find a team")], ["song-comparison", this.t("nav.songsShort", "Choose songs")],
-        ["room", this.t("onlineRoom.title", "Co-op room")]],
+      live: [["live", this.t("nav.findShort", "Team recommendations")], ["song-comparison", this.t("nav.pickSong", "Song comparison")],
+        ["room", this.t("nav.coOp", "Co-op rooms")]],
       challenge: [["challenge", this.t("nav.challenge", "Challenge song ranking")], ["pt", this.t("nav.rewards", "Farming recommendations")]],
       box: [["box", this.t("tabBox", "My cards")], ["account", this.t("tabAccount", "Account bonuses")], ["teams", this.t("nav.teams", "Saved teams")]],
     };
-    if (section === "build") return this.renderBuildMode(true);
     const options = pages[section];
     if (!options) return nothing;
-    return segmented({
+    return html`<div class="tb-subnav">${segmented({
       label: this.t("title", "Team builder"),
       value: this.tab,
       grow: false,
       options: options.map(([value, label]) => ({ value, label })),
       onSelect: (tab) => this.setTab(tab as Tab),
-    });
+    })}</div>`;
   }
   /** Register the team builder actions and card search with the shared app bar. */
   private syncAppBar() {
@@ -2858,7 +3087,7 @@ export class TeamBuilder extends LitElement {
         this,
         "team-builder-quick-entry",
         html`
-          <button
+          ${this.boxQuickEntry && this.profileReturn === "build" && !this.classicLayout ? nothing : html`<button
             class="button button--tonal"
             type="button"
             aria-pressed=${this.boxQuickEntry}
@@ -2870,8 +3099,8 @@ export class TeamBuilder extends LitElement {
         }}
           >
             ${this.boxQuickEntry ? this.t("finishQuickEntry", "Finish adding") : this.t("quickEntry", "Quick add")}
-          </button>
-          ${renderTemporaryActions(this)}
+          </button>`}
+          ${this.compactConditions ? nothing : renderTemporaryActions(this)}
         `,
       );
     else clearAppBarActions(this, "team-builder-quick-entry");
@@ -2894,6 +3123,9 @@ export class TeamBuilder extends LitElement {
       SYNC_OWNER,
       html`
         <button class="button button--text" type="button" data-tb-layout-switch @click=${() => {
+          if (this.liveFixedTeam && this.running) this.cancel();
+          if (this.liveTeamEdit) this.slotPicker = null;
+          this.liveTeamPickerOpen = false;
           this.classicLayout = !this.classicLayout;
           try {
             localStorage.setItem(LAYOUT_KEY, this.classicLayout ? "classic" : "modern");
@@ -2990,16 +3222,15 @@ export class TeamBuilder extends LitElement {
     const buildPanel = () => (this.buildMode === "manual" ? renderManualTeamTab(this) : renderBuildTab(this));
     const panel =
       this.tab === "room" ? html`<gekiso-online-room
+        .eventDraft=${this.eventRoomDraft}
         .builder=${this}
         .box=${this.persistentBoxView && this.withParticipation(this.persistentBoxView, "room")}
         .route=${navigationDocumentUrl().searchParams.get("room") ?? ""}
         .server=${this.server}
         .locale=${this.locale}
-        .compactConditions=${this.compactConditions}
-        .conditionsOpen=${this.conditionsOpen}
       ></gekiso-online-room>`
       : this.tab === "challenge" ? renderChallengeTab(this)
-      : this.tab === "live" ? renderBuildTab(this)
+      : this.tab === "live" ? this.liveTeamEdit ? renderManualTeamTab(this) : renderBuildTab(this)
       : this.tab === "pt"
         ? renderPtTab(this)
         : this.tab === "build"
@@ -3028,8 +3259,8 @@ export class TeamBuilder extends LitElement {
         </section>
         ${renderSkillRoleEditor(this)} ${this.analysis.render()} ${this.comparison.dialog(this)}
         ${this.teamGrowth.render()} ${renderCardPicker(this)} ${renderCardEditor(this)}
-        ${this.songPicker ? renderSongPicker(this) : nothing} ${this.renderResetOptions()} ${this.imports.render()}
-        ${renderGekisoHelp(this)} ${renderPlanner(this)} ${this.renderSnackbar()}
+        ${this.songPicker ? renderSongPicker(this) : nothing} ${this.renderRosterEntry()} ${this.renderResetOptions()} ${this.imports.render()}
+        ${renderLiveTeamPicker(this)} ${renderGekisoHelp(this)} ${renderPlanner(this)} ${this.renderSnackbar()}
       </div>
     `;
   }

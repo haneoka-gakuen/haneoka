@@ -27,6 +27,10 @@ export const requestChartSongs = (input: EngineRequest): (SongRef | null)[] => {
     return input.goal.rewardPlan.autoCp?.songs ?? [];
   }
   const request = singleSongRequest(input);
+  const { goal } = request;
+  if (goal.kind === "event" && goal.route === "skip" && goal.skipRank !== undefined) {
+    return goal.rewardPlan?.autoCp?.songs ?? [];
+  }
   return [
     ...((request.aggregation === "mean" && (request.goal.kind === "score" || request.goal.kind === "event")) || (request.goal.kind === "gekiso" && (request.goal.arena || request.aggregation === "mean")) ? request.goal.songs : requestSongs(request)), ...(request.goal.kind === "event" ? request.goal.rewardPlan?.autoCp?.songs ?? [] : []),
   ];

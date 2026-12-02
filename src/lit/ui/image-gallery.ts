@@ -434,9 +434,9 @@ export class ImageGallery extends LitElement {
     const cached = this.dimensions.get(entry.source);
     if (cached) return { ...cached, alt: entry.label };
     if (entry.width && entry.height)
-      return { src: publicMediaAddress(entry.source), width: entry.width, height: entry.height, alt: entry.label };
+      return { src: publicMediaAddress(renditionOriginal(entry.source)), width: entry.width, height: entry.height, alt: entry.label };
     for (const candidate of entry.candidates || [entry.source]) {
-      const source = publicMediaAddress(candidate);
+      const source = publicMediaAddress(renditionOriginal(candidate));
       try {
         const image = new Image();
         image.src = source;
@@ -453,18 +453,20 @@ export class ImageGallery extends LitElement {
     if (this.busy || this.viewer) return;
     const generation = ++this.generation;
     const trigger = event.currentTarget as HTMLElement;
+    let selected = index;
     this.busy = true;
     this.error = "";
     try {
       const viewer = await createImageViewer({
-        slides: this.images.map((entry) => this.imageData(entry).catch(() => null)),
+        slides: this.images.map((entry) => () => this.imageData(entry).catch(() => null)),
         index,
         locale: this.locale,
         title: this.title,
         trigger,
-        onChange: (active) => this.select(active),
+        onChange: (active) => { selected = active; },
         onDestroy: () => {
           this.viewer = undefined;
+          if (this.isConnected && generation === this.generation && selected !== index) this.select(selected);
         },
       });
       if (!this.isConnected || generation !== this.generation) return;
@@ -647,7 +649,7 @@ export class ImageGallery extends LitElement {
           <a
             class="image-gallery__stage"
             style=${this.natural ? `--gallery-ratio:${this.stageRatio(active)}` : nothing}
-            href=${publicMediaAddress(candidates[0] || active.source)}
+            href=${publicMediaAddress(renditionOriginal(candidates[0] || active.source))}
             target="_blank"
             rel="noopener"
             aria-label=${`${uiText(this.locale, "media.models.labels.zoom")}${separator()}${active.label}`}

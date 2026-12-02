@@ -126,11 +126,6 @@ export class TeamGrowthComparison {
     const source = this.resultSource(hit);
     if (source) this.show(source, upgrade && { ...upgrade, actions: teamGrowthActions(upgrade.kind), target: "cap" });
   }
-  tryCard(hit: EngineHit, kind: "members" | "snaps", cardId: number) {
-    const source = this.resultSource(hit);
-    if (!source) return;
-    this.show(source, { kind, key: `${kind === "members" ? "m" : "s"}${cardId}`, actions: ["level"], target: "next" });
-  }
   openTraining(hit: EngineHit) {
     const source = this.resultSource(hit);
     if (source) this.showTraining(source);
@@ -145,7 +140,7 @@ export class TeamGrowthComparison {
   private resultSource(hit: EngineHit): Source | undefined {
     const host = this.host;
     const input = resultRequest(host, hit);
-    if (!input || host.running || !host.catalog?.resultDetailsVisible(hit)) return;
+    if (!input || host.running) return;
     const settings = structuredClone(resultSettings(host, hit));
     const request = freshGrowthRequest(input);
     if (request.goal.kind === "plan") return;
@@ -176,7 +171,7 @@ export class TeamGrowthComparison {
   }
   openManual(row: TeamEvaluation) {
     const host = this.host;
-    if (host.running || !host.manualDetailsVisible || host.manualResultsFor !== host.manualContext() || !host.manualResults?.includes(row)) return;
+    if (host.running || host.manualResultsFor !== host.manualContext() || !host.manualResults?.includes(row)) return;
     const goal = host.manualGoal(),
       base = host.request(goal);
     if (!base || !host.view) return;
