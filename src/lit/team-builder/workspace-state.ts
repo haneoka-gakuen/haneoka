@@ -103,10 +103,10 @@ export function restoreTaskDrafts(prefs: Record<string, unknown>, legacyChalleng
   const live = restoreBuildSettings(read(prefs.live) ?? (legacy?.goal === "gekiso" ? legacy : undefined), legacyChallengeType);
   live.goal = "gekiso";
   const pt = restoreBuildSettings(read(prefs.pt) ?? legacy, legacyChallengeType);
-  const challenge = restoreBuildSettings(read(prefs.challenge));
+  const challenge = restoreBuildSettings({ criterion: "max", ...read(prefs.challenge) });
   return { free, live, pt, challenge: {
     ...challenge, goal: "score", challengeRules: true, manualEventEnabled: false,
-    aggregation: "individual", criterion: "max", scoreTarget: "none",
+    aggregation: "individual",
     songs: challenge.songs.slice(0, 1),
   } };
 }

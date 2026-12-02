@@ -24,7 +24,7 @@ import { icon } from "../ui/icon";
 import { tileMedia } from "../ui/tile";
 import { choiceField, sectionHeading } from "./catalog";
 import { renderResults, searchMobileAction, teamFormation } from "./results";
-import { rankTargetControl, renderScoreGoal, scoreGoal } from "./score-goal";
+import { renderScoreGoal } from "./score-goal";
 import { CUSTOM_ACCURACY, type BuildSettings, type GoalKind, type LuckSamplingMode } from "./types";
 import type { TeamBuilder } from "../team-builder";
 import { farmingConditions, missionSummary, parseOpponents } from "./workspace-state";
@@ -1133,32 +1133,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                 }) : nothing}
                 ${
                   s.goal === "score" || s.goal === "gekiso"
-                    ? html`
-                        ${renderScoreGoal(host, s, set)}
-                        ${scoreGoal(s) === "at-least"
-                          ? rankTargetControl(host, s.targetRank, host.t("targetScore", "Target score"), targetRank => set({ targetRank }), host.t("targetGrade", "Target grade"))
-                          : nothing}
-                        ${
-                          (scoreGoal(s) === "at-least" && s.targetRank === null) || scoreGoal(s) === "capped"
-                            ? html`
-                                <md-outlined-text-field
-                                  type="number"
-                                  min="1"
-                                  step="1"
-                                  inputmode="numeric"
-                                  id="tb-target-score"
-                                  data-tb-field
-                                  label=${host.t("targetScore", "Target score")}
-                                  .value=${live(s.targetScore ? String(s.targetScore) : "")}
-                                  @change=${(e: Event) => {
-                                    const value = Math.floor(Number((e.target as HTMLInputElement).value) || 0);
-                                    set({ targetScore: value > 0 ? value : null });
-                                  }}
-                                ></md-outlined-text-field>
-                              `
-                            : nothing
-                        }
-                      `
+                    ? renderScoreGoal(host, s, set)
                     : nothing
                 }
                 ${
