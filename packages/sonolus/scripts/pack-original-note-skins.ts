@@ -1003,24 +1003,6 @@ export function bakeSkinSlideStrips(
   }
 }
 
-/** The original Gamma project multiplies the texture by the lane renderer's tint. */
-export function bakeSkinLaneBackdrop(texture: DecodedRgbaPng): void {
-  for (const name of ["lane_base", "preview_lane"] as const) {
-    const { x, y, w, h } = special.get(name)!;
-    const pad = name === "preview_lane" ? 1 : 0;
-    for (let row = -pad; row < h + pad; row++) {
-      for (let col = -pad; col < w + pad; col++) {
-        const offset = ((y + row) * texture.width + x + col) * 4;
-        for (const channel of [0, 1, 2] as const) {
-          texture.pixels[offset + channel] = Math.round(
-            texture.pixels[offset + channel]! * laneBase.materialColor[channel],
-          );
-        }
-      }
-    }
-  }
-}
-
 /** Rotate the mask into the projected quad and resample the depth gradient. */
 export function bakeSkinOutsideLineFade(texture: DecodedRgbaPng): void {
   const { x, y, w, h } = special.get("outside_line")!;
@@ -1150,11 +1132,29 @@ function packSkin(
   validateBounds(sprites, commonTexture.width, commonTexture.height, skinName);
 
   const texture = cloneTexture(commonTexture);
+  // Tint the stage source before packing notes. The preview uses the same fill.
+  const lane = special.get("lane_base")!;
+  for (let row = 0; row < lane.h; row++) {
+    for (let column = 0; column < lane.w; column++) {
+      const offset = ((lane.y + row) * texture.width + lane.x + column) * 4;
+      for (const [channel, tint] of laneBase.materialColor.entries()) {
+        texture.pixels[offset + channel] = Math.round(texture.pixels[offset + channel]! * tint);
+      }
+    }
+  }
+  const preview = special.get("preview_lane")!;
+  const center = ((lane.y + Math.floor(lane.h / 2)) * texture.width + lane.x + Math.floor(lane.w / 2)) * 4;
+  const backdrop = texture.pixels.subarray(center, center + 4);
+  for (let row = -1; row <= preview.h; row++) {
+    for (let column = -1; column <= preview.w; column++) {
+      const offset = ((preview.y + row) * texture.width + preview.x + column) * 4;
+      backdrop.copy(texture.pixels, offset);
+    }
+  }
   texture.pixels.fill(0, 0, NATIVE_TEXTURE_SIZE * texture.width * 4);
   for (const sprite of native) copySprite(texture, sprite);
   bakeSkinSlideStrips(texture, skinName, sprites);
   bakeSkinLaneGuidelines(texture);
-  bakeSkinLaneBackdrop(texture);
   bakeSkinOutsideLineFade(texture);
   // Solid compatibility texels baked by build-original-assets. A transparent
   // texel here silently disables an engine feature (published skins once
