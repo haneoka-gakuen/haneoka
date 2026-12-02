@@ -1,10 +1,8 @@
 /* ==========================================================================
    Inputs
    Material Web supplies the text field, select, switch and slider; this file
-   only themes those hosts with the generated colour roles and adds the two
-   native controls Material Web has no element for (a search bar and a
-   labelled native select used inside canvas runtimes, where the custom
-   element's shadow DOM would be a needless cost).
+   themes those hosts with the generated colour roles and styles the search
+   bar and outlined platform pickers.
    ========================================================================== */
 
 /* ---------- Material Web hosts ---------- */
@@ -44,6 +42,15 @@ md-outlined-field.date-field {
   color: inherit;
   font: var(--md-sys-typescale-body-large-weight) var(--md-sys-typescale-body-large-size) /
     var(--md-sys-typescale-body-large-line-height) var(--app-font);
+}
+md-outlined-field.date-field:has(> input[type="color"]) {
+  inline-size: var(--md-comp-control-height-touch);
+  min-block-size: var(--md-comp-control-height-touch);
+}
+.date-field > input[type="color"] {
+  block-size: var(--md-comp-control-height-touch);
+  padding: var(--md-sys-spacing-1);
+  cursor: pointer;
 }
 /* Before its definition loads, a Material Web host is an unknown element
  * that lays out its light-DOM children (option labels, slotted icons) as
@@ -236,6 +243,16 @@ md-outlined-text-field.is-search {
 }
 .field:focus-within {
   box-shadow: inset 0 -2px 0 var(--md-sys-color-primary);
+}
+.field:has(> :is(md-outlined-select, md-outlined-text-field, md-outlined-field)),
+.field:focus-within:has(> :is(md-outlined-select, md-outlined-text-field, md-outlined-field)) {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.field > :is(md-outlined-select, md-outlined-text-field, md-outlined-field) {
+  min-inline-size: 0;
+  inline-size: 100%;
 }
 .field :where(input, select, textarea) {
   width: 100%;

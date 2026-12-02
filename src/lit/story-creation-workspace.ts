@@ -3,6 +3,12 @@
 // Output: 网站内故事制作、导入导出、云保存和发布；应用栏集中工程文件、编辑工具与发布操作，向制作器同步主题、字体与 Material 图标。
 // Pos: [Map](L2-2.md)；AppShell 与 Altair 制作器的网页接入。
 // Effects/Dependencies: 初始化后开放操作；延迟加载 iframe、账户与云 API，销毁时释放消息通道、请求和应用栏。
+import "@material/web/checkbox/checkbox.js";
+import type { MdCheckbox } from "@material/web/checkbox/checkbox.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { normalizeSearchText, searchIncludes } from "../lib/search-text";
 import { LitElement, html, nothing } from "lit";
 import "@material/web/textfield/outlined-text-field.js";
@@ -777,14 +783,13 @@ export class StoryCreationWorkspace extends LitElement {
           <div class="stack">
             <label class="field">
               ${this.t("assetOrigin")}
-              <input
+              <md-outlined-text-field aria-label=${this.t("assetOrigin")}
                 type="url"
                 .value=${source.origin}
                 @change=${(event: Event) => {
-                  this.assetSource = { ...source, origin: (event.target as HTMLInputElement).value.trim() };
+                  this.assetSource = { ...source, origin: (event.target as MdOutlinedTextField).value.trim() };
                   load();
-                }}
-              />
+                }}></md-outlined-text-field>
             </label>
             <div class="cluster">
               <button
@@ -807,12 +812,11 @@ export class StoryCreationWorkspace extends LitElement {
             >
               <label class="field">
                 ${this.t("assetPath")}
-                <input
+                <md-outlined-text-field aria-label=${this.t("assetPath")}
                   .value=${this.assetPath}
                   @input=${(event: Event) => {
-                    this.assetPath = (event.target as HTMLInputElement).value;
-                  }}
-                />
+                    this.assetPath = (event.target as MdOutlinedTextField).value;
+                  }}></md-outlined-text-field>
               </label>
               <button class="button button--tonal" ?disabled=${this.assetLibraryBusy}>
                 ${this.t("assetOpenPath")}
@@ -1355,24 +1359,23 @@ export class StoryCreationWorkspace extends LitElement {
                     <h2 id="story-publication-heading">${this.t("publish")}</h2>
                     <label class="field">
                       ${this.t("titleField")}
-                      <input
+                      <md-outlined-text-field aria-label=${this.t("titleField")}
                         required
                         maxlength="120"
                         .value=${this.draft.title}
                         @input=${(e: Event) => {
-                          this.draft = { ...this.draft!, title: (e.target as HTMLInputElement).value };
-                        }}
-                      />
+                          this.draft = { ...this.draft!, title: (e.target as MdOutlinedTextField).value };
+                        }}></md-outlined-text-field>
                     </label>
                     <label class="field">
                       ${this.t("summary")}
-                      <textarea
+                      <md-outlined-text-field type="textarea" aria-label=${this.t("summary")}
                         maxlength="2000"
                         .value=${this.draft.summary}
                         @input=${(e: Event) => {
-                          this.draft = { ...this.draft!, summary: (e.target as HTMLTextAreaElement).value };
+                          this.draft = { ...this.draft!, summary: (e.target as MdOutlinedTextField).value };
                         }}
-                      ></textarea>
+                      ></md-outlined-text-field>
                     </label>
                     <div class="stack">
                       <strong>${this.t("cover")}</strong>
@@ -1423,27 +1426,25 @@ export class StoryCreationWorkspace extends LitElement {
                     </div>
                     <label class="field">
                       ${this.t("visibility")}
-                      <select
+                      <md-outlined-select aria-label=${this.t("visibility")}
                         .value=${this.draft.visibility}
                         @change=${(e: Event) => {
                           this.draft = {
                             ...this.draft!,
-                            visibility: (e.target as HTMLSelectElement).value as "public" | "unlisted",
+                            visibility: (e.target as MdOutlinedSelect).value as "public" | "unlisted",
                           };
                         }}
                       >
-                        <option value="public">${this.t("public")}</option>
-                        <option value="unlisted">${this.t("unlisted")}</option>
-                      </select>
+                        <md-select-option value="public"><span slot="headline">${this.t("public")}</span></md-select-option>
+                        <md-select-option value="unlisted"><span slot="headline">${this.t("unlisted")}</span></md-select-option>
+                      </md-outlined-select>
                     </label>
                     <label class="row">
-                      <input
-                        type="checkbox"
+                      <md-checkbox touch-target="wrapper"
                         .checked=${this.draft.remix}
                         @change=${(e: Event) => {
-                          this.draft = { ...this.draft!, remix: (e.target as HTMLInputElement).checked };
-                        }}
-                      />
+                          this.draft = { ...this.draft!, remix: (e.target as MdCheckbox).checked };
+                        }}></md-checkbox>
                       ${this.t("allowRemix")}
                     </label>
                   </div>

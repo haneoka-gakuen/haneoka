@@ -3,6 +3,12 @@
 // Output: Editable schedules, goal budgets, dated purchases, funding and daily balances.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Stores plans per release server in this browser.
+import { pickerField } from "./ui/date-field";
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
@@ -365,32 +371,22 @@ class SpendingBudget extends LitElement {
     this.persist();
     void this.focusPlan(item.id);
   }
-  private field(label: string, node: unknown) {
-    return html`
-      <label class="field-stack">
-        <span class="md-label-large">${this.t(label)}</span>
-        <span class="field">${node}</span>
-      </label>
-    `;
-  }
   private select(
     label: string,
     value: string,
     options: { value: string; label: string }[],
     change: (v: string) => void,
   ) {
-    return this.field(
-      label,
-      html`
-        <select name=${label} @change=${(e: Event) => change((e.target as HTMLSelectElement).value)}>
-          ${options.map(
-        (o) => html`
-          <option value=${o.value} .selected=${live(o.value === value)}>${o.label}</option>
-        `,
-      )}
-        </select>
-      `,
-    );
+    return html`
+      <md-outlined-select label=${this.t(label)} .value=${live(value)} name=${label}
+        @change=${(event: Event) => change((event.currentTarget as MdOutlinedSelect).value)}>
+        ${options.map((option) => html`
+          <md-select-option value=${option.value} ?selected=${option.value === "" && value === ""}>
+            <span slot="headline">${option.label}</span>
+          </md-select-option>
+        `)}
+      </md-outlined-select>
+    `;
   }
   private weekday(n: number) {
     return new Intl.DateTimeFormat(this.locale, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2023, 0, 1 + n));
@@ -469,24 +465,18 @@ class SpendingBudget extends LitElement {
       }
           ${
         once && !h.subject
-          ? this.field(
-              "targetName",
-              html`
-                <input
+          ? html`
+                <md-outlined-text-field label=${this.t("targetName")}
                   name="targetName"
                   required
                   maxlength="120"
                   .value=${live(h.name)}
-                  @input=${(e: Event) => this.updateDraft({ name: (e.target as HTMLInputElement).value })}
-                />
-              `,
-            )
+                  @input=${(e: Event) => this.updateDraft({ name: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
+              `
           : nothing
       }
-          ${this.field(
-        once && h.subject !== "all" ? "chargeDate" : "start",
-        html`
-          <input
+          ${html`
+          ${pickerField(this.t(once && h.subject !== "all" ? "chargeDate" : "start"), html`<input aria-label=${this.t(once && h.subject !== "all" ? "chargeDate" : "start")}
             name="start"
             type="date"
             required
@@ -495,9 +485,8 @@ class SpendingBudget extends LitElement {
             .value=${live(h.start)}
             ?readonly=${!!(isEvent && subject)}
             @change=${(e: Event) => this.updateDraft({ start: (e.target as HTMLInputElement).value })}
-          />
-        `,
-      )}
+          />`)}
+        `}
           ${
         h.kind === "shards"
           ? this.select(
@@ -510,10 +499,8 @@ class SpendingBudget extends LitElement {
       }
           ${
         !isEvent && !offer?.bandId
-            ? this.field(
-                bandsPlan(h.kind) ? "bands" : "drawCount",
-                html`
-                  <input
+            ? html`
+                  <md-outlined-text-field label=${this.t(bandsPlan(h.kind) ? "bands" : "drawCount")}
                     name="quantity"
                     type="number"
                     required
@@ -521,10 +508,8 @@ class SpendingBudget extends LitElement {
                     max=${Number.MAX_SAFE_INTEGER}
                     step="1"
                     .value=${live(String(h.quantity || ""))}
-                    @input=${(e: Event) => this.updateDraft({ quantity: Number((e.target as HTMLInputElement).value) })}
-                  />
-                `,
-              )
+                    @input=${(e: Event) => this.updateDraft({ quantity: Number((e.target as MdOutlinedTextField).value) })}></md-outlined-text-field>
+                `
             : nothing
       }
           ${this.select(
@@ -552,35 +537,27 @@ class SpendingBudget extends LitElement {
         )}
               ${
           h.currency === "cash" || h.currency === "resource"
-            ? this.field(
-                h.currency === "cash" ? "cashCode" : "resourceName",
-                html`
-                  <input
+            ? html`
+                  <md-outlined-text-field label=${this.t(h.currency === "cash" ? "cashCode" : "resourceName")}
                     name="unit"
                     ?required=${h.currency === "cash" || h.price !== ""}
                     pattern=${h.currency === "cash" ? "[a-zA-Z]{3}" : nothing}
                     maxlength="60"
                     .value=${live(h.unit)}
-                    @input=${(e: Event) => this.updateDraft({ unit: (e.target as HTMLInputElement).value })}
-                  />
-                `,
-              )
+                    @input=${(e: Event) => this.updateDraft({ unit: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
+                `
             : nothing
         }
-              ${this.field(
-          once ? "tenPrice" : "unitPrice",
-          html`
-            <input
+              ${html`
+            <md-outlined-text-field label=${this.t(once ? "tenPrice" : "unitPrice")}
               name="price"
               type="number"
               min="0"
               step="any"
               placeholder=${this.t("pending")}
               .value=${live(h.price)}
-              @input=${(e: Event) => this.updateDraft({ price: (e.target as HTMLInputElement).value })}
-            />
-          `,
-        )}
+              @input=${(e: Event) => this.updateDraft({ price: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
+          `}
             `
           : nothing
       }
@@ -988,19 +965,17 @@ class SpendingBudget extends LitElement {
           <section class="surface stack">
             <h2 class="detail-section-title">${this.t("monthly")}</h2>
             <div class="cluster">
-              ${this.field("income.server", html`
-                <select name="budget-server" @change=${(event: Event) => {
-                  const server = (event.currentTarget as HTMLSelectElement).value;
+              ${html`
+                <md-outlined-select label=${this.t("income.server")} .value=${this.server} name="budget-server" @change=${(event: Event) => {
+                  const server = (event.currentTarget as MdOutlinedSelect).value;
                   location.assign(`/${server}/${this.locale}/spending-budget/?month=${this.month}`);
                 }}>
                   ${["jp", "intl"].map((server) => html`
-                    <option value=${server} .selected=${live(this.server === server)}>${this.t(`income.${server}`)}</option>
+                    <md-select-option value=${server}><span slot="headline">${this.t(`income.${server}`)}</span></md-select-option>
                   `)}
-                </select>`)}
-              ${this.field(
-          "monthOf",
-          html`
-            <input
+                </md-outlined-select>`}
+              ${html`
+            ${pickerField(this.t("monthOf"), html`<input aria-label=${this.t("monthOf")}
               type="month"
               name="month"
               required
@@ -1022,9 +997,8 @@ class SpendingBudget extends LitElement {
                 this.expanded = "";
                 this.requestUpdate();
               }}
-            />
-          `,
-        )}
+            />`)}
+          `}
             </div>
             ${
           entries.length
