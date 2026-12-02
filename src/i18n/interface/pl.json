@@ -1438,6 +1438,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Ilustracja karty",
+      "cardPrompt": "Wybierz z listy postacie widoczne na ilustracji",
+      "viewCard": "Zobacz kartę",
+      "incomplete": "Wybierz pozostałe poprawne odpowiedzi",
+      "tryAgain": "Spróbuj ponownie",
       "title": "Zobacz piosenkę",
       "jacket": "Jacek",
       "next": "Dalej",
@@ -5948,8 +5953,6 @@
     "friendLinks": {
       "title": "Polecane strony",
       "description": "Poznaj bazy danych i projekty fanów BanG Dream!",
-      "resources": "Bazy danych gier",
-      "creations": "Projekty fanowskie",
       "sites": {
         "bestdori": "Baza danych BanG Dream! Girls Band Party! z kartami, utworami, mapami nut i wydarzeniami.",
         "moenotes": "Baza danych kart, utworów, historii i wydarzeń z BanG Dream! Our Notes.",
@@ -6804,7 +6807,6 @@
       "visibilityApplyShort": "Aplikuj do wszystkich",
       "visibilityTypes": {
         "cards": "Członkinie",
-        "support-cards": "Snapshot",
         "songs": "Utwory",
         "characters": "Charaktery",
         "stories": "Historie",
@@ -6825,7 +6827,6 @@
         "passes": "Przechodzisz",
         "challenge": "Challenge LIVE",
         "circle": "krąg",
-        "real-lives": "Prawdziwe życie",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Pomoc",

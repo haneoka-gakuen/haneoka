@@ -1475,7 +1475,11 @@
     },
     "songGuess": {
       "characterTitle": "キャラクター当て",
-      "portrait": "キャラクター画像",
+      "artwork": "カードイラスト",
+      "cardPrompt": "カードに描かれているキャラクターを選んでください",
+      "viewCard": "カードを見る",
+      "incomplete": "残りの正解も選んでください",
+      "tryAgain": "もう一度",
       "allCharacters": "全キャラクター",
       "title": "楽曲当て",
       "jacket": "ジャケット",

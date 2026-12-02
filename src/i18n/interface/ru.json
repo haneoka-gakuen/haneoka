@@ -1438,6 +1438,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Иллюстрация карты",
+      "cardPrompt": "Выберите из списка персонажей, изображённых на карте",
+      "viewCard": "Посмотреть карту",
+      "incomplete": "Выберите оставшиеся правильные варианты",
+      "tryAgain": "Попробуйте ещё раз",
       "title": "Подумайте о песне",
       "jacket": "Яксель",
       "next": "Следующий",
@@ -5948,8 +5953,6 @@
     "friendLinks": {
       "title": "Дружественные сайты",
       "description": "Игровые ресурсы и фанатские проекты BanG Dream!",
-      "resources": "Игровые ресурсы",
-      "creations": "Фанатские проекты",
       "sites": {
         "bestdori": "База данных BanG Dream! Girls Band Party! с карточками, песнями, нотными картами и событиями.",
         "moenotes": "База данных карточек, песен, историй и событий BanG Dream! Our Notes.",
@@ -6804,7 +6807,6 @@
       "visibilityApplyShort": "Применяем всех",
       "visibilityTypes": {
         "cards": "Члены",
-        "support-cards": "Snapshot",
         "songs": "Песни",
         "characters": "Персонажи",
         "stories": "Истории",
@@ -6825,7 +6827,6 @@
         "passes": "Проходит",
         "challenge": "Challenge LIVE",
         "circle": "Круг",
-        "real-lives": "Реальные жизни",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Помощь",

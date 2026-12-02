@@ -533,6 +533,7 @@
     "src/lit/runtime/home-spot-stage.ts",
     "src/lit/runtime/home-spot-video.ts",
     "src/lit/song-puzzle.ts",
+    "src/lit/song-guess.ts",
     "src/workers/song-puzzle.worker.ts",
     "src/lib/song-puzzle/native.ts",
     "src/lib/song-puzzle/small.ts",
