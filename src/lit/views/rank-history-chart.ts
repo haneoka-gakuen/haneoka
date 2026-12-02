@@ -1,7 +1,7 @@
 // L3 — GEB
-// Input: Event cutoff observations aligned by elapsed time.
-// Output: A shared score or percentage chart with a zoomable time range.
-// Pos: [Map](../L2-2.md); activity history and cutoff growth chart.
+// Input: Rank cutoff and player observations aligned by elapsed time.
+// Output: A shared score, position or percentage chart with a zoomable time range.
+// Pos: [Map](../L2-2.md); event and Arena ranking charts.
 // Effects/Dependencies: Keeps the time viewport and pointer selection local to the chart.
 import { html, LitElement, nothing, svg } from "lit";
 import { clientText } from "../../i18n/client";
@@ -17,6 +17,7 @@ export type RankHistorySeries = {
 
 type ChartView = {
   locale: string; series: RankHistorySeries[]; title: string; label: string; percentage?: boolean;
+  position?: boolean; single?: boolean; originMs?: number;
 };
 type TimeWindow = { from: number; to: number };
 type Point = { at: number; value: number };
@@ -24,6 +25,7 @@ type Point = { at: number; value: number };
 const LEFT = 78, RIGHT = 544, TOP = 16, BOTTOM = 244;
 const TICKS = [0, 0.25, 0.5, 0.75, 1];
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 const COLORS = ["primary", "tertiary", "secondary", "error", "on-surface-variant"];
 
 export function rankColor(rank: number) {
@@ -85,7 +87,7 @@ class RankHistoryChart extends LitElement {
   createRenderRoot() { return this; }
 
   private label(key: string, fallback: string) {
-    return clientText(this.view.locale, `tools.eventTracker.chartZoom.${key}`, fallback);
+    return clientText(this.view.locale, `common.rankHistoryChart.${key}`, fallback);
   }
 
   private window(end: number): TimeWindow {
@@ -164,7 +166,7 @@ class RankHistoryChart extends LitElement {
   }
 
   render() {
-    const { locale, percentage, title, label } = this.view;
+    const { locale, percentage, position, single, originMs, title, label } = this.view;
     const shown = this.visibleRanks(this.view.series);
     const series = this.view.series.filter((line) => shown.has(line.rank));
     const end = series.reduce((max, line) => line.samples.reduce((last, point) => Math.max(last, point.elapsedMs), max), 1);
@@ -178,19 +180,28 @@ class RankHistoryChart extends LitElement {
     const hasPoints = Number.isFinite(min);
     if (hasPoints && min === max) {
       const padding = percentage ? 0.001 : 1;
-      min -= padding;
+      min = position ? Math.max(1, min - padding) : min - padding;
       max += padding;
     }
     const x = (fraction: number) => LEFT + fraction * (RIGHT - LEFT);
-    const y = (fraction: number) => BOTTOM - fraction * (BOTTOM - TOP);
+    const y = (fraction: number) => position ? TOP + fraction * (BOTTOM - TOP) : BOTTOM - fraction * (BOTTOM - TOP);
     const scale = new Intl.NumberFormat(locale, percentage
       ? { style: "percent", maximumFractionDigits: 1 }
       : { notation: "compact", maximumFractionDigits: 1 });
+    const axisUnit = duration >= 2 * DAY ? "day" : duration >= HOUR ? "hour" : duration >= 60_000 ? "minute" : "second";
     const timeAxis = new Intl.NumberFormat(locale, {
-      style: "unit", unit: duration >= HOUR ? "hour" : duration >= 60_000 ? "minute" : "second",
+      style: "unit", unit: axisUnit,
       unitDisplay: "narrow", maximumFractionDigits: 1,
     });
-    const timeUnit = duration >= HOUR ? HOUR : duration >= 60_000 ? 60_000 : 1000;
+    const timeUnit = { day: DAY, hour: HOUR, minute: 60_000, second: 1000 }[axisUnit];
+    const calendarAxis = originMs == null ? undefined : new Intl.DateTimeFormat(locale, duration >= DAY
+      ? { month: "short", day: "numeric" } : { hour: "numeric", minute: "numeric" });
+    const calendarReadout = originMs == null ? undefined : new Intl.DateTimeFormat(locale, {
+      month: "short", day: "numeric", hour: "numeric", minute: "numeric",
+    });
+    const timeLabel = (at: number, format = calendarAxis) =>
+      originMs == null || !format ? timeAxis.format(at / timeUnit) : format.format(originMs + at);
+    const positionLabel = (point: number) => `#${Math.round(point).toLocaleString(locale)}`;
     const path = (runs: Point[][]) => runs.map((run) => run.map(({ at, value }, index) =>
       `${index ? "L" : "M"}${x((at - window.from) / duration).toFixed(1)} ${y((value - min) / (max - min)).toFixed(1)}`).join("")).join("");
     const hover = this.hover && this.hover.at >= window.from && this.hover.at <= window.to ? this.hover : undefined;
@@ -203,13 +214,13 @@ class RankHistoryChart extends LitElement {
     }).sort((a, b) => b.value - a.value) : [];
     const primary = series.filter(line => !line.comparison);
     const compared = series.find(line => line.comparison);
-    const presets = [24 * HOUR, 6 * HOUR, HOUR, HOUR / 4].filter((span) => span < end).slice(0, 2);
+    const presets = [...(end > 2 * DAY ? [7 * DAY] : []), DAY, 6 * HOUR, HOUR, HOUR / 4].filter((span) => span < end).slice(0, 2);
     if (!presets.length && end > 30_000) presets.push(Math.floor(end / 2000) * 1000);
     const selected = !this.selection ? "all" : String(presets.find(span => Math.abs(span - duration) < 1) ?? "");
     const unit = (span: number) => new Intl.NumberFormat(locale, {
-      style: "unit", unit: span >= HOUR ? "hour" : span >= 60_000 ? "minute" : "second",
+      style: "unit", unit: span >= DAY ? "day" : span >= HOUR ? "hour" : span >= 60_000 ? "minute" : "second",
       unitDisplay: "short", maximumFractionDigits: 1,
-    }).format(span / (span >= HOUR ? HOUR : span >= 60_000 ? 60_000 : 1000));
+    }).format(span / (span >= DAY ? DAY : span >= HOUR ? HOUR : span >= 60_000 ? 60_000 : 1000));
     return html`
       <section class="surface stack stack--tight">
         ${renderDetailSectionHeading(title, "stats")}
@@ -233,35 +244,42 @@ class RankHistoryChart extends LitElement {
           @pointerup=${(event: PointerEvent) => this.endDrag(event, true)}
           @pointercancel=${(event: PointerEvent) => this.endDrag(event, false)}
           @lostpointercapture=${(event: PointerEvent) => this.endDrag(event, false)}>
-          ${TICKS.map(f => svg`
+          ${TICKS.map((f, index) => svg`
             <path class="history-grid" d=${`M${x(f)} ${TOP}V${BOTTOM}M${LEFT} ${y(f)}H${RIGHT}`}></path>
-            ${hasPoints ? svg`<text x=${LEFT - 8} y=${y(f)} text-anchor="end" dominant-baseline="middle">${scale.format(min + f * (max - min))}</text>` : nothing}
-            <text x=${x(f)} y="264" text-anchor=${f === 0 ? "start" : f === 1 ? "end" : "middle"}>${timeAxis.format((window.from + f * duration) / timeUnit)}</text>
+            ${hasPoints && (!position || !index || Math.round(min + f * (max - min)) !== Math.round(min + TICKS[index - 1]! * (max - min)))
+              ? svg`<text x=${LEFT - 8} y=${y(f)} text-anchor="end" dominant-baseline="middle">${position
+              ? positionLabel(min + f * (max - min)) : scale.format(min + f * (max - min))}</text>` : nothing}
+            ${!originMs || end > 1 || !index ? svg`
+              <text x=${x(f)} y="264" text-anchor=${f === 0 ? "start" : f === 1 ? "end" : "middle"}>${timeLabel(window.from + f * duration)}</text>` : nothing}
           `)}
           ${hasPoints ? series.map((line, index) => svg`
             <path class="history-line" d=${path(visible[index]!)} stroke=${rankColor(line.rank)}
-              stroke-dasharray=${line.comparison ? "6 4" : nothing}><title>${line.label ? `${line.label} / ` : ""}#${line.rank}</title></path>`)
+              stroke-dasharray=${line.comparison ? "6 4" : nothing}><title>${single ? line.label : `${line.label ? `${line.label} / ` : ""}#${line.rank}`}</title></path>
+            ${visible[index]!.filter((run) => run.length === 1).map(([point]) => svg`<circle class="history-point"
+              cx=${x((point!.at - window.from) / duration)} cy=${y((point!.value - min) / (max - min))}
+              r="3" fill=${rankColor(line.rank)}></circle>`)}`)
             : svg`<text x=${x(0.5)} y=${y(0.5)} text-anchor="middle">${this.label("empty", "No rankings in this range")}</text>`}
           ${hover ? svg`<path class="history-cursor" d=${`M${hover.x} ${TOP}V${BOTTOM}`}></path>
             ${readout.map((item) => svg`<circle class="history-point" cx=${hover.x} cy=${item.y} r="4" fill=${item.color}></circle>`)}` : nothing}
           <rect class="history-selection" x=${LEFT} y=${TOP} width="0" height=${BOTTOM - TOP} aria-hidden="true"></rect>
         </svg>
         ${hover && readout.length ? html`<div class="history-readout" style=${`--readout-x:${((hover.x - LEFT) / (RIGHT - LEFT)) * 100}%`}>
-          <strong>${timeAxis.format(hover.at / timeUnit)}</strong>
-          ${readout.map((item) => html`<span>${rankSwatch(item.color, item.dashed)}#${item.rank}<b class="tabular">${percentage ? scale.format(item.value) : Math.round(item.value).toLocaleString(locale)}</b></span>`)}
+          <strong>${timeLabel(hover.at, calendarReadout)}</strong>
+          ${readout.map((item) => html`<span>${rankSwatch(item.color, item.dashed)}${single ? nothing : `#${item.rank}`}
+            <b class="tabular">${position ? positionLabel(item.value) : percentage ? scale.format(item.value) : Math.round(item.value).toLocaleString(locale)}</b></span>`)}
         </div>` : nothing}
         ${compared ? html`<div class="cluster history-event-key">
           <span>${rankSwatch("currentColor")} ${primary[0]?.label}</span>
           <span>${rankSwatch("currentColor", true)} ${compared.label}</span>
         </div>` : nothing}
-        <div class="history-key" role="group" aria-label=${this.label("ranks", "Ranks")}>
+        ${single ? nothing : html`<div class="history-key" role="group" aria-label=${this.label("ranks", "Ranks")}>
           ${[...new Map(this.view.series.filter(line => !line.comparison).map(line => [line.rank, line])).values()].map(line => {
             const on = shown.has(line.rank);
             return html`<button class=${`chip history-key__chip${on ? " is-selected" : ""}`} type="button" aria-pressed=${String(on)}
               style=${`--rank-color:${rankColor(line.rank)}`} @click=${() => this.toggle(line.rank, this.view.series)}>
               <span class="history-key__dot" aria-hidden="true"></span><span class="chip__label">#${line.rank}</span></button>`;
           })}
-        </div>
+        </div>`}
       </section>`;
   }
 }

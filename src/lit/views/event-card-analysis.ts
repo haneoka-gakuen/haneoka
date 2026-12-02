@@ -3,6 +3,7 @@
 // Output: Lineup comparisons, member–snapshot pairs, rank-band differences and card lookup.
 // Pos: [Map](../L2-2.md); interactive card analysis within event ranking statistics.
 // Effects/Dependencies: Keeps tab and picker state locally; renders card catalog links and imagery.
+import { renderAnalysisCards } from "./ranking-analysis-cards";
 import { html, LitElement, nothing } from "lit";
 import type { EventCardAnalysis, EventCardBoard, EventCardTier } from "../../lib/event-card-analysis";
 import { normalizeSearchText } from "../../lib/search-text";
@@ -23,10 +24,11 @@ import { selectionPane } from "../ui/selection-pane";
 import { specList } from "../ui/spec";
 import { emptyState } from "../ui/state";
 import "../ui/scrollable-tabs";
+import "./ranking-cooccurrence";
 
 import { separator } from "../../lib/natural-text";
 type Kind = "member" | "support";
-type Tab = "lineups" | "partners" | "tiers" | "lookup";
+type Tab = "lineups" | "partners" | "tiers" | "lookup" | "cooccurrence";
 export type CardInfo = (kind: Kind, id: number) => {
   label: string;
   titleLanguage?: string;
@@ -167,36 +169,11 @@ class EventStatisticsCards extends LitElement {
     return card.href ? html`<a class="detail-object" href=${card.href}>${content}</a>`
       : html`<span class="detail-object">${content}</span>`;
   }
-  private table(headers: string[], rows: unknown[][]) {
-    return html`
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead>
-            <tr>
-              ${headers.map(
-        (label) => html`
-          <th scope="col">${label}</th>
-        `,
-      )}
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map(
-      ([label, ...cells]) => html`
-        <tr>
-          <th scope="row">${label}</th>
-          ${cells.map(
-            (cell) => html`
-              <td>${cell}</td>
-            `,
-          )}
-        </tr>
-      `,
-    )}
-          </tbody>
-        </table>
-      </div>
-    `;
+  private detailCards(headers: string[], rows: unknown[][]) {
+    return renderAnalysisCards("details", rows.map(([title, ...values]) => ({
+      title,
+      metrics: values.map((value, index) => ({ label: headers[index + 1]!, value })),
+    })));
   }
   private faces(kind: Kind, ids: number[]) {
     return ids.length
@@ -269,7 +246,7 @@ class EventStatisticsCards extends LitElement {
               (i) => html`
                 <section class="stack stack--tight">
                   ${heading(options[i]!.label, "cards")}
-                  ${this.table(
+                  ${this.detailCards(
             [t("member", "Members"), t("support", "Snapshots")],
             list[i]!.slots.map((slot) => [
               this.identity("member", slot.memberId),
@@ -406,7 +383,7 @@ class EventStatisticsCards extends LitElement {
       .filter((p) => (member ? p.memberId : p.supportId) === id)
       .sort((a, b) => b.count - a.count);
     return rows.length
-      ? this.table(
+      ? this.detailCards(
           [
             member ? t("support", "Snapshots") : t("member", "Members"),
             t("pairShare", "Share with selected card"),
@@ -441,14 +418,14 @@ class EventStatisticsCards extends LitElement {
         this.tab === "partners"
           ? this.pairs(id)
           : html`
-              ${this.table(
+              ${this.detailCards(
           [t("board", "Board"), t("usage", "Team usage"), t("bestRank", "Best rank")],
           this.data.boards.map((b) => {
             const u = usage(b, this.kind).find((c) => c.id === id);
             return [b.label, this.percent(u?.count ?? 0, b.teamCount), u?.ranks.length ? `#${Math.min(...u.ranks)}` : "—"];
           }),
         )}
-              ${this.table(
+              ${this.detailCards(
           [t("rankBand", "Rank band"), t("usage", "Team usage")],
           board.tiers.map((tier) => [
             bandName(tier),
@@ -493,7 +470,7 @@ class EventStatisticsCards extends LitElement {
       ...sorted.filter(row => row.delta > 0).slice(0, 5),
       ...sorted.filter(row => row.delta < 0).slice(0, 5),
     ];
-    const rateTable = (entries: typeof sorted) => this.table(
+    const rateCards = (entries: typeof sorted) => this.detailCards(
       [t("card", "Card"), t("deltaPp", "First − last (pp)"), ...tiers.map(bandName)],
       entries.map(row => [
         this.identity(this.kind, row.id),
@@ -510,13 +487,13 @@ class EventStatisticsCards extends LitElement {
           { label: t("powerMin", "Lowest power"), value: board.power.min.toLocaleString(this.locale) },
           { label: t("powerMax", "Highest power"), value: board.power.max.toLocaleString(this.locale) },
         ], { split: true, numeric: true }) : nothing}
-        ${rateTable(highlights.length ? highlights : sorted)}
+        ${rateCards(highlights.length ? highlights : sorted)}
         ${highlights.length && highlights.length < sorted.length
-          ? this.fold("all-tier-cards", t("allCards", "All cards"), rateTable(sorted)) : nothing}
+          ? this.fold("all-tier-cards", t("allCards", "All cards"), rateCards(sorted)) : nothing}
         ${this.fold(
         "tier-growth",
         t("powerGrowth", "Power and growth"),
-        this.table(
+        this.detailCards(
           [t("rankBand", "Rank band"), ...tiers.map(bandName)],
           [
             [t("teams", "Public teams"), ...tiers.map((ti) => ti.teamCount)],
@@ -546,6 +523,7 @@ class EventStatisticsCards extends LitElement {
       tabs: [Tab, string][] = [
         ["lineups", t("lineups", "Lineups")],
         ["partners", t("partners", "Pairings")],
+        ["cooccurrence", t("cooccurrence", "Card co-occurrence")],
         ["tiers", t("tiers", "Rank bands")],
         ["lookup", t("lookup", "Card lookup")],
       ];
@@ -561,14 +539,10 @@ class EventStatisticsCards extends LitElement {
           this.expanded = new Set();
         }}
         ></scrollable-tabs>
-        ${this.tab === "lineups" ? this.lineups() : this.tab === "tiers" ? this.tiers() : this.cards()}
-        ${
-        this.data.unavailable.length
-          ? html`
-              <small>${t("unavailableSongs", "Unavailable songs")}${separator()}${this.data.unavailable.join(separator())}</small>
-            `
-          : nothing
-      }
+        ${this.tab === "cooccurrence"
+          ? html`<ranking-cooccurrence .board=${this.data.selected} .cardInfo=${this.cardInfo}
+              .t=${t} .locale=${this.locale}></ranking-cooccurrence>`
+          : this.tab === "lineups" ? this.lineups() : this.tab === "tiers" ? this.tiers() : this.cards()}
       </div>
     `;
   }

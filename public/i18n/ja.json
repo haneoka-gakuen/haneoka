@@ -1,5 +1,13 @@
 {
   "common": {
+    "rankHistoryChart": {
+      "range": "表示期間",
+      "all": "全期間",
+      "earlier": "前の期間",
+      "later": "次の期間",
+      "empty": "この期間のランキングはありません",
+      "ranks": "順位"
+    },
     "appAccounts": {
       "choose": "ゲームアカウントを選択",
       "close": "閉じる"
@@ -1763,8 +1771,40 @@
       "remainingHours": "{hours}時間 {minutes}分",
       "leagues": "リーグ",
       "from": "開始",
+      "analysis": {
+        "compare": "比較",
+        "compareCutoffs": "ボーダー比較",
+        "compareSeason": "比較シーズン",
+        "compareLeague": "比較リーグ",
+        "noComparison": "比較できるランキングがありません",
+        "title": "ランキング分析",
+        "overall": "ボーダー推移",
+        "playerHistory": "プレイヤー推移",
+        "findPlayer": "プレイヤー検索",
+        "playerQuery": "プレイヤー名またはID",
+        "points": "アリーナPt",
+        "position": "順位",
+        "metric": "表示項目",
+        "noMatches": "該当するプレイヤーがいません",
+        "noSamples": "保存された順位がありません",
+        "lineups": "編成",
+        "tiers": "段位",
+        "distribution": "ポイント分布",
+        "totalPlayers": "合計人数",
+        "targetPoints": "自分のポイント",
+        "outsideTop": "100 位圏外",
+        "pointsToRank": "{rank} 位まであと {points} Pt",
+        "median": "中央値",
+        "tierPopulation": "段位別人数",
+        "teamConcentration": "編成の集中度",
+        "lowRarity": "低レアリティのランクイン",
+        "noTeams": "保存された編成がありません",
+        "noPopulation": "段位人数の記録がありません",
+        "changeSince": "{time}の変動"
+      },
       "tabs": {
         "overview": "概要",
+        "analysis": "分析",
         "ranking": "ランキング",
         "schedule": "スケジュール",
         "songs": "楽曲",
@@ -4290,15 +4330,12 @@
       "ends": "終了"
     },
     "eventTracker": {
-      "chartZoom": {
-        "range": "表示期間",
-        "all": "全期間",
-        "earlier": "前の期間",
-        "later": "次の期間",
-        "empty": "この期間のランキングはありません",
-        "ranks": "順位"
-      },
       "stats": {
+        "cooccurrence": "カードの共起",
+        "cooccurrenceRow": "行のカード",
+        "cooccurrenceColumn": "列のカード",
+        "cooccurrenceCount": "{count} 編成",
+        "noPairings": "組み合わせの記録がありません",
         "unnamedSong": "チャレンジ楽曲 {index}",
         "pickerCount": "{count} 枚",
         "filters": "絞り込み",
@@ -4349,7 +4386,6 @@
         "topLineup": "最多編成の割合",
         "topThree": "上位3編成の割合",
         "typicalPairs": "よく使われるペア",
-        "unavailableSongs": "ランキングを取得できない楽曲",
         "unchanged": "同じ編成",
         "usage": "採用率",
         "trendChart": "ボーダー推移",
@@ -4369,7 +4405,6 @@
         "loading": "読み込み中",
         "retry": "再試行",
         "history": "ボーダー履歴",
-        "trendError": "変化を読み込めません",
         "distribution": "スコア分布",
         "median": "中央値",
         "max": "最高",
@@ -4381,9 +4416,7 @@
         "noComparison": "比較できる楽曲がありません",
         "board": "ランキング",
         "cutGap": "100位との差",
-        "observed": "ランキング時刻",
         "empty": "ランキングがありません",
-        "baseline": "比較時刻",
         "noBaseline": "約24時間前のボーダー記録がありません"
       },
       "history": {
@@ -6052,6 +6085,13 @@
       "gameNoData": "公開データなし",
       "gameSongTotal": "全{count}曲",
       "gameAccountsEmpty": "公開ゲームアカウントなし",
+      "gameCurrentRankings": "現在のランキング",
+      "gameRankingHistory": "ランキング履歴",
+      "gameRankingSeason": "Season {id}",
+      "gameRankingEvent": "イベント #{id}",
+      "gameRankingPoints": "イベントPt",
+      "gameRankingChallenge": "チャレンジ楽曲",
+      "gameRankingOverall": "総合",
       "editProfile": "プロフィールを編集",
       "followsYou": "フォローされています",
       "emptyList": "まだありません"

@@ -5189,7 +5189,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
       async (readRequest) =>
         (await handleCommunityEntityRequest(readRequest, env, resolveCommunityEntity)) ??
         (await handleCommunityForumsRequest(readRequest, env)) ??
-        (await handlePublicProfileRequest(readRequest, env)) ??
+        (await handlePublicProfileRequest(readRequest, env, ctx)) ??
         (await handleCommunityRequest(readRequest, env)),
     );
     if (bootstrap) return bootstrap;
@@ -5225,7 +5225,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
     if (gachaHistory) return gachaHistory;
     const screenshotRecognition = await handleScreenshotRecognitionRequest(request, env, recognitionReferenceProvider);
     if (screenshotRecognition) return screenshotRecognition;
-    const publicProfile = await handlePublicProfileRequest(request, env);
+    const publicProfile = await handlePublicProfileRequest(request, env, ctx);
     if (publicProfile) return publicProfile;
     const avatar = await handleAvatarRequest(request, env);
     if (avatar) return avatar;

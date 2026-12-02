@@ -28,6 +28,7 @@ import {
   type OfficialRankingStoreBindings,
 } from "./official-ranking-store";
 import { collectorFor } from "./official-host";
+import { arenaHistoryResponse } from "./arena-history";
 
 export interface ArenaRankingBindings extends OfficialRankingStoreBindings {
   OFFICIAL_HOST_ORIGIN?: string;
@@ -357,7 +358,7 @@ export async function handleArenaRankingApi(
   env: ArenaRankingBindings,
 ): Promise<Response | null> {
   const route = new RegExp(
-    `^${PREFIX}/([a-z]+)/arena/seasons/([1-9][0-9]{0,9})/leagues/([1-9][0-9]{0,9})/(ranking|population|search)$`,
+    `^${PREFIX}/([a-z]+)/arena/seasons/([1-9][0-9]{0,9})/leagues/([1-9][0-9]{0,9})/(ranking|population|search|timeline)$`,
     "u",
   ).exec(url.pathname);
   if (!route) return null;
@@ -369,6 +370,7 @@ export async function handleArenaRankingApi(
     operation = route[4];
   if (!REGIONS.includes(region)) return json(request, { error: { kind: "not_found" } }, 404);
   try {
+    if (operation === "timeline") return await arenaHistoryResponse(request, ctx, url, env, [region, seasonId, bandId], arenaRankingRow);
     if (operation === "search") {
       const lookup = rankingSearchQuery(url);
       if (!lookup) return json(request, { error: { kind: "invalid_request" } }, 400);

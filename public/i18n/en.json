@@ -1,5 +1,13 @@
 {
   "common": {
+    "rankHistoryChart": {
+      "range": "Time range",
+      "all": "All time",
+      "earlier": "Earlier",
+      "later": "Later",
+      "empty": "No rankings in this range",
+      "ranks": "Ranks"
+    },
     "appAccounts": {
       "choose": "Choose a game account",
       "close": "Close"
@@ -1763,8 +1771,40 @@
       "remainingHours": "{hours}h {minutes}m",
       "leagues": "Leagues",
       "from": "From",
+      "analysis": {
+        "compare": "Compare",
+        "compareCutoffs": "Cutoff comparison",
+        "compareSeason": "Comparison season",
+        "compareLeague": "Comparison league",
+        "noComparison": "No comparison boards",
+        "title": "Ranking analysis",
+        "overall": "Overall cutoffs",
+        "playerHistory": "Player history",
+        "findPlayer": "Find player",
+        "playerQuery": "Player name or ID",
+        "points": "Arena points",
+        "position": "Rank",
+        "metric": "Metric",
+        "noMatches": "No matching players",
+        "noSamples": "No saved rankings",
+        "lineups": "Lineups",
+        "tiers": "Tiers",
+        "distribution": "Points distribution",
+        "totalPlayers": "Total players",
+        "targetPoints": "Your points",
+        "outsideTop": "Outside the top 100",
+        "pointsToRank": "{points} points to #{rank}",
+        "median": "Median",
+        "tierPopulation": "Players by rank",
+        "teamConcentration": "Lineup concentration",
+        "lowRarity": "Low-rarity spotlight",
+        "noTeams": "No saved teams",
+        "noPopulation": "No saved population",
+        "changeSince": "Change over {time}"
+      },
       "tabs": {
         "overview": "Overview",
+        "analysis": "Analysis",
         "ranking": "Ranking",
         "schedule": "Schedule",
         "songs": "Songs",
@@ -4290,15 +4330,12 @@
       "ends": "Ends"
     },
     "eventTracker": {
-      "chartZoom": {
-        "range": "Time range",
-        "all": "All time",
-        "earlier": "Earlier",
-        "later": "Later",
-        "empty": "No rankings in this range",
-        "ranks": "Ranks"
-      },
       "stats": {
+        "cooccurrence": "Card co-occurrence",
+        "cooccurrenceRow": "Row card",
+        "cooccurrenceColumn": "Column card",
+        "cooccurrenceCount": "{count} teams",
+        "noPairings": "No saved pairings",
         "unnamedSong": "Challenge song {index}",
         "pickerCount": "{count} cards",
         "filters": "Filters",
@@ -4349,7 +4386,6 @@
         "topLineup": "Top lineup coverage",
         "topThree": "Top 3 lineup coverage",
         "typicalPairs": "Common pairings",
-        "unavailableSongs": "Unavailable rankings",
         "unchanged": "Same lineup",
         "usage": "Usage rate",
         "trendChart": "Cutoff trend",
@@ -4369,7 +4405,6 @@
         "loading": "Loading",
         "retry": "Retry",
         "history": "Rank history",
-        "trendError": "Could not load changes",
         "distribution": "Score distribution",
         "median": "Median",
         "max": "Highest",
@@ -4381,9 +4416,7 @@
         "noComparison": "No comparable songs",
         "board": "Board",
         "cutGap": "100th-place gap",
-        "observed": "Ranking time",
         "empty": "No rankings yet",
-        "baseline": "Baseline",
         "noBaseline": "No cutoff observed about 24 hours earlier"
       },
       "history": {
@@ -6052,6 +6085,13 @@
       "gameNoData": "No public data",
       "gameSongTotal": "{count} songs",
       "gameAccountsEmpty": "No public game accounts",
+      "gameCurrentRankings": "Current rankings",
+      "gameRankingHistory": "Ranking history",
+      "gameRankingSeason": "Season {id}",
+      "gameRankingEvent": "Event #{id}",
+      "gameRankingPoints": "Event points",
+      "gameRankingChallenge": "Challenge song",
+      "gameRankingOverall": "Overall",
       "editProfile": "Edit profile",
       "followsYou": "Follows you",
       "emptyList": "Nothing here yet"

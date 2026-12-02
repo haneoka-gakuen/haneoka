@@ -1,5 +1,13 @@
 {
   "common": {
+    "rankHistoryChart": {
+      "range": "시간 범위",
+      "all": "전체 기간",
+      "earlier": "이전 기간",
+      "later": "다음 기간",
+      "empty": "이 기간에 랭킹이 없습니다",
+      "ranks": "순위"
+    },
     "appAccounts": {
       "choose": "게임 계정 선택",
       "close": "닫기"
@@ -1763,8 +1771,40 @@
       "remainingHours": "{hours}시간 {minutes}분",
       "leagues": "리그",
       "from": "시작",
+      "analysis": {
+        "compare": "비교",
+        "compareCutoffs": "커트라인 비교",
+        "compareSeason": "비교 시즌",
+        "compareLeague": "비교 리그",
+        "noComparison": "비교할 순위가 없습니다",
+        "title": "순위 분석",
+        "overall": "순위 커트라인",
+        "playerHistory": "플레이어 추이",
+        "findPlayer": "플레이어 검색",
+        "playerQuery": "플레이어 이름 또는 ID",
+        "points": "아레나 포인트",
+        "position": "순위",
+        "metric": "표시 항목",
+        "noMatches": "일치하는 플레이어가 없습니다",
+        "noSamples": "저장된 순위가 없습니다",
+        "lineups": "편성",
+        "tiers": "등급",
+        "distribution": "포인트 분포",
+        "totalPlayers": "총인원",
+        "targetPoints": "내 포인트",
+        "outsideTop": "100위 밖",
+        "pointsToRank": "{rank}위까지 {points}점",
+        "median": "중앙값",
+        "tierPopulation": "등급별 인원",
+        "teamConcentration": "편성 집중도",
+        "lowRarity": "낮은 희귀도 카드 순위 진입",
+        "noTeams": "저장된 편성이 없습니다",
+        "noPopulation": "저장된 인원 기록이 없습니다",
+        "changeSince": "{time} 동안 변동"
+      },
       "tabs": {
         "overview": "개요",
+        "analysis": "분석",
         "ranking": "랭킹",
         "schedule": "일정",
         "songs": "곡",
@@ -4290,15 +4330,12 @@
       "ends": "종료"
     },
     "eventTracker": {
-      "chartZoom": {
-        "range": "시간 범위",
-        "all": "전체 기간",
-        "earlier": "이전 기간",
-        "later": "다음 기간",
-        "empty": "이 기간에 랭킹이 없습니다",
-        "ranks": "순위"
-      },
       "stats": {
+        "cooccurrence": "카드 동시 편성",
+        "cooccurrenceRow": "행 카드",
+        "cooccurrenceColumn": "열 카드",
+        "cooccurrenceCount": "{count} 팀",
+        "noPairings": "저장된 조합이 없습니다",
         "unnamedSong": "챌린지 곡 {index}",
         "pickerCount": "카드 {count}장",
         "filters": "필터",
@@ -4349,7 +4386,6 @@
         "topLineup": "최다 편성 비율",
         "topThree": "상위 3개 편성 비율",
         "typicalPairs": "자주 쓰이는 조합",
-        "unavailableSongs": "랭킹을 읽을 수 없는 곡",
         "unchanged": "같은 편성",
         "usage": "채용률",
         "trendChart": "커트라인 추이",
@@ -4369,7 +4405,6 @@
         "loading": "불러오는 중",
         "retry": "다시 시도",
         "history": "커트라인 기록",
-        "trendError": "변화를 불러오지 못했습니다",
         "distribution": "점수 분포",
         "median": "중앙값",
         "max": "최고",
@@ -4381,9 +4416,7 @@
         "noComparison": "비교할 곡이 없습니다",
         "board": "랭킹",
         "cutGap": "100위 점수 차이",
-        "observed": "랭킹 시각",
         "empty": "랭킹이 없습니다",
-        "baseline": "비교 시각",
         "noBaseline": "약 24시간 전 커트라인 기록이 없습니다"
       },
       "history": {
@@ -6052,6 +6085,13 @@
       "gameNoData": "공개 데이터 없음",
       "gameSongTotal": "총 {count}곡",
       "gameAccountsEmpty": "공개 게임 계정 없음",
+      "gameCurrentRankings": "현재 순위",
+      "gameRankingHistory": "순위 기록",
+      "gameRankingSeason": "Season {id}",
+      "gameRankingEvent": "이벤트 #{id}",
+      "gameRankingPoints": "이벤트 포인트",
+      "gameRankingChallenge": "챌린지 곡",
+      "gameRankingOverall": "종합",
       "editProfile": "프로필 편집",
       "followsYou": "나를 팔로우함",
       "emptyList": "아직 없습니다"
