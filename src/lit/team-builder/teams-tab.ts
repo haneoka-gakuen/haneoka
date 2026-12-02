@@ -8,6 +8,7 @@ import type { EngineHit } from "../../lib/team-builder/engine/api";
 import { cardIdOf, engineInputs, type SavedTeam } from "../../lib/team-builder/sync/box-view";
 import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
+import { modal } from "../ui/modal";
 import { tileMedia } from "../ui/tile";
 import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
@@ -46,6 +47,10 @@ function teamSpec(host: TeamBuilder, team = host.manual) {
     snaps: snaps.map((id) => (id === null ? null : `s${id}`)),
     leader: `m${members[leader]}`,
   };
+}
+function saveFormation(host: TeamBuilder, team: TeamBuilder["manual"], song: TeamBuilder["settings"]["songs"][number] | null, name?: string) {
+  const order = [team.leader, ...team.members.map((_, i) => i).filter(i => i !== team.leader)];
+  saveTeam(host, order.map(i => team.members[i]!), order.map(i => team.snaps[i] ?? null), song, name);
 }
 function manualSamplingReady(host: TeamBuilder): boolean {
   const goal = host.manualGoal();
@@ -90,14 +95,18 @@ export async function evaluate(host: TeamBuilder) {
     return attachManualResults(host, rows, team, input, settings, previous);
   };
   try {
-    const results = await run(host.manual);
+    const team = host.manual;
+    const original = host.swapOriginal;
+    const results = await run(team);
+    const originalResults = host.manualPin && original && JSON.stringify(team) !== JSON.stringify(original)
+      ? await run(original) : results;
     const baseline = host.manualBaseline;
     const baselineResults =
       baseline && baseline.conditions !== conditions && !host.manualPin ? await run(baseline.team, baseline.results) : null;
     if (host.ownsTask(task) && context === host.manualContext()) {
       host.manualResultsFor = context;
       host.manualResults = results;
-      if (host.manualPin) host.manualBaseline = { team: structuredClone(host.manual), results: snapshotManualResults(results), conditions };
+      if (host.manualPin) host.manualBaseline = { team: structuredClone(original ?? team), results: snapshotManualResults(originalResults), conditions };
       else if (baseline && baselineResults && host.manualBaseline === baseline) host.manualBaseline = { ...baseline, results: baselineResults, conditions };
       host.manualPin = false;
     }
@@ -258,6 +267,40 @@ export function savedFormation(team: SavedTeam) {
   const leader = team.leader === null ? 0 : team.members.indexOf(team.leader);
   return readFormation({ members: team.members, snaps: team.snaps, leader: leader < 0 ? 0 : leader });
 }
+export function renderLiveTeamPicker(host: TeamBuilder) {
+  if (!host.liveTeamPickerOpen) return nothing;
+  const catalog = host.catalog!;
+  const teams = host.view!.teams;
+  const close = () => {
+    host.liveTeamPickerOpen = false;
+    host.requestUpdate();
+  };
+  return html`
+    <dialog class="dialog" aria-labelledby="tb-live-team-title" ${modal(close)}>
+      <header class="dialog__header row row--between">
+        <h2 id="tb-live-team-title">${host.t("liveFormation.load", "Load a saved team")}</h2>
+        ${iconButton({ icon: "close", label: host.common("common.actions.close", "Close"), onClick: close })}
+      </header>
+      <div class="dialog__body stack">
+        ${teams.length ? teams.map(team => {
+          const formation = savedFormation(team);
+          return html`
+            <article class="surface stack">
+              <strong>${team.name}</strong>
+              ${team.song ? html`<div class="tb-saved__song">
+                ${icon("music_note", 18)}<span lang=${catalog.songTitleLanguage(team.song.songId)}>${catalog.songTitle(team.song.songId)}</span>
+                <small>${catalog.difficultyLabel(team.song.songId, team.song.difficulty)}</small>
+              </div>` : nothing}
+              ${teamFormation(host, team.members.map((member, i) => ({ member, snap: team.snaps[i] ?? null })), formation.leader, false)}
+              <button class="button button--tonal" type="button" @click=${() => host.openLiveTeamEditor(formation)}>
+                ${icon("edit", 18)}${host.t("loadTeam", "Load formation")}
+              </button>
+            </article>`;
+        }) : html`<div class="state"><p class="state__title">${host.t("noSavedTeamsShort", "No saved teams")}</p></div>`}
+      </div>
+    </dialog>`;
+}
+
 export function renderTeamsTab(host: TeamBuilder): TemplateResult {
   return renderTeamWorkspace(host, "teams");
 }
@@ -269,6 +312,7 @@ export function renderManualTeamTab(host: TeamBuilder): TemplateResult {
 }
 function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comparison"): TemplateResult {
   const comparison = mode === "comparison";
+  const liveEdit = mode === "manual" && host.liveTeamEdit;
   const catalog = host.catalog!;
   const view = host.view!;
   const visualOrder = [0, 1, 2, 3, 4].filter((index) => index !== host.manual.leader);
@@ -283,6 +327,8 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
   const rows = songs.map((song) => ({ song,
     row: results?.find((result) => result.song.songId === song.songId && result.song.difficulty === song.difficulty) ?? null }));
   const baseline = host.manualBaseline && host.manualBaseline.conditions === host.manualConditions() ? host.manualBaseline : null;
+  const swap = mode === "manual" && !host.classicLayout && host.swapOriginal;
+  const variant = swap && (JSON.stringify(swap) !== JSON.stringify(host.manual));
   const baseOf = (song: { songId: number; difficulty: number }) =>
     baseline?.results.find((row) => row.song.songId === song.songId && row.song.difficulty === song.difficulty);
   const suggestions = host.manualSuggestions && host.manualSuggestionsFor === host.manualSuggestionContext() ? host.manualSuggestions : null;
@@ -296,10 +342,10 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
     ? catalog.challengeSongs(eventId).map((row) => row.liveMusicId)
     : undefined;
   const editor = html`
-    <section id="sc-formation" data-sc-field class="surface stack">
+    <section id="sc-formation" data-sc-field class="surface stack" tabindex=${liveEdit ? "-1" : nothing}>
       <div class="row row--between row--wrap">
-        ${sectionHeading({ icon: "edit_square", label: host.t("manualTeam", "Build a team by hand") })}
-        <div class="cluster">
+        ${sectionHeading({ icon: "edit_square", label: comparison ? host.t("sc.formationTitle", "Lineup") : host.t("manualTeam", "Build a team by hand") })}
+        ${liveEdit ? nothing : html`<div class="cluster">
           <button class="button button--text" type="button" ?disabled=${!manualReady(host)}
             @click=${() => { void import("./parking-view").then(module => module.openParking(host, { team: host.manual, ...(host.settings.songs[0] ? { song: host.settings.songs[0] } : {}) })); }}>
             ${host.t("parking.useTeam", "Park with this team")}
@@ -321,15 +367,15 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                 `
               : nothing
           }
-          <button
+          ${swap ? nothing : html`<button
             class="button button--text button--small"
             type="button"
             data-tb-save-team
             ?disabled=${!manualReady(host)}
-            @click=${() => saveTeam(host, [host.manual.members[host.manual.leader]!, ...(host.manual.members.filter((_, index) => index !== host.manual.leader) as number[])], [host.manual.snaps[host.manual.leader] ?? null, ...host.manual.snaps.filter((_, index) => index !== host.manual.leader)], (comparison ? host.songComparison.settings.songs[0] : host.settings.songs[0]) ?? null)}
+            @click=${() => saveFormation(host, host.manual, (comparison ? host.songComparison.settings.songs[0] : host.settings.songs[0]) ?? null)}
           >
             ${icon("bookmark_add", 18)}${host.t("saveTeam", "Save team")}
-          </button>
+          </button>`}
           <button
             class="button button--text button--small"
             type="button"
@@ -347,8 +393,9 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
           >
             ${host.common("common.actions.clear", "Clear")}
           </button>
-        </div>
+        </div>`}
       </div>
+      ${liveEdit && host.compactConditions ? host.searchSettings.songs.map(song => resultSong(host, song, host.searchSettings.songRules ?? null)) : nothing}
       ${
         comparison && view.teams.length
           ? html`
@@ -377,7 +424,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
           : nothing
       }
       ${
-        !comparison
+        !comparison && !liveEdit
           ? html`
               ${cardScopeControl(host, host.settings, patch => host.updateSettings(patch), "manual")}
               ${!fullManualGrowth(host.settings)
@@ -436,7 +483,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                   ?disabled=${member === null}
                   @click=${() => {
                     host.manual = { ...host.manual, leader: slot };
-                    host.manualResults = null;
+                    if (!liveEdit) host.manualResults = null;
                     host.requestUpdate();
                   }}
                 >
@@ -466,11 +513,11 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                   className: "tb-slot__leader",
                   onClick: () => {
                     host.manual = { ...host.manual, leader: slot };
-                    host.manualResults = null;
+                    if (!liveEdit) host.manualResults = null;
                     host.requestUpdate();
                   },
                 })}
-                ${!comparison ? iconButton({
+                ${!comparison && !liveEdit ? iconButton({
                   icon: "auto_fix_high",
                   label: host.t("suggestSlot", "Best card for this slot"),
                   disabled: host.running || !manualReady(host) || suggesting >= 0 || !host.manualGoal().songs.length,
@@ -493,7 +540,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
           : nothing
       }
       ${
-        !comparison && suggestions
+        !comparison && !liveEdit && suggestions
           ? html`
               <div class="stack tb-suggest">
                 <strong class="tb-subtitle">${host.t("suggestions", "Best replacements")}</strong>
@@ -550,6 +597,33 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
       }
     </section>
   `;
+  if (liveEdit) {
+    const { songs } = host.searchSettings;
+    const ready = manualReady(host) && songs.length > 0;
+    return toolLayout(
+      host,
+      host.compactConditions ? nothing : html`<section class="surface stack">
+        ${sectionHeading({ icon: "music_note", label: host.t("nav.gekiso", "GEKISO LIVE") })}
+        ${songs.map(song => resultSong(host, song, host.searchSettings.songRules ?? null))}
+      </section>`,
+      html`<div class="stack">
+        <button class="button button--full" type="button" ?disabled=${!ready} @click=${() => host.closeLiveTeamEditor(true)}>
+          ${host.t("liveFormation.use", "Use this lineup")}
+        </button>
+        <div class="cluster">
+          <button class="button button--tonal" type="button" data-tb-save-team ?disabled=${!ready}
+            @click=${() => saveFormation(host, host.manual, songs[0]!)}>
+            ${icon("bookmark_add", 18)}${host.t("liveFormation.saveAs", "Save as a new team")}
+          </button>
+          <button class="button button--text" type="button" @click=${() => host.closeLiveTeamEditor()}>
+            ${host.common("common.actions.cancel", "Cancel")}
+          </button>
+        </div>
+      </div>`,
+      editor,
+      { validate: false, plainMobile: true },
+    );
+  }
   if (mode === "manual")
     return html`
       <div class="tb-teams stack stack--loose">
@@ -643,9 +717,10 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               ${editor}
               <section class="surface stack stack--flex tb-manual__scores">
                 <div class="row row--between row--wrap">
-                  ${sectionHeading({ icon: "query_stats", label: showLiveScore ? host.t("goalScore", "Live score") : host.t("goalGekiso", "GEKISO score"), count: rows.length || undefined })}
+                  ${sectionHeading({ icon: "query_stats", label: swap ? host.t("editCompare", "Edit and compare")
+                    : showLiveScore ? host.t("goalScore", "Live score") : host.t("goalGekiso", "GEKISO score"), count: rows.length || undefined })}
                   ${stale ? html`<span class="tb-proof" role="status">${host.t("recomputeNeeded", "Recalculation needed")}</span>` : nothing}
-                  ${baselineBar(host, !!results && !stale && manualReady(host))}
+                  ${swap ? nothing : baselineBar(host, !!results && !stale && manualReady(host))}
                 </div>
                 <div class="stack stack--flex stack--loose">
                   ${rows.map(({ song, row }) => {
@@ -664,7 +739,37 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                         { label: host.t("selectedOrderScore", "Selected-order score"), value: row ? html`${format(host, manualOrderScore(row)!)} ${delta(host, manualOrderScore(row), base ? manualOrderScore(base) : undefined)}` : "—" },
                         { label: host.t("power", "Power"), value: row ? html`${format(host, row.power)} ${delta(host, row.power, base?.power)}` : "—" },
                         { label: host.t("scoreRange", "Range"), value: row ? `${format(host, row.score.min)} – ${format(host, row.score.max)}` : "—" },
-                      ], { numeric: true })}</div>`,
+                      ], { numeric: true })}</div>
+                    ${swap && variant ? html`<ul class="list tb-swap-changes">
+                      ${(["members", "snaps"] as const).flatMap(kind => visualOrder.map(slot => {
+                        const from = swap[kind][slot];
+                        const to = host.manual[kind][slot];
+                        if (from === to) return nothing;
+                        const label = (id: number | null) => id === null
+                          ? host.common("common.states.none", "None") : catalog.cardOptions(kind, id)?.label ?? String(id);
+                        return html`<li><span>${label(from)}</span>${icon("arrow_forward", 18)}<strong>${label(to)}</strong></li>`;
+                      }))}
+                    </ul>` : nothing}
+                    ${swap && variant && row && !stale ? html`<button class="button button--tonal" type="button" data-tb-save-team
+                      @click=${() => saveFormation(host, host.manual, song,
+                        `${catalog.songTitle(song.songId)}${separator()}${host.t("swappedTeam", "Swapped team")}`
+                      )}>${host.t("saveSwappedTeam", "Save swapped team")}</button>` : nothing}
+                    ${swap && base ? accordion({
+                      id: `tb-original-${song.songId}-${song.difficulty}`,
+                      label: host.t("originalTeam", "Original team"),
+                      metadata: format(host, base.score.mean),
+                      expanded: host.expanded.has(`original:${key}`),
+                      onExpandedChange: open => {
+                        if (open) host.expanded.add(`original:${key}`); else host.expanded.delete(`original:${key}`);
+                        host.requestUpdate();
+                      },
+                      content: html`<div class="stack">
+                        ${formation(host, manualResultHit(base), false)}
+                        <button class="button button--tonal" type="button" @click=${() => saveFormation(host, baseline!.team, song,
+                          `${catalog.songTitle(song.songId)}${separator()}${host.t("originalTeam", "Original team")}`
+                        )}>${host.t("saveTeam", "Save team")}</button>
+                      </div>`,
+                    }) : nothing}`,
                       formation: hit ? formation(host, hit, !stale) : undefined,
                       actions: row && hit ? html`
                         <button class="button button--tonal" type="button" ?disabled=${host.running || stale}
@@ -687,7 +792,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               </section>
             </div>
           `,
-          { mobileAction: firstResult && !stale && manualReady(host) ? mobileSaveAction(host, 1) : null },
+          { mobileAction: !swap && firstResult && !stale && manualReady(host) ? mobileSaveAction(host, 1) : null },
         )}
 
       </div>
@@ -765,15 +870,14 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                                       host.manual = savedFormation(team);
                                       host.manualResults = null;
                                       host.manualSuggestions = null;
-                                      if (
-                                        team.song &&
-                                        !host.settings.songs.some(
-                                          (song) =>
-                                            song.songId === team.song!.songId &&
-                                            song.difficulty === team.song!.difficulty,
-                                        )
-                                      )
-                                        host.updateSettings({ songs: [...host.settings.songs, team.song] });
+                                      host.manualBaseline = null;
+                                      host.manualPin = false;
+                                      host.swapOriginal = null;
+                                      if (team.song) {
+                                        if (!host.classicLayout) host.updateSettings({ songs: [team.song] });
+                                        else if (!host.settings.songs.some(song => song.songId === team.song!.songId && song.difficulty === team.song!.difficulty))
+                                          host.updateSettings({ songs: [...host.settings.songs, team.song] });
+                                      }
                                       host.requestUpdate();
                                     }}
                                   >

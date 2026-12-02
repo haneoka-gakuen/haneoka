@@ -6,7 +6,8 @@
 import { html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import type { TeamBuilder } from "../team-builder";
-import type { RewardMetric, RewardRankingPlan } from "../../lib/team-builder/engine/api";
+import { farmingChallenge } from "./workspace-state";
+import type { EngineHit, RewardMetric, RewardRankingPlan } from "../../lib/team-builder/engine/api";
 import {
   changePrimaryReward,
   changeRewardMode,
@@ -19,6 +20,7 @@ import {
 } from "../../lib/team-builder/reward-plan";
 import { segmented } from "../ui/controls";
 import { sectionHeading } from "./catalog";
+import { accordion } from "../ui/accordion";
 import { rankTargetControl, scoreRankName } from "./score-goal";
 import { choiceField } from "./catalog";
 
@@ -51,14 +53,47 @@ export const rewardRankingLabel = (host: TeamBuilder, plan: RewardRankingPlan): 
     }), ...tieLabels(host, plan.tieBreak)]
     .join(" › ");
 
+export function directReward(event: NonNullable<EngineHit["event"]>, primary: RewardMetric, metric: RewardMetric) {
+  if (metric === "challenge-points") return event.challengePoints;
+  if (primary === metric) return event.directMean ?? event.mean;
+  if (primary !== "challenge-points") return event.otherMean ?? null;
+  return event.rewardPlan?.criterion === "mean" ? event.rewardValues?.[metric]?.value ?? null : null;
+}
+
+export function rewardPerPlayLabel(host: TeamBuilder, metric: RewardMetric, skip = false) {
+  if (skip) return host.t("farm.recordPlan.rewards", "Rewards per skip");
+  return metric === "points" ? host.t("pointsPerPlay", "Event points per play")
+    : metric === "items" ? host.t("rewardPlan.itemsPerPlay", "Badges per play") : host.t("cpPerPlay", "Challenge points per play");
+}
+
+const setRewardPlan = (host: TeamBuilder, rewardPlan: RewardPlan) =>
+  host.updateFarming({ rewardPlan, ptCycle: false, weighted: false, measure: rewardPlan.primary });
+
+export function renderPrimaryReward(host: TeamBuilder, plan: RewardPlan) {
+  const metrics = REWARD_METRICS.filter(metric => metric !== "challenge-points"
+    || (!farmingChallenge(host.searchSettings) && (host.classicLayout || plan.primary === metric)));
+  const label = host.t("farm.reward", "Prioritize");
+  return html`
+    <div class="stack stack--tight" id="tb-primary-reward">
+      <span class="tb-field__label">${label}</span>
+      ${segmented({
+        label, value: plan.primary, grow: true,
+        options: metrics.map(value => ({ value, label: rewardLabel(host, value), leading: rewardIcon(host, value) })),
+        onSelect: metric => {
+          if (host.classicLayout) setRewardPlan(host, changePrimaryReward(plan, metric));
+          else if (metric !== plan.primary || plan.bonus) setRewardPlan(host, { ...changePrimaryReward(plan, metric), bonus: undefined });
+        },
+      })}
+    </div>`;
+}
+
 export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
   const set = (rewardPlan: RewardPlan) =>
-    host.updateFarming({ rewardPlan, ptCycle: false, weighted: false, measure: rewardPlan.primary });
-  const canRank = host.searchSettings.route !== "skip";
+    setRewardPlan(host, rewardPlan);
+  const settings = host.searchSettings;
+  const canRank = settings.route !== "skip";
+  const challenge = farmingChallenge(settings);
   const bonus = canRank ? plan.bonus : undefined;
-  const primaryOptions = REWARD_METRICS.filter(
-    (metric) => host.searchSettings.route !== "challenge" || metric !== "challenge-points",
-  );
   const preview =
     [
       rewardLabel(host, plan.primary),
@@ -72,9 +107,7 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
       .map((metric) => ` › ${host.t("rewardPlan.tie", "Tie-break")} ${rewardLabel(host, metric)}`)
       .join("") + tieLabels(host, host.searchSettings.rewardPlan || host.searchSettings.weighted
         ? host.searchSettings.route === "skip" ? "power" : "score" : undefined).map(label => ` › ${label}`).join("");
-  return html`
-    <section class="surface stack" id="tb-reward-plan" data-tb-field tabindex="-1">
-      ${sectionHeading({ icon: "emoji_events", label: host.t("rewardPlan.title", "Reward plan") })}
+  const controls = html`<div class="stack">
       ${canRank ? segmented({
         label: host.t("rewardPlan.objective", "Optimization target"),
         value: bonus ? "bonus" : "reward",
@@ -93,7 +126,7 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
           onSelect: bonus => set({ ...plan, bonus }),
         })}
       ` : html`
-      ${choiceField({
+      ${canRank ? choiceField({
         type: "select",
         label: host.t("rewardPlan.criterion", "Reward target"),
         value: plan.criterion ?? "mean",
@@ -104,15 +137,15 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
           { value: "min", label: host.t("rewardPlan.min", "Minimum reward") },
         ],
         onSelect: (criterion) => set({ ...plan, criterion, restart: criterion === "restart" ? plan.restart ?? { chance: 25 } : undefined }),
-      })}
-      ${plan.criterion === "restart" ? html`
+      }) : nothing}
+      ${canRank && plan.criterion === "restart" ? html`
         ${choiceField({
           type: "select",
           label: host.t("analysis.restartTo", "Restart until"),
           value: String(plan.restart?.rank ?? 0),
           options: [
             { value: "0", label: host.t("analysis.restartAuto", "Auto") },
-            ...[7, 6, 5, 4].map((rank) => ({ value: String(rank), label: scoreRankName(rank) })),
+            ...[7, 6, 5, 4, 3].map((rank) => ({ value: String(rank), label: scoreRankName(rank) })),
           ],
           onSelect: (value) => set({ ...plan, restart: Number(value) ? { rank: Number(value), chance: plan.restart?.chance ?? 25 } : { chance: plan.restart?.chance ?? 25 } }),
         })}
@@ -126,16 +159,13 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
       ` : nothing}
       ${canRank ? rankTargetControl(host, plan.minimumRank ?? null, host.t("skillRoles.unlimited", "Any"),
         rank => set({ ...plan, minimumRank: rank ?? undefined }), host.t("analysis.minimumRank", "Every order reaches")) : nothing}
-      <span class="tb-field__label">${host.t("rewardPlan.primary", "Main reward")}</span>
-      ${segmented({
-        label: host.t("rewardPlan.primary", "Main reward"),
-        value: plan.primary,
-        options: primaryOptions.map((value) => ({ value, label: rewardLabel(host, value), leading: rewardIcon(host, value) })),
-        onSelect: (metric) => set(changePrimaryReward(plan, metric)),
-      })}
+      ${!host.classicLayout && !challenge && plan.primary !== "challenge-points" ? html`
+        <button type="button" class="button button--outlined" @click=${() => set(changePrimaryReward(plan, "challenge-points"))}>
+          ${host.t("farm.prioritizeCp", "Prioritize CP")}
+        </button>` : nothing}
       ${REWARD_METRICS.filter(
         (metric) =>
-          metric !== plan.primary && (host.searchSettings.route !== "challenge" || metric !== "challenge-points"),
+          metric !== plan.primary && (!challenge || metric !== "challenge-points"),
       ).map((metric) => {
         const option = plan.options[metric];
         return html`
@@ -212,12 +242,25 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
       })}
       <span class="tb-results__meta">${host.t("rewardPlan.order", "Ranking")}: ${preview}</span>
       `}
-    </section>
-  `;
+    </div>`;
+  const title = host.t("rewardPlan.title", "Reward plan");
+  return html`<section class="surface stack" id="tb-reward-plan" data-tb-field tabindex="-1">
+    ${host.classicLayout ? html`${sectionHeading({ icon: "emoji_events", label: title })}
+      ${renderPrimaryReward(host, plan)}${controls}` : accordion({
+        id: "tb-reward-options", label: title, expanded: host.expanded.has("farm-reward-options"),
+        onExpandedChange: expanded => {
+          if (expanded) host.expanded.add("farm-reward-options");
+          else host.expanded.delete("farm-reward-options");
+          host.requestUpdate();
+        },
+        content: controls,
+      })}
+  </section>`;
+
 }
 
 export const farmingRewardPlan = (host: TeamBuilder): RewardPlan =>
   effectiveRewardPlan(
     host.searchSettings.rewardPlan ?? legacyRewardPlan(host.searchSettings),
-    host.searchSettings.route === "challenge",
+    farmingChallenge(host.searchSettings),
   );

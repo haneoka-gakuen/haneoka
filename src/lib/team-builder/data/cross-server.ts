@@ -159,7 +159,7 @@ export function mergeTeamBuilderData(sources: readonly TeamBuilderData[], unavai
 }
 
 /** A missing optional source does not prevent using the current server. */
-export async function fetchCrossServerTeamBuilderData(server: string, signal?: AbortSignal): Promise<TeamBuilderData> {
+export async function fetchCrossServerTeamBuilderData(server: string, signal?: AbortSignal) {
   if (!visibleContentServers([server]).length) server = "intl";
   const servers = visibleContentServers([server, ...OFFICIAL_CATALOG_SERVERS.filter((peer) => peer !== server)]);
   const results = await Promise.allSettled(servers.map((peer) => fetchTeamBuilderData(peer, signal)));
@@ -167,5 +167,8 @@ export async function fetchCrossServerTeamBuilderData(server: string, signal?: A
   const primary = results[0]!;
   if (primary.status === "rejected") throw primary.reason;
   const loaded = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
-  return mergeTeamBuilderData(loaded, servers.filter((_, index) => results[index]!.status === "rejected"));
+  return {
+    data: mergeTeamBuilderData(loaded, servers.filter((_, index) => results[index]!.status === "rejected")),
+    sources: loaded,
+  };
 }

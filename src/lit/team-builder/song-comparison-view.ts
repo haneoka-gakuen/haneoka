@@ -9,6 +9,7 @@ import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
+import { icon } from "../ui/icon";
 import type { TeamBuilder } from "../team-builder";
 import { accordion } from "../ui/accordion";
 import { choiceField, sectionHeading } from "./catalog";
@@ -20,10 +21,10 @@ import { playerState } from "../../lib/team-builder/engine/api";
 
 import { separator } from "../../lib/natural-text";
 export const COMPARISON_TEXT = {
-  title: "GEKISO song comparison",
+  title: "Song results",
   tab: "GEKISO songs",
   chooseTeam: "Use a saved team",
-  useTeam: "Compare songs with this team",
+  useTeam: "Compare with this team",
   choose: "Playable charts",
   minLevel: "Minimum level",
   maxLevel: "Maximum level",
@@ -35,7 +36,7 @@ export const COMPARISON_TEXT = {
   just: "JUST (%)",
   great: "GREAT (%)",
   miss: "MISS interval (0 = none)",
-  rank: "Placement in every section",
+  rank: "Places by section",
   select: "Choose",
   start: "Compare songs",
   stop: "Stop",
@@ -54,7 +55,7 @@ export const COMPARISON_TEXT = {
   luck: "LUCK / Nominal expectation",
   placement: "Every section: #{rank}",
   coverage: "{done}/{total} charts complete",
-  empty: "Choose playable charts to compare",
+  empty: "No song results yet",
   pending: "Pending",
   running: "Calculating",
   complete: "Complete",
@@ -377,8 +378,9 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                 host.requestUpdate();
               }}
             >
-              ${t("coverage", { done: group.charts.filter((chart) => chart.status === "complete").length, total: group.charts.length })}
-              ${separator()}${t("details")}
+              ${group.charts.length > 1 ? t("coverage", {
+                done: group.charts.filter(chart => chart.status === "complete").length, total: group.charts.length,
+              }) + separator() : nothing}${t("details")}
             </button>
             <div id=${`sc-mobile-${group.id}`} class="stack" ?hidden=${!open}>
               ${group.charts.map((chart) => {
@@ -435,20 +437,22 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
   `;
   const done = rows.filter((row) => row.status === "complete").length;
   const origin = s.farmingEvent;
+  const charts = (compact = false) => html`
+    <button id="sc-songs" data-sc-field type="button"
+      class=${compact ? "tb-condition-summary__open" : "button button--tonal button--full"}
+      @click=${() => c.choose()}>
+      ${compact ? html`${icon("library_music", 20)}
+        <span class="tb-condition-summary__text">
+          <strong>${t("choose")}</strong>
+          <span>${host.t("chartCount", "{count} charts", { count: c.rows.length })}</span>
+        </span>${icon("chevron_right", 20)}` : html`${t("choose")}${separator()}${c.rows.length}`}
+    </button>`;
   return toolLayout(
     host,
     html`
       <section class="surface stack">
         ${sectionHeading({ icon: "tune", label: t("conditions") })}
-        <button
-          id="sc-songs"
-          data-sc-field
-          class="button button--tonal button--full"
-          type="button"
-          @click=${() => c.choose()}
-        >
-          ${t("choose")}${separator()}${c.rows.length}
-        </button>
+        ${host.classicLayout || !host.compactConditions ? charts() : nothing}
         ${songRulesControl(host, s.songRules, songRules => c.update({songRules}), true)}
         ${select(
           "sc-target",
@@ -573,7 +577,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
             rows.length
               ? html`
                   <div class="row row--wrap">
-                    <span role="status" class="tabular">${t("coverage", { done, total: rows.length })}</span>
+                    <span role="status" class="tabular">${c.stale ? host.t("stale", "Conditions changed") : t("coverage", { done, total: rows.length })}</span>
                   </div>
                   <md-linear-progress
                     .value=${rows.length ? done / rows.length : 0}
@@ -581,7 +585,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                   ></md-linear-progress>
                   ${select(
                     "sc-sort",
-          "buttons",
+                    host.compactConditions ? "select" : "buttons",
                     t("sort"),
                     s.sort,
                     [
@@ -603,7 +607,6 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                       <thead>
                         <tr>
                           <th>${t("song")}</th>
-                          <th>${t("difficulty")}</th>
                           ${headers}
                         </tr>
                       </thead>
@@ -631,14 +634,14 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                                     host.requestUpdate();
                                   }}
                                   >
-                                    ${t("coverage", { done: completed, total: group.charts.length })}
+                                    ${group.charts.length > 1
+                                      ? t("coverage", { done: completed, total: group.charts.length }) : t("details")}
                                   </button>
                                 </th>
-                                <td>${row ? catalog.difficultyLabel(group.id, row.song.difficulty) : "—"}</td>
                                 ${metricsCells(row)}
                               </tr>
                               <tr id=${`sc-chart-${group.id}`} ?hidden=${!open}>
-                                <td colspan="5">
+                                <td colspan="4">
                                   <table class="data-table">
                                     <thead>
                                       <tr>
@@ -674,7 +677,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                                               <dt>${t("score")}</dt>
                                               <dd>${chart.hit?.score ? format(chart.hit.score.mean) : "—"}</dd>
                                               <dt>${t("rank")}</dt>
-                                              <dd>${missions}${separator()}${result.rank ?? "—"}</dd>
+                                              <dd>${missions}${separator()}${result.ranks.map(rank => rank ?? "—").join(" / ")}</dd>
                                             </dl>
                                             ${
                                               chart.status === "failed" || chart.status === "cancelled"
@@ -715,14 +718,14 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
               : html`
                   <div class="state">
                     <p class="state__title">${t("empty")}</p>
-                    <button class="button button--tonal" @click=${() => c.choose()}>${t("choose")}</button>
                   </div>
                 `
           }
         </section>
       </div>
     `,
-    { mobileAction: !host.classicLayout && !host.running && rows.length && done === rows.length && !c.stale
+    { quickInputs: !host.classicLayout ? charts(true) : undefined,
+      mobileAction: !host.classicLayout && !host.running && rows.length && done === rows.length && !c.stale
       ? origin ? html`<button type="button" class="button button--full tb-run__button"
           @click=${() => openRewards(host, origin)}>${host.t("farm.teamRewards", "Check event rewards with this team")}</button>`
         : mobileSaveAction(host, 1)

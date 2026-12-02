@@ -94,7 +94,7 @@ const namespaceRootKeys: Readonly<Record<MainI18nNamespace, readonly string[]>> 
   songSlidePuzzle: ["tools.songPuzzle"],
   stampMaker: ["tools.stampMaker"],
   teamBuilder: [
-    "tools.teamBuilder",
+    "tools.teamBuilder", "community.stories.assetRegions.jp", "community.stories.assetRegions.intl",
     ...["mine", "liked", "official", "loading", "unavailable", "retry", "allSongs", "newReleases"]
       .map(key => `community.page.playlistPage.${key}`),
   ],

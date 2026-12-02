@@ -12,7 +12,8 @@ import { modal } from "../ui/modal";
 import { iconButton, inputChip } from "../ui/controls";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
-import { isCpChallenge, resultRequest, resultSettings, usesPtResults, manualResultSource, resultOrderIndex } from "./score-goal";
+import { isCpChallenge, resultRequest, resultSettings, usesPtResults, manualResultSource, resultOrderIndex, scoreRankName } from "./score-goal";
+import { challengeEventForGoal } from "./workspace-state";
 import { manualResultHit } from "./manual-results";
 import { resultMetric, sampledLuck, type ResultMetric } from "./result-metric";
 import { cardScopeLabel } from "./card-input-controls";
@@ -509,8 +510,13 @@ export class ResultComparison {
                           <span>
                             ${item.settings.route === "challenge" ? host.t("routeChallenge", "Challenge live") : item.settings.route === "skip" ? host.t("routeSkip", "Skip") : host.t("routeLive", "Normal live")}
                             /
-                            ${item.settings.route === "challenge" ? `${item.settings.challengePoints} CP` : `${item.settings.boosts} Boost`}
+                            ${item.input.goal.kind === "event" && item.input.goal.route === "skip"
+                              ? `${item.input.goal.consumption} ${challengeEventForGoal(item.input.goal) !== null ? "CP" : "Boost"}`
+                              : item.settings.route === "challenge" ? `${item.settings.challengePoints} CP` : `${item.settings.boosts} Boost`}
                           </span>
+                          ${item.input.goal.kind === "event" && item.input.goal.route === "skip" && item.input.goal.skipRank !== undefined ? html`
+                            <span>${host.t("farm.skipRecordRank", "Highest recorded score rank")} ${scoreRankName(item.input.goal.skipRank)}</span>
+                          ` : nothing}
                         `
                       : nothing
                   }
