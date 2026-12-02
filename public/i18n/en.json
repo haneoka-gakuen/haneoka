@@ -3602,7 +3602,7 @@
       "opponent": {
         "title": "Compare with opponent template",
         "actual": "My score",
-        "range": "Nominal range · {count} skill orders",
+        "range": "Nominal range ({count} skill orders)",
         "position": "My result",
         "ahead": "Above nominal range",
         "within": "Within nominal range",
@@ -3612,7 +3612,7 @@
         "minGap": "My score − template minimum",
         "skills": "Template skills",
         "run": "Calculate the timing maximum",
-        "best": "Modeled timing maximum · {count} orders",
+        "best": "Modeled timing maximum ({count} orders)",
         "bestGap": "My score − modeled timing maximum",
         "bestPlan": "View the highest-scoring order’s timing plan",
         "openPlan": "View selected order’s timing plan",
