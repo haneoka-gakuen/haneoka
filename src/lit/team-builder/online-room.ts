@@ -743,6 +743,7 @@ class OnlineRoom extends LitElement {
       : result.phase === "bounds" ? this.t("phaseBounds", "Checking possible room scores")
       : this.t("phaseSearch", "Comparing room combinations");
     const format = new Intl.NumberFormat(this.locale, { maximumFractionDigits: 2 }).format;
+    const rate = new Intl.NumberFormat(this.locale, { style: "percent", maximumFractionDigits: 2 }).format;
     const ownIndex = view.seats.findIndex((seat) => seat.id === view.seatId);
     const myTeam = result?.teams?.[ownIndex];
     const meanScore = result?.meanTotal ?? null;
@@ -783,7 +784,7 @@ class OnlineRoom extends LitElement {
             <div><dt>${this.t("mean", "Mean room score")}</dt><dd data-room-metric="mean">${format(meanScore)}</dd></div>
             <div><dt>${this.t("samples", "Samples")}</dt><dd>${format(result.sampleCount)}</dd></div>
             <div><dt>${this.t("ssHits", "SS hits")}</dt><dd data-room-metric="ss-hits">${result.ssHits === null ? "—" : format(result.ssHits)}</dd></div>
-            <div><dt>${this.t("rate", "Room SS rate")}</dt><dd>${result.ssRate === null ? "—" : `${format(result.ssRate * 100)}%`}</dd></div>
+            <div><dt>${this.t("rate", "Room SS rate")}</dt><dd>${result.ssRate === null ? "—" : rate(result.ssRate)}</dd></div>
             <div><dt>${this.t("threshold", "Room SS threshold")}</dt><dd data-room-metric="ss-threshold">${result.ssThreshold === null ? "—" : format(result.ssThreshold)}</dd></div>
           </dl>` : html`<p>${run.complete ? this.t("none", "No legal room formation was found.") : phase}</p>`}
         ${roomReward ? html`<div data-room-rewards>${rewardRow(roomReward)}</div>` : nothing}

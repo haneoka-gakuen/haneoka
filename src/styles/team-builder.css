@@ -452,7 +452,7 @@
     box-shadow: none;
   }
   .tb-tabs .tab {
-    padding-inline: 12px;
+    padding-inline: var(--md-sys-spacing-3);
   }
   .tb-subnav {
     max-inline-size: 100%;
@@ -467,12 +467,13 @@
     .tb-nav > .tb-sections {
       display: grid;
       grid-auto-flow: column;
-      grid-auto-columns: minmax(48px, 1fr);
+      grid-auto-columns: minmax(var(--md-comp-control-height-touch), 1fr);
       inline-size: 100%;
     }
     .tb-sections .tab {
       min-width: 0;
-      padding: 4px 2px;
+      min-block-size: var(--md-comp-control-height-touch);
+      padding: var(--md-sys-spacing-1);
       flex-direction: column;
       gap: 2px;
       white-space: normal;
@@ -961,9 +962,6 @@
   .team-builder .tb-tool--compact .tb-room-reward-row :is(dt, .tb-room-reward-detail) {
     grid-column: 1 / -1;
   }
-  .team-builder gekiso-online-room .tb-room-score strong {
-    font-variant-numeric: tabular-nums;
-  }
   .team-builder .tb-room-active .tb-tool--compact {
     grid-template-rows: auto auto;
     min-block-size: 0;
@@ -1140,8 +1138,6 @@
   .tb-roster-entry[open] {
     display: grid;
     gap: var(--md-sys-spacing-4);
-    width: min(400px, calc(100vw - 32px));
-    padding: var(--md-sys-spacing-5);
   }
   .tb-roster-entry .button {
     white-space: normal;
@@ -1429,7 +1425,6 @@
     margin: 0;
   }
   .tb--classic .tb-check-actions .button {
-    max-width: 140px;
     white-space: normal;
   }
 

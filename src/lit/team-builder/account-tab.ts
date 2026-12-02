@@ -14,14 +14,14 @@ function stepper(host: TeamBuilder, key: string, label: string, value: number | 
   const clamp = (next: number) => Math.max(min, Math.min(max, next));
   return ptField(host, key, html`
     <span class="tb-stepper" role="group" aria-label=${label}>
-      ${iconButton({ icon: "remove", label: `${label} −1`, size: 18, className: "icon-button--small", disabled: value !== null && value <= min, onClick: () => change(clamp((value ?? min) - 1)) })}
+      ${iconButton({ icon: "remove", label: `${label} −1`, size: 18, disabled: value !== null && value <= min, onClick: () => change(clamp((value ?? min) - 1)) })}
       <input class="tb-stepper__value" type="number" inputmode="numeric" min=${min} max=${max} aria-label=${label} placeholder="—"
         .value=${live(value === null ? "" : String(value))}
         @change=${(event: Event) => {
           const raw = (event.target as HTMLInputElement).value.trim();
           change(raw === "" ? null : clamp(Math.round(Number(raw)) || min));
         }} />
-      ${iconButton({ icon: "add", label: `${label} +1`, size: 18, className: "icon-button--small", disabled: value !== null && value >= max, onClick: () => change(clamp((value ?? min - 1) + 1)) })}
+      ${iconButton({ icon: "add", label: `${label} +1`, size: 18, disabled: value !== null && value >= max, onClick: () => change(clamp((value ?? min - 1) + 1)) })}
     </span>
   `);
 }
