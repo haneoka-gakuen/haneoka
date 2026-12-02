@@ -174,9 +174,12 @@ export function renderPickerPlaylists(host: TeamBuilder, selectedId: string | nu
       </md-outlined-select>
       ${selectedTitle ? html`<span class="selection-pane__playlist-value" aria-hidden="true">${selectedTitle}</span>` : nothing}
     </div>
-    ${failed.length || trackError ? html`<button type="button" class="button button--text" @click=${() => {
-      for (const group of failed) loadGroup(host, state, group);
-      if (trackError && selectedId) loadTracks(host, state, selectedId);
-    }}>${playlistText(host, "unavailable", "Playlists are unavailable")} · ${playlistText(host, "retry", "Retry")}</button>` : nothing}
+    ${failed.length || trackError ? html`<span class="selection-pane__source-status" role="status">
+      ${icon("cloud_off", 18)}<span>${playlistText(host, "unavailable", "Playlists are unavailable")}</span>
+      <button type="button" class="button button--text button--small" @click=${() => {
+        for (const group of failed) loadGroup(host, state, group);
+        if (trackError && selectedId) loadTracks(host, state, selectedId);
+      }}>${playlistText(host, "retry", "Retry")}</button>
+    </span>` : nothing}
   `;
 }
