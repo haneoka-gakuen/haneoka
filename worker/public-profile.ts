@@ -192,6 +192,20 @@ const decodePostCursor = (value: string | null): PostCursor | null => {
   }
 };
 
+const publicProfileSource = `FROM community_identity AS identity
+     JOIN community_profile AS profile ON profile.user_id = identity.user_id
+     JOIN "user" AS account ON account.id = identity.user_id
+     WHERE identity.uid = ?
+       AND profile.status <> 'deleted'
+       AND profile.display_name IS NOT NULL`;
+
+export const readPublicProfileMetadata = (env: Env, uid: number) =>
+  env.DB.prepare(
+    `SELECT identity.uid, identity.created_at AS joinedAt, profile.display_name AS displayName,
+            profile.handle, profile.bio, ${avatarUrlSelect("account")} AS avatarUrl
+     ${publicProfileSource} LIMIT 1`,
+  ).bind(uid).first<Pick<PublicProfileRow, "uid" | "joinedAt" | "displayName" | "handle" | "bio" | "avatarUrl">>();
+
 const readProfile = (env: Env, uid: number): Promise<PublicProfileRow | null> =>
   env.DB.prepare(
     `SELECT identity.uid, identity.user_id AS userId, identity.created_at AS joinedAt,
@@ -242,13 +256,7 @@ const readProfile = (env: Env, uid: number): Promise<PublicProfileRow | null> =>
                 AND game_account.visibility = 'public'
                 AND game_account.deleted_at IS NULL
             ) AS gameAccountCount
-     FROM community_identity AS identity
-     JOIN community_profile AS profile ON profile.user_id = identity.user_id
-     JOIN "user" AS account ON account.id = identity.user_id
-     WHERE identity.uid = ?
-       AND profile.status <> 'deleted'
-       AND profile.display_name IS NOT NULL
-     LIMIT 1`,
+     ${publicProfileSource} LIMIT 1`,
   )
     .bind(uid)
     .first<PublicProfileRow>();

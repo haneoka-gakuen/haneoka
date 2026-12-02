@@ -1,20 +1,27 @@
 // L3 — GEB
-// Input: A community post, chart, story or playlist document request, its shell HTML response and a guest reader of the public community API.
-// Output: The shell with item metadata, a canonical URL for public posts, structured author links, and public text in `<main>`.
+// Input: A community document request, its shell response, and the community APIs and public profile database.
+// Output: Public HTML metadata and text for community items or a 404 for confirmed missing items.
 // Pos: [Map](L2.md); makes client-rendered community documents describe themselves to search engines.
-// Effects/Dependencies: Reads the same public JSON a guest browser would; items a guest cannot read leave the shell unchanged.
+// Effects/Dependencies: Reads guest data; on a guest 404, checks viewer access before replacing the shell.
 import { publicStoryUpdates } from "./community-stories";
+import { publicChartUpdates } from "./community-charts";
+import { entityThreadSql } from "./community-entity-guard";
+import { forumReadSql } from "./community-forums";
+import { readPublicProfileMetadata } from "./public-profile";
+import { parseCommunityChartDocument } from "../src/lib/community-chart-route";
+import { parseCommunityStoryDocument } from "../src/lib/community-story-route";
+import { COMMUNITY_SITEMAP_KINDS, communitySitemapPath } from "../src/lib/site-community";
 import { siteOrigin } from "../src/lib/site-origin";
 
 const LOCALE = "(ja|en|zh-TW|zh-CN|ko)";
 const POST = new RegExp(`^/${LOCALE}/community/posts/([0-9a-f-]{36})/?$`, "u");
-const CHART = new RegExp(`^/${LOCALE}/community/charts/([0-9a-f-]{36})/?$`, "u");
-const STORY = new RegExp(`^/${LOCALE}/community/stories/([0-9a-f-]{36})/?$`, "u");
 const PLAYLIST = new RegExp(`^/${LOCALE}/community/playlists/([0-9a-f-]{36})/?$`, "u");
+const PROFILE = new RegExp(`^/${LOCALE}/community/users/([1-9]\\d{0,15})/?$`, "u");
+const ENTITY_PATH = new RegExp(`^/${LOCALE}/community/(?:users/[^/]+|posts/(?!new/?$)[^/]+|charts/[^/]+(?:/chart)?|stories/[^/]+(?:/revisions/[^/]+)?(?:/story)?)/?$`, "u");
 const COMMENTS = 50;
 
 type Json = Record<string, unknown>;
-type Reader = (path: string) => Promise<Json | null>;
+type Reader = (path: string, viewer?: boolean) => Promise<Response>;
 
 interface Described {
   name: string;
@@ -73,7 +80,7 @@ const structuredComments = (comments: Comment[], profiles: string) => comments.l
       commentCount: comments.length,
       comment: comments.map((comment) => ({
         "@type": "Comment",
-        text: comment.text.slice(0, 2000),
+        text: comment.text,
         ...structuredAuthor(comment.author, comment.authorUid, profiles),
         ...(date(comment.createdAt) ? { datePublished: date(comment.createdAt) } : {}),
         ...(comment.likes ? { upvoteCount: comment.likes } : {}),
@@ -157,7 +164,7 @@ function describePost(value: Json, locale: string, url: string, profiles: string
       "@id": `${url}#post`,
       url,
       headline: name.slice(0, 110),
-      text: body.slice(0, 5000),
+      text: body,
       inLanguage: locale,
       ...structuredAuthor(author, post.authorUid, profiles),
       ...(date(post.createdAt) ? { datePublished: date(post.createdAt) } : {}),
@@ -220,11 +227,45 @@ const COMMENTS_LABEL: Record<string, string> = { ja: "コメント", en: "Commen
 
 const LIST = new RegExp(`^/${LOCALE}/community/(feeds|latest|charts|stories)/?$`, "u");
 
+function describeProfile(profile: NonNullable<Awaited<ReturnType<typeof readPublicProfileMetadata>>>, url: string): Described {
+  const name = string(profile.displayName);
+  const bio = plain(string(profile.bio));
+  const image = string(profile.avatarUrl);
+  return {
+    name,
+    description: summary(bio || name),
+    text: bio ? [bio] : [],
+    meta: [],
+    ...(image ? { image } : {}),
+    structured: {
+      "@type": "ProfilePage",
+      "@id": `${url}#profile`,
+      url,
+      ...(date(profile.joinedAt) ? { dateCreated: date(profile.joinedAt) } : {}),
+      mainEntity: {
+        "@type": "Person",
+        "@id": `${url}#person`,
+        name,
+        identifier: String(profile.uid),
+        ...(profile.handle ? { alternateName: profile.handle } : {}),
+        ...(bio ? { description: bio } : {}),
+        ...(image ? { image: new URL(image, url).href } : {}),
+      },
+    },
+  };
+}
+
+const publicJson = async (response: Response) => {
+  if (response.ok) return response.json<Json>();
+  await response.body?.cancel();
+  return null;
+};
+
 /** A community list described by the items a guest sees first. */
 async function describeList(kind: string, locale: string, path: string, read: Reader): Promise<Described | null> {
   const charts = kind === "charts", stories = kind === "stories";
   const collection = charts ? "charts" : stories ? "stories" : "posts";
-  const value = await read(`/api/v1/community/${collection}${stories ? "" : "?limit=40"}`).catch(() => null);
+  const value = await read(`/api/v1/community/${collection}${stories ? "" : "?limit=40"}`).then(publicJson).catch(() => null);
   const rows = ((value?.[collection] as Json[] | undefined) ?? []).filter((row) => string(row.title)).slice(0, 40);
   if (!rows.length) return null;
   const mark = /^(?:zh|ja)/u.test(locale) ? "、" : ", ";
@@ -250,8 +291,15 @@ async function describeList(kind: string, locale: string, path: string, read: Re
 }
 
 /** Rewrites a community document shell so its head and main describe the item it shows. */
-export async function describeCommunityDocument(url: URL, response: Response, read: Reader): Promise<Response> {
+export async function describeCommunityDocument(
+  request: Request,
+  response: Response,
+  env: Env,
+  read: Reader,
+  missing: (locale: string) => Promise<Response>,
+): Promise<Response> {
   if (response.status !== 200 || !response.headers.get("Content-Type")?.includes("text/html")) return response;
+  const url = new URL(request.url);
   const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
   const list = LIST.exec(url.pathname);
   if (list) {
@@ -259,24 +307,51 @@ export async function describeCommunityDocument(url: URL, response: Response, re
     return described ? rewrite(url, response, described, false, list[1]!) : response;
   }
   const post = POST.exec(url.pathname);
-  const chart = post ? null : CHART.exec(url.pathname);
-  const story = post || chart ? null : STORY.exec(url.pathname);
-  const playlist = post || chart || story ? null : PLAYLIST.exec(url.pathname);
-  const match = post ?? chart ?? story ?? playlist;
-  if (!match) return response;
-  const [, locale, id] = match as unknown as [string, string, string];
-  const kind = post ? "posts" : chart ? "charts" : story ? "stories" : "playlists";
-  // A post carries its own first comments; the others keep theirs in an entity thread.
-  const [value, thread] = await Promise.all([
-    read(`/api/v1/community/${kind}/${id}`).catch(() => null),
-    post ? null : read(`/api/v1/community/entity-threads/community-${kind}/${id}`).catch(() => null),
-  ]);
-  const describe = { posts: describePost, charts: describeChart, stories: describeStory, playlists: describePlaylist }[kind];
+  const chart = parseCommunityChartDocument(url.pathname);
+  const story = parseCommunityStoryDocument(url.pathname);
+  const playlist = PLAYLIST.exec(url.pathname);
+  const profile = PROFILE.exec(url.pathname);
+  const locale = post?.[1] ?? chart?.locale ?? story?.locale ?? playlist?.[1] ?? profile?.[1];
+  const id = post?.[2] ?? chart?.id ?? story?.id ?? playlist?.[2] ?? profile?.[2];
+  if (!locale || !id) {
+    const invalid = ENTITY_PATH.exec(url.pathname);
+    return invalid ? missing(invalid[1]!) : response;
+  }
   const origin = siteOrigin(url);
-  const canonical = post ? `${origin}${path}` : undefined;
+  const canonical = `${origin}${path}`;
+  if (profile) {
+    if (!env.DB) return response;
+    const uid = Number(id);
+    const content = Number.isSafeInteger(uid) ? await readPublicProfileMetadata(env, uid) : null;
+    if (!content) return missing(locale);
+    return rewrite(url, response, describeProfile(content, canonical), true, locale, canonical);
+  }
+  const kind = post ? "posts" : chart ? "charts" : story ? "stories" : "playlists";
+  const detail = `/api/v1/community/${kind}/${id}`;
+  const draft = Boolean(chart || story) && url.searchParams.get("draft") === "1";
+  const revision = story?.revision ?? (chart ? url.searchParams.get("revision") : null);
+  const detailPath = revision ? `${detail}?revision=${encodeURIComponent(revision)}` : detail;
+  const guest = await read(detailPath);
+  if (guest.status === 404) {
+    await guest.body?.cancel();
+    if (request.headers.has("Cookie") || request.headers.has("Authorization")) {
+      const viewer = await read(`${detailPath}${draft ? `${revision ? "&" : "?"}draft=1` : ""}`, true);
+      await viewer.body?.cancel();
+      if (viewer.status !== 404) return response;
+    }
+    return missing(locale);
+  }
+  if (chart?.player || story?.reader || revision || draft) {
+    await guest.body?.cancel();
+    return response;
+  }
+  const value = await publicJson(guest);
+  if (!value) return response;
+  const describe = { posts: describePost, charts: describeChart, stories: describeStory, playlists: describePlaylist }[kind];
   const profiles = `${origin}/${locale}/community/users/`;
-  const item = value ? describe(value, locale, canonical ?? path, profiles) : null;
+  const item = describe(value, locale, canonical, profiles);
   if (!item) return response;
+  const thread = post ? null : await read(`/api/v1/community/entity-threads/community-${kind}/${id}`).then(publicJson).catch(() => null);
   item.comments = commentsOf(post ? value : thread);
   Object.assign(item.structured, structuredComments(item.comments, profiles));
   return rewrite(url, response, item, true, locale, canonical);
@@ -294,7 +369,7 @@ function rewrite(url: URL, response: Response, item: Described, own: boolean, lo
   const article = item.links?.length
     ? `<nav class="sr-only" data-document-fallback><ul>${item.links.map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.name)}</a>${link.by ? ` ${escapeHtml(link.by)}` : ""}</li>`).join("")}</ul></nav>`
     : `<article class="sr-only" data-document-fallback><h1>${escapeHtml(item.name)}</h1>${
-      item.meta.length ? `<p>${escapeHtml(item.meta.join(mark))}</p>` : ""}${item.text.slice(0, 80).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}${discussion}</article>`;
+      item.meta.length ? `<p>${escapeHtml(item.meta.join(mark))}</p>` : ""}${item.text.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}${discussion}</article>`;
   let rewriter = new HTMLRewriter()
     .on('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]', {
       element(element) {
@@ -320,7 +395,9 @@ function rewrite(url: URL, response: Response, item: Described, own: boolean, lo
       .on('meta[property="og:title"], meta[name="twitter:title"], meta[property="og:image:alt"]', {
         element(element) { element.setAttribute("content", item.name); },
       })
-      .on('meta[property="og:type"]', { element(element) { element.setAttribute("content", "article"); } })
+      .on('meta[property="og:type"]', { element(element) {
+        element.setAttribute("content", item.structured["@type"] === "ProfilePage" ? "profile" : "article");
+      } })
       .on('meta[property="og:image"], meta[name="twitter:image"]', {
         element(element) { if (item.image) element.setAttribute("content", new URL(item.image, url).href); },
       });
@@ -338,49 +415,50 @@ const SITEMAP_LOCALES = ["ja", "en", "zh-TW", "zh-CN", "ko"] as const;
 const SITEMAP_TAGS: Record<(typeof SITEMAP_LOCALES)[number], string> = { ja: "ja-JP", en: "en", "zh-TW": "zh-TW", "zh-CN": "zh-CN", ko: "ko" };
 const SITEMAP_LIMIT = 4_000;
 
-/**
- * `/sitemap-community.xml`: every post, chart and story a guest can read, in each
- * language with its alternates. The edge keeps it for an hour, so crawls cost
- * two indexed reads at most that often.
- */
-export async function serveCommunitySitemap(request: Request, env: Env, origin: string, forumReadable: string): Promise<Response | null> {
-  if (new URL(request.url).pathname !== "/sitemap-community.xml" || !["GET", "HEAD"].includes(request.method)) return null;
-  const key = new Request(`${origin}/sitemap-community.xml`, { method: "GET" });
-  const cached = await caches.default.match(key).catch(() => undefined);
-  if (cached) return cached;
-  const [posts, charts, stories] = await Promise.all([
-    env.DB.prepare(
+const SITEMAP_DECLARATION = `<?xml version="1.0" encoding="UTF-8"?>`;
+const SITEMAP_NS = `xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"`;
+
+async function publicPostUpdates(env: Env, limit: number) {
+  const rows = await env.DB.prepare(
       `SELECT post.id AS id, post.updated_at AS updated FROM community_post AS post
        WHERE post.status = 'published' AND post.deleted_at IS NULL AND post.moderation_status = 'allow'
          AND post.visibility = 'public' AND post.archived_at IS NULL
          AND EXISTS (SELECT 1 FROM community_profile AS profile WHERE profile.user_id = post.author_id
            AND profile.status <> 'deleted' AND profile.display_name IS NOT NULL)
-         AND ${forumReadable}
-       ORDER BY post.updated_at DESC LIMIT ?`,
-    ).bind(null, SITEMAP_LIMIT).all<{ id: string; updated: number }>(),
-    env.DB.prepare(
-      `SELECT id, updated_at AS updated FROM community_chart
-       WHERE deleted_at IS NULL AND published_revision IS NOT NULL AND visibility = 'public'
-       ORDER BY updated_at DESC LIMIT ?`,
-    ).bind(SITEMAP_LIMIT).all<{ id: string; updated: number }>(),
-    publicStoryUpdates(env, SITEMAP_LIMIT).catch(() => []),
-  ]);
-  const entries = [
-    ...posts.results.map((row) => ({ path: (locale: string) => `/${locale}/community/posts/${row.id}/`, updated: row.updated })),
-    ...charts.results.map((row) => ({ path: (locale: string) => `/${locale}/community/charts/${row.id}/`, updated: row.updated })),
-    ...stories.map((row) => ({ path: (locale: string) => `/${locale}/community/stories/${row.id}/`, updated: row.updated })),
-  ];
-  const body = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${entries
-    .flatMap((entry) => {
-      const links = SITEMAP_LOCALES.map((locale) => `<xhtml:link rel="alternate" hreflang="${SITEMAP_TAGS[locale]}" href="${origin}${entry.path(locale)}"/>`).join("")
-        + `<xhtml:link rel="alternate" hreflang="x-default" href="${origin}${entry.path("en")}"/>`;
+         AND NOT ${entityThreadSql("post.id")} AND ${forumReadSql("post", "NULL")}
+       ORDER BY post.updated_at DESC, post.id LIMIT ?`,
+  ).bind(limit).all<{ id: string; updated: number }>();
+  return rows.results;
+}
+
+export async function serveCommunitySitemap(request: Request, env: Env, origin: string): Promise<Response | null> {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const pathname = new URL(request.url).pathname;
+  const sitemapHeaders = { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" };
+  if (pathname === "/sitemap-community.xml") {
+    const links = COMMUNITY_SITEMAP_KINDS.map((kind) => `<sitemap><loc>${origin}${communitySitemapPath(kind)}</loc></sitemap>`).join("");
+    return new Response(request.method === "HEAD" ? null : `${SITEMAP_DECLARATION}<sitemapindex ${SITEMAP_NS}>${links}</sitemapindex>`, {
+      headers: sitemapHeaders,
+    });
+  }
+  const kind = COMMUNITY_SITEMAP_KINDS.find((entry) => communitySitemapPath(entry) === pathname);
+  if (!kind) return null;
+  if (request.method === "HEAD") return new Response(null, { headers: sitemapHeaders });
+  const key = new Request(`${origin}${pathname}`);
+  const cached = await caches.default.match(key).catch(() => undefined);
+  if (cached) return cached;
+  const load = { posts: publicPostUpdates, charts: publicChartUpdates, stories: publicStoryUpdates }[kind];
+  const entries = await load(env, SITEMAP_LIMIT);
+  const body = `${SITEMAP_DECLARATION}<urlset ${SITEMAP_NS} xmlns:xhtml="http://www.w3.org/1999/xhtml">${entries
+    .map((entry) => {
+      const url = (locale: string) => `${origin}/${locale}/community/${kind}/${entry.id}/`;
+      const links = SITEMAP_LOCALES.map((locale) => `<xhtml:link rel="alternate" hreflang="${SITEMAP_TAGS[locale]}" href="${url(locale)}"/>`).join("")
+        + `<xhtml:link rel="alternate" hreflang="x-default" href="${url("en")}"/>`;
       const modified = entry.updated > 0 ? `<lastmod>${new Date(entry.updated).toISOString()}</lastmod>` : "";
-      return SITEMAP_LOCALES.map((locale) => `<url><loc>${origin}${entry.path(locale)}</loc>${modified}${links}</url>`);
+      return SITEMAP_LOCALES.map((locale) => `<url><loc>${url(locale)}</loc>${modified}${links}</url>`).join("");
     })
     .join("")}</urlset>`;
-  const response = new Response(body, {
-    headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" },
-  });
+  const response = new Response(body, { headers: sitemapHeaders });
   await caches.default.put(key, response.clone()).catch(() => undefined);
   return response;
 }

@@ -17,12 +17,14 @@ import { searchableCatalogPages } from "../lib/searchable-catalog";
 import { searchableHelpUrls } from "../lib/searchable-help";
 import { searchableModelUrls } from "../lib/searchable-models";
 import { searchableStoryUrls } from "../lib/searchable-stories";
-import { legacyEntityRedirectTarget, resourceCollectionHref, resourcePath, chartPath, rankingPath, homePath } from "../lib/resource-route";
+import { legacyEntityRedirectTarget, resourceCollectionHref, resourcePath, chartPath, rankingPath, homePath, songVideoPath } from "../lib/resource-route";
 import { announcementPageData } from "./announcement-page-data";
 import { skillCatalogPayload, skillPageId } from "./skill-catalog";
 import { playlistPageData } from "./playlist-page-data";
 import { deserializeSongLibrary, officialPlaylists } from "../lib/playlists/library";
 import { playlistPath } from "../lib/playlists/static-routing";
+import { COMMUNITY_SITEMAP_KINDS, communitySitemapPath } from "../lib/site-community";
+import { songVideoPages } from "./music-video-pages";
 
 const ORIGIN = "https://haneoka.org";
 // Each entry carries every language alternate, so a document holds fewer entries.
@@ -38,6 +40,7 @@ function publicRoutes() {
   const standalone = fs.readdirSync("src/pages/[locale]", { recursive: true })
     .filter((file): file is string => typeof file === "string" && file.endsWith(".astro") && !file.includes("["))
     .map((file) => `/${file.replaceAll("\\", "/").replace(/\.astro$/u, "").replace(/(?:^|\/)index$/u, "")}`)
+    .map((route) => route === "/admin" ? "/admin/overview" : route)
     .filter((route) => route !== "/404" && !route.endsWith("/detail"));
   return [...new Set([...ROUTES.map((entry) => entry.route), ...standalone,
     ...NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.route))])]
@@ -60,9 +63,9 @@ async function buildDocuments(): Promise<SitemapDocument[]> {
   };
   const routes = publicRoutes();
   for (const server of staticResourceServers()) {
-    const [catalog, stories, models, help, skills] = await Promise.all([
+    const [catalog, stories, models, help, skills, videos] = await Promise.all([
       searchableCatalogPages(server), searchableStoryUrls(server), searchableModelUrls(server),
-      searchableHelpUrls(server), skillCatalogPayload(server),
+      searchableHelpUrls(server), skillCatalogPayload(server), songVideoPages(server),
     ]);
     for (const locale of LOCALES) {
       add(locale, announcementPath(server, locale));
@@ -77,6 +80,8 @@ async function buildDocuments(): Promise<SitemapDocument[]> {
         add(locale, chartPath({ server, locale, id: page.id }));
         add(locale, rankingPath({ server, locale, id: page.id }));
       }
+      for (const video of videos)
+        add(locale, songVideoPath({ server, locale, id: video.songId, videoId: video.videoId }));
       for (const route of stories) {
         const player = legacyEntityRedirectTarget(`/${locale}${route}`, `?server=${server}&playback=play`);
         if (player) add(locale, player);
@@ -140,8 +145,8 @@ export const sitemapIndexXml = (entries: SitemapDocument[]) => {
   const names = entries.flatMap(({ name }) => /^en-[1-9]\d*$/u.test(name)
     ? [name, ...interfaceLanguages.map(({ value }) => `${value}${name.slice(2)}`)]
     : [name]);
-  // Community posts and charts change by the minute; the Worker lists them from the database.
-  return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...names, "community"].map((name) => `<sitemap><loc>${ORIGIN}/sitemap-${name}.xml</loc></sitemap>`).join("")}</sitemapindex>`;
+  const paths = [...names.map((name) => `/sitemap-${name}.xml`), ...COMMUNITY_SITEMAP_KINDS.map(communitySitemapPath)];
+  return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((path) => `<sitemap><loc>${ORIGIN}${path}</loc></sitemap>`).join("")}</sitemapindex>`;
 };
 export const sitemapUrlXml = (entry: SitemapDocument) =>
   `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entry.entries.join("")}</urlset>`;

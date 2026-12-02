@@ -198,6 +198,7 @@
     "src/server/provider-source-cache.ts",
     "src/server/static-build.ts",
     "src/server/sitemap.ts",
+    "src/server/music-video-pages.ts",
     "src/server/web-build-identity.ts",
     "src/lit/shared/catalog.ts",
     "src/lit/shared/hydrate-workspace.ts",

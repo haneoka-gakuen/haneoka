@@ -111,7 +111,7 @@ export function publicStaticTarget(file: string): PublicStaticTarget | undefined
   if (PUBLIC_SERVERS.has(parts[0]!)) {
     if (parts.length === 2 && LOCALES.has(parts[1]!)) return { scope: "global", path: pathname };
     const route = parseResourceRoute(pathname);
-    if (!route || (route.view && !(route.kind === "songs" && route.view === "chart"))) return;
+    if (!route || (route.view && !(route.kind === "songs" && (route.view === "chart" || route.view === "mv")))) return;
     if (route.id && !(route.kind === "stories" && (STORY_MODES as readonly string[]).includes(route.id)))
       return { scope: "entity", path: pathname, route: route as ResourceRoute & { id: string } };
     return { scope: "collection", path: pathname, route };
