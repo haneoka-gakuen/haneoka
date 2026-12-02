@@ -1,3 +1,5 @@
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { LitElement, html, nothing } from "lit";
 import type { MessageParams } from "@haneoka/i18n";
 import { Editor, Node, mergeAttributes, type JSONContent } from "@tiptap/core";
@@ -66,7 +68,7 @@ export class CommunityEditor extends LitElement {
     return this;
   }
   override focus() {
-    if (this.raw) this.querySelector<HTMLTextAreaElement>(".community-source-editor")?.focus();
+    if (this.raw) this.querySelector<MdOutlinedTextField>(".community-source-editor")?.focus();
     else this.editor?.commands.focus();
   }
   private text(key: string, params?: MessageParams) {
@@ -188,10 +190,10 @@ export class CommunityEditor extends LitElement {
     if (command === "paragraph") chain.setParagraph().run();
     if (["h2", "h3", "h4"].includes(command))
       chain.toggleHeading({ level: Number(command.slice(1)) as 2 | 3 | 4 }).run();
-    if (command === "spoiler")
-      editor.isActive("communitySpoiler")
-        ? chain.lift("communitySpoiler").run()
-        : chain.wrapIn("communitySpoiler").run();
+    if (command === "spoiler") {
+      if (editor.isActive("communitySpoiler")) chain.lift("communitySpoiler").run();
+      else chain.wrapIn("communitySpoiler").run();
+    }
     if (command === "undo") chain.undo().run();
     if (command === "redo") chain.redo().run();
     if (command === "link") this.querySelector<HTMLDialogElement>(".community-link-dialog")?.showModal();
@@ -490,12 +492,13 @@ export class CommunityEditor extends LitElement {
         ${
           this.raw
             ? html`
-                <textarea
+                <md-outlined-text-field type="textarea"
                   class="community-source-editor"
                   aria-label="BBCode"
+                  rows=${this.compact ? 3 : 6}
                   .value=${this.value}
-                  @input=${(event: Event) => this.change((event.target as HTMLTextAreaElement).value)}
-                ></textarea>
+                  @input=${(event: Event) => this.change((event.target as MdOutlinedTextField).value)}
+                ></md-outlined-text-field>
               `
             : nothing
         }
@@ -527,13 +530,12 @@ export class CommunityEditor extends LitElement {
           >
             <label>
               ${this.text("link")}
-              <input
+              <md-outlined-text-field aria-label=${this.text("link")}
                 name="url"
                 type="url"
                 placeholder="https://"
                 required
-                .value=${String(this.editor?.getAttributes("link").href || "")}
-              />
+                .value=${String(this.editor?.getAttributes("link").href || "")}></md-outlined-text-field>
             </label>
             <div class="dialog-actions">
               <button class="button button--text" value="cancel" formnovalidate>${this.text("cancel")}</button>

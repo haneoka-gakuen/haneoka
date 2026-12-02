@@ -1,3 +1,4 @@
+import { pickerField } from "./ui/date-field";
 import { fetchCrossServerCatalog } from "../lib/cross-server/fetch";
 import type { CrossCatalogDTO } from "../lib/cross-server/catalog";
 import { catalogServerMark } from "./shared/server-availability";
@@ -1731,7 +1732,7 @@ export class StampMaker extends LitElement {
                       ? html`
                           <label class="stamp-maker__custom-color">
                             ${this.t("fill")}
-                            <input
+                            ${pickerField("", html`<input
                               type="color"
                               aria-label=${this.t("fill")}
                               .value=${this.settings.fill}
@@ -1741,7 +1742,7 @@ export class StampMaker extends LitElement {
                                   fill: (event.target as HTMLInputElement).value,
                                 });
                               }}
-                            />
+                            />`)}
                           </label>
                         `
                       : nothing
@@ -1789,12 +1790,12 @@ export class StampMaker extends LitElement {
                     <div class="stamp-maker__row stamp-maker__colors">
                       <label>
                         ${this.t("stroke")}
-                        <input
+                        ${pickerField("", html`<input
                           type="color"
                           aria-label=${this.t("stroke")}
                           .value=${this.settings.stroke}
                           @input=${(event: Event) => this.change({ stroke: (event.target as HTMLInputElement).value })}
-                        />
+                        />`)}
                       </label>
                     </div>
                     ${this.slider("strokeWidth", 0, 4, 0.1)}
@@ -1853,12 +1854,12 @@ export class StampMaker extends LitElement {
                                   ? html`
                                       <label class="stamp-maker__custom-color">
                                         ${this.t("backgroundColor")}
-                                        <input
+                                        ${pickerField("", html`<input
                                           type="color"
                                           aria-label=${this.t("backgroundColor")}
                                           .value=${this.settings.background!.color}
                                           @input=${(event: Event) => this.changeBackground({ color: (event.target as HTMLInputElement).value })}
-                                        />
+                                        />`)}
                                       </label>
                                     `
                                   : nothing

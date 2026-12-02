@@ -31,13 +31,14 @@
     display: grid;
     min-width: 0;
     max-inline-size: 100%;
-    gap: var(--md-sys-spacing-1);
+    gap: var(--md-sys-spacing-3);
   }
-  spending-budget :is(.field input, .field select, .button, [role="radio"]) {
+  spending-budget :is(md-outlined-select, md-outlined-text-field, md-outlined-field) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  spending-budget :is(.field input, .button, [role="radio"]) {
     min-height: var(--md-comp-control-height-touch);
-  }
-  spending-budget .field select {
-    text-overflow: ellipsis;
   }
   spending-budget .budget-plan,
   spending-budget .budget-entry-head,
@@ -104,7 +105,7 @@
     display: block;
     scroll-margin-block-start: var(--md-comp-top-app-bar-safe-height, var(--top-bar-height));
   }
-  spending-budget :is(#budget-editor, #budget-editor select, .md-accordion__trigger) {
+  spending-budget :is(#budget-editor, #budget-editor md-outlined-select, .md-accordion__trigger) {
     scroll-margin-block-start: var(--md-comp-top-app-bar-safe-height, var(--top-bar-height));
   }
   spending-budget .budget-claim-time {

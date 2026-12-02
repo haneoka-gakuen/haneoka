@@ -3,6 +3,8 @@
 // Output: 账号概览、卡池、收获、长龙、明细与趋势及其图片导出。
 // Pos: [Map](L2-2.md)；抽卡历史展示与资料边界。
 // Effects/Dependencies: light DOM 与 SSR 共用；消费共享分析／图表／卡牌，导入及云状态由工作区持有。
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/textfield/outlined-text-field.js";
 import { dateField } from "./ui/date-field";
 import { normalizeSearchText } from "../lib/search-text";
 import { scrollableTabBar } from "./ui/scrollable-tabs";
@@ -2133,13 +2135,13 @@ export class GachaHistory extends LitElement {
               this.emit("gacha-conversion-change", {
                 currencyCode: conversion.currencyCode,
                 freeUnitGemPrice:
-                  (form.elements.namedItem("freeUnitGemPrice") as HTMLInputElement).value === ""
+                  (form.elements.namedItem("freeUnitGemPrice") as MdOutlinedTextField).value === ""
                     ? null
-                    : (form.elements.namedItem("freeUnitGemPrice") as HTMLInputElement).valueAsNumber,
+                    : (form.elements.namedItem("freeUnitGemPrice") as MdOutlinedTextField).valueAsNumber,
                 paidUnitGemPrice:
-                  (form.elements.namedItem("paidUnitGemPrice") as HTMLInputElement).value === ""
+                  (form.elements.namedItem("paidUnitGemPrice") as MdOutlinedTextField).value === ""
                     ? null
-                    : (form.elements.namedItem("paidUnitGemPrice") as HTMLInputElement).valueAsNumber,
+                    : (form.elements.namedItem("paidUnitGemPrice") as MdOutlinedTextField).valueAsNumber,
               });
           }}
         >
@@ -2161,14 +2163,13 @@ export class GachaHistory extends LitElement {
             (key) => html`
               <label class="field">
                 <span>${this.t(key)}${separator()}${conversion.currencyCode}</span>
-                <input
+                <md-outlined-text-field aria-label=${this.t(key)}${separator()}${conversion.currencyCode}
                   name=${key}
                   type="number"
                   min="0"
                   step="any"
                   inputmode="decimal"
-                  .value=${conversion[key] == null ? "" : String(conversion[key])}
-                />
+                  .value=${conversion[key] == null ? "" : String(conversion[key])}></md-outlined-text-field>
               </label>
             `,
           )}

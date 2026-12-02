@@ -3,6 +3,7 @@
 // Output: The admin comment queue across forums and entity pages, with single and bulk approve / block / hide.
 // Pos: [Map](L2-2.md); mounted by admin-workspace for the "comments" section.
 // Effects/Dependencies: Admin HTTP mutations, app-bar search and actions owned by this element.
+import "@material/web/checkbox/checkbox.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { clientText } from "../i18n/client";
@@ -295,12 +296,10 @@ export class AdminComments extends LitElement {
     return html`
       <li class=${`admin-comment${this.selected.has(comment.id) ? " is-selected" : ""}`} data-comment=${comment.id}>
         <label class="admin-comment__select">
-          <input
-            type="checkbox"
+          <md-checkbox touch-target="wrapper"
             .checked=${this.selected.has(comment.id)}
             aria-label=${this.t("select", "Select")}
-            @change=${() => this.toggle(comment.id)}
-          />
+            @change=${() => this.toggle(comment.id)}></md-checkbox>
         </label>
         <div class="admin-comment__body">
           <div class="admin-comment__meta md-label-medium">
@@ -413,11 +412,9 @@ export class AdminComments extends LitElement {
               : this.comments.length
                 ? html`
                     <label class="admin-comments__all md-label-large">
-                      <input
-                        type="checkbox"
+                      <md-checkbox touch-target="wrapper"
                         .checked=${allSelected}
-                        @change=${() => (this.selected = allSelected ? new Set() : new Set(this.comments.map((comment) => comment.id)))}
-                      />
+                        @change=${() => (this.selected = allSelected ? new Set() : new Set(this.comments.map((comment) => comment.id)))}></md-checkbox>
                       ${this.t("selectAll", "Select all {count}", { count: this.comments.length })}
                     </label>
                     <ul class="admin-comments__list" role="list">

@@ -3,6 +3,12 @@
 // Output: Selected pack costs, purchase eligibility and the game dates their grants become available.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Persists choices per server and emits budget-grants when their dated receipts change.
+import { pickerField } from "./ui/date-field";
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
@@ -129,39 +135,28 @@ class BudgetFunding extends LitElement {
       this.amounts(paid, free),
     ].filter(Boolean).join(" · ");
   }
-  private field(label: string, control: unknown) {
-    return html`
-      <label class="field-stack">
-        <span class="md-label-large">${this.t(label)}</span>
-        <span class="field">${control}</span>
-      </label>
-    `;
-  }
   private qualificationField(
     value: FundingChoice["eligibility"],
     name: string,
     change: (value: FundingChoice["eligibility"]) => void,
   ) {
-    return this.field(
-      "eligibility",
-      html`
-        <select
+    return html`
+        <md-outlined-select label=${this.t("eligibility")} .value=${live(value)}
           name=${name}
-          @change=${(e: Event) => change((e.currentTarget as HTMLSelectElement).value as FundingChoice["eligibility"])}
+          @change=${(e: Event) => change((e.currentTarget as MdOutlinedSelect).value as FundingChoice["eligibility"])}
         >
           ${eligibility.map(
             (v) => html`
-              <option value=${v} .selected=${live(value === v)}>${this.t(v)}</option>
+              <md-select-option value=${v}><span slot="headline">${this.t(v)}</span></md-select-option>
             `,
           )}
-        </select>
-      `,
-    );
+        </md-outlined-select>
+      `;
   }
   private add(e: Event) {
     e.preventDefault();
     if (!this.offerId || !parseCalendarDate(this.date)) return;
-    const price = (e.currentTarget as HTMLFormElement).elements.namedItem("funding-price") as HTMLInputElement | null;
+    const price = (e.currentTarget as HTMLFormElement).elements.namedItem("funding-price") as MdOutlinedTextField | null;
     this.choices = [
       ...this.choices,
       { id: crypto.randomUUID(), offerId: this.offerId, date: this.date, eligibility: this.qualification,
@@ -230,45 +225,39 @@ class BudgetFunding extends LitElement {
           headingLevel: 3,
           onExpandedChange: (open) => { this.editorOpen = open; this.requestUpdate(); },
           content: html`<div class="stack">
-        ${this.field(
-          "region",
-          html`
-            <select
+        ${html`
+            <md-outlined-select label=${this.t("region")} .value=${this.currency}
               name="funding-currency"
               @change=${(e: Event) => {
-                this.currency = (e.currentTarget as HTMLSelectElement).value;
+                this.currency = (e.currentTarget as MdOutlinedSelect).value;
                 this.persist();
               }}
             >
               ${this.regions.map(
                 (v) => html`
-                  <option value=${v} .selected=${live(this.currency === v)}>${this.t(v)}</option>
+                  <md-select-option value=${v}><span slot="headline">${this.t(v)}</span></md-select-option>
                 `,
               )}
-            </select>
-          `,
-        )}
+            </md-outlined-select>
+          `}
         <form class="field-stack" @submit=${(e: Event) => this.add(e)}>
-          ${this.field(
-            "pack",
-            html`
-              <select
+          ${html`
+              <md-outlined-select label=${this.t("pack")} .value=${this.offerId}
                 name="funding-offer"
                 required
                 @change=${(e: Event) => {
-                  this.offerId = (e.currentTarget as HTMLSelectElement).value;
+                  this.offerId = (e.currentTarget as MdOutlinedSelect).value;
                   this.qualification = "unknown";
                   this.requestUpdate();
                 }}
               >
                 ${(this.offers ?? []).map(
                   (o) => html`
-                    <option value=${o.id} .selected=${live(o.id === this.offerId)}>${this.offerLabel(o)}</option>
+                    <md-select-option value=${o.id}><span slot="headline">${this.offerLabel(o)}</span></md-select-option>
                   `,
                 )}
-              </select>
-            `,
-          )}
+              </md-outlined-select>
+            `}
           ${
             selected
               ? this.facts(selected)
@@ -276,10 +265,8 @@ class BudgetFunding extends LitElement {
                   <span>${this.t("emptyCatalog")}</span>
                 `
           }
-          ${this.field(
-            "date",
-            html`
-              <input
+          ${html`
+              ${pickerField(this.t("date"), html`<input aria-label=${this.t("date")}
                 type="date"
                 min="1000-01-01"
                 max="9999-12-31"
@@ -289,13 +276,12 @@ class BudgetFunding extends LitElement {
                 @change=${(e: Event) => {
                   this.date = (e.currentTarget as HTMLInputElement).value;
                 }}
-              />
-            `,
-          )}
-          ${selected && this.currency === "JPY" ? this.field("purchasePrice", html`
-            <input type="number" name="funding-price" min="1" step="1"
-              placeholder=${selected.prices.JPY ?? ""} ?required=${selected.prices.JPY === undefined} />
-          `) : nothing}
+              />`)}
+            `}
+          ${selected && this.currency === "JPY" ? html`
+            <md-outlined-text-field label=${this.t("purchasePrice")} type="number" name="funding-price" min="1" step="1"
+              placeholder=${selected.prices.JPY ?? ""} ?required=${selected.prices.JPY === undefined}></md-outlined-text-field>
+          ` : nothing}
           ${this.qualificationField(this.qualification, "funding-eligibility", (v) => {
             this.qualification = v;
             this.requestUpdate();
@@ -337,17 +323,17 @@ class BudgetFunding extends LitElement {
                             `
                           : nothing
                       }
-                        ${r.offer && this.currency === "JPY" ? this.field("purchasePrice", html`
-                          <input type="number" name="funding-row-price" min="1" step="1"
+                        ${r.offer && this.currency === "JPY" ? html`
+                          <md-outlined-text-field label=${this.t("purchasePrice")} type="number" name="funding-row-price" min="1" step="1"
                             placeholder=${r.offer.prices.JPY ?? ""} .value=${live(String(r.choice.jpy ?? ""))}
                             @change=${(event: Event) => {
-                              const input = event.currentTarget as HTMLInputElement;
+                              const input = event.currentTarget as MdOutlinedTextField;
                               if (!input.reportValidity()) return;
                               this.choices = this.choices.map((c) => c.id === r.choice.id
                                 ? { ...c, jpy: input.value === "" ? undefined : input.valueAsNumber } : c);
                               this.persist();
-                            }} />
-                        `) : nothing}
+                            }}></md-outlined-text-field>
+                        ` : nothing}
                         ${this.qualificationField(r.choice.eligibility, "funding-row-eligibility", (elig) => {
                         this.choices = this.choices.map((c) =>
                           c.id === r.choice.id ? { ...c, eligibility: elig } : c,

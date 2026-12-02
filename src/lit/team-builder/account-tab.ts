@@ -1,4 +1,6 @@
 /** Account-wide power bonuses: character ranks, band items, TGW card rank. */
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { ptField } from "./pt-fields";
@@ -15,12 +17,12 @@ function stepper(host: TeamBuilder, key: string, label: string, value: number | 
   return ptField(host, key, html`
     <span class="tb-stepper" role="group" aria-label=${label}>
       ${iconButton({ icon: "remove", label: `${label} −1`, size: 18, disabled: value !== null && value <= min, onClick: () => change(clamp((value ?? min) - 1)) })}
-      <input class="tb-stepper__value" type="number" inputmode="numeric" min=${min} max=${max} aria-label=${label} placeholder="—"
+      <md-outlined-text-field class="tb-stepper__value" type="number" inputmode="numeric" min=${min} max=${max} aria-label=${label} placeholder="—"
         .value=${live(value === null ? "" : String(value))}
         @change=${(event: Event) => {
-          const raw = (event.target as HTMLInputElement).value.trim();
+          const raw = (event.target as MdOutlinedTextField).value.trim();
           change(raw === "" ? null : clamp(Math.round(Number(raw)) || min));
-        }} />
+        }}></md-outlined-text-field>
       ${iconButton({ icon: "add", label: `${label} +1`, size: 18, disabled: value !== null && value >= max, onClick: () => change(clamp((value ?? min - 1) + 1)) })}
     </span>
   `);
