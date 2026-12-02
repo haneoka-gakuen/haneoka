@@ -4871,6 +4871,8 @@
       "forgotPasswordBody": "Nhập địa chỉ email của bạn và chúng tôi sẽ gửi cho bạn một liên kết đặt lại.",
       "sendResetLink": "Gửi liên kết đặt lại",
       "resetEmailSent": "Nếu có tài khoản cho email đó thì liên kết đặt lại đã được gửi.",
+      "passwordSetupSent": "Kiểm tra email để đặt mật khẩu.",
+      "verifyEmailAddress": "Xác minh địa chỉ email",
       "backToSignIn": "Quay lại để đăng nhập",
       "verifyEmailTitle": "Kiểm tra email của bạn",
       "verifyEmailBody": "Mở email thiết lập tài khoản mới nhất và chọn mật khẩu của bạn để hoàn tất đăng ký.",

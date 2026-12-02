@@ -509,14 +509,7 @@ class SpendingBudget extends LitElement {
           : nothing
       }
           ${
-        h.kind === "birthday"
-          ? this.select(
-              "drawCap",
-              String(h.quantity),
-              [30, 40].map((n) => ({ value: String(n), label: `${n} ${this.t("draws")}` })),
-              (v) => this.updateDraft({ quantity: Number(v) }),
-            )
-          : !isEvent && !offer?.bandId
+        !isEvent && !offer?.bandId
             ? this.field(
                 bandsPlan(h.kind) ? "bands" : "drawCount",
                 html`
@@ -1060,6 +1053,7 @@ class SpendingBudget extends LitElement {
             .planNames=${new Map(plans.map((plan) => [plan.id,
               plan.offer && plan.offer.title !== plan.title ? `${plan.title} · ${plan.offer.title}` : plan.title]))}
             .grants=${this.fundingGrants}
+            .incomeCatalog=${this.catalog?.income}
           ></budget-balance>
           <budget-funding id="budget-top-ups"
             .confirmRemoval=${this.confirmRemoval}

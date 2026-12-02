@@ -137,6 +137,7 @@
     "src/lib/spending-budget.ts",
     "src/lib/budget-balance.ts",
     "src/lib/budget-income.ts",
+    "src/lib/budget-income-catalog.ts",
     "src/lib/budget-funding.ts",
     "src/lit/budget-balance.ts",
     "src/lit/budget-income.ts",

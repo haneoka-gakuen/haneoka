@@ -382,6 +382,9 @@
     display: block;
     width: 100%;
   }
+  .provider-row__actions {
+    justify-content: end;
+  }
   .provider-row--link {
     width: 100%;
     cursor: pointer;
@@ -595,6 +598,7 @@
       grid-template-columns: 40px minmax(0, 1fr);
     }
     .provider-row > .button,
+    .provider-row__actions,
     .session-item > .button {
       grid-column: 2;
       justify-self: start;

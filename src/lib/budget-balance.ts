@@ -127,7 +127,7 @@ export interface RecruitmentIncome {
   openingAt?: number;
 }
 
-const emptyIncome = () => ({ historical: 0, fixed: 0, announced: 0, estimate: 0 });
+const emptyIncome = () => ({ fixed: 0, announced: 0, estimate: 0 });
 
 export function recruitmentBalance(
   server: string,
@@ -159,7 +159,7 @@ export function recruitmentBalance(
       (snapshot !== undefined && (at === undefined ? date === openingDay : at <= snapshot))) continue;
     day[category] += amount;
     if (at !== undefined) exact.set(date, (exact.get(date) ?? 0) + amount);
-    if (category !== "estimate" && date >= from && (at === undefined || at >= target.window.opens)) {
+    if (date >= from && (at === undefined || at >= target.window.opens)) {
       windowIncome += amount;
     }
   }
@@ -209,7 +209,5 @@ export function recruitmentBalance(
       ? margin(beforeDayReceipts(firstIndex, atSaleStart)) < 0
       : first === through && beforeReceipts !== undefined && beforeReceipts < 0,
     windowIncome,
-    manualIncome: [...relevant.values()].some((day) => day.estimate > 0),
-    unresolved: days.some((day) => day.unresolved > 0),
   };
 }

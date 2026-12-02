@@ -192,6 +192,15 @@ export async function handleSonolusAccountLink(request: Request, env: Env): Prom
       });
     }
     if (request.method === "DELETE") {
+      const version = request.headers.get("X-Haneoka-Sonolus-Challenge");
+      if (version !== null) {
+        if (!noncePattern.test(version))
+          return privateTeamError(request, 409, "link_not_ready", "Check the Sonolus link again");
+        await db.prepare(
+          "DELETE FROM sonolus_link_challenge WHERE user_id=? AND browser_session_id=? AND endpoint=? AND digest=?",
+        ).bind(userId, browserId, origin + callbackPath, version).run();
+        return privateTeamJson(request, { pendingName: null });
+      }
       await db.batch([
         db.prepare("DELETE FROM sonolus_link_challenge WHERE user_id=?").bind(userId),
         db.prepare("DELETE FROM sonolus_account_link WHERE user_id=?").bind(userId),
@@ -202,6 +211,7 @@ export async function handleSonolusAccountLink(request: Request, env: Env): Prom
       return privateTeamError(request, 403, "community_write_restricted", "This account cannot link Sonolus");
     if (request.method === "POST") {
       const challenge = nonce();
+      const expiresAt = now + 5 * 60 * 1000;
       const endpoint = origin + callbackPath;
       const [, result] = await db.batch([
         db.prepare("DELETE FROM sonolus_link_challenge WHERE expires_at<=?").bind(now),
@@ -211,11 +221,11 @@ export async function handleSonolusAccountLink(request: Request, env: Env): Prom
              AND NOT EXISTS(SELECT 1 FROM sonolus_account_link WHERE user_id=?)
            ON CONFLICT(user_id) DO UPDATE SET browser_session_id=excluded.browser_session_id,digest=excluded.digest,
              endpoint=excluded.endpoint,expires_at=excluded.expires_at,sonolus_id=NULL,display_name=NULL`,
-        ).bind(userId, browserId, await digest(challenge), endpoint, now + 5 * 60 * 1000, ...browserProof, userId),
+        ).bind(userId, browserId, await digest(challenge), endpoint, expiresAt, ...browserProof, userId),
       ]);
       if (!result?.meta.changes)
         return privateTeamError(request, 409, "already_linked", "Unlink your Sonolus account first");
-      return privateTeamJson(request, { url: `sonolus://external-login/${url.host}${callbackPath}?challenge=${challenge}` });
+      return privateTeamJson(request, { url: `sonolus://external-login/${url.host}${callbackPath}?challenge=${challenge}`, expiresAt });
     }
     if (request.method === "PUT") {
       const version = request.headers.get("X-Haneoka-Sonolus-Challenge");

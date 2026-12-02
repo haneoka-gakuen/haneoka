@@ -35,6 +35,7 @@ import "./web-game-save-reader";
 import { separator } from "../lib/natural-text";
 const ACCOUNT_LABEL_KEYS: Readonly<Record<string, string>> = {
   close: "common.actions.close",
+  cancel: "common.actions.cancel",
   save: "account.page.save",
   privacy: "home.dashboard.privacy",
   terms: "home.dashboard.terms",
@@ -99,6 +100,7 @@ export class AccountWorkspace extends LitElement {
     apiTokenEvents: { state: true },
     sonolusLink: { state: true },
     sonolusLinkUrl: { state: true },
+    sonolusRemoveOpen: { state: true },
     avatarFile: { state: true },
     avatarPreview: { state: true },
     appealOpen: { state: true },
@@ -128,6 +130,10 @@ export class AccountWorkspace extends LitElement {
   declare apiTokenEvents: Value[];
   declare sonolusLink: Value;
   declare sonolusLinkUrl: string;
+  declare private sonolusRemoveOpen: boolean;
+  private sonolusExpiresAt = 0;
+  private sonolusReturnArmed = false;
+  private sonolusStatusRead: Promise<void> | undefined;
   declare busy: boolean;
   declare message: string;
   declare error: string;
@@ -163,6 +169,7 @@ export class AccountWorkspace extends LitElement {
     this.apiTokens = [];
     this.sonolusLink = {};
     this.sonolusLinkUrl = "";
+    this.sonolusRemoveOpen = false;
     this.apiTokenValue = "";
     this.apiTokenRevoking = null;
     this.apiTokenEvents = [];
@@ -184,12 +191,15 @@ export class AccountWorkspace extends LitElement {
     super.connectedCallback();
     if (this.lifetime.signal.aborted) this.lifetime = new AbortController();
     addEventListener("haneoka:locale-ready", this.onLocale);
+    addEventListener("focus", this.checkSonolusReturn);
+    document.addEventListener("visibilitychange", this.checkSonolusReturn);
     void Promise.all([
       import("@material/web/progress/circular-progress.js"),
       import("@material/web/textfield/outlined-text-field.js"),
     ]);
     const query = new URLSearchParams(location.search);
     if (/\/account\/games\/?$/u.test(location.pathname) || query.get("section") === "games") this.section = "games";
+    if (query.get("section") === "security") this.section = "security";
     if (query.get("verified") === "1") this.message = this.label("verified", "Verified");
     if (query.get("deleted") === "1") this.message = this.label("accountDeleted", "Account deleted.");
     if (query.get("linked") === "1") this.message = this.label("accountLinked", "Account linked.");
@@ -249,6 +259,9 @@ export class AccountWorkspace extends LitElement {
     this.profileRequests.cancel();
     this.securityRequests.cancel();
     removeEventListener("haneoka:locale-ready", this.onLocale);
+    removeEventListener("focus", this.checkSonolusReturn);
+    document.removeEventListener("visibilitychange", this.checkSonolusReturn);
+    this.clearSonolusFlow();
     this.cancelAvatar();
     this.removeTurnstile();
     super.disconnectedCallback();
@@ -287,7 +300,7 @@ export class AccountWorkspace extends LitElement {
   }
   private clearSession() {
     this.sonolusLink = {};
-    this.sonolusLinkUrl = "";
+    this.clearSonolusFlow();
     this.loadRequests.cancel();
     this.profileRequests.cancel();
     this.securityRequests.cancel();
@@ -390,7 +403,11 @@ export class AccountWorkspace extends LitElement {
       }
       const session = await sessionRead;
       if (!current()) return;
-      if ((session.user as Value | undefined)?.id !== this.user()?.id) this.cancelAvatar();
+      if ((session.user as Value | undefined)?.id !== this.user()?.id) {
+        this.cancelAvatar();
+        this.sonolusLink = {};
+        this.clearSonolusFlow();
+      }
       this.session = session.user ? session : null;
       rememberSignedIn(Boolean(this.session));
       this.profile = null;
@@ -527,14 +544,30 @@ export class AccountWorkspace extends LitElement {
   private async requestPasswordReset(event: SubmitEvent) {
     event.preventDefault();
     const email = String(new FormData(event.currentTarget as HTMLFormElement).get("email") || "").trim();
-    await this.action(
-      () =>
-        this.request("/api/auth/request-password-reset", {
-          method: "POST",
-          body: JSON.stringify({ email, redirectTo: "/account/reset-password" }),
-        }),
-      this.label("resetEmailSent", "Reset email sent."),
+    await this.sendPasswordReset(email, this.label("resetEmailSent", "Reset email sent."));
+  }
+
+  private sendPasswordReset(email: string, status: string) {
+    return this.action(
+      () => this.request("/api/auth/request-password-reset", {
+        method: "POST",
+        body: JSON.stringify({ email, redirectTo: "/account/reset-password" }),
+      }),
+      status,
     );
+  }
+
+  private async setPassword() {
+    const email = this.user()?.email;
+    if (typeof email !== "string") return;
+    if (this.user()?.emailVerified) {
+      await this.sendPasswordReset(email, this.label("passwordSetupSent", "Check your email."));
+    } else {
+      await this.action(() => this.request("/api/auth/send-verification-email", {
+        method: "POST",
+        body: JSON.stringify({ email, callbackURL: "/account?verified=1&section=security" }),
+      }), this.label("verifyEmailTitle", "Check your email"));
+    }
   }
 
   private async resendVerification() {
@@ -1802,48 +1835,131 @@ export class AccountWorkspace extends LitElement {
     `;
   }
 
-  private async updateSonolusLink(method: "POST" | "GET" | "PUT" | "DELETE") {
-    const endpoint = "/api/v1/account/sonolus-link";
+  private clearSonolusFlow() {
+    this.sonolusLinkUrl = "";
+    this.sonolusExpiresAt = 0;
+    this.sonolusReturnArmed = false;
+    this.sonolusRemoveOpen = false;
+  }
+
+  private readonly checkSonolusReturn = () => {
+    if (!this.sonolusReturnArmed || this.section !== "security" || document.visibilityState !== "visible") return;
+    if (Date.now() >= this.sonolusExpiresAt) {
+      this.clearSonolusFlow();
+      return;
+    }
+    void this.refreshSonolusLink();
+  };
+
+  private async refreshSonolusLink() {
+    if (this.sonolusStatusRead) return this.sonolusStatusRead;
+    const owner = this.user()?.id;
+    const previous = this.sonolusLink;
+    const url = this.sonolusLinkUrl;
+    const task = this.request("/api/v1/account/sonolus-link", { headers: this.ownerHeaders() })
+      .then((result) => {
+        if (this.isConnected && owner === this.user()?.id && previous === this.sonolusLink && url === this.sonolusLinkUrl) {
+          this.sonolusLink = result;
+          if (result.pendingName || result.linkedName) this.clearSonolusFlow();
+        }
+      })
+      .catch(() => {});
+    this.sonolusStatusRead = task;
+    try {
+      await task;
+    } finally {
+      if (this.sonolusStatusRead === task) this.sonolusStatusRead = undefined;
+    }
+  }
+
+  private async cancelSonolusLink() {
+    const version = this.sonolusLink.pendingVersion;
+    if (typeof version !== "string") return;
+    const result = await this.action(() => this.request("/api/v1/account/sonolus-link", {
+      method: "DELETE",
+      headers: { ...this.ownerHeaders(), "X-Haneoka-Sonolus-Challenge": version },
+    }));
+    if (result && this.sonolusLink.pendingVersion === version) {
+      this.sonolusLink = result;
+      this.clearSonolusFlow();
+    }
+  }
+
+  private async updateSonolusLink(method: "POST" | "PUT" | "DELETE") {
     const headers = new Headers(this.ownerHeaders());
+    const owner = this.user()?.id;
     if (method === "PUT") {
       const version = this.sonolusLink.pendingVersion;
       if (typeof version !== "string") return;
       headers.set("X-Haneoka-Sonolus-Challenge", version);
     }
-    const result = await this.action(() => this.request(endpoint, { method, headers }));
-    if (!result) return;
+    const success = method === "PUT" ? this.label("accountLinked", "Account linked.")
+      : method === "DELETE" ? this.label("accountUnlinked", "Account unlinked.") : undefined;
+    const result = await this.action(() => this.request("/api/v1/account/sonolus-link", { method, headers }), success);
+    if (!result || owner !== this.user()?.id) return;
     if (method === "POST") {
-      this.sonolusLinkUrl = typeof result.url === "string" && result.url.startsWith("sonolus://external-login/") ? result.url : "";
-    } else if (method === "GET") {
-      this.sonolusLink = result;
+      if (typeof result.url === "string" && result.url.startsWith("sonolus://external-login/")) {
+        this.sonolusLinkUrl = result.url;
+        this.sonolusExpiresAt = typeof result.expiresAt === "number" ? result.expiresAt : Infinity;
+      }
     } else {
-      this.sonolusLinkUrl = "";
-      await this.loadSecurity();
+      this.sonolusLink = method === "PUT" ? { linkedName: this.sonolusLink.pendingName } : result;
+      this.clearSonolusFlow();
     }
   }
 
   private renderSonolusLink() {
-    const linked = this.sonolusLink.linkedName;
-    const pending = this.sonolusLink.pendingName;
+    const linked = typeof this.sonolusLink.linkedName === "string" ? this.sonolusLink.linkedName : "";
+    const pending = typeof this.sonolusLink.pendingName === "string" ? this.sonolusLink.pendingName : "";
+    const open = (event: MouseEvent) => {
+      if (Date.now() >= this.sonolusExpiresAt) {
+        event.preventDefault();
+        this.clearSonolusFlow();
+        return;
+      }
+      this.sonolusReturnArmed = true;
+    };
     return html`
-      <article class="surface account-block">
-        ${this.heading(icon("link", 18), "Sonolus")}
-        ${typeof linked === "string"
-          ? html`<div class="account-setting-row">
-              <strong>${linked}</strong>
-              <button class="button button--text" ?disabled=${this.busy} @click=${() => this.updateSonolusLink("DELETE")}>${this.label("unlink", "Unlink")}</button>
-            </div>`
-          : html`<div class="cluster">
-              ${typeof pending === "string"
-                ? html`<strong>${pending}</strong>
-                    <button class="button" ?disabled=${this.busy} @click=${() => this.updateSonolusLink("PUT")}>${this.label("confirmSonolusLink", "Confirm link")}</button>`
-                : this.sonolusLinkUrl
-                  ? html`<a class="button" href=${this.sonolusLinkUrl}>${this.label("openSonolusLink", "Open Sonolus")}</a>
-                      <button class="button button--text" ?disabled=${this.busy} @click=${() => this.updateSonolusLink("GET")}>${this.label("checkSonolusLink", "Check link")}</button>
-                      <button class="button button--text" ?disabled=${this.busy} @click=${() => this.updateSonolusLink("POST")}>${this.label("linkSonolus", "Link Sonolus")}</button>`
-                  : html`<button class="button" ?disabled=${this.busy} @click=${() => this.updateSonolusLink("POST")}>${this.label("linkSonolus", "Link Sonolus")}</button>`}
-            </div>`}
-      </article>
+      <div class="provider-row">
+        <img class="provider-mark" src="/images/sonolus-icon.png" width="40" height="40" alt="" loading="lazy" decoding="async" />
+        <span>
+          <strong>Sonolus</strong>
+          ${linked || pending ? html`<small role="status">${linked || pending}</small>` : nothing}
+        </span>
+        ${linked ? html`
+          <button type="button" class="button button--text" ?disabled=${this.busy}
+            @click=${() => { this.sonolusRemoveOpen = true; }}>${this.label("unlink", "Unlink")}</button>`
+        : pending ? html`
+          <div class="provider-row__actions cluster">
+            <button type="button" class="button button--tonal" ?disabled=${this.busy}
+              @click=${() => this.updateSonolusLink("PUT")}>${this.label("confirmSonolusLink", "Confirm link")}</button>
+            <button type="button" class="button button--text" ?disabled=${this.busy}
+              @click=${this.cancelSonolusLink}>${this.label("cancel", "Cancel")}</button>
+          </div>`
+        : this.sonolusLinkUrl ? html`
+          <div class="provider-row__actions cluster">
+            <a class="button button--tonal" href=${this.sonolusLinkUrl} @click=${open}>${this.label("openSonolusLink", "Open Sonolus")}</a>
+            <button type="button" class="button button--text" ?disabled=${this.busy}
+              @click=${() => this.refreshSonolusLink()}>${this.label("checkSonolusLink", "Check link")}</button>
+          </div>`
+        : html`
+          <button type="button" class="button button--text" ?disabled=${this.busy}
+            @click=${() => this.updateSonolusLink("POST")}>${this.label("link", "Link")}</button>`}
+      </div>
+      ${this.sonolusRemoveOpen ? html`
+        <dialog class="dialog" aria-labelledby="account-sonolus-unlink"
+          ${modal(() => (this.sonolusRemoveOpen = false))}>
+          <div class="dialog__body">
+            <h3 id="account-sonolus-unlink">${this.label("unlink", "Unlink")} · Sonolus</h3>
+            <p>${linked}</p>
+          </div>
+          <div class="dialog__actions">
+            <button type="button" class="button button--text" autofocus
+              @click=${() => { this.sonolusRemoveOpen = false; }}>${this.label("close", "Close")}</button>
+            <button type="button" class="button button--danger" ?disabled=${this.busy}
+              @click=${() => this.updateSonolusLink("DELETE")}>${this.label("unlink", "Unlink")}</button>
+          </div>
+        </dialog>` : nothing}
     `;
   }
 
@@ -1853,7 +1969,6 @@ export class AccountWorkspace extends LitElement {
     const linked = new Set(this.accounts.map((account) => String(account.providerId)));
     return html`
       <section class="account-section">
-        ${user.emailVerified ? this.renderSonolusLink() : nothing}
         <article class="surface account-block">
           ${this.heading(icon("alternate_email", 18), this.label("emailSettings", "Email address"))}
           <div class="account-setting-row">
@@ -1916,10 +2031,21 @@ export class AccountWorkspace extends LitElement {
                   </form>
                 </article>
               `
+            : this.config.emailDeliveryEnabled ? html`
+                <article class="surface account-block">
+                  ${this.heading(icon("password", 18), this.label("emailPassword", "Email & password"))}
+                  <div class="account-row-actions">
+                    <button type="button" class="button button--tonal" ?disabled=${this.busy}
+                      @click=${this.setPassword}>${user.emailVerified
+                        ? this.label("resetPasswordTitle", "Set a new password")
+                        : this.label("verifyEmailAddress", "Verify email address")}</button>
+                  </div>
+                </article>`
             : nothing
         }
         <article class="surface account-block">
-          ${this.heading(icon("link", 18), this.label("connectedAccounts", "Connected accounts"), this.accounts.length)}
+          ${this.heading(icon("link", 18), this.label("connectedAccounts", "Connected accounts"),
+            this.accounts.length + Number(!!this.sonolusLink.linkedName))}
           <div class="provider-list">
             ${this.accounts.map(
               (account) => html`
@@ -1965,6 +2091,7 @@ export class AccountWorkspace extends LitElement {
                   </button>
                 `,
               )}
+            ${user.emailVerified ? this.renderSonolusLink() : nothing}
           </div>
         </article>
         ${this.renderApiTokens()}

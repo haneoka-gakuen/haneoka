@@ -4871,6 +4871,8 @@
       "forgotPasswordBody": "Geben Sie Ihre E-Mail-Adresse ein und wir senden Ihnen einen Link zum Zurücksetzen.",
       "sendResetLink": "Link zum Zurücksetzen senden",
       "resetEmailSent": "Wenn für diese E-Mail ein Konto vorhanden ist, wurde ein Link zum Zurücksetzen gesendet.",
+      "passwordSetupSent": "Die E-Mail zum Festlegen des Passworts ist im Posteingang.",
+      "verifyEmailAddress": "E-Mail-Adresse bestätigen",
       "backToSignIn": "Zurück zur Anmeldung",
       "verifyEmailTitle": "Überprüfen Sie Ihre E-Mails",
       "verifyEmailBody": "Öffnen Sie die neueste E-Mail zur Kontoeinrichtung und wählen Sie Ihr Passwort, um die Registrierung abzuschließen.",

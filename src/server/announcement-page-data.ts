@@ -46,7 +46,10 @@ async function loadData(server: ReleaseServer, locale: Locale): Promise<Announce
   const release = await staticCatalogRelease(server),
     requestedLocale = normalizeAuthorLocale(locale)!;
   const relative = "assets/operation/announcements.json";
-  const declared = await fetchStaticReleaseEntry(relative, server, release);
+  const declared = await fetchStaticReleaseEntry(relative, server, release).catch((error: unknown) => {
+    if (error && typeof error === "object" && "status" in error && error.status === 403) return undefined;
+    throw error;
+  });
   let released: AnnouncementPageData | undefined;
   const snapshot = declared
     ? await fetchStaticReleaseJson(relative, server, release) as Record<string, unknown> | null

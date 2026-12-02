@@ -1,21 +1,25 @@
 // L3 — GEB
-// Input: The selected budget server, game month and applied income conditions.
-// Output: A comparison of fixed, announced and estimated receipts with a dated breakdown.
+// Input: The server’s published reward catalog, game month and saved income choices.
+// Output: Editable reward conditions, manual income and daily totals.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Emits the chosen scenario to the balance component for persistence.
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { clientText } from "../i18n/client";
 import type { Locale } from "../i18n/locales";
 import {
+  emptyIncomeCatalog,
+  incomeCategories,
   initialIncome,
   monthlyIncome,
-  readIntlCampaigns,
+  readCampaigns,
   type IncomeAnnouncement,
+  type IncomeCatalog,
   type IncomeChoice,
   type IncomeSettings,
 } from "../lib/budget-income";
-import { budgetGameDay } from "../lib/budget-gacha-goal";
+import { budgetDayStart, budgetGameDay } from "../lib/budget-gacha-goal";
 import { accordion } from "./ui/accordion";
 
 const localTime = (at: number) => new Date(at + 9 * 3_600_000).toISOString().slice(0, 19);
@@ -25,6 +29,7 @@ class BudgetIncome extends LitElement {
     locale: { type: String },
     server: { type: String },
     month: { type: String },
+    catalog: { attribute: false },
     applied: { attribute: false },
     appliedCampaigns: { attribute: false },
   };
@@ -32,6 +37,7 @@ class BudgetIncome extends LitElement {
   declare locale: Locale;
   declare server: string;
   declare month: string;
+  declare catalog?: IncomeCatalog;
   declare applied: IncomeSettings | null;
   declare appliedCampaigns?: Record<string, IncomeChoice>;
 
@@ -39,6 +45,8 @@ class BudgetIncome extends LitElement {
   private open = false;
   private dailyOpen = false;
   private campaignsOpen = false;
+  private storiesOpen = false;
+  private storySource = "";
   private readonly localeReady = () => this.requestUpdate();
 
   createRenderRoot() {
@@ -56,10 +64,16 @@ class BudgetIncome extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues) {
-    if (changed.has("server") || changed.has("month") || changed.has("applied") || changed.has("appliedCampaigns")) {
-      this.draft = this.applied ?? initialIncome(this.server);
-      if (this.server === "intl") this.draft = { ...this.draft, campaigns: this.appliedCampaigns ?? {} };
+    if (["server", "month", "catalog", "applied", "appliedCampaigns"].some((key) => changed.has(key))) {
+      this.draft = this.currentSettings();
     }
+  }
+
+  private currentSettings(): IncomeSettings {
+    return {
+      ...(this.applied ?? initialIncome(this.server)),
+      campaigns: { ...this.applied?.campaigns, ...this.appliedCampaigns },
+    };
   }
 
   private t(key: string) {
@@ -89,27 +103,24 @@ class BudgetIncome extends LitElement {
     `;
   }
 
-  private source(href: string) {
-    return html`<a class="button button--text" href=${href} target="_blank" rel="noopener">${this.t("source")}</a>`;
+  private claimWindow(rule: IncomeAnnouncement) {
+    const date = (at: number) => html`<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ").slice(0, -3)}</time>`;
+    return html`<div class="md-body-small">${date(rule.startsAt)} – ${date(rule.endsAt!)} UTC+9</div>`;
   }
 
-  private campaign(rule: IncomeAnnouncement, amount: number) {
+  private campaign(rule: IncomeAnnouncement, groupTitle: boolean) {
     const choice = this.draft.campaigns[rule.id] ?? { previous: 0, target: 0 };
     const update = (patch: Partial<IncomeChoice>) => {
       this.updateDraft({ campaigns: { ...this.draft.campaigns, [rule.id]: { ...choice, ...patch } } });
     };
-    const tiers = [0, ...rule.tiers.map((tier) => tier.threshold)];
-    const timed = rule.startsAt !== undefined && rule.endsAt !== undefined;
-    const eligible = choice.target > choice.previous;
-    const sourceKey = rule.story ? "maru-points" : rule.id.replace(/^(season-[12]-pass)-lv\d+$/, "$1");
-    const title = !timed ? rule.title : rule.story
-      ? this.t("intlSources.maru-story") + " · " + this.t(rule.story.extra ? "extraEpisode" : "episode")
-        .replace("{n}", this.num(rule.story.episode))
-      : this.t("intlSources." + sourceKey) + (rule.level === undefined ? "" : " · Lv." + this.num(rule.level));
-    const reward = rule.tiers[0]!.amount;
+    const tiers = [0, ...rule.tiers.map(({ threshold }) => threshold)];
+    const active = choice.target > choice.previous;
+    const storyDuring = rule.story && (choice.at ?? budgetDayStart(this.server, this.month + "-01")) <= rule.story.eventEndsAt;
+    const amount = rule.story && !storyDuring ? rule.story.afterAmount : rule.tiers.reduce((total, tier) => total + (rule.condition !== "points" ||
+      (tier.threshold > choice.previous && tier.threshold <= choice.target) ? tier.amount : 0), 0);
     const field = (key: "previous" | "target") => html`
       <label class="field-stack">
-        <span class="md-label-large">${this.t(timed && key === "previous" ? "previousClaimed" : key)}</span>
+        <span class="md-label-large">${this.t(key)}</span>
         <span class="field"><select name=${`${rule.id}-${key}`}
           @change=${(event: Event) => update({ [key]: Number((event.currentTarget as HTMLSelectElement).value) })}>
           ${tiers.map((tier) => html`
@@ -119,38 +130,45 @@ class BudgetIncome extends LitElement {
       </label>
     `;
     return html`
-      <li data-income-campaign=${rule.id}>
+      <li data-income-campaign=${rule.id} class="stack stack--tight">
         <div class="budget-entry-head">
-          <strong lang=${timed ? this.locale : "ja"}>${title}</strong>
-          <span>${timed && amount === 0 ? this.num(reward) + (rule.condition === "points" ? " / " + this.t("tier") : "") : this.num(amount)}</span>
+          ${groupTitle ? html`<a href=${rule.source} data-astro-reload>${rule.title}</a>`
+            : html`<span>${this.t("level")} ${this.num(rule.level!)}</span>`}
+          <strong>${this.num(amount)} ${this.t("freeStars")}</strong>
         </div>
-        <span class="md-body-small">
-          ${rule.story
-            ? html`${this.t("unlock")} ${this.num(rule.story.unlockPoints)} pt ·
-              ${this.t("storyDuringEvent")} ${this.num(reward)} · ${this.t("storyAfterEvent")} ${this.num(rule.story.afterAmount)}`
-            : timed ? html`<time datetime=${new Date(rule.startsAt!).toISOString()}>${localTime(rule.startsAt!).replace("T", " ")}</time> –
-              <time datetime=${new Date(rule.endsAt!).toISOString()}>${localTime(rule.endsAt!).replace("T", " ")}</time> · UTC+9`
-            : html`${rule.startDay} – ${rule.endDay}
-              ${rule.condition === "points" ? html` · ${this.t("pointsDeadline")}` : nothing}`}
-        </span>
+        ${groupTitle && !rule.story ? this.claimWindow(rule) : nothing}
+        ${storyDuring && rule.story!.unlockPoints > 0 ? html`<span>${this.num(rule.story!.unlockPoints)} pt</span>` : nothing}
         ${rule.condition === "points"
           ? html`<div class="cluster">${field("previous")}${field("target")}</div>`
-          : this.check(rule.id, timed ? this.t(rule.story ? "firstRead" : "newClaim") : this.t(rule.id),
-            choice.target === 1, (checked) => update({ target: Number(checked), ...(checked ? {} : { at: undefined }) }))}
-        ${timed ? html`
+          : this.check(rule.id, this.t(rule.condition === "claim" ? "eligible" : rule.story ? "firstRead" : "completed"),
+            active, (checked) => update({ target: Number(checked), ...(checked ? {} : { at: undefined }) }))}
           <label class="field-stack budget-claim-time">
-            <span class="md-label-large">${this.t("plannedClaimAt")}</span>
-            <span class="field"><input type="datetime-local" name=${rule.id + "-at"} step="1" min=${localTime(rule.startsAt!)}
-              max=${localTime(rule.endsAt!)} required ?disabled=${!eligible}
+            <span class="md-label-large">${this.t("claimAt")}</span>
+            <span class="field"><input type="datetime-local" name=${rule.id + "-at"} step="1" min=${localTime(rule.startsAt)}
+              max=${ifDefined(rule.endsAt === undefined ? undefined : localTime(rule.endsAt))} required ?disabled=${!active}
               .value=${live(choice.at === undefined ? "" : localTime(choice.at))}
               @change=${(event: Event) => {
                 const input = event.currentTarget as HTMLInputElement;
                 update({ at: input.validity.valid ? Date.parse(input.value + "+09:00") : undefined });
               }} /></span>
-          </label>` : nothing}
-        <div>${this.source(rule.source)}</div>
+          </label>
       </li>
     `;
+  }
+
+  private campaignList(rules: IncomeAnnouncement[]) {
+    const groups = Map.groupBy(rules, (rule) => rule.source);
+    return html`<div class="stack">
+      ${[...groups.values()].map((group) => html`
+        <div class="stack stack--tight">
+          ${group[0].condition === "level" ? html`
+            <a href=${group[0].source} data-astro-reload>${group[0].title}</a>
+            ${this.claimWindow(group[0])}
+          ` : nothing}
+          <ul class="budget-entries">${group.map((rule) => this.campaign(rule, rule.condition !== "level"))}</ul>
+        </div>
+      `)}
+    </div>`;
   }
 
   private recurringTimes(dates: string[]) {
@@ -167,7 +185,7 @@ class BudgetIncome extends LitElement {
         <label class="field-stack">
           <span class="md-label-large">${this.t("recurringClaimAt")}</span>
           <span class="field"><input type="datetime-local" name="recurring-at" step="1" required
-            min=${dates[0] + "T04:00"} max=${nextMonth + "T03:59:59"} /></span>
+            min=${localTime(budgetDayStart(this.server, dates[0]!))} max=${localTime(budgetDayStart(this.server, nextMonth) - 1000)} /></span>
         </label>
         <button type="submit" class="button button--tonal">${this.t("setTime")}</button>
       </form>
@@ -218,11 +236,10 @@ class BudgetIncome extends LitElement {
           <span class="md-label-large">${this.t("freeStars")}</span>
           <span class="field"><input type="number" name="stars" required min="1" max="1000000000" step="1" /></span>
         </label>
-        ${this.server === "intl" ? html`
-          <label class="field-stack">
-            <span class="md-label-large">${this.t("estimateTime")}</span>
-            <span class="field"><input type="time" name="estimate-time" step="1" /></span>
-          </label>` : nothing}
+        <label class="field-stack">
+          <span class="md-label-large">${this.t("estimateTime")}</span>
+          <span class="field"><input type="time" name="estimate-time" step="1" /></span>
+        </label>
         <button type="submit" class="button button--tonal">${this.t("setEstimate")}</button>
       </form>
       ${this.draft.estimates.length ? html`
@@ -247,32 +264,30 @@ class BudgetIncome extends LitElement {
 
   render() {
     if (!this.month) return nothing;
-    const intl = this.server === "intl";
-    const campaigns = intl ? readIntlCampaigns(this.draft.campaigns) : undefined;
-    const income = monthlyIncome(this.server, this.month, this.draft, campaigns);
-    const { historical, recurring, announcements, byDate, bySource, totals, sourceDate } = income;
+    const catalog = this.catalog ?? emptyIncomeCatalog;
+    const campaigns = readCampaigns(this.draft.campaigns, catalog);
+    const income = monthlyIncome(this.server, this.month, this.draft, catalog, campaigns);
+    const { recurring, stamps, announcements, byDate, bySource, totals } = income;
     const total = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
-    const known = totals.historical + totals.fixed + totals.announced;
-    const applied = intl
-      ? { ...(this.applied ?? initialIncome(this.server)), campaigns: this.appliedCampaigns ?? {} }
-      : this.applied;
-    const selected = intl ? { ...this.draft, campaigns: campaigns! } : this.draft;
-    const campaignChanged = intl && JSON.stringify(campaigns) !== JSON.stringify(this.appliedCampaigns ?? {});
-    const missingClaimTime = intl && Object.entries(this.draft.campaigns).some(([id, choice]) =>
-      choice.target > choice.previous && !Object.hasOwn(campaigns!, id));
-    const changed = JSON.stringify(selected) !== JSON.stringify(applied);
-    const canApply = changed && !missingClaimTime && (!!this.applied || campaignChanged ||
-      (historical ? totals.estimate > 0 : income.hasIncome));
-    const columns = historical ? (["historical", "estimate"] as const) : (["fixed", "announced", "estimate"] as const);
-    const hasApplied = this.applied || (intl && totals.announced > 0 && !campaignChanged);
-    const balanceText = changed && (hasApplied || !historical || this.draft.estimates.length)
-      ? (hasApplied ? "changesPending" : "notApplied")
-      : hasApplied || historical ? "applied" : "notApplied";
+    const selected = { ...this.draft, campaigns };
+    const missingClaimTime = announcements.some(({ id }) => {
+      const choice = this.draft.campaigns[id];
+      return choice && choice.target > choice.previous && !campaigns[id];
+    });
+    const hasApplied = !!this.applied || Object.values(this.appliedCampaigns ?? {}).some((choice) =>
+      choice.at !== undefined && budgetGameDay(this.server, choice.at).startsWith(this.month + "-"));
+    const campaignChanged = JSON.stringify(campaigns) !== JSON.stringify(this.currentSettings().campaigns);
+    const canApply = !missingClaimTime && (campaignChanged || (this.applied
+      ? JSON.stringify(selected) !== JSON.stringify(this.currentSettings())
+      : income.hasIncome));
+    const limited = announcements.filter((rule) => !rule.story);
+    const stories = Map.groupBy(announcements.filter((rule) => rule.story), (rule) => rule.source);
+    const storySource = stories.has(this.storySource) ? this.storySource : stories.keys().next().value;
+    const daily = [...Map.groupBy(recurring, (rule) => rule.id).values()].map((rules) => rules.at(-1)!);
 
     return accordion({
       id: "budget-income-terms",
       label: this.t("title"),
-      supportingText: this.t(recurring.length || historical ? "partial" : "pending"),
       metadata: this.num(total),
       expanded: this.open,
       headingLevel: 3,
@@ -283,87 +298,84 @@ class BudgetIncome extends LitElement {
       content: html`
         <div class="stack">
           <div class="budget-summary" aria-live="polite">
-            <div class="budget-total"><span>${this.t("known")}</span><strong data-income-known>${this.num(known)}</strong></div>
+            <div class="budget-total"><span>${this.t("known")}</span><strong data-income-known>${this.num(totals.fixed + totals.announced)}</strong></div>
             <div class="budget-total"><span>${this.t("estimate")}</span><strong data-income-estimated>${this.num(totals.estimate)}</strong></div>
           </div>
-          ${historical ? html`
-            <div class="budget-breakdown">
-              <strong>${this.t("historical")}</strong>
-              ${["login", "missions", "stamps", "passes", "launchPass", "events", "gifts"].map((id) => html`
-                <div class="budget-entry-head"><span>${this.t(id)}</span><span>${this.num(bySource.get(id) ?? 0)}</span></div>
-              `)}
-              <ul>
-                ${["login", "missions", "passes", "events", "gifts", "coverage"].map((key) =>
-                  html`<li>${clientText(this.locale, `tools.spendingBudget.balance.${key}`)}</li>`)}
-              </ul>
-            </div>
-          ` : html`
+          ${daily.length || stamps ? html`
             <div class="budget-breakdown">
               <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(totals.fixed)}</span></div>
-              ${recurring.length ? html`
-                <span class="md-body-small">
-                  ${this.t(intl ? "intlReset" : "jpReset")} · <time datetime=${sourceDate}>${sourceDate}</time>
-                </span>
-                <ul class="budget-entries">
-                  ${recurring.map(({ id, source }) => html`
-                    <li>
-                      <div class="budget-entry-head budget-income-rule">
-                        ${this.check(id, this.t(intl && id === "dailyMissions" ? "intlDailyMissions" : id), this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}
-                        <span>${this.num(bySource.get(id) ?? 0)}</span>
-                      </div>
-                      ${id === "liveStamps"
-                        ? this.check("stampStars", this.t("stampStars"), this.draft.stampStars, (checked) =>
-                          this.updateDraft({ stampStars: checked }), !this.draft.liveStamps)
-                        : nothing}
-                      <div>${this.source(source)}</div>
-                    </li>
-                  `)}
-                </ul>
-                ${intl ? this.recurringTimes([...byDate.keys()]) : nothing}
-              ` : html`<span>${this.t("pending")}</span>`}
+              <ul class="budget-entries">
+                ${daily.map(({ id, title, source }) => html`
+                  <li>
+                    <div class="budget-entry-head budget-income-rule">
+                      ${this.check(id, title, this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}
+                      <a class="button button--text" href=${source} data-astro-reload aria-label=${this.t("source") + " " + title}>${this.num(bySource.get(id) ?? 0)}</a>
+                    </div>
+                  </li>
+                `)}
+                ${stamps ? html`
+                  <li>
+                    <div class="budget-entry-head budget-income-rule">
+                      ${this.check("liveStamps", this.t("liveStamps"), this.draft.liveStamps, (checked) => this.updateDraft({ liveStamps: checked }))}
+                      <a class="button button--text" href=${stamps.source} data-astro-reload aria-label=${this.t("source") + " " + this.t("liveStamps")}>${this.num(bySource.get("liveStamps") ?? 0)}</a>
+                    </div>
+                    ${this.check("stampStars", this.t("stampStars"), this.draft.stampStars, (checked) =>
+                      this.updateDraft({ stampStars: checked }), !this.draft.liveStamps)}
+                  </li>
+                ` : nothing}
+              </ul>
+              ${daily.length ? this.recurringTimes([...byDate.keys()]) : nothing}
             </div>
-            <div class="budget-breakdown">
-              ${intl ? accordion({
-                id: "budget-income-campaigns",
-                label: this.t("announced"),
-                metadata: html`<span data-income-announced>${this.num(totals.announced)}</span>`,
-                expanded: this.campaignsOpen,
-                headingLevel: 4,
-                onExpandedChange: (open) => {
-                  this.campaignsOpen = open;
-                  this.requestUpdate();
-                },
-                content: html`
-                  ${announcements.length ? html`
-                    <ul class="budget-entries">
-                      ${announcements.map((rule) => this.campaign(rule, bySource.get(rule.id) ?? 0))}
-                    </ul>` : html`<span>${this.t("pending")}</span>`}
-                `,
-              }) : html`
-                <div class="budget-entry-head"><strong>${this.t("announced")}</strong><span data-income-announced>${this.num(totals.announced)}</span></div>
-                ${announcements.length ? html`
-                  <span class="md-body-small">${this.t("claimDay")}</span>
-                  <ul class="budget-entries">
-                    ${announcements.map((rule) => this.campaign(rule, bySource.get(rule.id) ?? 0))}
-                  </ul>
-                ` : html`<span>${this.t("pending")}</span>`}
-              `}
-              <span class="md-body-small">${this.t("coverage")}</span>
-            </div>
-          `}
+          ` : nothing}
+          ${limited.length ? accordion({
+            id: "budget-income-campaigns",
+            label: this.t("announced"),
+            metadata: html`<span data-income-announced>${this.num(limited.reduce((sum, rule) => sum + (bySource.get(rule.id) ?? 0), 0))}</span>`,
+            expanded: this.campaignsOpen,
+            headingLevel: 4,
+            onExpandedChange: (open) => {
+              this.campaignsOpen = open;
+              this.requestUpdate();
+            },
+            content: this.campaignList(limited),
+          }) : nothing}
+          ${storySource ? accordion({
+            id: "budget-income-stories",
+            label: this.t("storyRewards"),
+            metadata: this.num([...stories.values()].flat().reduce((sum, rule) => sum + (bySource.get(rule.id) ?? 0), 0)),
+            expanded: this.storiesOpen,
+            headingLevel: 4,
+            onExpandedChange: (open) => {
+              this.storiesOpen = open;
+              this.requestUpdate();
+            },
+            content: html`
+              <div class="stack">
+                <label class="field-stack">
+                  <span class="md-label-large">${clientText(this.locale, "tools.spendingBudget.eventTarget")}</span>
+                  <span class="field"><select name="story-reward-event" @change=${(event: Event) => {
+                    this.storySource = (event.currentTarget as HTMLSelectElement).value;
+                    this.requestUpdate();
+                  }}>
+                    ${[...stories].map(([source, rules]) => html`
+                      <option value=${source} .selected=${live(source === storySource)}>${rules[0].story!.eventTitle}</option>
+                    `)}
+                  </select></span>
+                </label>
+                <ul class="budget-entries">${stories.get(storySource)!.map((rule) => this.campaign(rule, true))}</ul>
+              </div>
+            `,
+          }) : nothing}
           <div class="budget-breakdown">
             <strong>${this.t("estimate")}</strong>
             ${this.estimates([...byDate.keys()])}
           </div>
-          <div class="stack">
+          <div class="cluster">
             <button type="button" class="button button--filled" ?disabled=${!canApply}
               @click=${() => this.apply(selected)}>${this.t("apply")}</button>
-            <div class="budget-entry-head">
-              <span role="status">${this.t(missingClaimTime ? "claimTimeNeeded" : balanceText)}</span>
-              ${(this.applied || (intl && totals.announced > 0)) ? html`
-                <button type="button" class="button button--text" @click=${() => this.apply(null)}>${this.t("undo")}</button>
-              ` : nothing}
-            </div>
+            ${hasApplied ? html`
+              <button type="button" class="button button--text" @click=${() => this.apply(null)}>${this.t("undo")}</button>
+            ` : nothing}
           </div>
           ${accordion({
             id: "budget-income-days",
@@ -378,12 +390,12 @@ class BudgetIncome extends LitElement {
               <div class="table-scroll" tabindex="0" role="region" aria-label=${this.t("byDay")}>
                 <table class="data-table">
                   <thead><tr><th scope="col">${this.t("gameDay")}</th>
-                    ${columns.map((key) => html`<th scope="col">${this.t(key)}</th>`)}
+                    ${incomeCategories.map((key) => html`<th scope="col">${this.t(key)}</th>`)}
                   </tr></thead>
                   <tbody>
                     ${[...byDate].map(([date, day]) => html`
                       <tr data-income-day=${date}><th scope="row">${date}</th>
-                        ${columns.map((key) => html`<td data-income-kind=${key}>${this.num(day[key])}</td>`)}
+                        ${incomeCategories.map((key) => html`<td data-income-kind=${key}>${this.num(day[key])}</td>`)}
                       </tr>
                     `)}
                   </tbody>

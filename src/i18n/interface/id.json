@@ -4871,6 +4871,8 @@
       "forgotPasswordBody": "Masukkan alamat email Anda dan kami akan mengirimkan Anda tautan reset.",
       "sendResetLink": "Kirim tautan setel ulang",
       "resetEmailSent": "Jika ada akun untuk email itu, tautan setel ulang telah dikirimkan.",
+      "passwordSetupSent": "Periksa email untuk mengatur kata sandi.",
+      "verifyEmailAddress": "Verifikasi alamat email",
       "backToSignIn": "Kembali untuk masuk",
       "verifyEmailTitle": "Periksa email Anda",
       "verifyEmailBody": "Buka email pengaturan akun terbaru dan pilih kata sandi Anda untuk menyelesaikan pendaftaran.",

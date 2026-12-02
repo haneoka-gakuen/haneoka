@@ -4871,6 +4871,8 @@
       "forgotPasswordBody": "Wprowadź swój adres e-mail i wysyłamy Ci link do ponownego ustawienia.",
       "sendResetLink": "Odśwież link",
       "resetEmailSent": "Jeśli konto istnieje dla tego e-maila, wysłano link do ponownego ustawienia.",
+      "passwordSetupSent": "Sprawdź wiadomość z linkiem do ustawienia hasła.",
+      "verifyEmailAddress": "Zweryfikuj adres e-mail",
       "backToSignIn": "Powrót do podpisania",
       "verifyEmailTitle": "Sprawdź Twój e-mail",
       "verifyEmailBody": "Otwórz najnowszy konto ustawienia e-mail i wybierz hasło, aby zakończyć rejestrację.",

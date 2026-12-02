@@ -4871,6 +4871,8 @@
       "forgotPasswordBody": "Ingrese su dirección de correo electrónico y le enviaremos un enlace de reinicio.",
       "sendResetLink": "Enviar enlace de reinicio",
       "resetEmailSent": "Si existe una cuenta para ese correo electrónico, se ha enviado un enlace de restablecimiento.",
+      "passwordSetupSent": "Consulta el correo para establecer tu contraseña.",
+      "verifyEmailAddress": "Verificar correo electrónico",
       "backToSignIn": "Volver para iniciar sesión",
       "verifyEmailTitle": "Revisa tu correo electrónico",
       "verifyEmailBody": "Abra el último correo electrónico de configuración de la cuenta y elija su contraseña para finalizar el registro.",

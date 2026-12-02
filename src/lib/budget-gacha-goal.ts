@@ -11,8 +11,16 @@ export interface RecruitmentWindow {
   closes: number;
 }
 
+// Ver.1.1.0 changed the reset from midnight to 04:00 JST.
+const resetChangeDay = "2026-10-29";
+const resetChange = Date.parse(resetChangeDay + "T00:00:00+09:00");
+const regionalReset = (server: string) => server === "jp" || server === "intl";
+
 export const budgetGameDay = (server: string, timestamp: number) =>
-  calendarDayAt(timestamp - (server === "jp" || server === "intl" ? 4 * 3_600_000 : 0), "Asia/Tokyo");
+  calendarDayAt(timestamp - (regionalReset(server) && timestamp >= resetChange ? 4 * 3_600_000 : 0), "Asia/Tokyo");
+
+export const budgetDayStart = (server: string, day: string) =>
+  Date.parse(day + (regionalReset(server) && day >= resetChangeDay ? "T04:00:00+09:00" : "T00:00:00+09:00"));
 
 export type GoalBasis = "mean" | "p95";
 export interface BudgetGoal {

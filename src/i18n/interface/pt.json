@@ -4871,6 +4871,8 @@
       "forgotPasswordBody": "Digite seu endereço de e-mail e enviaremos um link de redefinição.",
       "sendResetLink": "Enviar link de redefinição",
       "resetEmailSent": "Se existir uma conta para esse e-mail, um link de redefinição foi enviado.",
+      "passwordSetupSent": "Confira seu e-mail para definir a senha.",
+      "verifyEmailAddress": "Verificar endereço de e-mail",
       "backToSignIn": "Voltar para fazer login",
       "verifyEmailTitle": "Verifique seu e-mail",
       "verifyEmailBody": "Abra o último e-mail de configuração da conta e escolha sua senha para finalizar o registro.",

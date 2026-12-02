@@ -6,14 +6,15 @@
 import type { Locale } from "../i18n/locales";
 import { staticVisibilityTime } from "../server/static-visibility";
 import { budgetGameDay, type RecruitmentWindow } from "./budget-gacha-goal";
+import { buildBudgetIncome } from "./budget-income-catalog";
+import type { IncomeCatalog } from "./budget-income";
 import { contentPublished } from "./content-publication";
 import { drawCountOf, prizeKind, useLimitOf } from "./gacha-simulation";
 import { resolveLocalizedText } from "./localized-text";
 import {
-  jpShopReferencePrice,
   shopPaymentKind,
-  shopPaymentPrices,
   shopPriceEntries,
+  shopPaymentPrices,
   shopStarRewards,
 } from "./shop-currency";
 import type { FundingOffer } from "./budget-funding";
@@ -62,10 +63,13 @@ export interface BudgetCatalog {
   pools: BudgetPool[];
   products: BudgetOffer[];
   funding: FundingOffer[];
+  income: IncomeCatalog;
   releaseId: string;
 }
 
 const resetPeriods: Record<number, LimitPeriod> = { 1: "total", 2: "day", 3: "week", 4: "month" };
+// MasterGachaProduct IDs and reset types in the last catalogue schema without resetType.
+const legacyDrawResets: Readonly<Record<string, number>> = { "4": 2, "5": 1 };
 const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? value.filter((row): row is Row => !!asRecord(row)) : [];
 const name = (value: unknown, locale: Locale) => resolveLocalizedText(value, locale).text;
@@ -114,16 +118,8 @@ function poolOffers(pool: Row, server: Server, locale: Locale): BudgetOffer[] {
             : undefined;
     if (!currency || !option.id) return [];
     const limit = useLimitOf(option);
-    // Older public draw options omit MasterGachaProduct._resetType. Match only verified native offers.
-    const legacyPeriod =
-      currency === "paid" && limit === 1 && option.firstPrice === 0
-        ? option.id === "4" && option.price === 50 && option.drawCount === 1
-          ? "day"
-          : option.id === "5" && option.price === 1200 && option.drawCount === 10
-            ? "total"
-            : undefined
-        : undefined;
-    const limitPeriod = resetPeriods[Number(option.resetType)] ?? legacyPeriod;
+    const resetType = option.resetType ?? legacyDrawResets[String(option.id)];
+    const limitPeriod = resetPeriods[Number(resetType)];
     const first = amount(option.firstPrice);
     if ((limit > 0 && !limitPeriod) || (option.firstPrice != null && option.firstPrice !== -1 && first === null)) return [];
     const id = `gacha:${poolId}:${option.id}`;
@@ -245,10 +241,9 @@ function fundingOffer(shop: Row, passes: ReadonlyMap<string, Row>, server: Serve
   if (!payment || shopPaymentKind(payment) !== "cash" || (shop.limit && shop.resetType !== 1)) return [];
   const rewards = rows(shop.rewards);
   const passReward = rewards.find((reward) => reward.resourceType === 6);
-  // Direct star packs and the three mutually exclusive Our Notes passes.
   if (
     passReward
-      ? ![1, 2, 3].includes(Number(passReward.resourceId)) || passReward.count !== 1
+      ? !passes.has(`monthly-${passReward.resourceId}`) || passReward.count !== 1
       : !rewards.every((reward) => reward.resourceType === 1 && (reward.resourceId === 1 || reward.resourceId === 2))
   )
     return [];
@@ -274,7 +269,6 @@ function fundingOffer(shop: Row, passes: ReadonlyMap<string, Row>, server: Serve
       id: String(shop.id),
       title: name(shop.title, locale),
       prices,
-      reference: jpShopReferencePrice(payment, server) !== undefined,
       paid: stars.paid,
       free: stars.free,
       duration: stars.days,
@@ -292,29 +286,21 @@ function fundingOffer(shop: Row, passes: ReadonlyMap<string, Row>, server: Serve
 export async function loadBudgetCatalog(server: Server, locale: Locale): Promise<BudgetCatalog> {
   const release = await staticCatalogRelease(server);
   const now = staticVisibilityTime();
-  const [eventRows, poolRows, shopRows, exchangeRows] = await Promise.all(
-    ["events", "gacha", "shop", "exchange"].map(async (resource) => {
-      const index = asRecord(await fetchStaticCatalog(resource, server, release));
-      const entries = asRecord(index?.entries);
-      if (!entries) throw new Error(`Missing budget catalog: ${server}/${resource}`);
-      const ids = Object.entries(entries)
-        .filter(([, row]) => contentPublished(row, now))
-        .map(([id]) => id);
-      const documents = await fetchStaticCatalogBatch(resource, ids, server, release);
-      return [...documents.values()].filter((row) => contentPublished(row, now));
-    }),
-  );
-  const publishedPoolIds = new Set(poolRows.map((row) => String(row.id)));
-  const passIds = [
-    ...new Set(
-      shopRows.flatMap((shop) =>
-        rows(shop.rewards)
-          .filter((reward) => reward.resourceType === 6)
-          .map((reward) => `monthly-${reward.resourceId}`),
-      ),
-    ),
-  ];
-  const passes = await fetchStaticCatalogBatch("passes", passIds, server, release);
+  const collection = async (resource: string) => {
+    const index = asRecord(await fetchStaticCatalog(resource, server, release));
+    const entries = asRecord(index?.entries);
+    if (!entries) throw new Error(`Missing budget catalog: ${server}/${resource}`);
+    const ids = Object.entries(entries).filter(([, row]) => contentPublished(row, now)).map(([id]) => id);
+    const documents = await fetchStaticCatalogBatch(resource, ids, server, release);
+    return new Map([...documents].filter(([, row]) => contentPublished(row, now)));
+  };
+  const [eventsById, poolsById, shops, exchanges, passes, logins] = await Promise.all([
+    collection("events"), collection("gacha"), collection("shop"), collection("exchange"),
+    collection("passes"), collection("login-campaigns"),
+  ]);
+  const eventRows = [...eventsById.values()];
+  const poolRows = [...poolsById.values()];
+  const income = await buildBudgetIncome(server, locale, release, eventRows, passes, [...logins.values()], now);
   const pools = poolRows.map((row) => ({
     id: String(row.id),
     title: name(row.title, locale),
@@ -338,7 +324,7 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
         end: saleDate(row.endAt, server),
         poolIds: rows(row.recruitments)
           .map((pool) => String(pool.id))
-          .filter((id) => publishedPoolIds.has(id)),
+          .filter((id) => poolsById.has(id)),
       },
     ];
   });
@@ -346,11 +332,12 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     releaseId: release.releaseId,
     events,
     pools,
-    funding: shopRows.flatMap((row) => fundingOffer(row, passes, server, locale)),
+    income,
+    funding: [...shops.values()].flatMap((row) => fundingOffer(row, passes, server, locale)),
     products: [
       ...poolRows.flatMap((row) => poolOffers(row, server, locale)),
-      ...shopRows.flatMap((row) => shopOffers(row, server, locale)),
-      ...exchangeRows.flatMap((row) => exchangeOffers(row, server, locale, now)),
+      ...[...shops.values()].flatMap((row) => shopOffers(row, server, locale)),
+      ...[...exchanges.values()].flatMap((row) => exchangeOffers(row, server, locale, now)),
     ],
   };
 }

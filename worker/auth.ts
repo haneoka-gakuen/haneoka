@@ -973,9 +973,11 @@ const buildAuth = (
             sendResetPassword: async ({
               user,
               url,
+              token,
             }: {
-              user: { email: string; id: string; name: string };
+              user: { email: string; id: string; name: string; emailVerified: boolean };
               url: string;
+              token: string;
             }) => {
               if (await signupCompletionRequired(env, user.id)) {
                 const setupURL = await passwordSetupURL(env, baseURL, user);
@@ -988,6 +990,16 @@ const buildAuth = (
                   userName: user.name,
                 });
                 return;
+              }
+              if (!user.emailVerified) {
+                const credential = await env.DB.prepare(
+                  "SELECT 1 FROM account WHERE userId = ? AND providerId = 'credential' AND password IS NOT NULL",
+                ).bind(user.id).first();
+                if (!credential) {
+                  await env.DB.prepare("DELETE FROM verification WHERE value = ? AND identifier = ?")
+                    .bind(user.id, `reset-password:${token}`).run();
+                  return;
+                }
               }
               if (!(await claimAuthEmailDelivery(env, user.email, "reset-password"))) return;
               queueAuthEmail(env, baseURL, {
@@ -1011,6 +1023,7 @@ const buildAuth = (
               )
                 .bind(now, user.id, user.id)
                 .run();
+              await env.DB.prepare("DELETE FROM sonolus_community_session WHERE user_id = ?").bind(user.id).run();
               if (Number(verified.meta.changes || 0) > 0) {
                 await scheduleInitialProfileName(env, { ...user, emailVerified: true });
               }

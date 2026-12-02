@@ -1085,6 +1085,7 @@ def _gacha(
                     "guaranteedNew": bool(product.get("_isEnsuredNew")),
                     "gachaPoint": _number(product, "_gachaPoint"),
                     "limitCount": _number(product, "_limitConsumeCount"),
+                    "resetType": _number(product, "_resetType"),
                     "monthlyPassIds": [
                         int(value) for value in product.get("_monthlyPassIds", [])
                     ],

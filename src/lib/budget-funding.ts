@@ -9,7 +9,6 @@ export interface FundingOffer {
   id: string;
   title: string;
   prices: Record<string, number>;
-  reference: boolean;
   paid: number;
   free: number;
   claims: { day: number; paid: number; free: number }[];
@@ -26,6 +25,7 @@ export interface FundingChoice {
   id: string;
   offerId: string;
   date: string;
+  jpy?: number;
   eligibility: "confirmed" | "unknown" | "ineligible";
 }
 
@@ -55,7 +55,7 @@ export function fundingProjection(
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((choice) => {
       const offer = byId.get(choice.offerId);
-      const price = offer?.prices[currency] ?? null;
+      const price = (currency === "JPY" ? choice.jpy : undefined) ?? offer?.prices[currency] ?? null;
       const lastDate = offer?.duration ? claimDate(choice.date, offer.duration) : choice.date;
       let status: Status = "included";
       if (!offer || (offer.from && choice.date < offer.from) || (offer.through && choice.date > offer.through))

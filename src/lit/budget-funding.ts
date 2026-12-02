@@ -21,6 +21,7 @@ const validChoice = (value: unknown): value is FundingChoice => {
     typeof c.offerId === "string" &&
     typeof c.date === "string" &&
     !!parseCalendarDate(c.date) &&
+    (c.jpy === undefined || (Number.isFinite(c.jpy) && c.jpy > 0)) &&
     eligibility.includes(c.eligibility)
   );
 };
@@ -124,9 +125,9 @@ class BudgetFunding extends LitElement {
     const free = offer.claims.reduce((sum, claim) => sum + claim.free, offer.free);
     return [
       offer.title || "#" + offer.id,
-      price == null ? this.t("noPrice") : this.money(price),
+      price == null ? "" : this.money(price),
       this.amounts(paid, free),
-    ].join(" · ");
+    ].filter(Boolean).join(" · ");
   }
   private field(label: string, control: unknown) {
     return html`
@@ -160,10 +161,13 @@ class BudgetFunding extends LitElement {
   private add(e: Event) {
     e.preventDefault();
     if (!this.offerId || !parseCalendarDate(this.date)) return;
+    const price = (e.currentTarget as HTMLFormElement).elements.namedItem("funding-price") as HTMLInputElement | null;
     this.choices = [
       ...this.choices,
-      { id: crypto.randomUUID(), offerId: this.offerId, date: this.date, eligibility: this.qualification },
+      { id: crypto.randomUUID(), offerId: this.offerId, date: this.date, eligibility: this.qualification,
+        ...(price?.value && { jpy: price.valueAsNumber }) },
     ];
+    if (price) price.value = "";
     this.qualification = "unknown";
     this.persist();
   }
@@ -197,19 +201,10 @@ class BudgetFunding extends LitElement {
       .join(" · ");
     return html`
       <div class="stack stack--tight budget-offer">
-        <a href=${`/${this.server}/${this.locale}/shop/${offer.id}/`}>${offer.title || "#" + offer.id}</a>
-        <span>
-          ${price === undefined ? this.t("noPrice") : this.money(price)}${offer.reference ? " · " + this.t("reference") : ""}
-        </span>
+        <a href=${`/${this.server}/${this.locale}/shop/${offer.id}/`} data-astro-reload>${offer.title || "#" + offer.id}</a>
+        ${price === undefined ? nothing : html`<span>${this.money(price)}</span>`}
         <span>${this.t("immediate")} · ${this.amounts(offer.paid, offer.free)}</span>
         ${this.claimSchedule(offer)}
-        ${
-          offer.duration > 0
-            ? html`
-                <span>${this.t("passTerms")}</span>
-              `
-            : nothing
-        }
         ${
           restrictions
             ? html`
@@ -297,6 +292,10 @@ class BudgetFunding extends LitElement {
               />
             `,
           )}
+          ${selected && this.currency === "JPY" ? this.field("purchasePrice", html`
+            <input type="number" name="funding-price" min="1" step="1"
+              placeholder=${selected.prices.JPY ?? ""} ?required=${selected.prices.JPY === undefined} />
+          `) : nothing}
           ${this.qualificationField(this.qualification, "funding-eligibility", (v) => {
             this.qualification = v;
             this.requestUpdate();
@@ -332,13 +331,23 @@ class BudgetFunding extends LitElement {
                           ? html`
                               <span>${this.t("dailyReceipt")} · ${r.choice.date} – ${r.lastDate}</span>
                               ${this.claimSchedule(r.offer)}
-                              <span>${this.t("passTerms")}</span>
                             `
                           : nothing
                       }
                             `
                           : nothing
                       }
+                        ${r.offer && this.currency === "JPY" ? this.field("purchasePrice", html`
+                          <input type="number" name="funding-row-price" min="1" step="1"
+                            placeholder=${r.offer.prices.JPY ?? ""} .value=${live(String(r.choice.jpy ?? ""))}
+                            @change=${(event: Event) => {
+                              const input = event.currentTarget as HTMLInputElement;
+                              if (!input.reportValidity()) return;
+                              this.choices = this.choices.map((c) => c.id === r.choice.id
+                                ? { ...c, jpy: input.value === "" ? undefined : input.valueAsNumber } : c);
+                              this.persist();
+                            }} />
+                        `) : nothing}
                         ${this.qualificationField(r.choice.eligibility, "funding-row-eligibility", (elig) => {
                         this.choices = this.choices.map((c) =>
                           c.id === r.choice.id ? { ...c, eligibility: elig } : c,

@@ -4871,6 +4871,8 @@
       "forgotPasswordBody": "Inserisci il tuo indirizzo email e ti invieremo un collegamento per reimpostare.",
       "sendResetLink": "Invia collegamento di reimpostazione",
       "resetEmailSent": "Se esiste un account per quell'e-mail, è stato inviato un collegamento di reimpostazione.",
+      "passwordSetupSent": "Controlla l’email per impostare la password.",
+      "verifyEmailAddress": "Verifica l’indirizzo email",
       "backToSignIn": "Torna per accedere",
       "verifyEmailTitle": "Controlla la tua email",
       "verifyEmailBody": "Apri l'ultima e-mail di configurazione dell'account e scegli la password per completare la registrazione.",
