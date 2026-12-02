@@ -955,7 +955,7 @@ class OnlineRoom extends LitElement {
             <div><dt>${this.t("mean", "Mean room score")}</dt><dd data-room-metric="mean">${format(meanScore)}</dd></div>
             <div><dt>${this.t("samples", "Samples")}</dt><dd>${format(result.sampleCount)}</dd></div>
             <div><dt>${this.t("ssHits", "SS hits")}</dt><dd data-room-metric="ss-hits">${result.ssHits === null ? "—" : format(result.ssHits)}</dd></div>
-            <div><dt>${this.t("rate", "Room SS rate")}</dt><dd>${result.ssRate === null ? "—" : rate(result.ssRate)}</dd></div>
+            <div><dt>${this.builder.t("roomSSRatio", "Room SS rate")}</dt><dd>${result.ssRate === null ? "—" : rate(result.ssRate)}</dd></div>
             <div><dt>${this.t("threshold", "Room SS threshold")}</dt><dd data-room-metric="ss-threshold">${result.ssThreshold === null ? "—" : format(result.ssThreshold)}</dd></div>
           </dl>` : html`<p>${run.complete ? this.t("none", "No legal room formation was found.") : phase}</p>`}
         ${roomReward ? html`<div data-room-rewards>${rewardRow(roomReward)}</div>` : nothing}
