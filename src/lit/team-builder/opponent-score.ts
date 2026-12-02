@@ -67,45 +67,31 @@ function parseScore(raw: string): number | null {
   return value <= maxScore ? value : null;
 }
 
-type PowerFields = { mine: string; opponent: string };
-const powers = new WeakMap<TeamBuilder, Map<string, PowerFields>>();
+const opponentPowers = new WeakMap<TeamBuilder, Map<string, string>>();
 
 export function displayedPower(host: TeamBuilder, song: SongRef, musicType?: number) {
-  const raw = powers.get(host)?.get(chartScope(host, song, musicType))?.opponent;
+  const raw = opponentPowers.get(host)?.get(chartScope(host, song, musicType));
   return raw ? parseScore(raw) || null : undefined;
 }
 
-export function renderKnownPowers(host: TeamBuilder, song: SongRef, ready: boolean) {
+export function renderOpponentPower(host: TeamBuilder, song: SongRef, ready: boolean) {
   const scope = chartScope(host, song, host.songRules(host.manualGoal())?.musicType);
-  const id = "tb-opponent-powers";
-  const field = (key: keyof PowerFields, label: string) => {
-    const raw = powers.get(host)?.get(scope)?.[key] ?? "";
-    return html`<md-outlined-text-field inputmode="numeric" .label=${label} .value=${live(raw)}
-      @focusout=${(event: Event) => {
-        const el = event.currentTarget as MdOutlinedTextField;
-        el.error = !!el.value && !parseScore(el.value);
-      }}
-      @input=${(event: Event) => {
-        const el = event.currentTarget as MdOutlinedTextField;
-        el.error = false;
-        let entries = powers.get(host);
-        if (!entries) powers.set(host, entries = new Map());
-        const fields = entries.get(scope) ?? { mine: "", opponent: "" };
-        entries.set(scope, { ...fields, [key]: el.value });
-        host.requestUpdate();
-      }}></md-outlined-text-field>`;
-  };
-  return accordion({ id, label: host.t("opponent.powers", "Displayed power"), expanded: host.expanded.has(id),
-    onExpandedChange: open => {
-      if (open) host.expanded.add(id); else host.expanded.delete(id);
+  const raw = opponentPowers.get(host)?.get(scope) ?? "";
+  return html`<md-outlined-text-field id="tb-opponent-power" inputmode="numeric"
+    label=${host.t("opponent.theirPower", "Opponent’s displayed power")} .value=${live(raw)}
+    .supportingText=${raw && !ready ? host.t("opponent.missing", "Opponent lineup and skills required") : "\u00a0"}
+    @focusout=${(event: Event) => {
+      const el = event.currentTarget as MdOutlinedTextField;
+      el.error = !!el.value && !parseScore(el.value);
+    }}
+    @input=${(event: Event) => {
+      const el = event.currentTarget as MdOutlinedTextField;
+      el.error = false;
+      let entries = opponentPowers.get(host);
+      if (!entries) opponentPowers.set(host, entries = new Map());
+      if (el.value) entries.set(scope, el.value); else entries.delete(scope);
       host.requestUpdate();
-    },
-    content: html`<div class="stack">
-      ${field("mine", host.t("opponent.myPower", "My displayed power"))}
-      ${field("opponent", host.t("opponent.theirPower", "Opponent’s displayed power"))}
-      ${!ready ? html`<span role="status">${host.t("opponent.missing", "Opponent lineup and skills required")}</span>` : nothing}
-    </div>`,
-  });
+    }}></md-outlined-text-field>`;
 }
 
 function signed(host: TeamBuilder, value: number) {

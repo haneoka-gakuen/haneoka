@@ -3938,8 +3938,6 @@
       "unprovenReach": "到達率：現在見つかった最良の結果",
       "criterionCapped": "上限付き平均",
       "opponent": {
-        "powers": "表示総合力",
-        "myPower": "自分の表示総合力",
         "theirPower": "相手の表示総合力",
         "missing": "相手の編成とスキル設定が必要",
         "recalculate": "現在の総合力で再計算",

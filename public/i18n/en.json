@@ -3938,8 +3938,6 @@
       "unprovenReach": "Reach rate: best found so far",
       "criterionCapped": "Capped average",
       "opponent": {
-        "powers": "Displayed power",
-        "myPower": "My displayed power",
         "theirPower": "Opponent’s displayed power",
         "missing": "Opponent lineup and skills required",
         "recalculate": "Recalculate for this power",

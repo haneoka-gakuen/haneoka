@@ -3938,8 +3938,6 @@
       "unprovenReach": "达标率：目前找到的最佳结果",
       "criterionCapped": "封顶平均分",
       "opponent": {
-        "powers": "双方显示的综合能力",
-        "myPower": "我方显示的综合能力",
         "theirPower": "对手显示的综合能力",
         "missing": "缺少对手阵容与技能配置",
         "recalculate": "按当前综合能力重新评估",

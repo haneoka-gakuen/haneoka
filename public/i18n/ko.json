@@ -3938,8 +3938,6 @@
       "unprovenReach": "달성률: 현재까지 찾은 최선의 결과",
       "criterionCapped": "상한 평균",
       "opponent": {
-        "powers": "표시 종합력",
-        "myPower": "내 표시 종합력",
         "theirPower": "상대 표시 종합력",
         "missing": "상대 편성과 스킬 설정 필요",
         "recalculate": "현재 종합력으로 다시 계산",

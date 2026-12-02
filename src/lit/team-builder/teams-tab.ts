@@ -14,7 +14,7 @@ import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
 import { songRulesControl } from "./song-rules";
 import { formation, manualTimingTools, renderResultDetails, resultCard, resultSong, saveTeam, teamFormation } from "./results";
-import { displayedPower, renderKnownPowers, renderOpponentComparison } from "./opponent-score";
+import { displayedPower, renderOpponentPower, renderOpponentComparison } from "./opponent-score";
 import { accordion } from "../ui/accordion";
 import { attachManualResults, clearManualOrders, manualOrderScore, manualResultHit, manualResultRequest, manualResultSettings, snapshotManualResults } from "./manual-results";
 import { resultRequest, resultSettings } from "./score-goal";
@@ -73,9 +73,9 @@ export async function evaluate(host: TeamBuilder) {
   const opponentPower = goal.kind === "score" && goal.challengeEventId === null && goal.songs.length === 1
     ? displayedPower(host, goal.songs[0]!, host.songRules(goal)?.musicType) : undefined;
   if (opponentPower === null) {
-    host.expanded.add("tb-opponent-powers");
     host.error = host.t("invalidIntegerRange", "Enter an integer from {min} to {max}", { min: 1, max: 2147483647 });
     host.requestUpdate();
+    void host.focusInput("tb-opponent-power");
     return;
   }
   const task = host.acquireTask("evaluation");
@@ -665,7 +665,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               { challengeEventId: challengeSongIds ? eventId ?? undefined : undefined, poolAction: useChallengeSongsButton(host, challengeSongIds ?? [], (songs) => host.updateSettings({ songs })) },
             )}
               ${songRulesControl(host)}
-              ${showSkipScore && !manualChallengeRules && songs.length === 1 ? renderKnownPowers(host, songs[0]!, manualReady(host)) : nothing}
+              ${showSkipScore && !manualChallengeRules && songs.length === 1 ? renderOpponentPower(host, songs[0]!, manualReady(host)) : nothing}
             </section>
             <section class="surface stack">
               ${sectionHeading({ icon: "piano", label: host.t("farm.conditions", "Play and account conditions") })}
