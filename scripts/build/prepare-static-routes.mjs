@@ -226,7 +226,8 @@ export async function prepareStaticRoutes({ root = process.cwd() } = {}) {
               throw new Error(`Unsupported Astro virtual module: ${args.path}`);
             });
             builder.onResolve({ filter: /^[^./]/u }, (args) =>
-              args.path.startsWith("@haneoka/") || args.path.startsWith("#")
+              // Node cannot detect gifenc's named exports from its CommonJS entry.
+              args.path === "gifenc" || args.path.startsWith("@haneoka/") || args.path.startsWith("#")
                 ? undefined
                 : {
                     path: resolveImport(
