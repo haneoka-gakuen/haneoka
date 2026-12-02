@@ -56,7 +56,7 @@ export interface SongLibrary {
   /** Background music of the game's own screens. */
   bgm: LibrarySong[];
 }
-type SerializedLibrarySong = Omit<LibrarySong, "released"> & { released: number | null };
+type SerializedLibrarySong = Omit<LibrarySong, "released" | "row"> & { released: number | null; row?: RecordValue };
 export interface SerializedSongLibrary {
   songs: SerializedLibrarySong[];
   bgm: SerializedLibrarySong[];
@@ -68,7 +68,11 @@ export function serializeSongLibrary(library: SongLibrary): SerializedSongLibrar
   return { songs: library.songs.map(song), bgm: library.bgm.map(song), bands: library.bands.map(({ songs, ...band }) => ({ ...band, songKeys: songs.map(song => song.key) })), partial: library.partial };
 }
 export function deserializeSongLibrary(data: SerializedSongLibrary): SongLibrary {
-  const song = (row: SerializedLibrarySong): LibrarySong => ({ ...row, released: row.released === null ? Number.POSITIVE_INFINITY : row.released });
+  const song = (row: SerializedLibrarySong): LibrarySong => ({
+    ...row,
+    row: row.row ?? { musicId: row.ref.musicId, musicTitle: row.title },
+    released: row.released === null ? Number.POSITIVE_INFINITY : row.released,
+  });
   const songs = data.songs.map(song), bgm = data.bgm.map(song), byKey = new Map<string, LibrarySong>();
   for (const row of [...songs, ...bgm]) for (const key of [row.key, ...row.aliases]) byKey.set(key, row);
   const bands = data.bands.map(({ songKeys, ...band }) => ({ ...band, songs: songKeys.map(key => {
@@ -448,10 +452,10 @@ export function communityPlaylist(value: RecordValue, complete = false): Playlis
 }
 
 /** Jackets for a cover: the chosen song, else a mosaic of the first four. */
-export function coverImages(playlist: Playlist, library: SongLibrary | null): { single?: string; mosaic: string[] } {
+export function coverImages(playlist: Playlist, songFor: (ref: TrackRef) => LibrarySong | null): { single?: string; mosaic: string[] } {
   if (playlist.id === "official:bgm") return { single: "/images/our-notes-official.png", mosaic: [] };
   if (playlist.cover.kind === "upload" && playlist.cover.url) return { single: playlist.cover.url, mosaic: [] };
-  const jacket = (ref: TrackRef | null | undefined) => (ref && library?.byKey.get(refKey(ref))?.jacket) || "";
+  const jacket = (ref: TrackRef | null | undefined) => (ref && songFor(ref)?.jacket) || "";
   if ((playlist.cover.kind === "song" || playlist.cover.kind === "band") && jacket(playlist.cover.song))
     return { single: jacket(playlist.cover.song), mosaic: [] };
   const mosaic = [

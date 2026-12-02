@@ -27,6 +27,7 @@ let owner: string | null | undefined;
 let refreshedAt = 0;
 let fetching: Promise<void> | undefined;
 let sessionVersion = 0;
+let sessionInvalidated = false;
 let listening = false;
 type Directory = {
   accounts: GameToolAccount[];
@@ -51,6 +52,13 @@ function write(key: string, value: unknown) {
 }
 export function gameToolOwner(): string | null {
   return owner === undefined ? read<string | null>("owner", null) : owner;
+}
+/** A new tab must identify the owner and their profiles before picking a Box for a write. */
+export function gameToolAccountDirectoryKnown(): boolean {
+  if (sessionInvalidated) return false;
+  const scope = gameToolOwner();
+  return localStorage.getItem(PREFIX + "owner") === JSON.stringify(scope) &&
+    (scope === null || localStorage.getItem(PREFIX + directoryKey(scope)) !== null);
 }
 function directory(scope: string | null = gameToolOwner()): Directory {
   const saved = read<Partial<Directory>>(directoryKey(scope), {});
@@ -257,6 +265,7 @@ export function refreshGameToolAccounts(force = false): Promise<void> {
     listening = true;
     window.addEventListener("haneoka:session-changed", () => {
       ++sessionVersion;
+      sessionInvalidated = true;
       owner = null;
       refreshedAt = 0;
       window.dispatchEvent(new Event(GAME_TOOL_ACCOUNTS_CHANGED));
@@ -276,6 +285,7 @@ export function refreshGameToolAccounts(force = false): Promise<void> {
     if (!session.ok && session.status !== 401) return;
     const body = session.ok ? ((await session.json()) as { user?: { id?: string } } | null) : null;
     if (sessionVersion !== version) return;
+    sessionInvalidated = false;
     owner = typeof body?.user?.id === "string" ? body.user.id : null;
     refreshedAt = Date.now();
     const scope = owner;

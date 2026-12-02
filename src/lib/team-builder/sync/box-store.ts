@@ -2,7 +2,7 @@
 // Input: server、存储／fetch 接口、会话与用户操作。
 // Output: BoxStore、BoxSnapshot 和同步状态。
 // Pos: [Map](L2-2.md)；当前配队的本地优先 Box 副本与后台同步。
-// Effects/Dependencies: 读写 localStorage 或注入存储，认证网络同步和事件通知；换号／离线有独立状态。
+// Effects/Dependencies: 读写 localStorage 或注入存储，认证网络同步、同源广播和 storage 事件通知；换号／离线有独立状态。
 /** Local-first replica of the team box with background, conflict-free cloud sync. */
 import { BoxClock, mergeEntries, newer, validEntry, type BoxEntry, type BoxOp, type BoxValue } from "./box-doc";
 import { legacyOps } from "./legacy";
@@ -136,15 +136,23 @@ export class BoxStore {
       const online = () => void this.refresh();
       const sessionChanged = () => void this.checkSession(true);
       const hide = () => this.flushNow(true);
+      const storageChanged = (event: StorageEvent) => {
+        // A BroadcastChannel notification can arrive before another tab's storage replica updates.
+        if (event.storageArea === this.storage && this.owner !== undefined &&
+            event.key === replicaKey(this.options.server, this.owner, this.options.accountId))
+          this.reload();
+      };
       document.addEventListener("visibilitychange", visible);
       addEventListener("haneoka:session-changed", sessionChanged);
       addEventListener("pagehide", hide);
       addEventListener("online", online);
+      addEventListener("storage", storageChanged);
       this.cleanups.push(
         () => document.removeEventListener("visibilitychange", visible),
         () => removeEventListener("haneoka:session-changed", sessionChanged),
         () => removeEventListener("pagehide", hide),
         () => removeEventListener("online", online),
+        () => removeEventListener("storage", storageChanged),
       );
     }
     // Local data first: the page is usable before the network answers.

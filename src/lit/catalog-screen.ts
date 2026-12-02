@@ -1,8 +1,10 @@
 // L3 — GEB
 // Input: 页面载荷、资源／实体选择、语言与跨服状态。
-// Output: 目录筛选、排序、视图、实体详情、激奏边界时机、媒体及关联评论交互。
+// Output: 目录筛选、排序、视图、实体详情、歌曲播放与 Box 收藏、激奏边界时机和关联评论。
 // Pos: [Map](L2-2.md)；集合与实体资料的 Lit 协调枢纽。
 // Effects/Dependencies: DOM、事件、HTTP／资源加载和页面状态；部分渲染被构建期 SSR 复用。
+import { isSongFavoriteRef, SongFavorites } from "../lib/song-favorites";
+import { songFavoriteButton } from "./ui/song-favorite";
 import { dateField } from "./ui/date-field";
 import { normalizeSearchText } from "../lib/search-text";
 import { unpublishedState } from "./ui/unpublished-state";
@@ -876,6 +878,8 @@ export class CatalogScreen extends LitElement {
   private disposeMedia: Array<() => void> = [];
   private settings: Config = { resource: "", locale: "ja", labelAliases: {} };
   private profile = fallbackProfile;
+  private readonly favorites = new SongFavorites(this, () =>
+    this.settings.resource === "songs" && !this.isProvider() ? this.dataServer() : undefined);
   private characters: Item[] = [];
   private bands: Item[] = [];
   /** song-meta table view state: live/gekisou mode and the reference tier. */
@@ -2210,6 +2214,7 @@ export class CatalogScreen extends LitElement {
   private renderEntityChrome() {
     const item = this.selected;
     if (item && this.detailReady && isContentVisible(this.settings.resource, item, this.itemId(item))) {
+      const favorite = this.settings.chartPage ? nothing : this.renderSongFavorite(item);
       setAppBarIdentity(
         this,
         this.entityAppBarOwner,
@@ -2222,6 +2227,7 @@ export class CatalogScreen extends LitElement {
         this,
         this.entityAppBarOwner,
         html`
+          ${favorite === nothing ? nothing : html`<span data-app-bar-keep>${favorite}</span>`}
           ${this.settings.chartPage ? this.renderChartPageActions(item) : this.renderDetailActions(item)}
         `,
       );
@@ -5325,7 +5331,7 @@ export class CatalogScreen extends LitElement {
               icon: "playlist_play",
               disabled: !first,
               onClick: () => {
-                if (first) void this.toggleSong(this.itemId(first), String(first.musicUrl), true);
+                if (first) void this.toggleSong(first, true);
               },
             })
           : nothing
@@ -5756,6 +5762,7 @@ export class CatalogScreen extends LitElement {
         .difficulty=${this.selectedSongDifficulty}
         .locale=${this.settings.locale}
         .meta=${this.metaView}
+        .favoriteVersion=${this.favorites.version}
       ></catalog-table-view>
     `;
   }
@@ -5804,6 +5811,7 @@ export class CatalogScreen extends LitElement {
                   titleLanguage: this.itemTitleLanguage(item),
                   subtitle: this.tileDescriptionContent(item),
                   trailing: this.itemExclusive(item),
+                  action: this.renderSongFavorite(item),
                   image: this.image(item),
                   href,
                   onOpen: () => this.open(item),
@@ -5891,6 +5899,19 @@ export class CatalogScreen extends LitElement {
     };
   }
 
+  private favoriteRef(item: Item) {
+    if (this.profile.presentation !== "song" || this.isProvider() || !this.itemDetailAvailable(item)) return;
+    const server = (item === this.selected && this.unionDetail?.activeServer) || this.itemSourceServer(item);
+    const ref = { server, musicId: String(item.musicId ?? this.itemEntityId(item)) };
+    return isSongFavoriteRef(ref) ? ref : undefined;
+  }
+
+  renderSongFavorite(item: Item) {
+    if (this.settings.resource !== "songs") return nothing;
+    const ref = this.favoriteRef(item);
+    return ref ? songFavoriteButton(this.favorites, ref, this.settings.locale, this.itemTitle(item)) : nothing;
+  }
+
   private renderTile(item: Item, offscreen = false) {
     const kind = this.profile.presentation;
     const href = this.itemEntityLink(item);
@@ -5928,21 +5949,18 @@ export class CatalogScreen extends LitElement {
       return html`
         <div class="catalog-song-tile" ?data-viewport-grid-offscreen=${offscreen}>
           ${tile(this.unionTile({ ...this.songTileOptions(item), ...link }, item))}
-          ${
-          !locked && item.musicUrl
-            ? iconButton({
-                className: "catalog-song-tile__play",
-                variant: "tonal",
-                icon: "play_arrow",
-                label: `${this.label("play", "Play")}: ${title}`,
-                onClick: (event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  void this.toggleSong(this.itemId(item), String(item.musicUrl), false, item);
-                },
-              })
-            : nothing
-        }
+          <div class="catalog-song-tile__actions">
+            ${!locked && item.musicUrl
+              ? iconButton({
+                  className: "catalog-song-tile__play",
+                  variant: "tonal",
+                  icon: "play_arrow",
+                  label: `${this.label("play", "Play")}: ${title}`,
+                  onClick: () => void this.toggleSong(item),
+                })
+              : nothing}
+            ${this.renderSongFavorite(item)}
+          </div>
         </div>
       `;
     const attribute = this.itemAttributeMark(item);
@@ -6020,15 +6038,7 @@ export class CatalogScreen extends LitElement {
         : undefined,
     }, item));
   }
-  private async toggleSong(id: string, url: string, bulk = false, clicked?: Item) {
-    const item =
-      clicked ||
-      (this.selected && this.itemId(this.selected) === id
-        ? this.selected
-        : this.expandedItems().find((entry) => this.itemId(entry) === id) || {
-            musicId: this.profile.perDifficulty ? id.split("-")[0] : id,
-            musicUrl: url,
-          });
+  private async toggleSong(item: Item, bulk = false) {
     const track = (item: Item) => {
       const rows = asItems(item.difficulty);
       const difficulty = this.profile.perDifficulty
@@ -6038,6 +6048,7 @@ export class CatalogScreen extends LitElement {
           : rows.findIndex((row, index) => difficultyKey(row, index) === this.selectedSongDifficulty);
       return {
         id: this.itemKey(item),
+        favoriteRef: this.favoriteRef(item),
         songKey: `${this.settings.origin === "sekai" ? "sekai" : this.isProvider() ? "gbp" : "our-notes"}:${this.itemSourceServer(item)}:${item.musicId || this.itemId(item)}`,
         title: this.itemTitle(item),
         titleSource: item.musicTitle || item.title,
@@ -6050,7 +6061,7 @@ export class CatalogScreen extends LitElement {
       };
     };
     if (!this.itemDetailAvailable(item)) return;
-    const requested = { ...track(item), url };
+    const requested = track(item);
     const { AudioDock } = await import("./runtime/audio-dock");
     const dock = AudioDock.ensure();
     if (bulk) {
@@ -6450,14 +6461,14 @@ export class CatalogScreen extends LitElement {
 
   private renderDetailActions(item: Item) {
     if (this.profile.presentation !== "song") return nothing;
-    const id = this.itemId(item);
     return songDetailActions({
       locale: this.settings.locale,
       leading: !this.isProvider() ? html`
+        ${this.settings.entityContext ? nothing : this.renderSongFavorite(item)}
         <a class="icon-button" href=${this.rankingPageHref(item)} aria-label=${this.label("catalog.rankings.songs.title", "Song ranking")}>
           <svg class="material-icon" width="24" height="24"><use href="/icons.svg#bar_chart"></use></svg>
         </a>` : nothing,
-      onPlay: item.musicUrl ? () => void this.toggleSong(id, String(item.musicUrl)) : undefined,
+      onPlay: item.musicUrl ? () => void this.toggleSong(item) : undefined,
       onChart: this.chartRow(item).file ? () => void this.openChart() : undefined,
       sonolus: this.sonolusUrl(item),
       editor: this.chartEditorHref(item),

@@ -28,6 +28,9 @@ import "@material/web/textfield/outlined-text-field.js";
 import "@material/web/switch/switch.js";
 import { clientText } from "../i18n/client";
 import type { Locale } from "../i18n/locales";
+import { SongFavorites, type SongFavoriteRef } from "../lib/song-favorites";
+import { songFavoriteButton } from "./ui/song-favorite";
+import { accordion } from "./ui/accordion";
 import { icon, iconFilled } from "./ui/icon";
 import { iconButton, segmented, filterChip } from "./ui/controls";
 import { emptyState, errorState, loadingState } from "./ui/state";
@@ -59,6 +62,10 @@ import { formatDate } from "../lib/date-format";
 
 import { separator } from "../lib/natural-text";
 type RecordValue = Record<string, unknown>;
+interface TrackRow {
+  ref: TrackRef;
+  song: LibrarySong | null;
+}
 type View = "hub" | "detail" | "edit";
 
 const OWNER = "playlist-hub";
@@ -91,6 +98,12 @@ export class PlaylistHub extends LitElement {
   private view: View = "hub";
   private targetId = "";
   private library: SongLibrary | null = null;
+  private libraries: Record<string, SongLibrary> = {};
+  private readonly favorites = new SongFavorites(this, currentReleaseServer);
+  private favoritesOpen = false;
+  private readonly loadingSources = new Set<string>();
+  private readonly failedSources = new Set<string>();
+  private personalSequence = 0;
   private official: Playlist[] = [];
   private communityLists: Playlist[] = [];
   private communityCursor: string | null = null;
@@ -140,6 +153,7 @@ export class PlaylistHub extends LitElement {
     if (!this.isConnected) this.communityLoading = true;
     const variants = Object.fromEntries(Object.entries(page.variants).map(([source, data]) => [source, adoptSongLibrary(source, data)]));
     if (!variants[server]) return;
+    this.libraries = variants;
     this.preparedServer = server;
     this.gameError = page.gameError;
     this.applyLibrary(variants[server], page.gamePlaylists);
@@ -177,6 +191,7 @@ export class PlaylistHub extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.personalSequence++;
     this.releaseLocation?.();
     this.releaseSongDisplay?.();
     this.releaseSearch?.();
@@ -193,6 +208,12 @@ export class PlaylistHub extends LitElement {
   };
 
   private onSession = () => {
+    this.addTarget = null;
+    this.mine = [];
+    this.liked = [];
+    this.signedIn = false;
+    this.signedInChecked = false;
+    this.requestUpdate();
     void this.loadPersonal();
     if (this.view === "detail") void this.openDetail(this.targetId);
   };
@@ -441,7 +462,8 @@ export class PlaylistHub extends LitElement {
     void this.loadPersonal();
     void this.loadCommunity(false);
     try {
-      const [library, lists] = await Promise.all([loadSongLibrary(currentReleaseServer()), game]);
+      const [library, lists] = await Promise.all([loadSongLibrary(server), game]);
+      this.libraries[server] = library;
       this.applyLibrary(library, lists);
       this.reportLibraryStatus(library, lists);
     } catch (error) {
@@ -452,12 +474,15 @@ export class PlaylistHub extends LitElement {
   }
 
   private async loadPersonal() {
+    const sequence = ++this.personalSequence;
     try {
       const session = (await fetch("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" }).then(
         (response) => (response.ok ? response.json() : null),
       )) as RecordValue | null;
+      if (sequence !== this.personalSequence) return;
       this.signedIn = Boolean((session?.user as RecordValue | undefined)?.id);
     } catch {
+      if (sequence !== this.personalSequence) return;
       this.signedIn = false;
     }
     this.signedInChecked = true;
@@ -469,6 +494,7 @@ export class PlaylistHub extends LitElement {
         playlistApi<{ playlists: RecordValue[] }>("?scope=mine&limit=60").catch(() => ({ playlists: [] })),
         playlistApi<{ playlists: RecordValue[] }>("?scope=liked&limit=60").catch(() => ({ playlists: [] })),
       ]);
+      if (sequence !== this.personalSequence) return;
       this.mine = mine.playlists.map((row) => communityPlaylist(row));
       this.liked = liked.playlists.map((row) => communityPlaylist(row));
     }
@@ -537,25 +563,48 @@ export class PlaylistHub extends LitElement {
     }
   }
 
-  private songsOf(playlist: Playlist): Array<{ ref: TrackRef; song: LibrarySong | null }> {
-    return playlist.refs.map((ref) => ({ ref, song: this.library?.byKey.get(refKey(ref)) ?? null }));
+  private readonly songFor = (ref: TrackRef) => {
+    const library = ref.provider === "our-notes" ? this.libraries[ref.server] : this.library;
+    return library?.byKey.get(refKey(ref)) ?? null;
+  };
+
+  private songsOf(refs: TrackRef[]): TrackRow[] {
+    return refs.map(ref => ({ ref, song: this.songFor(ref) }));
+  }
+
+  private missingFavoriteSources(refs: readonly SongFavoriteRef[]): Set<string> {
+    const servers = new Set(refs.map(ref => ref.server));
+    for (const server of servers) {
+      const library = this.libraries[server];
+      if (library && !library.partial.includes("our-notes")) servers.delete(server);
+    }
+    return servers;
+  }
+
+  private async loadMissingSource(server: string) {
+    this.loadingSources.add(server);
+    try {
+      const library = await loadSongLibrary(server);
+      if (library.partial.includes("our-notes")) this.failedSources.add(server);
+      else this.libraries[server] = library;
+    } catch {
+      this.failedSources.add(server);
+    } finally {
+      this.loadingSources.delete(server);
+      this.requestUpdate();
+    }
   }
 
   /* ---------- Playback ---------- */
 
-  private async play(playlist: Playlist, start?: LibrarySong) {
-    const songs = this.songsOf(playlist).flatMap(({ song }) => (song?.audio ? [song] : []));
+  private async play(rows: TrackRow[], start?: LibrarySong) {
+    const songs = rows.flatMap(({ song }) => (song?.audio ? [song] : []));
     if (!songs.length) {
       this.notify(this.t("audioUnavailable", "Audio unavailable"));
       return;
     }
     const { AudioDock } = await import("./runtime/audio-dock");
-    let dock = document.querySelector("audio-dock") as InstanceType<typeof AudioDock> | null;
-    if (!dock) {
-      dock = new AudioDock();
-      dock.setAttribute("data-astro-transition-persist", "haneoka-audio");
-      document.body.append(dock);
-    }
+    const dock = AudioDock.ensure();
     const queue = songs.map((song) => {
       if (song.bgm)
         return { id: song.key, title: this.songName(song), artist: this.artistOf(song), artistSource: song.bandName, cover: song.thumb, url: song.audio };
@@ -569,6 +618,7 @@ export class PlaylistHub extends LitElement {
         artist: this.artistOf(song),
         cover: song.thumb,
         url: song.audio,
+        ...(song.ref.provider === "our-notes" ? { favoriteRef: song.ref } : {}),
         detailPath: songDetailPath(song, this.locale),
       };
     });
@@ -857,7 +907,7 @@ export class PlaylistHub extends LitElement {
   /* ---------- Rendering: shared pieces ---------- */
 
   private cover(playlist: Playlist, size: "card" | "hero" | "tile" = "card"): TemplateResult {
-    const images = coverImages(playlist, this.library);
+    const images = coverImages(playlist, this.songFor);
     const band = playlist.cover.kind === "band" && playlist.cover.logo;
     return html`
       <span class=${`playlist-cover playlist-cover--${size}${images.mosaic.length ? " playlist-cover--mosaic" : ""}`}>
@@ -966,7 +1016,7 @@ export class PlaylistHub extends LitElement {
                   return;
                 }
               }
-              void this.play(target);
+              void this.play(this.songsOf(target.refs));
             }}
           >
             ${iconFilled("play_arrow", 24)}
@@ -1018,6 +1068,34 @@ export class PlaylistHub extends LitElement {
 
   /* ---------- Rendering: hub ---------- */
 
+  private renderFavorites(): TemplateResult {
+    const refs = this.favorites.refs();
+    const rows = this.favoritesOpen
+      ? this.songsOf(refs.map(({ server, musicId }) => ({ provider: "our-notes", server, musicId: String(musicId) })))
+      : [];
+    const missing = this.missingFavoriteSources(refs);
+    const failed = [...missing].filter(server => this.failedSources.has(server));
+    return accordion({
+      id: "playlist-favorites",
+      label: clientText(this.locale, "tools.teamBuilder.favoriteSongs"),
+      leading: icon("favorite", 24),
+      metadata: this.favorites.ready ? this.t("songCount", "{count} songs", { count: refs.length }) : undefined,
+      headingLevel: 2,
+      expanded: this.favoritesOpen,
+      onExpandedChange: expanded => {
+        this.favoritesOpen = expanded;
+        this.requestUpdate();
+      },
+      content: this.favoritesOpen ? html`
+        ${failed.length ? errorState(this.t("unavailable", "Playlists are unavailable"), this.t("retry", "Retry"), () => {
+          for (const server of failed) this.failedSources.delete(server);
+          this.requestUpdate();
+        }) : nothing}
+        ${this.renderTrackList(rows, !this.favorites.ready || missing.size > failed.length, undefined, true)}
+      ` : nothing,
+    });
+  }
+
   private renderHub(): TemplateResult {
     if (this.loadError && !this.library)
       return errorState(
@@ -1043,6 +1121,7 @@ export class PlaylistHub extends LitElement {
       </li>
     `;
     return html`
+      ${this.renderFavorites()}
       ${this.shelf(this.t("featured", "haneoka picks"), featured, { variant: "feature", id: "featured" })}
       ${
         this.signedIn
@@ -1183,8 +1262,8 @@ export class PlaylistHub extends LitElement {
         });
       return loadingState(this.t("loading", "Loading playlists"));
     }
-    const rows = this.songsOf(playlist);
-    const images = coverImages(playlist, this.library);
+    const rows = this.songsOf(playlist.refs);
+    const images = coverImages(playlist, this.songFor);
     const backdrop = playlist.cover.url || images.single || images.mosaic[0] || "";
     const playable = rows.filter(({ song }) => song?.audio).length;
     const description = playlist.description?.trim();
@@ -1278,7 +1357,7 @@ export class PlaylistHub extends LitElement {
               class="button playlist-head__play"
               type="button"
               ?disabled=${!playable}
-              @click=${() => void this.play(playlist)}
+              @click=${() => void this.play(rows)}
             >
               ${iconFilled("play_arrow", 24)}
               <span>${this.t("playAll", "Play all")}</span>
@@ -1325,45 +1404,11 @@ export class PlaylistHub extends LitElement {
             </button>`}
           </div>
         </header>
-        <section class="playlist-songlist" aria-label=${this.t("tracks", "Songs")}>
-          <header class="playlist-songlist__bar">
-            <button
-              class="playlist-songlist__play"
-              type="button"
-              ?disabled=${!playable}
-              @click=${() => void this.play(playlist)}
-            >
-              <span class="playlist-songlist__play-icon">${iconFilled("play_arrow", 20)}</span>
-              <span>${this.t("playAll", "Play all")}</span>
-              <span class="playlist-songlist__count">(${rows.length})</span>
-            </button>
-          </header>
-          ${
-            !playlist.complete || (this.detailLoading && !rows.length)
-              ? loadingState(this.t("loading", "Loading playlists"), { local: true })
-              : !rows.length
-                ? emptyState({
-                    icon: "music_note",
-                    title: this.t("emptyPlaylist", "No songs yet"),
-                    action: playlist.viewerOwns
-                      ? html`
-                          <button class="button" type="button" @click=${() => this.go({ edit: playlist.id })}>
-                            ${icon("add", 18)}${this.t("addSongs", "Add songs")}
-                          </button>
-                        `
-                      : undefined,
-                  })
-                : html`
-                    <ol class="playlist-songs" role="list">
-                      ${repeat(
-                        rows,
-                        ({ ref }) => refKey(ref),
-                        ({ song }, index) => this.trackRow(playlist, song, index),
-                      )}
-                    </ol>
-                  `
-          }
-        </section>
+        ${this.renderTrackList(rows, !playlist.complete || (this.detailLoading && !rows.length), playlist.viewerOwns
+          ? html`<button class="button" type="button" @click=${() => this.go({ edit: playlist.id })}>
+              ${icon("add", 18)}${this.t("addSongs", "Add songs")}
+            </button>`
+          : undefined)}
         ${playlist.kind === "community" && playlist.visibility === "public" ? entityDiscussion({
           type: "community-playlists", id: playlist.id, server: "intl", locale: this.locale, title: this.titleOf(playlist),
         }) : nothing}
@@ -1371,7 +1416,46 @@ export class PlaylistHub extends LitElement {
     `;
   }
 
-  private trackRow(playlist: Playlist, song: LibrarySong | null, index: number): TemplateResult {
+  private renderTrackList(rows: TrackRow[], pending: boolean, emptyAction?: TemplateResult, favorites = false) {
+    const playable = !pending && rows.some(({ song }) => song?.audio);
+    return html`
+        <section class="playlist-songlist" aria-label=${this.t("tracks", "Songs")}>
+          <header class="playlist-songlist__bar">
+            <button
+              class="playlist-songlist__play"
+              type="button"
+              ?disabled=${!playable}
+              @click=${() => void this.play(rows)}
+            >
+              <span class="playlist-songlist__play-icon">${iconFilled("play_arrow", 20)}</span>
+              <span>${this.t("playAll", "Play all")}</span>
+              <span class="playlist-songlist__count">(${rows.length})</span>
+            </button>
+          </header>
+          ${
+            pending
+              ? loadingState(this.t("loading", "Loading playlists"), { local: true })
+              : !rows.length
+                ? emptyState({
+                    icon: "music_note",
+                    title: this.t("emptyPlaylist", "No songs yet"),
+                    action: emptyAction,
+                  })
+                : html`
+                    <ol class="playlist-songs" role="list">
+                      ${repeat(
+                        rows,
+                        ({ ref }) => refKey(ref),
+                        (row, index) => this.trackRow(rows, row, index, favorites),
+                      )}
+                    </ol>
+                  `
+          }
+        </section>
+    `;
+  }
+
+  private trackRow(rows: TrackRow[], { ref, song }: TrackRow, index: number, favorites: boolean): TemplateResult {
     if (!song)
       return html`
         <li class="playlist-song is-unavailable">
@@ -1383,6 +1467,9 @@ export class PlaylistHub extends LitElement {
         </li>
       `;
     const playing = this.nowPlaying === song.key;
+    const source = favorites
+      ? clientText(this.locale, `community.stories.assetRegions.${ref.server}`)
+      : song.ref.provider === "our-notes" ? "Our Notes" : "GBP";
     return html`
       <li class=${`playlist-song${playing ? " is-playing" : ""}${song.audio ? "" : " is-silent"}`}>
         <button
@@ -1390,7 +1477,7 @@ export class PlaylistHub extends LitElement {
           type="button"
           ?disabled=${!song.audio}
           aria-label=${`${this.t("play", "Play")}${separator()}${this.songName(song)}`}
-          @click=${() => void this.play(playlist, song)}
+          @click=${() => void this.play(rows, song)}
         >
           <span class="playlist-song__index">${playing ? icon("graphic_eq", 18) : index + 1}</span>
           <span class="playlist-song__art"><img src=${song.thumb} alt="" loading="lazy" decoding="async" /></span>
@@ -1398,13 +1485,14 @@ export class PlaylistHub extends LitElement {
             <span class="playlist-song__title" lang=${this.songLanguage(song)}>${this.songName(song)}</span>
             <span class="playlist-song__artist">
               <span class=${`playlist-source playlist-source--${song.ref.provider}`}>
-                ${song.ref.provider === "our-notes" ? "Our Notes" : "GBP"}
+                ${source}
               </span>
               ${this.artistOf(song)}
             </span>
           </span>
         </button>
         ${song.bgm ? nothing : html`<span class="playlist-song__actions">
+          ${favorites ? songFavoriteButton(this.favorites, ref, this.locale, this.songName(song)) : nothing}
           ${iconButton({
             icon: "add",
             label: this.t("addToPlaylist", "Add to playlist"),
@@ -1436,7 +1524,6 @@ export class PlaylistHub extends LitElement {
         return errorState(this.editorError, this.t("retry", "Retry"), () => void this.openEditor(this.targetId));
       return loadingState(this.t("loading", "Loading playlists"));
     }
-    const library = this.library;
     const preview: Playlist = {
       id: draft.id ?? "draft",
       kind: "community",
@@ -1451,7 +1538,7 @@ export class PlaylistHub extends LitElement {
       trackCount: draft.tracks.length,
       complete: true,
     };
-    const songs = draft.tracks.map((ref) => ({ ref, song: library?.byKey.get(refKey(ref)) ?? null }));
+    const songs = this.songsOf(draft.tracks);
     return html`
       <form
         class="playlist-editor"
@@ -1947,6 +2034,11 @@ export class PlaylistHub extends LitElement {
 
   private shownErrors = ["", ""];
   updated() {
+    if (this.view === "hub" && this.favoritesOpen) {
+      for (const server of this.missingFavoriteSources(this.favorites.refs())) {
+        if (!this.loadingSources.has(server) && !this.failedSources.has(server)) void this.loadMissingSource(server);
+      }
+    }
     [this.detailError, this.editorError].forEach((error, index) => {
       if (error === this.shownErrors[index]) return;
       this.shownErrors[index] = error;

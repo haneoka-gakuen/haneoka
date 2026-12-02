@@ -545,11 +545,18 @@
     inline-size: 100%;
     min-inline-size: 0;
   }
-  catalog-screen .collection--song > .catalog-song-tile > .catalog-song-tile__play.icon-button {
+  catalog-screen .catalog-song-tile__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
     position: absolute;
     inset-block-start: 8px;
     right: 8px;
     z-index: 2;
+  }
+  catalog-screen .catalog-song-tile__actions .icon-button {
+    --icon-button-size: 48px;
     box-shadow: var(--md-sys-elevation-level1);
   }
 }

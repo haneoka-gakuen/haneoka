@@ -1,9 +1,12 @@
 // L3 — GEB
-// Input: 歌曲与社区谱面的音轨、队列和播放操作。
+// Input: 歌曲与社区谱面的音轨、歌曲来源、队列和播放操作。
 // Output: 全站持久音频播放器与统一队列。
 // Pos: [Map](L2-2.md)；音频播放及 ensure 单例入口。
-// Effects/Dependencies: 浏览器 Audio／MediaSession 或移动 App 音乐桥接；关闭清空队列并释放播放。
+// Effects/Dependencies: 浏览器 Audio／MediaSession 或移动 App 音乐桥接；按来源读写 Box 歌曲收藏，关闭清空队列并释放播放。
 import { audioTrackKey } from "../../lib/audio-track-key";
+import { isSongFavoriteRef, SongFavorites, type SongFavoriteRef } from "../../lib/song-favorites";
+import { parseResourceRoute } from "../../lib/resource-route";
+import { songFavoriteButton } from "../ui/song-favorite";
 import { audioTrackDetailPath } from "../../lib/audio-track-link";
 import { observeSongDisplay, songTitle } from "../../lib/song-display";
 import { resolveLocalizedText } from "../../lib/localized-text";
@@ -13,7 +16,7 @@ import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { wavyProgress } from "../ui/wavy-progress";
 import { trapFocus } from "../../lib/overlay";
-import { preferredLocale, uiText } from "../shared/catalog";
+import { currentReleaseServer, preferredLocale, uiText } from "../shared/catalog";
 import { contentRequestUrl } from "../../lib/content-request";
 import { appCall, appSupports, type AppAudioCommand, type AppAudioState, type AudioPlaybackMode } from "../../lib/app-bridge";
 import { snackbar } from "../../lib/snackbar";
@@ -51,6 +54,7 @@ const uiLabelPaths: Readonly<Record<string, string>> = {
 export interface AudioTrack {
   id: string;
   songKey?: string;
+  favoriteRef?: SongFavoriteRef;
   queueId?: string;
   title: string;
   titleSource?: unknown;
@@ -77,12 +81,22 @@ const STORAGE_KEY = "haneoka:audio:v2";
 const compactQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 599px)") : ({ matches: false } as MediaQueryList);
 const MODES: readonly PlaybackMode[] = ["sequential", "repeat-all", "repeat-one", "shuffle"];
 const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(maximum, value));
+function trackFavoriteRef(track: AudioTrack): SongFavoriteRef | undefined {
+  if (isSongFavoriteRef(track.favoriteRef)) return track.favoriteRef;
+  // Queues saved before song hearts retain the source in their catalogue detail route.
+  const route = typeof track.detailPath === "string" && parseResourceRoute(track.detailPath.split(/[?#]/u)[0]!);
+  if (!route || route.kind !== "songs") return;
+  const ref = { server: route.server, musicId: route.id };
+  return isSongFavoriteRef(ref) ? ref : undefined;
+}
+
 const normalizedTrack = (value: AudioTrack, occurrence = 0): AudioTrack | null => {
   const id = String(value?.id || "");
   const url = String(value?.url || "");
   if (!id || !url) return null;
   return {
     id,
+    favoriteRef: trackFavoriteRef(value),
     songKey: audioTrackKey({ id, url, songKey: typeof value.songKey === "string" ? value.songKey : undefined }),
     queueId: value.queueId || `${id}:${occurrence}:${url}`,
     title: String(value.title || id),
@@ -108,6 +122,9 @@ export class AudioDock extends LitElement {
   }
 
   private uiLanguage = preferredLocale();
+  private pageServer?: string;
+  private readonly favorites = new SongFavorites(this, () =>
+    this.track?.favoriteRef ? this.pageServer : undefined);
   private readonly onLocale = () => {
     this.uiLanguage = preferredLocale();
     this.refreshLabels();
@@ -196,6 +213,7 @@ export class AudioDock extends LitElement {
       this.focusAfterToggle(pending.expanded, true);
   };
   private afterNavigation = () => {
+    this.pageServer = currentReleaseServer();
     this.observedDock = undefined;
     // The shell (and the rail/app-bar slots the collapsed player lives in)
     // is swapped on every page.
@@ -268,6 +286,7 @@ export class AudioDock extends LitElement {
   }
 
   connectedCallback() {
+    this.pageServer = currentReleaseServer();
     super.connectedCallback();
     this.disposeSongDisplay = observeSongDisplay(() => this.refreshLabels());
     void import("@material/web/slider/slider.js");
@@ -480,7 +499,7 @@ export class AudioDock extends LitElement {
   private nativeQueueCommand(index?: number, position?: number, playing?: boolean): AppAudioCommand {
     return {
       action: "configure",
-      queue: this.queue.map(({ titleSource: _titleSource, artistSource: _artistSource, ...track }) => {
+      queue: this.queue.map(({ titleSource: _titleSource, artistSource: _artistSource, favoriteRef: _favoriteRef, ...track }) => {
         const source = new URL(contentRequestUrl(track.url), location.href);
         const cover = track.cover ? new URL(contentRequestUrl(track.cover), location.href) : undefined;
         return {
@@ -536,7 +555,10 @@ export class AudioDock extends LitElement {
     const queueChanged = this.displayedNativeRevision !== state.queueRevision;
     if (queueChanged) {
       const previous = new Map(this.queue.map((track) => [track.queueId, track]));
-      this.queue = this.nativeQueue.map((track) => ({ ...previous.get(track.queueId), ...track }));
+      this.queue = this.nativeQueue.map((track) => {
+        const entry = { ...previous.get(track.queueId), ...track };
+        return { ...entry, favoriteRef: trackFavoriteRef(entry) };
+      });
       this.displayedNativeRevision = state.queueRevision;
     }
     this.index = state.index;
@@ -1088,6 +1110,7 @@ export class AudioDock extends LitElement {
           <span class="player__time tabular">${this.format(this.duration)}</span>
         </div>
         <div class="player__actions">
+          ${track.favoriteRef ? songFavoriteButton(this.favorites, track.favoriteRef, this.uiLanguage, track.title) : nothing}
           ${iconButton({
             label: this.modeLabel(),
             icon: this.modeIconName(),

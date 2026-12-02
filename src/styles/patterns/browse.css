@@ -209,6 +209,12 @@
   flex: 0 1 auto;
   min-width: min(40%, 160px);
 }
+@media (max-width: 599px) {
+  .top-app-bar__identity:has(.browse__crumbs),
+  .top-app-bar__identity-group:has(.browse__crumbs) {
+    min-width: min(40%, var(--md-comp-control-height-touch));
+  }
+}
 .browse__crumbs {
   display: flex;
   min-width: 0;

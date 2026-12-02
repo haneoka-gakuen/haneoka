@@ -258,6 +258,12 @@ const CELL_MAX: Record<string, string> = {
   category: "160px",
 };
 
+const nativeSongColumns = [
+  column("title", "entity", "title", true),
+  column("favorite", "action"),
+  ...COLUMNS.song.filter(({ key }) => key !== "title"),
+];
+
 export class CatalogTable extends LitElement {
   static properties = {
     controller: { attribute: false },
@@ -265,6 +271,7 @@ export class CatalogTable extends LitElement {
     difficulty: {},
     locale: {},
     meta: { attribute: false },
+    favoriteVersion: { attribute: false },
   };
   declare difficulty: string;
   declare locale: string;
@@ -289,7 +296,7 @@ export class CatalogTable extends LitElement {
     const c = this.controller;
     if (!c) return nothing;
     const currency: string = c.shopComparison ? c.comparisonCurrency() : "";
-    const columns =
+    const columns = c.settings.resource === "songs" && !c.isProvider() ? nativeSongColumns :
       COLUMNS[
         c.profile.perDifficulty
           ? this.meta?.mode === "gekisou"
@@ -304,6 +311,7 @@ export class CatalogTable extends LitElement {
       (!entry.key.startsWith("deck") || c.hasChartRates()) &&
       (!entry.key.startsWith("event") || c.hasEventRates()));
     const metricLabels: Record<string, [string, string]> = {
+      favorite: ["tools.teamBuilder.favoriteSongs", "Favorite songs"],
       time: ["metaTime", "Song Duration"], eff: ["metaEff", "Efficiency"], bpm: ["metaBpm", "Beats per Minute"],
       n: ["metaN", "Note Count"], nps: ["metaNps", "Notes per Second"], sr: ["metaSr", "Skill Coverage Rate"],
       deckScore: ["catalog.analysis.fields.metaDeckScore", "Expected score"],
@@ -563,6 +571,7 @@ export class CatalogTable extends LitElement {
           gekisoTimingView(timing, c.settings.locale, (key, fallback) => c.label(key, fallback), index))}
       </span>` : "—");
     }
+    if (key === "favorite") return wrap(c.renderSongFavorite(item));
     if (key === "play")
       return wrap(
         item.musicUrl && c.itemDetailAvailable(item)
@@ -572,7 +581,7 @@ export class CatalogTable extends LitElement {
                 type="button"
                 @click=${(event: Event) => {
                   event.stopPropagation();
-                  void c.toggleSong(c.itemId(item), String(item.musicUrl), false, item);
+                  void c.toggleSong(item);
                 }}
                 aria-label=${c.label("play", "Play")}
                 title=${c.label("play", "Play")}

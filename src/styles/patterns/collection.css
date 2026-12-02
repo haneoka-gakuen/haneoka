@@ -548,6 +548,11 @@
 .tile__media--fill {
   --tile-fit: fill;
 }
+.collection-list__with-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
 .collection-list .list-item {
   width: 100%;
   border-radius: var(--md-sys-shape-corner-medium);

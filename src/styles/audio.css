@@ -195,7 +195,7 @@
       calc(var(--shell-width) + 16px);
     max-width: 1040px;
     margin-inline: auto;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     grid-template-areas:
       "identity transport actions"
       "timeline timeline timeline";

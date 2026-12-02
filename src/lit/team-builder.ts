@@ -64,7 +64,8 @@ import type {
   TeamEvaluation,
   GrowthResult,
 } from "../lib/team-builder/engine/api";
-import { BoxStore, type BoxSnapshot } from "../lib/team-builder/sync/box-store";
+import { acquireTeamBox, songFavoriteKey } from "../lib/song-favorites";
+import type { BoxStore, BoxSnapshot } from "../lib/team-builder/sync/box-store";
 import { cardIdOf, engineInputs, readBox, type BoxView } from "../lib/team-builder/sync/box-view";
 import type { BoxValue } from "../lib/team-builder/sync/box-doc";
 import { iconButton, rovingKeydown, segmented } from "./ui/controls";
@@ -126,6 +127,7 @@ import { appCall, inApp, type AppBoxImport } from "../lib/app-bridge";
 import { isGameToolAccountId, legacyToolAccount, type GameToolAccount } from "../lib/game-tool-accounts";
 import {
   captureGameToolSaveByKey,
+  gameToolAccountDirectoryKnown,
   gameToolOwner,
   GAME_TOOL_ACCOUNTS_CHANGED,
   getGameToolAccount,
@@ -197,6 +199,22 @@ export class TeamBuilder extends LitElement {
     return this.persistentBoxView ?? this.view;
   }
   store: BoxStore | null = null;
+  private boxBinding?: ReturnType<typeof acquireTeamBox>;
+  private favoriteDirectoryReady = false;
+  get songFavoritesReady() {
+    return this.favoriteDirectoryReady && this.snapshot?.owner === this.gameAccountOwner && this.snapshot?.status !== "signed-out";
+  }
+  private readonly prepareSongFavorites = async () => {
+    this.favoriteDirectoryReady = false;
+    this.requestUpdate();
+    const binding = this.boxBinding;
+    if (!binding) return;
+    await Promise.resolve();
+    await Promise.all([refreshGameToolAccounts(), binding.started]);
+    if (this.boxBinding !== binding) return;
+    this.favoriteDirectoryReady = this.gameAccountOwner === gameToolOwner() && gameToolAccountDirectoryKnown();
+    this.requestUpdate();
+  };
   engine: EngineClient | null = null;
   farmResultMode: "recommendation" | "event" | null = null;
   imports: ImportController = new ImportController(this);
@@ -219,7 +237,10 @@ export class TeamBuilder extends LitElement {
         (!isGameToolAccountId(current.id) && isGameToolAccountId(selected.id)))
     ) {
       void this.load(selected.server, selected);
-    } else if (current) this.gameAccount = current;
+    } else if (current) {
+      this.gameAccount = current;
+      if (!this.favoriteDirectoryReady) void this.prepareSongFavorites();
+    }
     this.requestUpdate();
   };
   skillRoleEditor: SkillRoleEdit | null = null;
@@ -398,7 +419,7 @@ export class TeamBuilder extends LitElement {
   }
   private favoriteSongKey(songId: number) {
     if (!this.catalog?.data.songs[String(songId)]) return null;
-    return `pref.fav-${this.catalog.songIdentity(songId).server}-${songId}`;
+    return songFavoriteKey({ server: this.catalog.songIdentity(songId).server, musicId: songId });
   }
   isFavoriteSong(songId: number): boolean {
     const key = this.favoriteSongKey(songId);
@@ -406,7 +427,7 @@ export class TeamBuilder extends LitElement {
   }
   setFavoriteSong(songId: number, liked: boolean): void {
     const key = this.favoriteSongKey(songId);
-    if (key && (this.snapshot?.entries[key]?.v != null) !== liked)
+    if (this.songFavoritesReady && key && (this.snapshot?.entries[key]?.v != null) !== liked)
       this.store?.set([{ key, value: liked ? { favorite: true } : null }]);
   }
   filters: BoxFilters = {
@@ -702,6 +723,7 @@ export class TeamBuilder extends LitElement {
     const linkedServer = params.get("server");
     const server = isPublicReleaseServer(linkedServer) ? linkedServer : readReleaseServer();
     window.addEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.gameAccountsChanged);
+    window.addEventListener("haneoka:session-changed", this.prepareSongFavorites);
     void this.loadToolEntry(server, params);
     void this.updateComplete.then(() => {
       if (!this.isConnected) return;
@@ -819,6 +841,7 @@ export class TeamBuilder extends LitElement {
   disconnectedCallback() {
     this.disposeNavigation?.();
     window.removeEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.gameAccountsChanged);
+    window.removeEventListener("haneoka:session-changed", this.prepareSongFavorites);
     this.songPicker?.recommendationRequest?.abort();
     this.planner.dispose();
     this.disposeVisibility?.();
@@ -839,7 +862,9 @@ export class TeamBuilder extends LitElement {
     this.images.disconnect();
     this.unsubscribe?.();
     this.resetTasks();
-    this.store?.dispose();
+    this.boxBinding?.release();
+    this.boxBinding = undefined;
+    this.favoriteDirectoryReady = false;
     this.engine?.dispose();
     this.store = null;
     this.engine = null;
@@ -1033,7 +1058,9 @@ export class TeamBuilder extends LitElement {
       this.imports.dispose();
       this.unsubscribe?.();
       this.unsubscribe = undefined;
-      this.store?.dispose();
+      this.boxBinding?.release();
+      this.boxBinding = undefined;
+      this.favoriteDirectoryReady = false;
       this.store = null;
       if (!reuseEngine) {
         this.engine?.dispose();
@@ -1108,14 +1135,11 @@ export class TeamBuilder extends LitElement {
       if ("requestIdleCallback" in window) requestIdleCallback(warm, { timeout: 2000 });
       else setTimeout(warm, 500);
       this.unsubscribe?.();
-      this.store?.dispose();
-      this.store = new BoxStore({
-        server,
-        accountId: isGameToolAccountId(account.id) ? account.id : undefined,
-        accountOwner: scopeOwner,
-      });
+      this.boxBinding?.release();
+      const binding = this.boxBinding = acquireTeamBox(account, scopeOwner);
+      this.store = binding.store;
+      void this.prepareSongFavorites();
       this.unsubscribe = this.store.subscribe((snapshot) => this.adopt(snapshot));
-      void this.store.start();
       if (!this.catalog?.visuals?.marks.size) void this.loadCatalogMetadata();
     } catch {
       if (!loadController.signal.aborted) {
