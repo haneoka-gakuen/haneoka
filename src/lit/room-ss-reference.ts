@@ -1,8 +1,8 @@
 // L3 — GEB
 // Input: 歌曲详情或激奏配队当前选择的谱面及固定发行版本。
 // Output: 五人房 SS 线、基础参考分和三段固定名次的个人参考分。
-// Pos: [Map](L2-2.md)；两个入口共用的只读参考分卡片组。
-// Effects/Dependencies: 展开后复用配队页同一发行版资料，缺少时请求固定发行版；启动独立 Worker，缓存默认场景结果，换服或离页时释放 Worker；加载 room-ss-reference.css。
+// Pos: [Map](L2-2.md)；两个入口共用的只读参考表。
+// Effects/Dependencies: 展开后复用配队页同一发行版资料，缺少时请求固定发行版；启动独立 Worker，缓存默认场景结果，换服或离页时释放 Worker。
 import { LitElement, html, nothing } from "lit";
 import { clientText } from "../i18n/client";
 import type { TeamBuilderData } from "../lib/team-builder/data";
@@ -14,7 +14,6 @@ import type { RoomSsReference } from "../lib/team-builder/engine/protocol";
 import { joinNatural } from "../lib/natural-text";
 import { accordion } from "./ui/accordion";
 import { choiceField } from "./team-builder/choice-field";
-import "../styles/components/room-ss-reference.css";
 
 interface ReferenceChart {
   song: SongRef;
@@ -151,32 +150,29 @@ class RoomSsReferenceElement extends LitElement {
     const number = new Intl.NumberFormat(this.locale);
     const crossing = result?.neutralCrossing;
     const format = (score?: number) => score === undefined ? "—" : number.format(score);
-    const placements = this.referenceText("placements", "Places by section");
-    const personalId = `${this.panelId}-personal`;
     return html`
-      <div class="room-ss" aria-busy=${String(!result)}>
-        <dl class="room-ss__summary">
-          <div class="room-ss__card room-ss__card--lead"><dt>${this.referenceText("threshold", "Five-player SS threshold")}</dt>
+      <div class="stack stack--tight" aria-busy=${String(!result)}>
+        <dl class="spec-list spec-list--trailing spec-list--numeric">
+          <div><dt>${this.referenceText("threshold", "Five-player SS threshold")}</dt>
             <dd>${result ? format(result.reference.roomThreshold) : this.text("common.states.loading", "Loading")}</dd></div>
-          ${!result || crossing ? html`<div class="room-ss__card"><dt>${this.referenceText("base", "Base per player (similar teams)")}</dt>
+          ${!result || crossing ? html`<div><dt>${this.referenceText("base", "Base per player (similar teams)")}</dt>
             <dd>${format(crossing?.baseScore)}</dd></div>` : nothing}
         </dl>
         ${result && !crossing ? html`<span role="status">${this.text("common.states.unavailable", "Unavailable")}</span>` : html`
-          <div class="room-ss__group">
-            <div class="room-ss__group-label">
-              <span id=${personalId}>${this.referenceText("personal", "Personal reference")}</span>
-              <span aria-hidden="true">${placements}</span>
-            </div>
-            <dl class="room-ss__seats" aria-labelledby=${personalId}>
+          <div class="table-scroll">
+          <table class="data-table data-table--numeric">
+            <thead><tr>
+              <th scope="col">${this.referenceText("placements", "Places by section")}</th>
+              <th scope="col" class="is-numeric">${this.referenceText("personal", "Personal reference")}</th>
+            </tr></thead>
+            <tbody>
               ${(result?.reference.seats.map(seat => seat.ranks) ?? defaultRanks).map((ranks, index) => html`
-                <div class="room-ss__seat">
-                  <dt><span class="sr-only">${placements} </span>${joinNatural(ranks, this.locale)}</dt>
-                  <dd>${format(crossing?.scores[index])}</dd>
-                </div>
+                <tr><th scope="row" class="tabular">${joinNatural(ranks, this.locale)}</th>
+                  <td class="is-numeric tabular">${format(crossing?.scores[index])}</td></tr>
               `)}
-            </dl>
+            </tbody>
+          </table>
           </div>
-          <p class="room-ss__note">${this.referenceText("offset", "A surplus can cover another player’s shortfall.")}</p>
         `}
       </div>
       ${!result ? html`<span class="sr-only" role="status">${this.text("common.states.loading", "Loading")}</span>` : nothing}
