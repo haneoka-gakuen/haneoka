@@ -3,6 +3,14 @@
 // Output: Editable reward conditions, login progress and claim times, manual income and daily totals.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Emits the chosen scenario to the balance component for persistence.
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import { pickerField } from "./ui/date-field";
+import "@material/web/checkbox/checkbox.js";
+import type { MdCheckbox } from "@material/web/checkbox/checkbox.js";
+import "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -103,8 +111,8 @@ class BudgetIncome extends LitElement {
   private check(name: string, label: string, checked: boolean, onChange: (checked: boolean) => void, disabled = false) {
     return html`
       <label class="budget-income-check">
-        <input name=${name} type="checkbox" .checked=${live(checked)} ?disabled=${disabled}
-          @change=${(event: Event) => onChange((event.currentTarget as HTMLInputElement).checked)} />
+        <md-checkbox touch-target="wrapper" name=${name} .checked=${live(checked)} ?disabled=${disabled}
+          @change=${(event: Event) => onChange((event.currentTarget as MdCheckbox).checked)}></md-checkbox>
         <span>${label}</span>
       </label>
     `;
@@ -126,15 +134,12 @@ class BudgetIncome extends LitElement {
     const amount = rule.story && !storyDuring ? rule.story.afterAmount : rule.tiers.reduce((total, tier) => total + (rule.condition !== "points" ||
       (tier.threshold > choice.previous && tier.threshold <= choice.target) ? tier.amount : 0), 0);
     const field = (key: "previous" | "target") => html`
-      <label class="field-stack">
-        <span class="md-label-large">${this.t(key)}</span>
-        <span class="field"><select name=${`${rule.id}-${key}`}
-          @change=${(event: Event) => update({ [key]: Number((event.currentTarget as HTMLSelectElement).value) })}>
+      <md-outlined-select label=${this.t(key)} .value=${String(choice[key])} name=${`${rule.id}-${key}`}
+          @change=${(event: Event) => update({ [key]: Number((event.currentTarget as MdOutlinedSelect).value) })}>
           ${tiers.map((tier) => html`
-            <option value=${tier} .selected=${live(choice[key] === tier)}>${this.num(tier)} pt</option>
+            <md-select-option value=${tier}><span slot="headline">${this.num(tier)} pt</span></md-select-option>
           `)}
-        </select></span>
-      </label>
+        </md-outlined-select>
     `;
     return html`
       <li data-income-campaign=${rule.id} class="stack stack--tight">
@@ -149,16 +154,13 @@ class BudgetIncome extends LitElement {
           ? html`<div class="cluster">${field("previous")}${field("target")}</div>`
           : this.check(rule.id, this.t(rule.condition === "claim" ? "eligible" : rule.story ? "firstRead" : "completed"),
             active, (checked) => update({ target: Number(checked), ...(checked ? {} : { at: undefined }) }))}
-          <label class="field-stack budget-claim-time">
-            <span class="md-label-large">${this.t("claimAt")}</span>
-            <span class="field"><input type="datetime-local" name=${rule.id + "-at"} step="1" min=${localTime(rule.startsAt)}
+          <div class="budget-claim-time">${pickerField(this.t("claimAt"), html`<input aria-label=${this.t("claimAt")} type="datetime-local" name=${rule.id + "-at"} step="1" min=${localTime(rule.startsAt)}
               max=${ifDefined(rule.endsAt === undefined ? undefined : localTime(rule.endsAt))} required ?disabled=${!active}
               .value=${live(choice.at === undefined ? "" : localTime(choice.at))}
               @change=${(event: Event) => {
                 const input = event.currentTarget as HTMLInputElement;
                 update({ at: input.validity.valid ? Date.parse(input.value + "+09:00") : undefined });
-              }} /></span>
-          </label>
+              }} />`)}</div>
       </li>
     `;
   }
@@ -200,9 +202,7 @@ class BudgetIncome extends LitElement {
             <span>${this.t("tutorialWindow", { days: 7 })}</span>
             <a class="button button--text" href=${rule.source} data-astro-reload>${this.t("source")}</a>
           </div>
-          <label class="field-stack budget-claim-time">
-            <span class="md-label-large">${this.t("tutorialAt")}</span>
-            <span class="field"><input type="datetime-local" name="start-dash-tutorial" step="1"
+          <div class="budget-claim-time">${pickerField(this.t("tutorialAt"), html`<input aria-label=${this.t("tutorialAt")} type="datetime-local" name="start-dash-tutorial" step="1"
               ?required=${Object.keys(plan.claims).length > 0}
               min=${localTime(rule.startsAt)} max=${ifDefined(rule.endsAt === undefined ? undefined : localTime(rule.endsAt))}
               .value=${live(plan.tutorialAt === undefined ? "" : localTime(plan.tutorialAt))}
@@ -210,21 +210,17 @@ class BudgetIncome extends LitElement {
                 const value = (event.currentTarget as HTMLInputElement).value;
                 const at = Date.parse(value + "+09:00");
                 update({ tutorialAt: Number.isFinite(at) ? at : undefined });
-              }} /></span>
-          </label>
-          <label class="field-stack">
-            <span class="md-label-large">${this.t("claimedDays")}</span>
-            <span class="field"><select name="start-dash-claimed"
+              }} />`, { required: Object.keys(plan.claims).length > 0 })}</div>
+          <md-outlined-select label=${this.t("claimedDays")} .value=${String(plan.claimed)} name="start-dash-claimed"
               @change=${(event: Event) => {
-                const claimed = Number((event.currentTarget as HTMLSelectElement).value);
+                const claimed = Number((event.currentTarget as MdOutlinedSelect).value);
                 const claims = Object.fromEntries(Object.entries(plan.claims).filter(([day]) => Number(day) > claimed));
                 update({ claimed, claims });
               }}>
               ${[0, ...rule.slots.map((slot) => slot.day)].map((day) => html`
-                <option value=${day} .selected=${live(plan.claimed === day)}>${this.num(day)}</option>
+                <md-select-option value=${day}><span slot="headline">${this.num(day)}</span></md-select-option>
               `)}
-            </select></span>
-          </label>
+            </md-outlined-select>
           <ul class="budget-entries">
             ${rule.slots.filter((slot) => slot.amount > 0).map(({ day, amount }) => {
               const checked = Object.hasOwn(plan.claims, day);
@@ -243,9 +239,7 @@ class BudgetIncome extends LitElement {
                     <strong>${this.num(amount)} ${this.t("freeStars")}</strong>
                   </div>
                   ${claimed ? html`<span class="md-body-small">${this.t("alreadyClaimed")}</span>` : html`
-                    <label class="field-stack budget-claim-time">
-                      <span class="md-label-large">${this.t("claimAt")}</span>
-                      <span class="field"><input type="datetime-local" name=${`start-dash-${day}-at`} step="1"
+                    <div class="budget-claim-time">${pickerField(this.t("claimAt"), html`<input type="datetime-local" name=${`start-dash-${day}-at`} step="1"
                         aria-label=${`${label} · ${this.t("claimAt")}`} required ?disabled=${!checked}
                         min=${localTime(plan.tutorialAt ?? rule.startsAt)}
                         max=${ifDefined(rule.endsAt === undefined ? undefined : localTime(rule.endsAt))}
@@ -254,8 +248,7 @@ class BudgetIncome extends LitElement {
                           const value = (event.currentTarget as HTMLInputElement).value;
                           const at = Date.parse(value + "+09:00");
                           update({ claims: { ...plan.claims, [day]: Number.isFinite(at) ? at : null } });
-                        }} /></span>
-                    </label>
+                        }} />`, { disabled: !checked, required: true })}</div>
                   `}
                 </li>
               `;
@@ -276,7 +269,7 @@ class BudgetIncome extends LitElement {
     await this.updateComplete;
     const name = issue.day ? `start-dash-${issue.day}-at`
       : issue.kind === "tutorial" ? "start-dash-tutorial" : "start-dash-claimed";
-    const field = this.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`);
+    const field = this.querySelector<HTMLInputElement | MdOutlinedSelect>(`[name="${name}"]`);
     if (field) {
       if (issue.kind === "order") field.setCustomValidity(this.t("loginOrder"));
       if (issue.kind === "window") field.setCustomValidity(this.t("loginWindowError"));
@@ -296,11 +289,8 @@ class BudgetIncome extends LitElement {
         this.updateDraft({ dailyClaimTimes: { ...this.draft.dailyClaimTimes, [day]: at } });
         input.value = "";
       }}>
-        <label class="field-stack">
-          <span class="md-label-large">${this.t("recurringClaimAt")}</span>
-          <span class="field"><input type="datetime-local" name="recurring-at" step="1" required
-            min=${localTime(budgetDayStart(this.server, dates[0]!))} max=${localTime(budgetDayStart(this.server, nextMonth) - 1000)} /></span>
-        </label>
+        ${pickerField(this.t("recurringClaimAt"), html`<input aria-label=${this.t("recurringClaimAt")} type="datetime-local" name="recurring-at" step="1" required
+            min=${localTime(budgetDayStart(this.server, dates[0]!))} max=${localTime(budgetDayStart(this.server, nextMonth) - 1000)} />`)}
         <button type="submit" class="button button--tonal">${this.t("setTime")}</button>
       </form>
       <ul class="budget-entries" ?hidden=${!Object.keys(this.draft.dailyClaimTimes).length}>
@@ -337,23 +327,14 @@ class BudgetIncome extends LitElement {
             { date, amount, ...(at === undefined ? {} : { at }) }]
             .sort((a, b) => a.date.localeCompare(b.date)),
         });
-        (form.elements.namedItem("stars") as HTMLInputElement).value = "";
+        (form.elements.namedItem("stars") as MdOutlinedTextField).value = "";
         const timeField = form.elements.namedItem("estimate-time") as HTMLInputElement | null;
         if (timeField) timeField.value = "";
       }}>
-        <label class="field-stack">
-          <span class="md-label-large">${this.t("gameDay")}</span>
-          <span class="field"><input type="date" name="date" required min=${dates[0]} max=${dates.at(-1)}
-            .value=${dates[0]!} /></span>
-        </label>
-        <label class="field-stack">
-          <span class="md-label-large">${this.t("freeStars")}</span>
-          <span class="field"><input type="number" name="stars" required min="1" max="1000000000" step="1" /></span>
-        </label>
-        <label class="field-stack">
-          <span class="md-label-large">${this.t("estimateTime")}</span>
-          <span class="field"><input type="time" name="estimate-time" step="1" /></span>
-        </label>
+        ${pickerField(this.t("gameDay"), html`<input aria-label=${this.t("gameDay")} type="date" name="date" required min=${dates[0]} max=${dates.at(-1)}
+            .value=${dates[0]!} />`)}
+        <md-outlined-text-field label=${this.t("freeStars")} type="number" name="stars" required min="1" max="1000000000" step="1"></md-outlined-text-field>
+        ${pickerField(this.t("estimateTime"), html`<input aria-label=${this.t("estimateTime")} type="time" name="estimate-time" step="1" />`)}
         <button type="submit" class="button button--tonal">${this.t("setEstimate")}</button>
       </form>
       ${this.draft.estimates.length ? html`
@@ -472,17 +453,14 @@ class BudgetIncome extends LitElement {
             },
             content: html`
               <div class="stack">
-                <label class="field-stack">
-                  <span class="md-label-large">${clientText(this.locale, "tools.spendingBudget.eventTarget")}</span>
-                  <span class="field"><select name="story-reward-event" @change=${(event: Event) => {
-                    this.storySource = (event.currentTarget as HTMLSelectElement).value;
+                <md-outlined-select label=${clientText(this.locale, "tools.spendingBudget.eventTarget")} .value=${storySource} name="story-reward-event" @change=${(event: Event) => {
+                    this.storySource = (event.currentTarget as MdOutlinedSelect).value;
                     this.requestUpdate();
                   }}>
                     ${[...stories].map(([source, rules]) => html`
-                      <option value=${source} .selected=${live(source === storySource)}>${rules[0].story!.eventTitle}</option>
+                      <md-select-option value=${source}><span slot="headline">${rules[0].story!.eventTitle}</span></md-select-option>
                     `)}
-                  </select></span>
-                </label>
+                  </md-outlined-select>
                 <ul class="budget-entries">${stories.get(storySource)!.map((rule) => this.campaign(rule, true))}</ul>
               </div>
             `,

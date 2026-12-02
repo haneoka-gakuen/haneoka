@@ -3,6 +3,11 @@
 // Output: Opening balances, the first underfunded purchase, daily reconciliation and dated birthday goal affordability.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Saves monthly balances and income; one-time reward plans are shared across months of one server.
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
@@ -279,28 +284,22 @@ class BudgetBalance extends LitElement {
           },
           content: html`
             <div class="cluster">
-              <label class="field-stack">
-                <span class="md-label-large">${t("balanceBasis")}</span>
-                <span class="field"><select name="recruitment-opening-basis" @change=${(event: Event) => {
-                  const select = event.currentTarget as HTMLSelectElement;
+              <md-outlined-select label=${t("balanceBasis")} .value=${snapshot ? "pool" : "month"} name="recruitment-opening-basis" @change=${(event: Event) => {
+                  const select = event.currentTarget as MdOutlinedSelect;
                   this.setRecruitmentOpening(openingKey, select.value === "pool" ? { paid: 0, free: 0 } : undefined);
                 }}>
-                  <option value="month" .selected=${live(!snapshot)}>${t("monthOpening")}</option>
-                  <option value="pool" .selected=${live(!!snapshot)}>${t("poolOpening")}</option>
-                </select></span>
-              </label>
+                  <md-select-option value="month"><span slot="headline">${t("monthOpening")}</span></md-select-option>
+                  <md-select-option value="pool"><span slot="headline">${t("poolOpening")}</span></md-select-option>
+                </md-outlined-select>
               ${(["paid", "free"] as const).map((kind) => html`
-                <label class="field-stack">
-                  <span class="md-label-large">${this.t(kind)}</span>
-                  <span class="field"><input type="number" name=${`recruitment-opening-${kind}`} min="0" max=${Number.MAX_SAFE_INTEGER}
+                <md-outlined-text-field label=${this.t(kind)} type="number" name=${`recruitment-opening-${kind}`} min="0" max=${Number.MAX_SAFE_INTEGER}
                     step="1" required ?disabled=${!snapshot} .value=${live(String(snapshot?.[kind] ?? 0))}
                     @change=${(event: Event) => {
-                      const input = event.currentTarget as HTMLInputElement;
+                      const input = event.currentTarget as MdOutlinedTextField;
                       if (snapshot && input.reportValidity()) {
                         this.setRecruitmentOpening(openingKey, { ...snapshot, [kind]: input.valueAsNumber });
                       }
-                    }} /></span>
-                </label>
+                    }}></md-outlined-text-field>
               `)}
             </div>
           `,
@@ -310,9 +309,7 @@ class BudgetBalance extends LitElement {
   }
   private amount(kind: "paid" | "free", label: string) {
     return html`
-      <label class="field-stack">
-        <span class="md-label-large">${this.t(label)}</span>
-        <span class="field"><input
+      <md-outlined-text-field label=${this.t(label)}
           type="number"
           name=${`opening-${kind}`}
           min="0"
@@ -321,12 +318,10 @@ class BudgetBalance extends LitElement {
           required
           .value=${live(String(this.opening[kind]))}
           @change=${(event: Event) => {
-            const input = event.currentTarget as HTMLInputElement;
+            const input = event.currentTarget as MdOutlinedTextField;
             if (!input.reportValidity()) return;
             this.setOpening({ [kind]: input.valueAsNumber });
-          }}
-        /></span>
-      </label>
+          }}></md-outlined-text-field>
     `;
   }
 
@@ -375,19 +370,16 @@ class BudgetBalance extends LitElement {
         </div>
         <div class="cluster" id="budget-opening">
           ${this.amount("paid", "openingPaid")}${this.amount("free", "openingFree")}
-          <label class="field-stack">
-            <span class="md-label-large">${this.t("order")}</span>
-            <span class="field"><select
+          <md-outlined-select label=${this.t("order")} .value=${this.opening.order}
               name="balance-order"
-              @change=${(event: Event) => this.setOpening({ order: (event.currentTarget as HTMLSelectElement).value as BalanceSettings["order"] })}
+              @change=${(event: Event) => this.setOpening({ order: (event.currentTarget as MdOutlinedSelect).value as BalanceSettings["order"] })}
             >
               ${(["freeFirst", "paidFirst"] as const).map(
                 (order) => html`
-                  <option value=${order} .selected=${live(order === this.opening.order)}>${this.t(order)}</option>
+                  <md-select-option value=${order}><span slot="headline">${this.t(order)}</span></md-select-option>
                 `,
               )}
-            </select></span>
-          </label>
+            </md-outlined-select>
         </div>
         <budget-income
           id="budget-income"

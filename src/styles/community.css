@@ -603,13 +603,6 @@
   .community-source-editor {
     display: block;
     width: 100%;
-    min-height: 300px;
-    resize: vertical;
-    padding: 16px;
-    border: 0;
-    background: var(--md-sys-color-surface);
-    color: var(--md-sys-color-on-surface);
-    font: inherit;
   }
   .community-editor-count {
     padding: 4px 16px 12px;
@@ -686,14 +679,8 @@
     display: grid;
     gap: 16px;
   }
-  .community-link-dialog input {
+  .community-link-dialog md-outlined-text-field {
     width: 100%;
-    padding: 12px;
-    border: 1px solid var(--md-sys-color-outline);
-    border-radius: var(--md-sys-shape-corner-small);
-    background: var(--md-sys-color-surface);
-    color: inherit;
-    font: inherit;
   }
   .community-bbcode {
     overflow-wrap: anywhere;
@@ -2152,10 +2139,6 @@
     min-height: 96px;
     max-height: 240px;
     overflow-y: auto;
-  }
-  community-editor[compact] .community-source-editor {
-    min-height: 120px;
-    max-height: 240px;
   }
   community-editor[compact] .community-editor-count {
     padding-block: 0 4px;

@@ -3,6 +3,9 @@
 // Output: 复用故事页卡片、演出／主页对话媒体和筛选的故事选择器。
 // Pos: [Map](L2-2.md)；故事编辑器新建与服务器故事目录之间的选择入口。
 // Effects/Dependencies: 公开 GET 与图片惰性加载；断开时取消请求并释放观察器。
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { searchIncludes } from "../lib/search-text";
 import { LitElement, html, nothing } from "lit";
 import type { StudioAssetSource } from "@haneoka/altair/studio-host";
@@ -555,21 +558,21 @@ export class StoryImportPicker extends LitElement {
             ? html`
                 <label class="field">
                   <span>${uiText(this.locale, "story.labels.episode")}</span>
-                  <select
+                  <md-outlined-select aria-label=${uiText(this.locale, "story.labels.episode")}
                     .value=${this.cardEpisode}
                     ?disabled=${this.importing}
                     @change=${(event: Event) => {
-                      this.cardEpisode = (event.target as HTMLSelectElement).value;
+                      this.cardEpisode = (event.target as MdOutlinedSelect).value;
                     }}
                   >
                     ${this.cardEpisodes.map(
                       (episode) => html`
-                        <option value=${String(episode.storyId)}>
+                        <md-select-option value=${String(episode.storyId)}><span slot="headline">
                           ${this.text(episode.title) || String(episode.scenarioId)}
-                        </option>
+                        </span></md-select-option>
                       `,
                     )}
-                  </select>
+                  </md-outlined-select>
                 </label>
               `
             : nothing

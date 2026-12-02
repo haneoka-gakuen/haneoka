@@ -1,3 +1,4 @@
+import { pickerField } from "./ui/date-field";
 import { normalizeSearchText } from "../lib/search-text";
 import { unpublishedState } from "./ui/unpublished-state";
 import { SPOILER_CONTENT_EVENT } from "../lib/spoiler-content";
@@ -1962,7 +1963,7 @@ export class Live2DWorkspace extends LitElement {
               <label class="viewer-background-color">
                 <span>${uiText(this.locale, "media.models.labels.backgroundColor")}</span>
                 <span class="viewer-background-color__controls">
-                  <input
+                  ${pickerField("", html`<input
                     type="color"
                     .value=${this.backgroundColor}
                     ?disabled=${this.backgroundTransparent}
@@ -1971,7 +1972,7 @@ export class Live2DWorkspace extends LitElement {
                       this.backgroundColor = String((event.target as HTMLInputElement).value || "#ecf0f1");
                       this.applyBackground();
                     }}
-                  />
+                  />`)}
                   <md-switch
                     .selected=${!this.backgroundTransparent}
                     @change=${() => this.toggle("transparent")}
