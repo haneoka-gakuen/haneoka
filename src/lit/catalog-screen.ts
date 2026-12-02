@@ -757,6 +757,8 @@ const cleanMarkup = (value: string) =>
     .replace(/<[^>]+>/g, "")
     .replace(/\[[^\]]+\]/g, "")
     .trim();
+const catalogTitleText = (text: string, resource: string) =>
+  (resource === "shop" ? text.trim() : cleanMarkup(text)) || "—";
 let entityAppBarOwnerSequence = 0;
 // Only successful responses enter the cache. Identity includes server, origin
 // and language in the data URL; failures and cancelled requests can be retried.
@@ -2514,7 +2516,7 @@ export class CatalogScreen extends LitElement {
     return String(this.first(item, this.profile.id) ?? item._key ?? "");
   }
   private itemTitle(item: Item) {
-    return cleanMarkup(this.itemTitleValue(item).text) || "—";
+    return catalogTitleText(this.itemTitleValue(item).text, this.settings.resource);
   }
   private itemTitleValue(item: Item) {
     if (this.profile.presentation === "song") return songTitle(item, this.settings.locale);
@@ -5998,7 +6000,7 @@ export class CatalogScreen extends LitElement {
       return pin ? this.pinnedUnionAsset(path, pin) : path;
     };
     const name = resolveLocalizedText(item.title, this.settings.locale);
-    const title = cleanMarkup(name.text) || "—";
+    const title = catalogTitleText(name.text, resource);
     const image = asset(item.image);
     const event = resource === "events";
     return tile(this.unionTile({
