@@ -79,8 +79,6 @@ const screenConfig = catalogConfig({
 const rendered = await renderCatalogPage(screenConfig,payload,locale,section);
 // The discussion as published at build time; the comment section loads the live thread in the browser.
 const comments = (await entityComments()).get(`${page.resource}:${page.id}`) ?? [];
-const musicVideo = page.resource === "songs" && typeof (payload.item as Record<string, unknown>).mvUrl === "string"
-  ? String((payload.item as Record<string, unknown>).mvUrl) : "";
 const body = rendered.body;
 // The title bar shows a song as the reader's default does; search and SEO keep the local title.
 const displayTitle = page.resource === "songs" ? defaultSongTitle(page.titles, locale) : page.titles[locale];
@@ -108,7 +106,6 @@ const entity = canonical
   searchImage={page.image}
   searchTitle={page.titles[locale]}
   {...(comments.length ? { comments } : {})}
-  {...(musicVideo ? { videos: [{ url: musicVideo, label: `${page.titles[locale]} MV`, thumbnail: page.image }] } : {})}
 >
   <AppShell
     locale={locale}

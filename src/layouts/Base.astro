@@ -14,6 +14,7 @@ import { contentPublished, publicationFields } from "../lib/content-publication"
 import { staticVisibilityTime } from "../server/static-visibility";
 import { communityVisibilityCss, DEFAULT_COMMUNITY_HIDDEN_HOSTS } from "../lib/site-community";
 import { canonicalPath, pageDescriptionKey, pageSummary, pageTitle, pageKeywords, pageStructuredData, resourceIntroduction, socialCardPath } from "../lib/seo";
+import type { StructuredContent } from "../lib/seo";
 import { parseResourceRoute, STORY_MODES } from "../lib/resource-route";
 import { contentSummary, pageContent } from "../server/page-content";
 import { publicationDate } from "../lib/content-publication";
@@ -35,8 +36,7 @@ interface Props {
   searchImage?: string;
   searchTitle?: string;
   publication?: Record<string, unknown>;
-  /** Videos the page plays outside an image gallery, such as a song's music video. */
-  videos?: { url: string; label: string; width?: number; height?: number; thumbnail?: string }[];
+  video?: StructuredContent["video"];
   /** Public comments on the page's entity. */
   comments?: { author: string; text: string; createdAt: number; likes: number }[];
 }
@@ -119,11 +119,11 @@ const visible = content.text.length >= 80 ? content.text : "";
 // Story modes share the entity route shape but list stories.
 const entity = Boolean(resource?.id) && !(resource?.kind === "stories" && (STORY_MODES as readonly string[]).includes(resource.id!));
 // An entity is described by its own text and facts; any other page by what it lists or says.
-const summary = clip(entity
+const summary = clip(route === "/" ? template : entity
   ? (shows && described.length >= 40 && described.length >= ((fromCatalogue ? 0 : own?.length) ?? 0) * 0.6
       ? described
       : (!fromCatalogue && own) || (shows ? described : written || visible || own || template))
-  : (route === "/" ? "" : listed)
+  : listed
     || (!fromCatalogue && own)
     || (written.length >= 40 ? written : "")
     || (resource ? visible : "")
@@ -147,7 +147,7 @@ const structuredData = JSON.stringify(
       alternateNames: otherName ? [otherName] : undefined,
       items: content.items,
       images: content.images,
-      videos: [...(Astro.props.videos ?? []), ...content.videos],
+      video: Astro.props.video,
       published: publicationDate(Astro.props.publication),
       comments: comments.length ? comments : undefined,
     }),
@@ -314,6 +314,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
     <meta name="description" content={summary} data-interface-description-key={interfaceDescriptionKey} />
     {keywords && <meta name="keywords" content={keywords} />}
     <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonicalHref} />
     <meta property="og:site_name" content="haneoka" />
     <meta property="og:title" content={fullTitle} />
     <meta

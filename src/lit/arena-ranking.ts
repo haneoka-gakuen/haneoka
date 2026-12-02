@@ -6,18 +6,10 @@
 import { clientText } from "../i18n/client";
 import { html, nothing } from "lit";
 import { SongRanking } from "./song-ranking";
-import type { ArenaRank } from "../lib/arena";
+import { arenaTier, type ArenaRank } from "../lib/arena";
 import type { ArenaRankingDto, GameRankingDto, SongRankingRowDto, ArenaRankingRowDto } from "../lib/game-records";
 // import { playerProfileHref } from "../lib/player-profile-route";
 // import { navigationDocumentUrl } from "../lib/document-url";
-
-export function arenaTier(ranks: readonly ArenaRank[], point: number, at = Date.now()): ArenaRank | undefined {
-  let best: ArenaRank | undefined;
-  for (const rank of ranks)
-    if ((!rank.startAt || rank.startAt <= at) && rank.points <= point && (!best || rank.points >= best.points))
-      best = rank;
-  return best;
-}
 
 export class ArenaRanking extends SongRanking {
   static properties = {

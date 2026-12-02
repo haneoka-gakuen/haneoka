@@ -130,11 +130,12 @@ export function compileRewardPlan(
   }
   if (auto && (!challenge.songs.length || challenge.consumption <= 0)) return null;
   const ties = plan.tieOrder.filter((metric) => metric !== plan.primary && plan.options[metric].mode === "tie");
+  const criterion = skip ? "mean" : plan.criterion ?? "mean";
   return {
     unit: RATE_SCALE,
-    criterion: plan.criterion ?? "mean",
-    ...(plan.criterion === "restart" ? { restart: plan.restart ?? { chance: 25 } } : {}),
-    ...(plan.minimumRank ? { minimumRank: plan.minimumRank } : {}),
+    criterion,
+    ...(criterion === "restart" ? { restart: plan.restart ?? { chance: 25 } } : {}),
+    ...(!skip && plan.minimumRank ? { minimumRank: plan.minimumRank } : {}),
     tieBreak: skip ? "power" : "score",
     levels: [first, ...ties.map((metric) => [{ metric, weight: 1 }])],
     ...(auto ? { autoCp: { songs: challenge.songs, consumption: challenge.consumption } } : {}),

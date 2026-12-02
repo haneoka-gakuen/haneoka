@@ -1,9 +1,11 @@
 // L3 — GEB
 // Input: 公开个人主页的 gameAccounts（region、playerUid、displayName、verificationStatus、lastSyncedAt、latestSnapshot.summary 白名单）。
-// Output: 整宽游戏账号卡：主推成员卡图、区服与玩家 ID、等级／高分评级／成员与留影数量、开始日期与天数、以对应 jp／intl 已开放歌曲总数为满格的按难度 CLEAR／FC／AP 表及同步时间。
+// Output: 整宽游戏账号卡、按难度的 CLEAR／FC／AP 与近期及历史榜单记录。
 // Pos: [Map](../L2-2.md)；community-workspace 个人主页「游戏账号」页签的呈现。
-// Effects/Dependencies: 公开跨服缓存按 jp／intl 各读一次 identity，共享给主推卡批量读取、完整歌曲目录与按需活动开放时间；渲染本身无副作用。
+// Effects/Dependencies: 同发布服共享公开卡牌、歌曲、活动目录与激奏赛季素材；渲染本身无副作用。
 import { html, nothing, type TemplateResult } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
+import { rankingAward } from "../ui/ranking-position";
 import type { MessageParams } from "@haneoka/i18n";
 import { icon } from "../ui/icon";
 import { resolveLocalizedText } from "../../lib/localized-text";
@@ -11,6 +13,12 @@ import { GAME_RECORDS_REGIONS, gameAccountRegion } from "../shared/game-records"
 // import { playerProfileHref } from "../../lib/player-profile-route";
 import { resourcePath } from "../../lib/resource-route";
 import type { Locale } from "../../i18n/locales";
+import type { ProfileRanking } from "../../lib/profile-rankings";
+import { ARENA_PROJECTION, arenaTier, type ArenaCatalog } from "../../lib/arena";
+import { songTitle } from "../../lib/song-display";
+import { localizedAssetUrl } from "../ui/lazy-images";
+import { catalogUrl, fetchJson } from "../shared/catalog";
+import { arenaRankName } from "../shared/arena-rule";
 
 type Value = Record<string, unknown>;
 type CardSource = "jp" | "intl";
@@ -23,6 +31,9 @@ export interface FavoriteMemberCard {
 }
 export interface GameAccountShowcase {
   cards: ReadonlyMap<string, FavoriteMemberCard>;
+  events: ReadonlyMap<CardSource, Record<string, Value>>;
+  arena: ReadonlyMap<CardSource, ArenaCatalog>;
+  songs: ReadonlyMap<CardSource, Record<string, Value>>;
   /** Released songs in the full catalogue of each release source. */
   songCounts: ReadonlyMap<CardSource, number>;
 }
@@ -43,7 +54,8 @@ const cardSource = (account: Value, locale: string): CardSource =>
   gameAccountRegion(String(account.region), locale, String(account.playerUid)) === "jp" ? "jp" : "intl";
 const cardKey = (source: CardSource, id: number) => `${source}:${id}`;
 
-export const emptyGameAccountShowcase = (): GameAccountShowcase => ({ cards: new Map(), songCounts: new Map() });
+export const emptyGameAccountShowcase = (): GameAccountShowcase =>
+  ({ cards: new Map(), events: new Map(), arena: new Map(), songs: new Map(), songCounts: new Map() });
 
 /** Per release source: one identity, one batched card read and one songs collection, shared by every account. */
 export async function loadGameAccountShowcase(
@@ -52,16 +64,29 @@ export async function loadGameAccountShowcase(
   signal: AbortSignal,
 ): Promise<GameAccountShowcase> {
   const wanted = new Map<CardSource, Set<string>>();
+  const related = new Map<CardSource, { events: Set<string>; songs: Set<string>; arena: boolean }>();
   for (const account of accounts) {
     const source = cardSource(account, locale);
     const ids = wanted.get(source) ?? new Set<string>();
     wanted.set(source, ids);
     const id = count(summaryOf(account)?.favoriteMemberCardId);
     if (id != null) ids.add(String(id));
+    if (!Array.isArray(account.rankings) || !account.rankings.length) continue;
+    const rankingIds = related.get(source) ?? { events: new Set<string>(), songs: new Set<string>(), arena: false };
+    for (const row of account.rankings as ProfileRanking[]) {
+      if (row.kind === "arena") rankingIds.arena = true;
+      else rankingIds.events.add(row.id);
+      if (row.musicId) rankingIds.songs.add(row.musicId);
+    }
+    related.set(source, rankingIds);
   }
   const cards = new Map<string, FavoriteMemberCard>();
+  const events = new Map<CardSource, Record<string, Value>>();
+  const arena = new Map<CardSource, ArenaCatalog>();
+  const songs = new Map<CardSource, Record<string, Value>>();
   const songCounts = new Map<CardSource, number>();
-  if (!wanted.size) return { cards, songCounts };
+  const showcase = { cards, events, arena, songs, songCounts };
+  if (!wanted.size) return showcase;
   const [{ crossServerPublicCache }, { crossCatalogRows }, { contentPublished }, { needsEventSongRelease, withEventSongReleases }] = await Promise.all([
     import("../../lib/cross-server/cache"),
     import("../../lib/cross-server/definitions"),
@@ -69,11 +94,24 @@ export async function loadGameAccountShowcase(
     import("../../lib/event-song-release"),
   ]);
   const cache = crossServerPublicCache();
-  await Promise.all(
-    [...wanted].map(async ([source, ids]) => {
+  await Promise.all([
+    ...[...related].flatMap(([source, ids]) => ids.arena
+      ? [fetchJson<ArenaCatalog>(`${catalogUrl("arena", "", source)}?projection=${ARENA_PROJECTION}`, { signal })
+          .then((catalog) => { arena.set(source, catalog); })
+          .catch(() => undefined)]
+      : []),
+    ...[...wanted].map(async ([source, ids]) => {
       const identity = await cache.readIdentity(source, signal).catch(() => null);
       if (!identity) return;
+      const categories = related.get(source);
+      const readEvents = async () => {
+        if (!categories?.events.size) return;
+        const document = await cache.readEntities("events", identity, [...categories.events].sort(), signal).catch(() => null);
+        const { items = {} } = (document ?? {}) as { items?: Record<string, Value> };
+        events.set(source, items);
+      };
       await Promise.all([
+        readEvents(),
         ids.size
           ? cache
               .readEntities("cards", identity, [...ids].sort(), signal)
@@ -96,17 +134,20 @@ export async function loadGameAccountShowcase(
         cache
           .readCollection("songs", identity, signal)
           .then(async (document) => {
-            let songs = crossCatalogRows("songs", document);
-            if (Object.values(songs).some(needsEventSongRelease))
-              songs = withEventSongReleases(songs, await cache.readEventSongReleases(identity, signal));
-            songCounts.set(source, Object.values(songs).filter((song) => contentPublished(song)).length);
+            let rows = crossCatalogRows("songs", document);
+            if (Object.values(rows).some(needsEventSongRelease))
+              rows = withEventSongReleases(rows, await cache.readEventSongReleases(identity, signal));
+            const released = Object.values(rows).filter((song) => contentPublished(song));
+            songCounts.set(source, released.length);
+            if (categories?.songs.size) songs.set(source, Object.fromEntries(released
+              .filter((song) => categories.songs.has(String(song.musicId))).map((song) => [String(song.musicId), song])));
           })
           .catch(() => undefined),
       ]);
     }),
-  );
+  ]);
   signal.throwIfAborted();
-  return { cards, songCounts };
+  return showcase;
 }
 
 function renderStat(glyph: TemplateResult, label: string, value: unknown, detail: unknown = nothing) {
@@ -196,6 +237,110 @@ function renderClears(summary: Value, songTotal: number | undefined, view: GameA
   `;
 }
 
+function renderRankings(rankings: readonly ProfileRanking[], source: CardSource, region: string, view: GameAccountsView) {
+  if (!rankings.length) return nothing;
+  const label = (key: string, fallback: string, params?: MessageParams) => view.label(`community.page.${key}`, fallback, params);
+  const number = new Intl.NumberFormat(view.locale);
+  const eventGroups = new Map<string, ProfileRanking[]>();
+  const seasonGroups = new Map<string, ProfileRanking[]>();
+  for (const ranking of rankings) {
+    const groups = ranking.kind === "arena" ? seasonGroups : eventGroups;
+    const group = groups.get(ranking.id) ?? [];
+    group.push(ranking);
+    groups.set(ranking.id, group);
+  }
+  const boardOrder = { arena: 0, "event-total": 0, "event-point": 1, "event-challenge": 2 };
+  const ordered = (group: ProfileRanking[]) => [...group].sort((a, b) =>
+    boardOrder[a.kind] - boardOrder[b.kind] || Number(a.detailId ?? 0) - Number(b.detailId ?? 0));
+  const catalog = view.showcase.arena.get(source);
+  const renderCapsules = (group: ProfileRanking[]) => html`
+    <ul class="community-game-account__rank-capsules" role="list">
+      ${ordered(group).map((row) => {
+        const arena = row.kind === "arena";
+        const challenge = row.kind === "event-challenge";
+        const league = arena ? catalog?.entries[`season-${row.id}`]?.leagues.find(({ bandId }) => String(bandId) === row.detailId) : undefined;
+        const tier = league && arenaTier(league.ranks, Number(row.score), row.observedAtMs);
+        const tierImage = tier && catalog?.images?.ranks[tier.rank];
+        const event = arena ? undefined : view.showcase.events.get(source)?.[row.id];
+        const song = challenge && row.musicId ? view.showcase.songs.get(source)?.[row.musicId] : undefined;
+        const eventTitle = resolveLocalizedText(event?.title, view.locale).text || label("gameRankingEvent", "Event #{id}", { id: row.id });
+        const title = arena ? label("gameRankingSeason", "Season {id}", { id: row.id })
+          : challenge && song ? songTitle(song, view.locale).text || eventTitle : eventTitle;
+        const jacket = String(song?.jacketThumbUrl || song?.jacketUrl || song?.image || "");
+        const eventArt = String(event?.logo || event?.image || "");
+        const query = new URLSearchParams({ region });
+        let boardLabel: string;
+        if (arena) {
+          query.set("season", `season-${row.id}`);
+          query.set("band", row.detailId ?? "");
+          boardLabel = resolveLocalizedText(league?.name, view.locale).text;
+        } else {
+          const board = challenge ? "challenge" : row.kind === "event-point" ? "points" : "total";
+          query.set("event", row.id);
+          query.set("board", board);
+          if (challenge) query.set("challenge", row.detailId ?? "");
+          boardLabel = challenge
+            ? [title !== eventTitle ? eventTitle : "", label("gameRankingChallenge", "Challenge song")].filter(Boolean).join(" · ")
+            : board === "points" ? label("gameRankingPoints", "Event points")
+              : label("gameRankingOverall", "Overall");
+        }
+        const href = `/${source}/${view.locale}/${arena ? "arena" : "events/tracker"}/?${query}${arena ? "#ranking" : ""}`;
+        const placement = `#${number.format(row.rank)}`;
+        const tierLabel = tier ? arenaRankName(tier.name, view.locale) : "";
+        return html`
+          <li>
+            <a class="community-game-account__rank-capsule ranking-award state-layer" href=${href}
+              data-kind=${row.kind} data-award=${ifDefined(rankingAward(row.rank))}
+              aria-label=${[title, boardLabel, tierLabel, placement].filter(Boolean).join(" · ")}>
+              ${arena ? html`
+                <span class="community-game-account__rank-art" aria-hidden="true">
+                  ${league?.image ? html`<img src=${localizedAssetUrl(league.image, view.locale)} alt="" loading="lazy" decoding="async" />`
+                    : icon("emoji_events", 20)}
+                  <span class="community-game-account__rank-season">S${row.id}</span>
+                </span>` : html`
+                <span class="community-game-account__rank-art" ?data-wide=${Boolean(eventArt)} aria-hidden="true">
+                  ${eventArt ? html`<img src=${localizedAssetUrl(eventArt, view.locale)} alt="" loading="lazy" decoding="async" />`
+                    : icon("event", 20)}
+                </span>
+                ${challenge ? html`<span class="community-game-account__rank-art" aria-hidden="true">
+                  ${jacket ? html`<img src=${localizedAssetUrl(jacket, view.locale)} alt="" loading="lazy" decoding="async" />`
+                    : icon("music_note", 20)}
+                </span>` : nothing}`}
+              ${tierImage && tier ? html`<span class="community-game-account__rank-tier" title=${tierLabel}>
+                <img src=${tierImage} alt="" loading="lazy" decoding="async" />
+                ${tier.division > 0 ? html`<small aria-hidden="true">${number.format(tier.division)}</small>` : nothing}
+              </span>` : nothing}
+              <strong class="community-game-account__rank-badge">${placement}</strong>
+            </a>
+          </li>`;
+      })}
+    </ul>`;
+  const groupsNewestFirst = (groups: Map<string, ProfileRanking[]>) =>
+    [...groups.entries()].sort(([a], [b]) => Number(b) - Number(a)).map(([, rows]) => rows);
+  const seasons = groupsNewestFirst(seasonGroups);
+  const events = groupsNewestFirst(eventGroups);
+  const now = Date.now();
+  const active = (group: ProfileRanking[]) => group.some((row) => {
+    if (row.final) return false;
+    const season = row.kind === "arena" ? catalog?.entries[`season-${row.id}`] : undefined;
+    const end = row.endAtMs ?? season?.rankingEndAt;
+    const start = row.endAtMs == null ? season?.startAt ?? row.startAtMs : row.startAtMs;
+    return end != null && start <= now && now < end;
+  });
+  const currentSeason = seasons.find(active);
+  const currentEvent = events.find(active);
+  const current = [currentSeason, currentEvent].filter((rows) => rows !== undefined);
+  const history = [...seasons.filter((group) => group !== currentSeason), ...events.filter((group) => group !== currentEvent)];
+  const section = (title: string, groups: ProfileRanking[][]) => groups.length ? html`
+    <section class="community-game-account__rankings">
+      <h4 class="community-game-account__subhead">${title}</h4>
+      <div class="community-game-account__rank-groups">${groups.map(renderCapsules)}</div>
+    </section>` : nothing;
+  return html`
+    ${section(label("gameCurrentRankings", "Current rankings"), current)}
+    ${section(label("gameRankingHistory", "Ranking history"), history)}`;
+}
+
 function renderAccount(account: Value, view: GameAccountsView) {
   const { locale } = view;
   const playerUid = String(account.playerUid || "");
@@ -271,6 +416,7 @@ function renderAccount(account: Value, view: GameAccountsView) {
             </div>
           `
         : html`<p class="community-game-account__empty">${icon("cloud_off", 20)}<span>${view.label("community.page.gameNoData", "No public data")}</span></p>`}
+      ${renderRankings(Array.isArray(account.rankings) ? account.rankings as ProfileRanking[] : [], source, region, view)}
       ${synced != null
         ? html`
             <footer class="community-game-account__foot">

@@ -175,6 +175,7 @@
         "events": "ดูกำหนดการ กติกา และรางวัลกิจกรรม BanG Dream! Our Notes พร้อมเนื้อเรื่องและเพลงที่เกี่ยวข้อง"
       },
       "siteTitle": "BanG Dream! Our Notes ฐานข้อมูล",
+      "homeTitle": "ฐานข้อมูลและวิกิ BanG Dream! Our Notes",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes ข้อมูลฐาน, Our Notes wiki, สารสํารองข้อมูลเกม, Bandori Our Notes",
         "resources": {
@@ -1438,6 +1439,11 @@
       }
     },
     "songGuess": {
+      "artwork": "ภาพการ์ด",
+      "cardPrompt": "เลือกตัวละครที่ปรากฏในภาพการ์ดจากตัวเลือก",
+      "viewCard": "ดูการ์ด",
+      "incomplete": "ยังเลือกคำตอบที่ถูกไม่ครบ",
+      "tryAgain": "ลองอีกครั้ง",
       "title": "ดูเพลง",
       "jacket": "กระเป๋า",
       "next": "ต่อไป",
@@ -3050,6 +3056,11 @@
       "planNormalSongs": "Normal LIVE เพลง",
       "songs": "เพลง",
       "findTeams": "ค้นหาทีม",
+      "favoriteSongs": "เพลงโปรด",
+      "favoriteSong": "เพิ่ม {song} ในรายการโปรด",
+      "noPlaylistCharts": "ไม่มีชาร์ตในเพลย์ลิสต์นี้ที่ตรงกับตัวกรองปัจจุบัน",
+      "noFavoriteSongs": "ไม่มีเพลงโปรดที่ตรงกับเงื่อนไข",
+      "choosePlaylist": "เลือกจากเพลย์ลิสต์",
       "chooseSongs": "เลือกเพลง",
       "filters": "ตัวกรอง",
       "songCount": "เพลง {count}",
@@ -5951,8 +5962,6 @@
     "friendLinks": {
       "title": "เว็บไซต์เพื่อนบ้าน",
       "description": "สำรวจแหล่งข้อมูลเกมและผลงานแฟนคลับ BanG Dream!",
-      "resources": "แหล่งข้อมูลเกม",
-      "creations": "ผลงานแฟนคลับ",
       "sites": {
         "bestdori": "ฐานข้อมูล BanG Dream! Girls Band Party! ที่รวมการ์ด เพลง ชาร์ต และอีเวนต์",
         "moenotes": "ฐานข้อมูลการ์ด เพลง เนื้อเรื่อง และอีเวนต์ของ BanG Dream! Our Notes",
@@ -6807,7 +6816,6 @@
       "visibilityApplyShort": "ใช้สําหรับทุกคน",
       "visibilityTypes": {
         "cards": "สมาชิก",
-        "support-cards": "Snapshot",
         "songs": "เพลง",
         "characters": "ตัวละคร",
         "stories": "เรื่องราว",
@@ -6828,7 +6836,6 @@
         "passes": "ผ่าน",
         "challenge": "Challenge LIVE",
         "circle": "วงกลม",
-        "real-lives": "ชีวิตจริง",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "ช่วย",

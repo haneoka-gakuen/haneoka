@@ -108,8 +108,9 @@ function renderCard(host: TeamBuilder, row: Row): TemplateResult {
   const options = catalog.cardOptions(row.kind, row.id, quick ? null : undefined);
   if (!options) return html``;
   const owned = row.owned;
+  const canParticipate = host.cardCandidateScope === "box";
   const temporary = !quick && host.temporary.has(row.kind, row.id);
-  const using = !!owned && (quick || owned.use);
+  const using = !!owned && (quick || (canParticipate && owned.use));
   const toggle = () => {
     const p = prefix(row.kind);
     if (quick) host.write([{ key: `${p}.${row.id}.own`, value: !owned }], true);
@@ -130,10 +131,10 @@ function renderCard(host: TeamBuilder, row: Row): TemplateResult {
         onOpen: open,
       })}
       ${temporary ? html`<span class="badge badge--primary tb-card__temporary">${host.t("temporaryBadge", "Temporary")}</span>` : nothing}
-      <button class="tb-card__check" type="button" role="checkbox" ?disabled=${!quick && !owned} aria-checked=${String(using)}
+      ${quick || (canParticipate && owned) ? html`<button class="tb-card__check" type="button" role="checkbox" aria-checked=${String(using)}
         aria-label=${`${quick ? host.t("showOwned", "Owned") : checkLabel}: ${options.label}`} title=${quick ? host.t("showOwned", "Owned") : checkLabel} @click=${toggle}>
         <span class="tb-card__selection" aria-hidden="true">${using ? icon("check", 16) : nothing}</span>
-      </button>
+      </button>` : nothing}
       ${!quick && owned?.lock ? html`<span class="tb-card__lock" title=${host.t("required", "Always include")}>${icon("push_pin", 16)}</span>` : nothing}
     </div>
   `;
@@ -187,7 +188,7 @@ function clearOwnershipDialog(host: TeamBuilder) {
 /** Owned out of released cards, overall and per rarity, for the kind on show. */
 function renderCollection(host: TeamBuilder, kind: Kind) {
   const catalog = host.catalog!;
-  const owned = kind === "members" ? host.view!.members : host.view!.snaps;
+  const owned = kind === "members" ? host.persistentView!.members : host.persistentView!.snaps;
   const ids = Object.keys(kind === "members" ? catalog.data.members : catalog.data.snapshots).map(Number)
     .filter((id) => {
       const card = kind === "members" ? catalog.member(id) : catalog.snap(id);
@@ -222,6 +223,8 @@ function renderCollection(host: TeamBuilder, kind: Kind) {
 
 export function renderBoxTab(host: TeamBuilder): TemplateResult {
   const view = (host.boxQuickEntry ? host.persistentView : host.view)!;
+  const inventory = host.persistentView!;
+  const candidateScope = host.cardCandidateScope;
   const f = host.filters;
   const rows = visibleCards(host);
   const set = (patch: Partial<typeof f>) => {
@@ -230,7 +233,7 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
   };
   const ownedRows = rows.filter((row) => row.owned);
   const participate = (use: boolean) => {
-    const task = host.lastTaskTab;
+    const task = host.participationTask;
     const previous = ownedRows.map(row => ({ id: row.id, use: row.owned!.use }));
     host.setParticipation(f.kind, previous.map(row => ({ id: row.id, use })));
     const label = use ? host.t("bulkUsedDone", "{count} cards take part", { count: previous.length })
@@ -238,7 +241,7 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
     rememberUndo(host, label, () => host.setParticipation(f.kind, previous, task));
   };
   const activeFilters = f.bands.length + f.characters.length + f.attributes.length + f.rarities.length + Object.values(f.facets).reduce((sum, values) => sum + values.length, 0);
-  const ownedCount = f.kind === "members" ? view.members.size : view.snaps.size;
+  const ownedCount = f.kind === "members" ? inventory.members.size : inventory.snaps.size;
   const usedCount = [...(f.kind === "members" ? view.members : view.snaps).values()].filter((row) => row.use).length;
   const requiredCount = clearRequiredChanges(host).length;
   const compact = host.compactConditions;
@@ -251,8 +254,8 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
           value: f.kind,
           grow: false,
           options: [
-            { value: "members", label: `${host.t("members", "Members")} ${view.members.size}`, icon: "person" },
-            { value: "snaps", label: `${host.t("snapshots", "Snaps")} ${view.snaps.size}`, icon: "photo" },
+            { value: "members", label: `${host.t("members", "Members")} ${inventory.members.size}`, icon: "person" },
+            { value: "snaps", label: `${host.t("snapshots", "Snaps")} ${inventory.snaps.size}`, icon: "photo" },
           ],
           onSelect: (kind) => {
             const presentation = kind === "members" ? "member" : "support";
@@ -293,15 +296,18 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
           `
         : nothing}
       <div class="tb-box__status">
-        <span class="tb-results__meta">${host.boxQuickEntry
-          ? host.t("quickEntrySummary", "{owned} owned / {shown} shown", { owned: ownedCount, shown: rows.length })
-          : host.t("boxSummary", "{owned} owned / {used} in search / {shown} shown", { owned: ownedCount, used: usedCount, shown: rows.length })}</span>
+        <span class="tb-results__meta">${host.t("quickEntrySummary", "{owned} owned / {shown} shown", { owned: ownedCount, shown: rows.length })}</span>
+        ${host.boxQuickEntry || !candidateScope ? nothing : html`<span class="chip chip--tonal chip--static" role="status">${candidateScope === "box"
+          ? host.t("boxParticipating", "Taking part this time · {count}", { count: usedCount })
+          : candidateScope === "fixed" ? host.t("farm.fixedTeam", "Fixed team")
+          : host.t("scopeAll", "All cards, full growth")}</span>`}
         ${host.boxQuickEntry && f.kind === "members" && host.lastTaskTab === "build" && host.settings.scope === "box"
           ? html`<span class="tb-results__meta" role="status">${host.t("eligibleCharacters", "{count}/5 eligible characters", {
               count: Math.min(5, host.characterCount(host.engineCards().members)),
             })}</span>`
           : nothing}
         <span class="row__spacer"></span>
+        ${compact ? renderTemporaryActions(host) : nothing}
         ${host.boxQuickEntry
           ? html`<button class="button button--text" type="button" ?disabled=${!rows.length}
               @click=${() => bulk(host, host.t("bulkOwned", "Marked {count} cards as owned", { count: rows.length }), rows.map((row) => ({ key: `${prefix(row.kind)}.${row.id}.own`, value: true })), true)}>
@@ -315,10 +321,10 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
                   : []),
                 { label: host.t("bulkOwn", "Own all shown"), icon: "library_add_check", disabled: !rows.length,
                   run: () => bulk(host, host.t("bulkOwned", "Marked {count} cards as owned", { count: rows.length }), rows.flatMap((row) => [{ key: `${prefix(row.kind)}.${row.id}.own`, value: true }, ...(row.owned ? [] : [{ key: `${prefix(row.kind)}.${row.id}.use`, value: true }])])) },
-                { label: host.t("bulkUse", "Use all"), icon: "check_box", disabled: !ownedRows.length,
+                ...(candidateScope === "box" ? [{ label: host.t("bulkUse", "Use all"), icon: "check_box", disabled: !ownedRows.length,
                   run: () => participate(true) },
                 { label: host.t("bulkUnuse", "Use none"), icon: "check_box_outline_blank", disabled: !ownedRows.length,
-                  run: () => participate(false) },
+                  run: () => participate(false) }] : []),
                 { label: host.t("bulkMax", "Full growth"), icon: "upgrade", disabled: !ownedRows.length,
                   run: () => bulk(host, host.t("bulkMaxDone", "Set {count} cards to full growth", { count: ownedRows.length }), ownedRows.flatMap((row) => maxChanges(host, row))) },
                 { label: host.t("clearRequired", "Clear all required marks"), icon: "push_pin", disabled: !requiredCount,
@@ -335,13 +341,13 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
               ],
             })}
       </div>
-      ${host.boxQuickEntry ? nothing : renderCollection(host, f.kind)}
       ${clearOwnershipDialog(host)}
       ${temporaryPicker(host)}
       ${rows.length
         ? html`<div class=${`collection collection--${f.kind === "members" ? "member" : "support"} tb-grid${host.boxQuickEntry ? " tb-grid--quick" : ""}`}>${rows.map((row) => renderCard(host, row))}</div>`
         : html`<div class="state"><p class="state__title">${!host.boxQuickEntry && f.show === "owned" && !ownedCount ? host.t("emptyBox", "No cards yet") : host.t("noMatches", "No cards match")}</p>
             ${!host.boxQuickEntry && f.show === "owned" && !ownedCount ? html`<div class="state__actions"><button class="button" type="button" @click=${() => set({ show: "all" })}>${host.t("showAll", "All")}</button><button class="button button--tonal" type="button" @click=${() => host.imports.openBox()}>${host.t("importBox", "Import")}</button></div>` : nothing}</div>`}
+      ${host.boxQuickEntry ? nothing : renderCollection(host, f.kind)}
     </div>
   `;
 }
@@ -548,7 +554,7 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
           <h2 id="tb-editor-title" class="tb-editor__title" lang=${options.titleLanguage || nothing}>${options.title}</h2>
           <span class="tb-editor__subtitle">${options.subtitle}</span>
           ${temporary ? html`<span class="badge badge--primary tb-editor__state">${host.t("temporaryBadge", "Temporary")}${separator()}${host.t("temporaryLifetime", "Cleared when leaving this page")}</span>` : nothing}
-          ${owned ? nothing : html`<span class="badge badge--primary tb-editor__state">${host.t("notOwned", "Not owned")}</span>`}
+          ${temporary ? nothing : html`<span class="badge badge--primary tb-editor__state">${owned ? host.t("showOwned", "Owned") : host.t("notOwned", "Not owned")}</span>`}
         </div>
         ${iconButton({ icon: "close", label: host.common("common.actions.close", "Close"), onClick: close })}
       </header>
@@ -558,7 +564,7 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
         <section class="tb-editor__settings">
         <div class="tb-editor__fields">${fields}${preview.bonuses}</div>
         ${ptField(host, fieldKey("use"), html`<div class="tb-editor__flags">
-          ${flag(host.t("useInSearch", "Use for this search"), "use", owned?.use ?? false, !owned)}
+          ${host.cardCandidateScope === "box" ? flag(host.t("useInSearch", "Use for this search"), "use", owned?.use ?? false, !owned) : nothing}
           ${flag(characterRequired ? host.t("requiredOnePerCharacter", "One required card per character") : host.t("required", "Always include"), "lock", owned?.lock ?? false, characterRequired)}
         </div>`)}
         </section>

@@ -18,6 +18,7 @@ import { preferredLocale, fetchJson, JsonResponseError } from "./shared/catalog"
 import type { ReleaseServer } from "../lib/release-server";
 import { RequestScope } from "../lib/request-scope";
 import { icon } from "./ui/icon";
+import { rankingPosition } from "./ui/ranking-position";
 import { snackbar } from "../lib/snackbar";
 import { modal } from "./ui/modal";
 import { iconButton } from "./ui/controls";
@@ -780,7 +781,7 @@ export class SongRanking extends GameRecordsCardsElement {
                       @click=${() => this.jump(row.rank)}
                     >
                       <span class="list-item__leading" aria-label=${this.label("rank", "Rank")}>
-                        ${row.rank.toLocaleString(this.locale)}
+                        ${rankingPosition(row.rank, row.rank.toLocaleString(this.locale))}
                       </span>
                       <span class="list-item__body">
                         <span class="list-item__headline">

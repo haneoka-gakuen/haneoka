@@ -115,8 +115,10 @@ export function renderCardPicker(host: TeamBuilder): TemplateResult | typeof not
       for (let index = 0; index < list.length; index++) if (list[index] === id) list[index] = null;
       list[picker.slot] = id;
       host.manual = kind === "members" ? { ...host.manual, members: list } : { ...host.manual, snaps: list };
-      host.manualResults = null;
-      host.manualSuggestions = null;
+      if (!host.liveTeamEdit) {
+        host.manualResults = null;
+        host.manualSuggestions = null;
+      }
       close();
     },
     countLabel: host.t("cardCount", "{count} cards", { count: ids.length }),
@@ -138,7 +140,7 @@ export function renderCardPicker(host: TeamBuilder): TemplateResult | typeof not
                 const snaps = [...host.manual.snaps];
                 snaps[picker.slot] = null;
                 host.manual = { ...host.manual, snaps };
-                host.manualResults = null;
+                if (!host.liveTeamEdit) host.manualResults = null;
                 close();
               }}
             >

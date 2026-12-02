@@ -83,6 +83,17 @@ interface Row {
 const activeOwner = `EXISTS (SELECT 1 FROM community_profile p WHERE p.user_id = c.owner_id AND p.status = 'active')
  AND NOT EXISTS (SELECT 1 FROM community_entity_thread et JOIN community_post discussion ON discussion.id = et.post_id WHERE et.entity_type = 'community-charts' AND et.original_id = c.id AND (discussion.status <> 'published' OR discussion.moderation_status <> 'allow' OR discussion.deleted_at IS NOT NULL OR discussion.archived_at IS NOT NULL))`;
 const availableCover = `(r.cover_attachment_id IS NULL OR EXISTS (SELECT 1 FROM community_attachment a WHERE a.id = r.cover_attachment_id AND a.status = 'ready' AND a.moderation_status = 'allow' AND a.deleted_at IS NULL))`;
+
+export async function publicChartUpdates(env: Env, limit: number) {
+  const rows = await env.DB.prepare(
+    `SELECT c.id, c.updated_at AS updated FROM community_chart c
+     JOIN community_chart_revision r ON r.chart_id = c.id AND r.revision = c.published_revision
+     WHERE c.deleted_at IS NULL AND c.visibility = 'public' AND ${activeOwner} AND ${availableCover}
+     ORDER BY c.updated_at DESC, c.id LIMIT ?`,
+  ).bind(limit).all<{ id: string; updated: number }>();
+  return rows.results;
+}
+
 const columns = `c.id, chart_identity.public_id AS publicId, c.owner_id AS ownerId, COALESCE(p.display_name, '') AS ownerName, identity.uid AS ownerUid,
  c.head, c.version, c.published_revision AS publishedRevision, c.visibility, c.updated_at AS updatedAt,
  CASE WHEN c.owner_id = ?1 THEN (

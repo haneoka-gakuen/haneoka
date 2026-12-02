@@ -81,16 +81,23 @@ const constraints = shape(
   },
 );
 const accuracy = shape({ just: rate, great: rate, missEvery: integer() });
-export const validRoomSettings = shape(
+const liveBoost: Check = (v) => integer(0, 5)(v) || v === 10;
+const eventSetup = shape({ eventId: integer(1, 2147483647), boost: liveBoost });
+const settingsShape = shape(
   {
     server: oneOf("jp", "intl"),
     releaseId: text,
     song: shape({ songId: integer(1), difficulty }),
-    objective: oneOf("meanScore", "ssRate"),
+    objective: oneOf("meanScore", "ssRate", "eventPoints", "eventBadges"),
   },
-  { sourceId: text, sampling: shape({ seed, count: integer(1, 4096), skillOrders: oneOf("fixed", "uniform") }) },
+  { sourceId: text, event: eventSetup, sampling: shape({ seed, count: integer(1, 4096), skillOrders: oneOf("fixed", "uniform") }) },
 );
-export const validRoomPlayer = shape(
+export const validRoomSettings = (v: unknown) => {
+  if (!settingsShape(v)) return false;
+  const { objective, event } = v as JsonObject;
+  return (objective === "eventPoints" || objective === "eventBadges") === (event !== undefined);
+};
+const playerShape = shape(
   {
     members: list(member, 5, 5000),
     snaps: list(snap, 0, 5000),
@@ -104,24 +111,29 @@ export const validRoomPlayer = shape(
     seed: integer(-2147483648, 2147483647),
     orderIndex: integer(0, 119),
     accuracy,
+    boost: liveBoost,
     allowedDifficulties: list(difficulty, 1, 11),
     accuracyProfiles: list(accuracy, 1, 16),
   },
 );
-const publicTeam = shape({
+export const validRoomPlayer = (v: unknown, event: boolean) =>
+  playerShape(v) && (!Object.hasOwn(v as JsonObject, "boost") || event);
+const reward = shape({ boost: liveBoost, points: number, badges: number, cp: number, pointsBonus: number, badgeBonus: number });
+const publicTeam = (event: boolean) => shape({
   leader: integer(1),
   members: list(integer(1), 5),
   snaps: list(nullable(integer(1)), 5),
   power: number,
   score: number,
   meanScore: number,
+  ...(event ? { reward } : {}),
 });
-export const validRoomResult = (v: unknown, seats: number) =>
+export const validRoomResult = (v: unknown, seats: number, event: boolean) =>
   shape({
     phase: text,
     evaluated: (n) => integer()(n) || (typeof n === "string" && /^\d{1,64}$/u.test(n)),
-    upperBound: number,
-    teams: nullable(list(publicTeam, seats)),
+    upperBound: event ? nullable(number) : number,
+    teams: nullable(list(publicTeam(event), seats)),
     meanTotal: nullable(number),
     ssHits: nullable(integer()),
     ssRate: nullable(rate),

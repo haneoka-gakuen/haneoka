@@ -3,6 +3,7 @@ import { forumReadSql } from "./community-forums";
 import { getAuthSession } from "./auth";
 import { avatarUrlSelect } from "./avatar-url";
 import { effectiveUserRole, type MemberTier, type StoredUserRole } from "../src/lib/user-roles";
+import { readProfileRankings } from "./profile-rankings";
 
 const PUBLIC_PROFILE_PREFIX = "/api/v1/community/users/";
 const POST_LIMIT = 24;
@@ -191,6 +192,20 @@ const decodePostCursor = (value: string | null): PostCursor | null => {
   }
 };
 
+const publicProfileSource = `FROM community_identity AS identity
+     JOIN community_profile AS profile ON profile.user_id = identity.user_id
+     JOIN "user" AS account ON account.id = identity.user_id
+     WHERE identity.uid = ?
+       AND profile.status <> 'deleted'
+       AND profile.display_name IS NOT NULL`;
+
+export const readPublicProfileMetadata = (env: Env, uid: number) =>
+  env.DB.prepare(
+    `SELECT identity.uid, identity.created_at AS joinedAt, profile.display_name AS displayName,
+            profile.handle, profile.bio, ${avatarUrlSelect("account")} AS avatarUrl
+     ${publicProfileSource} LIMIT 1`,
+  ).bind(uid).first<Pick<PublicProfileRow, "uid" | "joinedAt" | "displayName" | "handle" | "bio" | "avatarUrl">>();
+
 const readProfile = (env: Env, uid: number): Promise<PublicProfileRow | null> =>
   env.DB.prepare(
     `SELECT identity.uid, identity.user_id AS userId, identity.created_at AS joinedAt,
@@ -241,13 +256,7 @@ const readProfile = (env: Env, uid: number): Promise<PublicProfileRow | null> =>
                 AND game_account.visibility = 'public'
                 AND game_account.deleted_at IS NULL
             ) AS gameAccountCount
-     FROM community_identity AS identity
-     JOIN community_profile AS profile ON profile.user_id = identity.user_id
-     JOIN "user" AS account ON account.id = identity.user_id
-     WHERE identity.uid = ?
-       AND profile.status <> 'deleted'
-       AND profile.display_name IS NOT NULL
-     LIMIT 1`,
+     ${publicProfileSource} LIMIT 1`,
   )
     .bind(uid)
     .first<PublicProfileRow>();
@@ -417,7 +426,7 @@ const readWorks = async (env: Env, userId: string) => {
   }));
 };
 
-const readGameAccounts = async (env: Env, userId: string) => {
+const readGameAccounts = async (env: Env, userId: string, request: Request, ctx: ExecutionContext) => {
   const result = await env.DB.prepare(
     `SELECT game_account.provider, game_account.region,
             game_account.external_account_id AS playerUid,
@@ -444,8 +453,13 @@ const readGameAccounts = async (env: Env, userId: string) => {
   )
     .bind(userId, GAME_ACCOUNT_LIMIT)
     .all<PublicGameAccountRow>();
+  const eligible = (row: Pick<PublicGameAccountRow, "provider" | "verificationStatus">) =>
+    row.provider === "our-notes" && row.verificationStatus !== "revoked";
+  const rankings = await readProfileRankings(env.RECORDS_DB, result.results.filter(eligible).map((row) => row.playerUid), request, ctx)
+    .catch(() => new Map());
   return result.results.map(({ latestSnapshotCapturedAt, latestSnapshotSummary, ...account }) => ({
     ...account,
+    rankings: eligible(account) ? rankings.get(account.playerUid) ?? [] : [],
     latestSnapshot:
       latestSnapshotCapturedAt === null || latestSnapshotSummary === null
         ? null
@@ -453,7 +467,7 @@ const readGameAccounts = async (env: Env, userId: string) => {
   }));
 };
 
-const getPublicProfile = async (request: Request, env: Env, uid: number, url: URL): Promise<Response> => {
+const getPublicProfile = async (request: Request, env: Env, ctx: ExecutionContext, uid: number, url: URL): Promise<Response> => {
   const limitValue = singleSearchParameter(url, "limit");
   const cursorValue = singleSearchParameter(url, "cursor");
   if (limitValue === undefined || cursorValue === undefined) {
@@ -515,7 +529,7 @@ const getPublicProfile = async (request: Request, env: Env, uid: number, url: UR
     : await Promise.all([
         readPosts(env, profile.userId, session?.user?.id ?? null, limit, cursor),
         readWorks(env, profile.userId),
-        readGameAccounts(env, profile.userId),
+        readGameAccounts(env, profile.userId, request, ctx),
       ]);
   return json(request, {
     profile: {
@@ -550,7 +564,7 @@ const getPublicProfile = async (request: Request, env: Env, uid: number, url: UR
   });
 };
 
-export const handlePublicProfileRequest = async (request: Request, env: Env): Promise<Response | null> => {
+export const handlePublicProfileRequest = async (request: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> => {
   const url = new URL(request.url);
   if (!url.pathname.startsWith(PUBLIC_PROFILE_PREFIX)) return null;
   const uidText = url.pathname.slice(PUBLIC_PROFILE_PREFIX.length);
@@ -571,5 +585,5 @@ export const handlePublicProfileRequest = async (request: Request, env: Env): Pr
     }
     return error(request, 405, "method_not_allowed", "Method not allowed");
   }
-  return getPublicProfile(request, env, uid, url);
+  return getPublicProfile(request, env, ctx, uid, url);
 };

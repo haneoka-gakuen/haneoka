@@ -186,6 +186,7 @@ import { tile, type TileOptions } from "./ui/tile";
 import {
   chartPath,
   rankingPath,
+  songVideoPath,
   entityHref,
   isCharacterDetailSection,
   resourceCollectionHref,
@@ -7109,8 +7110,14 @@ export class CatalogScreen extends LitElement {
             Boolean(value && typeof value === "object" && (value as Item).playableUrl),
           )
         : item.mvUrl
-          ? [{ playableUrl: item.mvUrl, title: "MV" }]
+          ? [{ id: Array.isArray(item.videoIds) ? item.videoIds[0] : undefined, playableUrl: item.mvUrl, title: "MV" }]
           : [];
+    const activeVideo = videos[this.detailVideo] ?? videos[0];
+    const videoId = String(activeVideo?.id ?? "");
+    const server = this.itemSourceServer(item);
+    const locale = this.settings.locale;
+    const watchHref = !this.isProvider() && isPublicReleaseServer(server) && isLocale(locale) && /^[1-9]\d*$/u.test(videoId)
+      ? songVideoPath({ server, locale, id: String(item.musicId || this.itemId(item)), videoId }) : undefined;
     return html`
       ${renderPane({
         kind: this.profile.presentation,
@@ -7335,7 +7342,10 @@ export class CatalogScreen extends LitElement {
               videos.length
                 ? html`
                     <section class="detail-section song-detail-section detail-media-controls song-detail-mv-section">
-                      ${renderDetailSectionHeading(this.label("mv", "MV"), "media", { count: videos.length })}
+                      <div class="cluster">
+                        ${renderDetailSectionHeading(this.label("mv", "MV"), "media", { count: videos.length })}
+                        ${watchHref ? html`<a class="button button--text" href=${watchHref}>${icon("open_in_new", 18)}${this.label("watch", "Watch")}</a>` : nothing}
+                      </div>
                       ${
                         videos.length > 1
                           ? html`
@@ -7369,7 +7379,7 @@ export class CatalogScreen extends LitElement {
                           controls
                           preload="none"
                           playsinline
-                          src=${String(videos[this.detailVideo]?.playableUrl || videos[0]?.playableUrl || "")}
+                          src=${String(activeVideo?.playableUrl || "")}
                           @play=${() => (this.detailVideoPlaying = true)}
                           @ended=${() => (this.detailVideoPlaying = false)}
                         ></video>
@@ -7461,6 +7471,7 @@ export class CatalogScreen extends LitElement {
       this.songDetailRewards?.renderSongRewards({
         item,
         chart: this.chartRow(item),
+        identity: this.songTimingIdentity(item),
         server: this.dataServer(),
         label: (key, fallback) => this.label(key, fallback),
         localized: (value) => this.localized(value),

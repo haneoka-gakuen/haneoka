@@ -101,11 +101,13 @@ function histogram(values: bigint[]) {
 }
 
 export function summarizeEventBoard(data: EventRankingDto): EventBoardStatistics {
-  const rows = data.rows.slice(0, 100);
-  const exact = rows.map(rowScore);
+  return summarizeRankingScores(data.rows.slice(0, 100).map(rowScore), data.observedAtMs ?? data.fetchedAtMs);
+}
+
+export function summarizeRankingScores(exact: readonly (bigint | null)[], observedAtMs: number | null): EventBoardStatistics {
   const scores = exact.filter((value): value is bigint => value !== null).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
   return {
-    observedAtMs: data.observedAtMs ?? data.fetchedAtMs,
+    observedAtMs,
     scores: distribution(scores),
     cuts: positions.flatMap((rank) => exact[rank - 1] == null ? [] : [{ rank, score: exact[rank - 1]! }]),
     histogram: histogram(scores),
@@ -113,7 +115,10 @@ export function summarizeEventBoard(data: EventRankingDto): EventBoardStatistics
 }
 
 export function eventScorePosition(data: EventRankingDto, score: bigint): number | null {
-  const scores = data.rows.slice(0, 100).map(rowScore);
+  return rankingScorePosition(data.rows.slice(0, 100).map(rowScore), score);
+}
+
+export function rankingScorePosition(scores: readonly (bigint | null)[], score: bigint): number | null {
   if (!scores.length || scores.some((value) => value === null)) return null;
   const position = scores.filter((value) => value! > score).length + 1;
   return position <= scores.length || scores.length === 100 ? position : null;

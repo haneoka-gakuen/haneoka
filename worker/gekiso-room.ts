@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Same-origin /api/gekiso-rooms/:id requests with a per-seat bearer secret.
-// Output: Public seat status/results or the host's private, current solver inputs.
+// Output: Seat status and last submitted difficulty, results, the caller’s submission or host solver inputs.
 // Pos: [Map](L2.md); one SQLite Durable Object owns each room and expires it after 24 idle hours.
 // Effects/Dependencies: Reads bounded JSON bodies, persists seats and results in Durable Object storage, and schedules expiry.
 import { DurableObject } from "cloudflare:workers";
@@ -14,6 +14,7 @@ const METHODS: Record<string, string> = {
   create: "POST",
   join: "POST",
   seat: "PUT",
+  submission: "GET",
   inputs: "GET",
   start: "POST",
   progress: "PUT",
@@ -87,6 +88,8 @@ export class GekisoRoom extends DurableObject<Env> {
       "CREATE TABLE IF NOT EXISTS seats (id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, version INTEGER NOT NULL DEFAULT 0, player TEXT)",
     );
     this.sql.exec("CREATE TABLE IF NOT EXISTS departed (digest TEXT PRIMARY KEY, left_at INTEGER NOT NULL)");
+    // Poll the submitted difficulty without reading or parsing up to five full inventories each time.
+    this.sql.exec("CREATE INDEX IF NOT EXISTS seats_status ON seats(id, version, json_extract(player, '$.difficulty'))");
     this.schemaReady = true;
     return true;
   }
@@ -107,13 +110,16 @@ export class GekisoRoom extends DurableObject<Env> {
   }
   private view(roomId: string, seatId: number) {
     const row = this.room()!;
+    const seats = this.sql.exec<SeatRow & { difficulty: number | null }>(
+      "SELECT id, version, json_extract(player, '$.difficulty') AS difficulty FROM seats INDEXED BY seats_status ORDER BY id",
+    ).toArray();
     return json({
       roomId,
       settings: JSON.parse(row.settings),
       seatId,
       host: seatId === 1,
       revision: row.revision,
-      seats: this.seats().map(({ id, version }) => ({ id, version, ready: version > 0 })),
+      seats: seats.map(({ id, version, difficulty }) => ({ id, version, difficulty, ready: version > 0 })),
       run: row.run
         ? {
             id: row.run,
@@ -197,8 +203,13 @@ export class GekisoRoom extends DurableObject<Env> {
       }
       return json({ left: true });
     }
+    if (action === "submission") {
+      const row = this.sql.exec<{ player: string | null }>("SELECT player FROM seats WHERE id=?", seat.id).one();
+      return json({ version: seat.version, player: row.player === null ? null : JSON.parse(row.player) });
+    }
+    const event = Object.hasOwn(JSON.parse(room.settings), "event");
     if (action === "seat") {
-      if (!only(body, "version", "player") || !Number.isSafeInteger(body.version) || !validRoomPlayer(body.player))
+      if (!only(body, "version", "player") || !Number.isSafeInteger(body.version) || !validRoomPlayer(body.player, event))
         return invalid();
       const value = JSON.stringify(body.player);
       const same = this.sql.exec("SELECT 1 FROM seats WHERE id=? AND player=?", seat.id, value).toArray().length > 0;
@@ -234,7 +245,7 @@ export class GekisoRoom extends DurableObject<Env> {
           !Number.isSafeInteger(body.work) ||
           body.work < 0 ||
           typeof body.complete !== "boolean" ||
-          !validRoomResult(body.result, seats.length)
+          !validRoomResult(body.result, seats.length, event)
         )
           return invalid();
         // Retries and two host tabs may report an older checkpoint. Keep the furthest accepted one.

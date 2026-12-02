@@ -1,13 +1,13 @@
 import type { ComparisonSettings, Formation } from "../../lib/team-builder/song-comparison";
 import { skillRoleControls } from "./skill-role-controls";
-import { farmingRewardPlan, renderRewardPlan } from "./reward-plan-view";
+import { farmingRewardPlan, renderPrimaryReward, renderRewardPlan } from "./reward-plan-view";
 import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { renderParking } from "./parking-view";
 import { html, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import "@material/web/progress/linear-progress.js";
 import type { TeamBuilder } from "../team-builder";
-import type { EngineHit, EngineRequest, SongRef } from "../../lib/team-builder/engine/api";
+import { isPlayerScoreRank, PLAYER_SCORE_RANKS, type EngineHit, type EngineRequest, type SongRef } from "../../lib/team-builder/engine/api";
 import { multiSongControl, songRulesControl } from "./song-rules";
 import { validatePtRequest, type PtIssue } from "../../lib/team-builder/engine/pt-eligibility";
 import {
@@ -50,12 +50,13 @@ import { rovingKeydown, segmented } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { accordion } from "../ui/accordion";
 import { issueField, ptField, ptFieldInvalid } from "./pt-fields";
-import { chartKey, farmingConditions, farmingMode, farmingSettings, resolveLuckSamples, justWindowGoal } from "./workspace-state";
+import { chartKey, farmingChallenge, farmingConditions, farmingMode, farmingSettings, resolveLuckSamples, justWindowGoal } from "./workspace-state";
 import type { BuildSettings, FarmingSettings } from "./types";
-import { stoppedSearchLabel, usesPtResults } from "./score-goal";
+import { scoreRankName, stoppedSearchLabel, usesPtResults } from "./score-goal";
 import { sampledLuck } from "./result-metric";
 import { ORIGINAL_SONG_RULES } from "../../lib/team-builder/arena";
 import { changeRewardMode, legacyRewardPlan } from "../../lib/team-builder/reward-plan";
+import { SkipRecordPlan } from "./skip-record-plan";
 
 import { separator } from "../../lib/natural-text";
 export class PtController {
@@ -131,7 +132,10 @@ export class PtController {
   private generation = 0;
   private runner: PtRunner | null = null;
   private readonly store = new PtCheckpoint();
-  constructor(private readonly host: TeamBuilder) {}
+  readonly skipRecordPlan: SkipRecordPlan;
+  constructor(private readonly host: TeamBuilder) {
+    this.skipRecordPlan = new SkipRecordPlan(host);
+  }
   get fixedTeam() {
     const host = this.host;
     return host.tab === "pt" && host.settings.rewardMode !== "plan" && !this.parking ? host.settings.farming.fixedTeam : null;
@@ -344,6 +348,7 @@ export class PtController {
     this.host.requestUpdate();
   }
   dispose() {
+    this.skipRecordPlan.close();
     this.correcting = false;
     ++this.generation;
     this.stop();
@@ -506,7 +511,11 @@ function renderSetup(host: TeamBuilder): TemplateResult {
   const normal = !event || !!event.livePoints.size || !!event.liveRewards.length;
   const challenge = !s.manualEventEnabled &&
     (!event || ((!!event.challengePoints.size || !!event.challengeRewards.length) && challengeSongs.length > 0));
-  const plays = [
+  const skipChallengeCosts = (event?.plannerRules?.challengeBoosts ?? host.master!.challengeBoosts).filter((row) => row.consumed > 10);
+  const skipChallenge = !!event && challenge && skipChallengeCosts.length > 0;
+  const skip = s.route === "skip";
+  const record = f.skipRecord;
+  const playModes = [
     { value: "solo", label: host.t("routeLive", "Normal live"), icon: icon("play_arrow", 20), available: normal },
     {
       value: "gekiso",
@@ -520,15 +529,31 @@ function renderSetup(host: TeamBuilder): TemplateResult {
       icon: icon("swords", 20),
       available: challenge,
     },
-    { value: "skip", label: host.t("routeSkip", "Skip"), icon: icon("fast_forward", 20), available: normal },
+    { value: "skip", label: host.t("routeSkip", "Skip"), icon: icon("fast_forward", 20), available: normal || skipChallenge },
   ] as const;
+  const plays = host.classicLayout ? playModes : [playModes[0], playModes[3], playModes[2], playModes[1]];
   const available = plays.filter((play) => play.available).map((play) => play.value);
   const plan = farmingRewardPlan(host);
-  const autoCp = !plan.bonus && plan.options["challenge-points"].mode === "convert" && plan.options["challenge-points"].auto;
+  const autoCp = (skip || !plan.bonus) && plan.options["challenge-points"].mode === "convert" && plan.options["challenge-points"].auto;
+  const autoCpSetup = autoCp ? html`
+    <span class="tb-field__label">${host.t("planChallengeSongs", "Challenge songs")}</span>
+    ${ptField(host, "challenge-selection", songList(
+      host,
+      host.settings.planChallengeSongs,
+      (planChallengeSongs) => host.updateSettings({ planChallengeSongs }),
+      false,
+      challengeSongs,
+      "tb-challenge-songs",
+      undefined,
+      { challengeEventId: s.eventId ?? undefined, poolAction: useChallengeSongsButton(host, challengeSongs, (planChallengeSongs) => host.updateSettings({ planChallengeSongs })) },
+    ))}
+    ${ptField(host, "challenge-consumption", challengeCostControl(host, s.challengePoints, challengePoints => host.updateSettings({ challengePoints })))}
+  ` : nothing;
   return html`
     <section class="surface stack">
       ${eventSectionHeading(host, { icon: "emoji_events", label: host.t("eventSetup", "Event") })}
       ${ptField(host, "event", eventSection(host, s, { manageInHeading: true }))}
+      ${host.classicLayout ? nothing : renderPrimaryReward(host, plan)}
       <div
         class="cluster tb-goals"
         role="radiogroup"
@@ -553,8 +578,25 @@ function renderSetup(host: TeamBuilder): TemplateResult {
             `,
           )}
       </div>
+      ${skip && skipChallenge ? choiceField({
+        type: "buttons", label: host.t("farm.skipLiveType", "Live to skip"), value: record.mode,
+        options: [
+          { value: "live", label: host.t("routeLive", "Normal live"), disabled: !normal },
+          { value: "challenge", label: host.t("routeChallenge", "Challenge live") },
+        ],
+        onSelect: (mode) => {
+          if (mode === record.mode) return;
+          set({ skipRecord: mode === "challenge"
+            ? { mode, eventId: s.eventId, chart: null, rank: null }
+            : { mode, chart: null, rank: null } });
+        },
+      }) : nothing}
       ${
-        s.route === "challenge"
+        skip && farmingChallenge(s)
+          ? html`<div id="tb-skip-consumption" data-tb-field tabindex="-1">
+              ${challengeCostControl(host, s.challengePoints, challengePoints => host.updateSettings({ challengePoints }), skipChallengeCosts)}
+            </div>`
+          : s.route === "challenge"
           ? challengeCostControl(host, s.challengePoints, challengePoints => host.updateSettings({ challengePoints }))
           : ptField(
               host,
@@ -562,6 +604,16 @@ function renderSetup(host: TeamBuilder): TemplateResult {
               boostControl(host, s.boosts, (boosts) => host.updateSettings({ boosts })),
             )
       }
+      ${!host.classicLayout && s.route === "live" && !s.manualEventEnabled && event
+        && (plan.primary === "points" ? event.livePoints.size : plan.primary === "items" && event.liveRewards.length)
+        && host.publicData?.events[String(event.id)]?.kind === "game-event" ? html`
+          <button class="button button--tonal button--full" type="button" ?disabled=${host.running || host.manualBusy}
+            @click=${() => host.openEventRoom({
+              event: { eventId: event.id, boost: s.boosts }, songs: s.songs,
+              objective: plan.primary === "points" ? "eventPoints" : "eventBadges",
+            })}>
+            ${icon("groups", 20)}${host.t("onlineRoom.createEvent", "Set up an event room")}
+          </button>` : nothing}
       ${s.route === "live" && challenge && !plan.bonus && plan.primary !== "challenge-points" ? html`
         <label class="tb-check" id="tb-reward-scope">
           <md-checkbox touch-target="wrapper" .checked=${autoCp}
@@ -596,8 +648,34 @@ function renderSetup(host: TeamBuilder): TemplateResult {
       </section>` : nothing}
     ${renderRewardPlan(host, plan)}
     ${
-      s.route !== "skip"
+      skip
         ? html`
+            <section class="surface stack">
+              ${sectionHeading({ icon: "library_music", label: host.t("songs", "Songs") })}
+              ${songList(host, record.chart ? [record.chart] : [], ([chart]) => {
+                if (chart && record.chart && chartKey(chart) === chartKey(record.chart)) return;
+                set({ skipRecord: { ...record, chart: chart ?? null, rank: null } });
+              }, true,
+              farmingChallenge(s) ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
+              "tb-skip-chart", undefined,
+              { context: `pt:skip:${record.mode}:${s.eventId ?? ""}`, challengeEventId: record.mode === "challenge" ? record.eventId ?? undefined : undefined, showMissions: false, songRules: null })}
+              <div id="tb-skip-rank" data-tb-field tabindex="-1">
+                ${choiceField({
+                  type: "select", label: host.t("farm.skipRecordRank", "Highest recorded score rank"), value: String(record.rank ?? 0),
+                  options: [
+                    { value: "0", label: host.t("farm.skipRankUnknown", "Choose rank") },
+                    ...PLAYER_SCORE_RANKS.map(rank => ({ value: String(rank), label: scoreRankName(rank) })),
+                  ].map(option => ({ ...option, disabled: !s.songs.length })),
+                  onSelect: value => {
+                    const rank = Number(value);
+                    set({ skipRecord: { ...record, rank: isPlayerScoreRank(rank) ? rank : null } });
+                  },
+                })}
+              </div>
+              ${autoCpSetup}
+            </section>
+          `
+        : html`
             <section class="surface stack">
               ${sectionHeading({ icon: "library_music", label: host.t("songs", "Songs"), count: s.songs.length })}
               ${ptField(
@@ -619,35 +697,9 @@ function renderSetup(host: TeamBuilder): TemplateResult {
               )}
               ${multiSongControl(host)}
               ${songRulesControl(host)}
-              ${
-                autoCp
-                  ? html`
-                      <span class="tb-field__label">${host.t("planChallengeSongs", "Challenge songs")}</span>
-                      ${ptField(
-                        host,
-                        "challenge-selection",
-                        songList(
-                          host,
-                          host.settings.planChallengeSongs,
-                          (planChallengeSongs) => host.updateSettings({ planChallengeSongs }),
-                          false,
-                          challengeSongs,
-                          "tb-challenge-songs",
-                          undefined,
-                          { challengeEventId: s.eventId ?? undefined, poolAction: useChallengeSongsButton(host, challengeSongs, (planChallengeSongs) => host.updateSettings({ planChallengeSongs })) },
-                        ),
-                      )}
-                      ${ptField(
-                        host,
-                        "challenge-consumption",
-                        challengeCostControl(host, s.challengePoints, challengePoints => host.updateSettings({ challengePoints })),
-                      )}
-                    `
-                  : nothing
-              }
+              ${autoCpSetup}
             </section>
           `
-        : nothing
     }
     ${fixedTeam ? html`<section class="surface stack" id="tb-cards">
       ${sectionHeading({ icon: "groups", label: host.t("farm.fixedTeam", "Fixed team") })}
@@ -998,6 +1050,7 @@ function renderRanking(host: TeamBuilder, selection: ReturnType<typeof rankingSe
       ${shown.map((hit, position) =>
         renderHit(host, hit, ranking.indexOf(hit) < 0 ? position : ranking.indexOf(hit), {
           stale: pt.stale,
+          farming: !host.classicLayout,
           content: job.cycle
             ? html`
                 <p class="pt-breakdown tabular">
@@ -1104,15 +1157,19 @@ export function renderPtTab(host: TeamBuilder): TemplateResult {
   const recommendation = usesPtResults(host);
   const job = host.pt.job;
   const selection = recommendation && job ? rankingSelection(host, job) : null;
-  return toolLayout(
+  return html`${toolLayout(
     host,
     html`
       ${modes}${renderSetup(host)} ${host.pt.showIssues && host.pt.issues.length ? renderIssues(host) : nothing}
     `,
     mode === "recommendation" ? renderRun(host) : renderBuildRun(host, false),
-    recommendation ? renderRanking(host, selection) : renderResults(host, rewardFollowUp(host)),
+    recommendation ? renderRanking(host, selection) : renderResults(host, {
+      cpFollowUp: rewardFollowUp(host),
+      resultAction: host.classicLayout && host.results?.overall[0] ? host.pt.skipRecordPlan.action(host.results.overall[0]) : nothing,
+      hitAction: !host.classicLayout ? hit => host.pt.skipRecordPlan.action(hit) : undefined,
+    }),
     { mobileAction: recommendation
       ? selection && job && ptComplete(job) && !host.pt.stale && mobileSaveAction(host, selection.shown.length + Number(!!selection.challenge))
       : searchMobileAction(host) },
-  );
+  )}${host.pt.skipRecordPlan.render()}`;
 }

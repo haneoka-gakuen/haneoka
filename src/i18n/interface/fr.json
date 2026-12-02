@@ -175,6 +175,7 @@
         "events": "Consultez le calendrier, les règles et les récompenses des événements de BanG Dream! Our Notes, ainsi que les histoires et chansons associées."
       },
       "siteTitle": "BanG Dream! Our Notes Base de données",
+      "homeTitle": "Base de données et wiki de BanG Dream! Our Notes",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes base de données, wiki Our Notes, archive des ressources du jeu, Bandori Our Notes",
         "resources": {
@@ -1438,6 +1439,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Illustration de la carte",
+      "cardPrompt": "Parmi les choix, sélectionnez les personnages visibles sur l’illustration",
+      "viewCard": "Voir la carte",
+      "incomplete": "Il reste des réponses correctes à sélectionner",
+      "tryAgain": "Réessayer",
       "title": "Découvrez la chanson",
       "jacket": "Jacqueline",
       "next": "Suivant",
@@ -3050,6 +3056,11 @@
       "planNormalSongs": "Normal LIVE chansons",
       "songs": "Chansons",
       "findTeams": "Trouver des équipes",
+      "favoriteSongs": "Morceaux favoris",
+      "favoriteSong": "Ajouter {song} aux favoris",
+      "noPlaylistCharts": "Aucune partition de cette playlist ne correspond aux filtres actuels",
+      "noFavoriteSongs": "Aucun morceau favori ne correspond",
+      "choosePlaylist": "Choisir dans une playlist",
       "chooseSongs": "Choisir des chansons",
       "filters": "Filtres",
       "songCount": "Chansons {count}",
@@ -5951,8 +5962,6 @@
     "friendLinks": {
       "title": "Sites amis",
       "description": "Découvrez des ressources et des projets de fans de BanG Dream!",
-      "resources": "Ressources des jeux",
-      "creations": "Créations de fans",
       "sites": {
         "bestdori": "Une base de données sur BanG Dream! Girls Band Party! avec des cartes, des chansons, des partitions et des événements.",
         "moenotes": "Une base de données des cartes, chansons, histoires et événements de BanG Dream! Our Notes.",
@@ -6807,7 +6816,6 @@
       "visibilityApplyShort": "Appliquer à tous",
       "visibilityTypes": {
         "cards": "Membres",
-        "support-cards": "Snapshot",
         "songs": "Chansons",
         "characters": "Personnages",
         "stories": "Histoires",
@@ -6828,7 +6836,6 @@
         "passes": "Laissez-passer",
         "challenge": "Challenge LIVE",
         "circle": "Cercle",
-        "real-lives": "De vraies vies",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Aide",

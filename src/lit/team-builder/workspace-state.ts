@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Saved build preferences, opponent drafts and chart selections.
-// Output: Migrated drafts, resolved LUCK counts and JUST windows, effective reward conditions and selection transactions.
+// Output: Migrated drafts, resolved LUCK counts and JUST windows, effective reward conditions and chart-bound skip records.
 // Pos: [Map](../L2-2.md); team workspace input projection.
 // Effects/Dependencies: Pure transformations; no persistence or engine calls.
 import { readFormation } from "../../lib/team-builder/song-comparison";
@@ -8,9 +8,9 @@ import { readSkillRoleLimits } from "../../lib/team-builder/skill-roles";
 import { dataRows, type TeamBuilderData } from "../../lib/team-builder/data";
 import { MAX_GEKISO_COUNT } from "../../lib/team-builder/constraint-feasibility";
 import { readSongRules } from "../../lib/team-builder/arena";
-import { legacyRewardPlan } from "../../lib/team-builder/reward-plan";
-import type { Goal, SongRef, JustWindowPolicy } from "../../lib/team-builder/engine/api";
-import { CUSTOM_ACCURACY, DEFAULT_FARMING, DEFAULT_SETTINGS, type BuildSettings, type FarmingSettings } from "./types";
+import { legacyRewardPlan, type RewardPlan } from "../../lib/team-builder/reward-plan";
+import { isPlayerScoreRank, type Goal, type SongRef, type JustWindowPolicy } from "../../lib/team-builder/engine/api";
+import { CUSTOM_ACCURACY, DEFAULT_FARMING, DEFAULT_SETTINGS, type BuildSettings, type FarmingSettings, type SkipRecord } from "./types";
 
 import { separator } from "../../lib/natural-text";
 export const chartKey = (song: SongRef) => `${song.songId}:${song.difficulty}`;
@@ -76,7 +76,16 @@ export function justWindowGoal(settings: Pick<BuildSettings, "justWindowMode" | 
 
 export function challengeEventForGoal(goal: Goal | null | undefined): number | null {
   if (goal?.kind === "score" || goal?.kind === "power") return goal.challengeEventId;
-  return goal?.kind === "event" && goal.route === "challenge" ? goal.eventId : null;
+  return goal?.kind === "event" && (goal.route === "challenge" || goal.route === "skip" && goal.skipRank !== undefined && goal.consumption > 10) ? goal.eventId : null;
+}
+
+export function skipRecordForEvent(record: SkipRecord, eventId: number | null): SkipRecord {
+  if (record.mode === "live") return record;
+  return record.eventId === eventId ? record : { mode: "challenge", eventId, chart: null, rank: null };
+}
+
+export function farmingChallenge(s: Pick<BuildSettings, "route" | "farming">): boolean {
+  return s.route === "challenge" || s.route === "skip" && s.farming.skipRecord.mode === "challenge";
 }
 
 export const BUILD_DRAFTS = ["free", "live", "challenge", "pt"] as const;
@@ -102,16 +111,27 @@ export function restoreTaskDrafts(prefs: Record<string, unknown>, legacyChalleng
   } };
 }
 
+function restoreRewardPlan(plan: RewardPlan | null): RewardPlan | null {
+  if (!plan) return null;
+  const restored = { ...plan };
+  if (restored.minimumRank !== undefined && !isPlayerScoreRank(restored.minimumRank)) delete restored.minimumRank;
+  if (restored.restart?.rank !== undefined && !isPlayerScoreRank(restored.restart.rank))
+    restored.restart = { chance: restored.restart.chance };
+  return restored;
+}
+
 export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacyChallengeType?: number): BuildSettings {
   const settings = { ...structuredClone(DEFAULT_SETTINGS), ...stored, songRules: readSongRules(stored.songRules) };
   if (stored.scopedSongAttribute !== true && settings.songRules.musicType === legacyChallengeType)
     settings.songRules.musicType = 0;
   settings.scopedSongAttribute = true;
   if (settings.minRarity === 2) settings.minRarity = 0;
-  if (stored.targetRank === undefined && stored.scoreTarget === "at-least" && stored.targetScore)
+  if ((settings.targetRank !== null && !isPlayerScoreRank(settings.targetRank)) ||
+      (stored.targetRank === undefined && stored.scoreTarget === "at-least" && stored.targetScore))
     settings.targetRank = null;
   settings.maxAccountBonuses = stored.maxAccountBonuses === true;
   settings.manualFullGrowth = stored.manualFullGrowth === true;
+  if (stored.liveFormation) settings.liveFormation = readFormation(stored.liveFormation);
   settings.skillRoles = readSkillRoleLimits(stored.skillRoles);
   settings.minMissionMembers = stored.minMissionMembers?.length === 3 ? [...stored.minMissionMembers] : [0, 0, 0];
   settings.justWindowUnit = stored.justWindowUnit ?? ((stored.justWindowMs ?? 0) > 0 ? "ms" : "percent");
@@ -145,7 +165,18 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
     };
   }
   settings.farming = { ...structuredClone(DEFAULT_FARMING), ...settings.farming, ...(CUSTOM_ACCURACY ? {} : { playMode: "ap" as const }) };
+  const record = settings.farming.skipRecord;
+  const chart = record?.chart;
+  const selection = chart && Number.isSafeInteger(chart.songId) && Number.isSafeInteger(chart.difficulty)
+    ? { chart, rank: isPlayerScoreRank(record.rank) ? record.rank : null }
+    : { chart: null, rank: null };
+  settings.farming.skipRecord = skipRecordForEvent(
+    record?.mode === "challenge" ? { ...selection, mode: "challenge", eventId: record.eventId } : { ...selection, mode: "live" },
+    settings.eventId,
+  );
   if (settings.farming.fixedTeam) settings.farming.fixedTeam = readFormation(settings.farming.fixedTeam);
+  settings.rewardPlan = restoreRewardPlan(settings.rewardPlan);
+  settings.farming.rewardPlan = restoreRewardPlan(settings.farming.rewardPlan);
   if (settings.farming.weighted && !settings.farming.rewardPlan) settings.farming.rewardPlan = legacyRewardPlan(settings.farming);
   settings.rewardMode = mode === "plan" && !settings.manualEventEnabled ? "plan" : farmingSettings(settings).rewardMode;
   return settings;
@@ -153,7 +184,8 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
 
 /** Gekisou rewards retain the engine's AP / recorded-input contract; other play drafts survive the switch. */
 export function farmingConditions(draft: FarmingSettings): FarmingSettings {
-  if (draft.play !== "gekiso") return { ...draft, playMode: draft.play === "skip" ? "ap" : draft.playMode, measure: draft.play === "challenge" && draft.measure === "challenge-points" ? "points" : draft.measure };
+  if (draft.play === "skip") return { ...draft, playMode: "ap", ptCycle: false };
+  if (draft.play !== "gekiso") return { ...draft, measure: draft.play === "challenge" && draft.measure === "challenge-points" ? "points" : draft.measure };
   return { ...draft, playMode: "ap", requireGrowth: true, unknownPolicy: "min", includeMemory: false,
     measure: draft.measure === "items" ? "items" : "points", weighted: false, fullRanking: false, k: 1 };
 }
@@ -166,6 +198,8 @@ export function farmingSettings(settings: BuildSettings): BuildSettings {
   const draft = settings.manualEventEnabled
     ? { ...settings.farming, play: settings.farming.play === "challenge" ? "solo" as const : settings.farming.play, ptCycle: false }
     : settings.farming;
+  const skipRecord = settings.manualEventEnabled && draft.skipRecord.mode === "challenge"
+    ? DEFAULT_FARMING.skipRecord : skipRecordForEvent(draft.skipRecord, settings.eventId);
   const s = farmingConditions(draft);
   const mode = farmingMode(s);
   const selectedPlan = s.rewardPlan ?? (s.aggregation === "mean" && s.ptCycle ? legacyRewardPlan(s) : null);
@@ -180,7 +214,8 @@ export function farmingSettings(settings: BuildSettings): BuildSettings {
         id === null ? [] : [[id, draft.fixedTeam!.snaps[slot] ?? null]]),
       required: { members: [], snaps: [] },
     } : {}),
-    farming: draft,
+    farming: { ...draft, skipRecord },
+    ...(s.play === "skip" && skipRecord.mode === "challenge" && s.measure === "challenge-points" ? { measure: "points" as const } : {}),
     eventId: settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId,
     route: s.play === "solo" || s.play === "gekiso" ? "live" : s.play,
     ptMode: s.play === "gekiso" ? "gekiso" : "solo",
