@@ -22,9 +22,18 @@ export function canonicalPath(route: string): string {
 }
 
 export function pageTitle(locale: Locale, route: string, title: string | readonly string[]): string {
+  if (route === "/")
+    return formatDocumentTitle("", serverText(locale, "common.seo.homeTitle", undefined, "BanG Dream! Our Notes Database & Wiki"));
   const site = serverText(locale, "common.seo.siteTitle", undefined, "BanG Dream! Our Notes Database");
-  return formatDocumentTitle(route === "/" ? "" : title, site);
+  return formatDocumentTitle(title, site);
 }
+
+const HOME_SEARCH_TERMS = [
+  "Our Notes DB", "Our Notes Database", "Our Notes Wiki", "BanG Dream! Our Notes Wiki",
+  "Our Notes songs", "Our Notes charts", "Our Notes card database", "Our Notes Snapshots",
+  "Our Notes story archive", "Our Notes event tracker", "Our Notes team builder",
+  "GEKISO Arena rankings", "Our Notes Live2D", "Our Notes Spine", "Our Notes Sonolus",
+];
 
 /** Small, page-specific vocabulary for clients that consume keyword metadata. */
 export function pageKeywords(locale: Locale, route: string, title: string): string {
@@ -45,7 +54,8 @@ export function pageKeywords(locale: Locale, route: string, title: string): stri
               : "";
   return [
     ...new Set(
-      [withoutSiteSuffix(title), serverText(locale, "common.seo.keywords.base", undefined, ""), category]
+      [...(route === "/" ? HOME_SEARCH_TERMS : [withoutSiteSuffix(title)]),
+        serverText(locale, "common.seo.keywords.base", undefined, ""), category]
         .flatMap((value) => value.split(",").map((term) => term.trim()))
         .filter(Boolean),
     ),
@@ -107,7 +117,7 @@ export interface StructuredContent {
 const GAME = {
   "@type": "VideoGame",
   name: "BanG Dream! Our Notes",
-  alternateName: ["バンドリ！ アワーノーツ", "Our Notes"],
+  alternateName: ["Our Notes", "バンドリ！アワーノーツ", "交织的乐章", "交織的樂章", "뱅드림! 아워 노트"],
   gamePlatform: ["Android", "iOS"],
   applicationCategory: "Game",
 };
@@ -141,7 +151,7 @@ export function pageStructuredData(
     "@id": `${origin}/#website`,
     url: `${origin}/`,
     name: "haneoka",
-    alternateName: "Haneoka",
+    alternateName: ["Haneoka", "Haneoka Our Notes Wiki"],
     inLanguage: LOCALES.map(localeTag),
     ...(route === "/" ? { description, keywords } : {}),
   };

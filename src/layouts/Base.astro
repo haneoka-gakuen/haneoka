@@ -119,11 +119,11 @@ const visible = content.text.length >= 80 ? content.text : "";
 // Story modes share the entity route shape but list stories.
 const entity = Boolean(resource?.id) && !(resource?.kind === "stories" && (STORY_MODES as readonly string[]).includes(resource.id!));
 // An entity is described by its own text and facts; any other page by what it lists or says.
-const summary = clip(entity
+const summary = clip(route === "/" ? template : entity
   ? (shows && described.length >= 40 && described.length >= ((fromCatalogue ? 0 : own?.length) ?? 0) * 0.6
       ? described
       : (!fromCatalogue && own) || (shows ? described : written || visible || own || template))
-  : (route === "/" ? "" : listed)
+  : listed
     || (!fromCatalogue && own)
     || (written.length >= 40 ? written : "")
     || (resource ? visible : "")

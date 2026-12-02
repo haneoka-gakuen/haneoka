@@ -153,7 +153,7 @@
     "seo": {
       "homeTitle": "BanG Dream! Our Notes 뱅드림! 아워 노트 데이터베이스 및 뷰어",
       "descriptions": {
-        "home": "haneoka는 BanG Dream! Our Notes 데이터베이스와 위키입니다. 곡·채보, 멤버 카드, 스냅, 스토리와 이벤트 정보를 확인하고 Live2D·Spine 뷰어, 채보 플레이어와 편성 도구를 이용하세요.",
+        "home": "뱅드림! 아워 노트 위키와 데이터베이스에서 곡, 채보, 멤버 카드, 스냅, 스토리, 이벤트와 격주 아레나 순위를 찾아보세요. 편성 도구, MV 플레이어와 Live2D 뷰어도 이용할 수 있습니다.",
         "catalog": "BanG Dream! Our Notes 데이터베이스와 위키에서 곡, 멤버 카드, 스냅, 캐릭터, 스토리와 이벤트를 찾아보세요. 관련 항목, 채보 미리보기와 Live2D·Spine 뷰어를 열 수 있습니다.",
         "catalogItem": "haneoka에서 {title}의 상세 정보와 관련 항목을 확인하세요. BanG Dream! Our Notes의 곡, 카드, 캐릭터, 스토리와 게임 시스템을 연결하는 자료실입니다.",
         "about": "haneoka의 자료 탐색, 스토리와 채보 플레이어, Live2D와 Spine 도구, 커뮤니티와 공개 API를 알아보세요. Vega, Altair, Deneb, Cassiopeia의 역할과 오픈 소스 저장소, 프로젝트의 기술 구성을 확인할 수 있습니다.",
@@ -184,6 +184,7 @@
         "events": "BanG Dream! Our Notes 이벤트의 일정, 플레이 방식, 보상과 관련 스토리를 확인하세요. 연계된 모집, 픽업 카드와 곡을 살펴보고 이벤트 내용과 게임 소식을 함께 찾아보세요."
       },
       "siteTitle": "BanG Dream! Our Notes 뱅드림! 아워 노트 데이터베이스",
+      "homeTitle": "뱅드림! 아워 노트 데이터베이스·위키",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes 데이터베이스, Our Notes 위키, 게임 도감, 뱅드림, Bandori Our Notes",
         "resources": {
@@ -199,7 +200,7 @@
         },
         "stampMaker": "스탬프 만들기, 커스텀 스탬프, PNG 내보내기",
         "chartEditor": "채보 에디터, 리듬 게임 채보, 노트 편집",
-        "home": "게임 데이터베이스, 위키, Live2D 뷰어, Spine 뷰어, 채보 뷰어, 게임 도구",
+        "home": "아워 노트 DB, 아워 노트 위키, 곡 목록, 채보, 멤버 카드, 스냅, 이벤트 순위, 격주 아레나 순위, 편성 도구, MV, Live2D, Spine",
         "tools": "Our Notes 도구, 브라우저 도구, 채보 편집기, 채보 뷰어, 모델 뷰어, 스탬프 제작",
         "teamBuilder": "Our Notes 편성, 편성 계산, 편성 도구, 카드 보유 현황, 게임 저장 데이터 가져오기"
       },

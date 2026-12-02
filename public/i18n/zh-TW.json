@@ -153,7 +153,7 @@
     "seo": {
       "homeTitle": "BanG Dream! Our Notes 交織的樂章 資料庫與圖鑑",
       "descriptions": {
-        "home": "haneoka 的 BanG Dream! Our Notes 交織的樂章資料庫與百科，收錄樂曲、團員卡、快照、劇情和活動，提供 Live2D、Spine 模型檢視器、譜面播放器和組隊工具。",
+        "home": "haneoka 是《BanG Dream! Our Notes 交織的樂章》的資料庫和 Wiki。查找樂曲、譜面、團員卡、快照、劇情、活動榜線和激奏舞台排名，使用組隊工具、播放 MV 或查看 Live2D 模型。",
         "catalog": "瀏覽 BanG Dream! Our Notes 資料庫與百科，依樂曲、團員卡、快照、角色、劇情和活動尋找資料，開啟關聯條目、譜面預覽及 Live2D、Spine 模型檢視器。",
         "catalogItem": "查閱{title}的詳細資料、相關內容和關聯條目，透過 haneoka 的 BanG Dream! Our Notes 資料庫瀏覽樂曲、卡片、角色、故事與遊戲系統資訊。",
         "about": "了解 haneoka 的資料瀏覽、劇情與譜面播放器、Live2D 和 Spine 工具、社群及開放介面，認識 Vega、Altair、Deneb 與 Cassiopeia 等元件的分工，以及專案的開源倉庫與技術路線。",
@@ -184,6 +184,7 @@
         "events": "查看 BanG Dream! Our Notes 活動時間、玩法、報酬及關聯故事，瀏覽相關轉蛋、UP 卡片與樂曲，透過相連的資料掌握活動內容與遊戲近況。"
       },
       "siteTitle": "BanG Dream! Our Notes 交織的樂章 資料庫",
+      "homeTitle": "BanG Dream! Our Notes 交織的樂章資料庫與百科",
       "keywords": {
         "base": "BanG Dream! Our Notes, 交織的樂章, Our Notes 資料庫, Our Notes Wiki, 遊戲百科, 遊戲圖鑑, バンドリ！アワーノーツ",
         "resources": {
@@ -199,7 +200,7 @@
         },
         "stampMaker": "表情製作, 自訂表情, PNG 匯出",
         "chartEditor": "譜面編輯器, 節奏遊戲譜面, 音符編輯",
-        "home": "遊戲資料庫, 遊戲百科, 資源檢視器, 譜面檢視器, 遊戲工具, 組隊工具",
+        "home": "交織的樂章百科, 交織的樂章 Wiki, 交織的樂章資料庫, 樂曲圖鑑, 譜面查詢, 團員卡, 快照, 劇情, 活動榜線, 激奏舞台排行, 組隊工具, MV, Live2D, Spine",
         "tools": "Our Notes 工具, 瀏覽器工具, 譜面編輯器, 譜面檢視器, 模型檢視器, 表情製作",
         "teamBuilder": "Our Notes 組隊, 組隊計算, 組隊工具, 卡庫管理, 遊戲存檔匯入"
       },

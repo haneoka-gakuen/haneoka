@@ -153,7 +153,7 @@
     "seo": {
       "homeTitle": "BanG Dream! Our Notes バンドリ！アワーノーツ データベース＆ビューアー",
       "descriptions": {
-        "home": "haneoka は BanG Dream! Our Notes のデータベース・Wikiです。楽曲・譜面、メンバー、スナップ、ストーリーとイベントを収録し、Live2D・Spineビューアー、譜面プレイヤー、編成ツールを利用できます。",
+        "home": "『バンドリ！アワーノーツ』のデータベースとWiki。楽曲、譜面、メンバーカード、スナップ、ストーリー、イベントボーダーと撃奏アリーナの順位を検索し、編成ツールやMV、Live2Dも利用できます。",
         "catalog": "BanG Dream! Our Notes のデータベース・Wikiで楽曲、メンバー、スナップ、キャラクター、ストーリーとイベントを探せます。関連項目、譜面プレビューとLive2D・Spineビューアーを開けます。",
         "catalogItem": "{title}の詳細情報と関連項目を haneoka で確認できます。BanG Dream! Our Notes の楽曲、カード、キャラクター、ストーリー、ゲームシステムをつなぐデータベースです。",
         "about": "haneoka の資料閲覧、ストーリーと譜面のプレイヤー、Live2D と Spine のツール、コミュニティ、公開 API を紹介します。Vega、Altair、Deneb、Cassiopeia の役割、オープンソースのリポジトリと技術構成を確認できます。",
@@ -184,6 +184,7 @@
         "events": "BanG Dream! Our Notes のイベント日程、遊び方、報酬、関連ストーリーを確認できます。連動するガチャ、ピックアップカード、楽曲を調べ、ゲーム内のイベント情報をまとめて探せます。"
       },
       "siteTitle": "BanG Dream! Our Notes バンドリ！アワーノーツ データベース",
+      "homeTitle": "バンドリ！アワーノーツ データベース・Wiki",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes データベース, Our Notes Wiki, ゲームWiki, ゲーム図鑑, バンドリ！アワーノーツ",
         "resources": {
@@ -199,7 +200,7 @@
         },
         "stampMaker": "スタンプ作成, キャラクタースタンプ, PNG 書き出し",
         "chartEditor": "譜面エディター, リズムゲーム譜面, ノーツ編集",
-        "home": "ゲームデータベース, Wiki, Live2Dビューアー, Spineビューアー, 譜面ビューアー, ゲームツール",
+        "home": "アワーノーツ Wiki, アワーノーツ DB, 楽曲一覧, 譜面, メンバーカード, スナップ, イベントボーダー, 撃奏アリーナ, 編成ツール, MV, Live2D, Spine",
         "tools": "Our Notes ツール, ブラウザーツール, 譜面エディター, 譜面ビューアー, モデルビューアー, スタンプ作成",
         "teamBuilder": "Our Notes 編成, 編成計算, 編成ツール, カード所持状況, セーブデータ読み込み"
       },

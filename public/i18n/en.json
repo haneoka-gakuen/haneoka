@@ -153,7 +153,7 @@
     "seo": {
       "homeTitle": "BanG Dream! Our Notes Database & Viewer",
       "descriptions": {
-        "home": "BanG Dream! Our Notes database and wiki with songs, member cards, Snapshots, stories and events, Live2D and Spine viewers, chart players and team-building tools.",
+        "home": "Explore the BanG Dream! Our Notes wiki and database. Browse songs, charts, member cards, Snapshots, stories, event and GEKISO Arena rankings, and use the team builder, MV player and Live2D viewer.",
         "catalog": "Browse the BanG Dream! Our Notes database and wiki for songs, member cards, Snapshots, characters, stories and events, with chart previews and Live2D or Spine viewers.",
         "catalogItem": "Explore detailed information about {title} and its related entries on haneoka, the BanG Dream! Our Notes resource archive for songs, cards, characters, stories and game systems.",
         "about": "Discover haneoka’s game archive, story and chart players, Live2D and Spine tools, community and public APIs. Learn how Vega, Altair, Deneb and Cassiopeia work together, explore the open-source repositories and follow the project’s technology.",
@@ -184,6 +184,7 @@
         "events": "Explore BanG Dream! Our Notes event schedules, gameplay, rewards and related stories. Browse linked recruitment, featured cards and songs to understand the event and follow game updates."
       },
       "siteTitle": "BanG Dream! Our Notes Database",
+      "homeTitle": "BanG Dream! Our Notes Database & Wiki",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes database, Our Notes wiki, game resource archive, Bandori Our Notes",
         "resources": {
@@ -199,7 +200,7 @@
         },
         "stampMaker": "stamp maker, custom stamps, PNG export",
         "chartEditor": "chart editor, rhythm game charts, note editing",
-        "home": "game database, game wiki, Live2D viewer, Spine viewer, chart viewer, browser tools",
+        "home": "Our Notes music library, event score cutoffs, player rankings, music videos, chart editor, game wiki, Live2D viewer, Spine viewer",
         "tools": "Our Notes tools, browser tools, chart editor, chart viewer, model viewer, stamp maker",
         "teamBuilder": "Our Notes team builder, team optimizer, team-building tool, card collection, game save import"
       },
