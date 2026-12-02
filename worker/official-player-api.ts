@@ -27,7 +27,8 @@ const integer = (value: unknown): number | null => {
   return Number.isSafeInteger(number) ? number : null;
 };
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
-const https = (value: unknown) => (typeof value === "string" && value.startsWith("https://") ? value : null);
+const https = (value: unknown) =>
+  typeof value === "string" && value.startsWith("https://") && URL.canParse(value) ? value : null;
 
 const json = (request: Request, body: unknown, status = 200) =>
   new Response(request.method === "HEAD" ? null : JSON.stringify(body), { status, headers: {

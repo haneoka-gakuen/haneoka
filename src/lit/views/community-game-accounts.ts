@@ -1,6 +1,6 @@
 // L3 — GEB
-// Input: 公开个人主页的 gameAccounts（region、playerUid、displayName、verificationStatus、lastSyncedAt、latestSnapshot.summary 白名单）。
-// Output: 整宽游戏账号卡、按难度的 CLEAR／FC／AP 与近期及历史榜单记录。
+// Input: Public linked accounts, their imported summaries, and saved public game profiles.
+// Output: Official profile-card artwork, account facts, clear statistics and ranking badges.
 // Pos: [Map](../L2-2.md)；community-workspace 个人主页「游戏账号」页签的呈现。
 // Effects/Dependencies: 同发布服共享公开卡牌、歌曲、活动目录与激奏赛季素材；渲染本身无副作用。
 import { html, nothing, type TemplateResult } from "lit";
@@ -19,6 +19,8 @@ import { songTitle } from "../../lib/song-display";
 import { localizedAssetUrl } from "../ui/lazy-images";
 import { catalogUrl, fetchJson } from "../shared/catalog";
 import { arenaRankName } from "../shared/arena-rule";
+import type { GameProfileCardDto } from "../../lib/game-records";
+import "../ui/image-gallery";
 
 type Value = Record<string, unknown>;
 type CardSource = "jp" | "intl";
@@ -49,7 +51,15 @@ const DIFFICULTIES = ["easy", "normal", "hard", "expert"] as const;
 
 const summaryOf = (account: Value): Value | null =>
   ((account.latestSnapshot as Value | null | undefined)?.summary as Value | null | undefined) ?? null;
+type SavedGameProfile = {
+  name: string | null;
+  likes: string | null;
+  favoriteMemberCardId: number | null;
+  profileCard: Pick<GameProfileCardDto, "name" | "thumbnailUrls"> | null;
+};
+const gameProfileOf = (account: Value) => account.gameProfile as SavedGameProfile | null | undefined;
 const count = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+const favoriteCardOf = (account: Value) => gameProfileOf(account)?.favoriteMemberCardId ?? count(summaryOf(account)?.favoriteMemberCardId);
 const cardSource = (account: Value, locale: string): CardSource =>
   gameAccountRegion(String(account.region), locale, String(account.playerUid)) === "jp" ? "jp" : "intl";
 const cardKey = (source: CardSource, id: number) => `${source}:${id}`;
@@ -69,7 +79,7 @@ export async function loadGameAccountShowcase(
     const source = cardSource(account, locale);
     const ids = wanted.get(source) ?? new Set<string>();
     wanted.set(source, ids);
-    const id = count(summaryOf(account)?.favoriteMemberCardId);
+    const id = favoriteCardOf(account);
     if (id != null) ids.add(String(id));
     if (!Array.isArray(account.rankings) || !account.rankings.length) continue;
     const rankingIds = related.get(source) ?? { events: new Set<string>(), songs: new Set<string>(), arena: false };
@@ -347,9 +357,10 @@ function renderAccount(account: Value, view: GameAccountsView) {
   const region = gameAccountRegion(String(account.region), locale, playerUid);
   const regionOption = GAME_RECORDS_REGIONS.find((option) => option.value === region)!;
   const regionName = view.label(`catalog.rankings.songs.${regionOption.key}`, region.toUpperCase());
-  const name = String(account.displayName || playerUid);
+  const gameProfile = gameProfileOf(account);
+  const name = String(gameProfile?.name || account.displayName || playerUid);
   const summary = summaryOf(account);
-  const favoriteId = count(summary?.favoriteMemberCardId);
+  const favoriteId = favoriteCardOf(account);
   const source = cardSource(account, locale);
   const card = favoriteId == null ? undefined : view.showcase.cards.get(cardKey(source, favoriteId));
   const number = new Intl.NumberFormat(locale);
@@ -357,23 +368,48 @@ function renderAccount(account: Value, view: GameAccountsView) {
     const amount = count(input);
     return amount == null ? null : number.format(amount);
   };
-  const stats = summary
-    ? [
-        value(summary.rank) != null
-          ? renderStat(icon("military_tech", 20), view.label("community.page.gameRank", "Player rank"), value(summary.rank),
-              value(summary.exp) != null ? html`<small>${view.label("community.page.gameExperience", "Experience")} ${value(summary.exp)}</small>` : nothing)
-          : nothing,
-        value(summary.rating) != null
-          ? renderStat(icon("leaderboard", 20), view.label("community.page.gameRating", "High score rating"), value(summary.rating))
-          : nothing,
-        value(summary.members) != null
-          ? renderStat(icon("groups", 20), view.label("community.page.gameMembers", "Members"), value(summary.members))
-          : nothing,
-        value(summary.snapshots) != null
-          ? renderStat(icon("photo_library", 20), view.label("community.page.gameSnapshots", "Snapshots"), value(summary.snapshots))
-          : nothing,
-      ]
-    : [];
+  const startedAt = count(summary?.startedAt) ?? 0;
+  const start = startedAt < 1_000_000_000_000 ? startedAt * 1000 : startedAt;
+  const likes = gameProfile?.likes ? number.format(BigInt(gameProfile.likes)) : null;
+  const namecard = gameProfile?.profileCard;
+  const namecardLabel = view.label("catalog.rankings.songs.profileCard", "Profile card");
+  const namecardTitle = namecard?.name || namecardLabel;
+  const images = namecard?.thumbnailUrls.map((source, index) => ({
+    id: String(index + 1),
+    source,
+    label: namecard.thumbnailUrls.length === 1 ? namecardTitle : `${namecardTitle} ${number.format(index + 1)}`,
+  })) ?? [];
+  const stats = [
+    value(summary?.rank) != null
+      ? renderStat(icon("military_tech", 20), view.label("community.page.gameRank", "Player rank"), value(summary?.rank),
+          value(summary?.exp) != null ? html`<small>${view.label("community.page.gameExperience", "Experience")} ${value(summary?.exp)}</small>` : nothing)
+      : nothing,
+    value(summary?.rating) != null
+      ? renderStat(icon("leaderboard", 20), view.label("community.page.gameRating", "High score rating"), value(summary?.rating))
+      : nothing,
+    value(summary?.members) != null
+      ? renderStat(icon("groups", 20), view.label("community.page.gameMembers", "Members"), value(summary?.members))
+      : nothing,
+    value(summary?.snapshots) != null
+      ? renderStat(icon("photo_library", 20), view.label("community.page.gameSnapshots", "Snapshots"), value(summary?.snapshots))
+      : nothing,
+    value(summary?.titles) != null
+      ? renderStat(icon("workspace_premium", 20), view.label("community.page.gameTitles", "Titles"), value(summary?.titles))
+      : nothing,
+    value(summary?.costumes) != null
+      ? renderStat(icon("checkroom", 20), view.label("community.page.gameCostumes", "Costumes"), value(summary?.costumes))
+      : nothing,
+    value(summary?.stamps) != null
+      ? renderStat(icon("emoji_emotions", 20), view.label("community.page.gameStamps", "Stamps"), value(summary?.stamps))
+      : nothing,
+    likes != null
+      ? renderStat(icon("favorite", 20), view.label("community.page.gameLikes", "In-game likes"), likes)
+      : nothing,
+    start > 0 && start <= Date.now()
+      ? renderStat(icon("event", 20), view.label("community.page.gameStarted", "Started playing"),
+          html`<time datetime=${new Date(start).toISOString()}>${new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(start)}</time>`)
+      : nothing,
+  ];
   const synced = account.lastSyncedAt ?? (account.latestSnapshot as Value | null | undefined)?.capturedAt;
   const art = html`
     <span class="community-game-account__art">
@@ -408,14 +444,18 @@ function renderAccount(account: Value, view: GameAccountsView) {
         </a>
         ` */ nothing}
       </header>
-      ${summary
+      ${images.length ? html`
+        <section class="community-game-account__namecard" aria-label=${namecardLabel}>
+          <image-gallery natural .title=${namecardTitle} .locale=${locale} .images=${images}></image-gallery>
+        </section>` : nothing}
+      ${summary || stats.some((stat) => stat !== nothing)
         ? html`
             <div class="community-game-account__body">
               ${stats.some((stat) => stat !== nothing) ? html`<dl class="community-game-account__stats">${stats}</dl>` : nothing}
-              ${renderClears(summary, view.showcase.songCounts.get(source), view)}
+              ${summary ? renderClears(summary, view.showcase.songCounts.get(source), view) : nothing}
             </div>
           `
-        : html`<p class="community-game-account__empty">${icon("cloud_off", 20)}<span>${view.label("community.page.gameNoData", "No public data")}</span></p>`}
+        : !images.length ? html`<p class="community-game-account__empty">${icon("cloud_off", 20)}<span>${view.label("community.page.gameNoData", "No public data")}</span></p>` : nothing}
       ${renderRankings(Array.isArray(account.rankings) ? account.rankings as ProfileRanking[] : [], source, region, view)}
       ${synced != null
         ? html`

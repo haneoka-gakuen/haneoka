@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: App-queued imports from the device's own saves and optional TGW points from the game.
-// Output: Background writes to the save's server-specific Box and song progress, and the site's history library.
+// Output: Account summaries for linked saves and background imports into Box, song progress and history.
 // Pos: [Map](L2-2.md); app save import handoff.
 // Effects/Dependencies: Uses the native bridge and existing import/storage adapters. Never navigates.
 import { appCall, DEFAULT_SAVE_IMPORT, type AppBoxImport, type AppSongProgress, type DeviceSave, type SaveImportAction, type SaveImportJob, type SaveImportOptions } from "./app-bridge";
@@ -178,6 +178,17 @@ async function bindUnclaimedSave(job: SaveImportJob, save: DeviceSave, owner: st
   if (!await currentJob(job, "link")) return true;
   if (gameToolOwner() !== owner) return false;
   const player = snapshot.player;
+  const marks = saveClearMarks(player);
+  const clears = marks && Object.fromEntries(["easy", "normal", "hard", "expert"].map((difficulty) => [difficulty, [0, 0, 0]]));
+  if (clears && marks) {
+    const rows = Object.values(clears);
+    for (const [key, mark] of Object.entries(marks)) {
+      const row = rows[Number(key.split(".").at(-1))]!;
+      for (let level = 0; level < mark; level++) row[level]!++;
+    }
+  }
+  const ratings = Array.isArray(player._topHighScoreRatings) ? player._topHighScoreRatings as Record<string, unknown>[] : null;
+  const rating = ratings?.reduce((total, row) => total + (Number(row?._highScoreRating) || 0), 0);
   const result = await fetch(endpoint, {
     method: "PUT", headers,
     body: JSON.stringify({
@@ -188,6 +199,11 @@ async function bindUnclaimedSave(job: SaveImportJob, save: DeviceSave, owner: st
         rank: save.rank, exp: player._exp, favoriteMemberCardId: save.favoriteCardId,
         members: Array.isArray(player._memberCards) ? player._memberCards.length : undefined,
         snapshots: Array.isArray(player._supportCards) ? player._supportCards.length : undefined,
+        ...(rating !== undefined && Number.isFinite(rating) ? { rating: Math.round(rating) } : {}),
+        ...(clears ? { clears } : {}),
+        ...(Array.isArray(player._degrees) ? { titles: player._degrees.length } : {}),
+        ...(Array.isArray(player._unlockedCostumes) ? { costumes: player._unlockedCostumes.length } : {}),
+        ...(Array.isArray(player._stamps) ? { stamps: player._stamps.length } : {}),
       },
     }),
   });

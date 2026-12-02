@@ -4,6 +4,8 @@ import { getAuthSession } from "./auth";
 import { avatarUrlSelect } from "./avatar-url";
 import { effectiveUserRole, type MemberTier, type StoredUserRole } from "../src/lib/user-roles";
 import { readProfileRankings } from "./profile-rankings";
+import { profileRegion } from "../src/lib/game-records";
+import { playerCard } from "./official-player-api";
 
 const PUBLIC_PROFILE_PREFIX = "/api/v1/community/users/";
 const POST_LIMIT = 24;
@@ -87,6 +89,8 @@ interface PublicGameAccountRow {
   lastSyncedAt: number | null;
   latestSnapshotCapturedAt: number | null;
   latestSnapshotSummary: string | null;
+  officialProfile: string | null;
+  officialLikes: string | null;
   playerUid: string;
   provider: string;
   region: string;
@@ -435,7 +439,9 @@ const readGameAccounts = async (env: Env, userId: string, request: Request, ctx:
             game_account.last_synced_at AS lastSyncedAt,
             game_account.updated_at AS updatedAt,
             snapshot.captured_at AS latestSnapshotCapturedAt,
-            snapshot.summary_json AS latestSnapshotSummary
+            snapshot.summary_json AS latestSnapshotSummary,
+            official.profile_json AS officialProfile,
+            official.total_favorite AS officialLikes
      FROM community_game_account AS game_account
      LEFT JOIN community_game_account_snapshot AS snapshot
        ON snapshot.id = (
@@ -445,6 +451,16 @@ const readGameAccounts = async (env: Env, userId: string, request: Request, ctx:
          ORDER BY candidate.captured_at DESC, candidate.id DESC
          LIMIT 1
        )
+     LEFT JOIN official_player_profiles AS official
+       ON official.profile_id = game_account.external_account_id
+       AND official.region = CASE substr(game_account.external_account_id, 1, 1)
+         WHEN '2' THEN 'tw' WHEN '3' THEN 'en' WHEN '4' THEN 'kr' WHEN '5' THEN 'jp'
+       END
+       AND length(game_account.external_account_id) = 11
+       AND official.found = 1
+       AND game_account.provider = 'our-notes'
+       AND game_account.verification_status <> 'revoked'
+       AND (snapshot.id IS NOT NULL OR game_account.verification_status = 'verified')
      WHERE game_account.user_id = ?
        AND game_account.visibility = 'public'
        AND game_account.deleted_at IS NULL
@@ -457,14 +473,33 @@ const readGameAccounts = async (env: Env, userId: string, request: Request, ctx:
     row.provider === "our-notes" && row.verificationStatus !== "revoked";
   const rankings = await readProfileRankings(env.RECORDS_DB, result.results.filter(eligible).map((row) => row.playerUid), request, ctx)
     .catch(() => new Map());
-  return result.results.map(({ latestSnapshotCapturedAt, latestSnapshotSummary, ...account }) => ({
-    ...account,
-    rankings: eligible(account) ? rankings.get(account.playerUid) ?? [] : [],
-    latestSnapshot:
-      latestSnapshotCapturedAt === null || latestSnapshotSummary === null
-        ? null
-        : { capturedAt: latestSnapshotCapturedAt, summary: parseJsonObject(latestSnapshotSummary) },
-  }));
+  return result.results.map(({ latestSnapshotCapturedAt, latestSnapshotSummary, officialProfile, officialLikes, ...account }) => {
+    const region = profileRegion(account.playerUid);
+    let gameProfile = null;
+    if (region && officialProfile) {
+      const profile = parseJsonObject(officialProfile);
+      const name = typeof profile.name === "string" ? profile.name : null;
+      const favorite = Number(profile.favorite_member_card_master_id);
+      const card = playerCard(region, account.playerUid, profile.profile_card);
+      gameProfile = {
+        name,
+        likes: officialLikes && /^\d+$/u.test(officialLikes) ? officialLikes : null,
+        favoriteMemberCardId: Number.isSafeInteger(favorite) && favorite > 0 ? favorite : null,
+        profileCard: card?.thumbnailUrls.length
+          ? { name: card.name, thumbnailUrls: card.thumbnailUrls }
+          : null,
+      };
+    }
+    return {
+      ...account,
+      gameProfile,
+      rankings: eligible(account) ? rankings.get(account.playerUid) ?? [] : [],
+      latestSnapshot:
+        latestSnapshotCapturedAt === null || latestSnapshotSummary === null
+          ? null
+          : { capturedAt: latestSnapshotCapturedAt, summary: parseJsonObject(latestSnapshotSummary) },
+    };
+  });
 };
 
 const getPublicProfile = async (request: Request, env: Env, ctx: ExecutionContext, uid: number, url: URL): Promise<Response> => {

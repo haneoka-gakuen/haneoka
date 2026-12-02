@@ -958,6 +958,26 @@
     grid-column: 1 / -1;
     justify-content: center;
   }
+  .community-user-page .community-game-account__namecard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+  .community-user-page .community-game-account__namecard > image-gallery {
+    display: block;
+    box-sizing: border-box;
+    min-width: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container-high);
+  }
+  .community-user-page .community-game-account__namecard > image-gallery :where(img) {
+    max-inline-size: 100%;
+    object-fit: contain;
+    border-radius: var(--md-sys-shape-corner-large);
+  }
   .community-user-page .community-game-account__body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -971,8 +991,10 @@
     gap: 8px;
     margin: 0;
   }
-  .community-user-page .community-game-account__stats > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+  @container community-game-account (max-width: 423.98px) {
+    .community-user-page .community-game-account__stats > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
   }
   .community-user-page .community-game-account__stat {
     display: grid;
@@ -1006,6 +1028,9 @@
   .community-user-page .community-game-account__stat strong {
     font: var(--md-sys-typescale-emphasized-headline-weight)
       var(--md-sys-typescale-headline-small-size) / var(--md-sys-typescale-headline-small-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .community-user-page .community-game-account__stat time {
     font-variant-numeric: tabular-nums;
   }
   .community-user-page .community-game-account__stat small {
@@ -1360,6 +1385,13 @@
     }
     .community-user-page .community-game-account__stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .community-user-page .community-game-account__stats > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+    .community-user-page .community-game-account__namecard {
+      justify-self: start;
+      inline-size: calc((100% - 20px) / 2.1);
     }
   }
   .community-stack {
