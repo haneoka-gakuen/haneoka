@@ -101,9 +101,9 @@ class BudgetBalance extends LitElement {
     return `haneoka.budget.live-stamps.v1.${this.server}`;
   }
 
-  private loadStampMonths(legacy: IncomeStorage["months"], key = this.stampKey) {
+  private readStampMonths(legacy: IncomeStorage["months"], raw: string | null) {
     // Older budget clients replace the entire income record on save. Keep receipt history independently.
-    const saved: Record<string, unknown> = JSON.parse(localStorage.getItem(key) ?? "null") ?? {};
+    const saved: Record<string, unknown> = JSON.parse(raw ?? "null") ?? {};
     const months: StampMonths = {};
     let imported = false;
     for (const month of new Set([...Object.keys(saved), ...Object.keys(legacy ?? {})])) {
@@ -114,8 +114,7 @@ class BudgetBalance extends LitElement {
         imported = true;
       }
     }
-    if (imported) localStorage.setItem(key, JSON.stringify(months));
-    return months;
+    return { months, imported };
   }
 
   private budgetIncome(month: string, settings: IncomeSettings | null) {
@@ -172,9 +171,11 @@ class BudgetBalance extends LitElement {
     try {
       this.opening = readOpening(localStorage.getItem(this.balanceKey()));
       this.incomeStorage = this.loadIncomeStorage();
-      this.stampMonths = this.loadStampMonths(this.incomeStorage.months);
+      const stamps = this.readStampMonths(this.incomeStorage.months, localStorage.getItem(this.stampKey));
+      this.stampMonths = stamps.months;
       if (this.server === "intl") this.recruitmentOpenings = this.loadRecruitmentOpenings();
       this.appliedIncome = this.savedIncome(this.month);
+      if (stamps.imported) localStorage.setItem(this.stampKey, JSON.stringify(stamps.months));
     } catch {
       snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
@@ -186,7 +187,8 @@ class BudgetBalance extends LitElement {
     const save = () => {
       const saved: IncomeStorage | null = JSON.parse(localStorage.getItem(savedIncomeKey) ?? "null");
       const latest = this.loadIncomeStorage(saved, incomeCatalog);
-      const savedStamps = this.loadStampMonths(latest.months, stampKey);
+      const oldStampText = localStorage.getItem(stampKey);
+      const { months: savedStamps, imported } = this.readStampMonths(latest.months, oldStampText);
       const desiredStamps = settings?.stampReceipts ?? previousStamps.filter((entry) => entry.claimed);
       const stampMonths = updateStampMonths(server, savedStamps, previousStamps, desiredStamps);
       const campaigns = { ...saved?.campaigns };
@@ -217,8 +219,22 @@ class BudgetBalance extends LitElement {
         JSON.stringify(applied) !== JSON.stringify(monthPlan(appliedIncome ?? initialIncome(server)));
       const next = { months: monthChanged ? { ...latest.months, [month]: applied } : latest.months, campaigns, startDash };
       const stored = { ...saved, ...next, startDash: incomeCatalog?.startDash ? startDash : saved?.startDash };
-      if (JSON.stringify(savedStamps) !== JSON.stringify(stampMonths)) localStorage.setItem(stampKey, JSON.stringify(stampMonths));
-      if (JSON.stringify(stored) !== JSON.stringify(saved)) localStorage.setItem(savedIncomeKey, JSON.stringify(stored));
+      const stampText = JSON.stringify(stampMonths);
+      const incomeText = JSON.stringify(stored);
+      const writeStamps = imported || stampText !== JSON.stringify(savedStamps);
+      const writeIncome = incomeText !== JSON.stringify(saved);
+      if (writeStamps) localStorage.setItem(stampKey, stampText);
+      if (writeIncome) {
+        try {
+          localStorage.setItem(savedIncomeKey, incomeText);
+        } catch (error) {
+          if (writeStamps) {
+            if (oldStampText === null) localStorage.removeItem(stampKey);
+            else localStorage.setItem(stampKey, oldStampText);
+          }
+          throw error;
+        }
+      }
       if (server === this.server && month === this.month) {
         this.stampMonths = stampMonths;
         this.incomeStorage = this.loadIncomeStorage(stored);
