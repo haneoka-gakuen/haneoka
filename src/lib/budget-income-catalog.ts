@@ -195,20 +195,18 @@ export async function buildBudgetIncome(
       });
     }
   }
-  const steps = Array<number>(7).fill(0);
-  for (const stamp of rows(asRecord(asRecord(items)?.rewards)?.MasterLiveStamp)) {
-    const day = Number(asRecord(stamp.raw)?._dayNo);
-    if (stamp.resourceType === 1 && stamp.resourceId === 1 && day >= 1 && day <= 7) {
-      steps[day - 1] += Number(stamp.resourceCount);
-    }
-  }
+  const stampRows = rows(asRecord(asRecord(items)?.rewards)?.MasterLiveStamp);
+  const stampSteps = Map.groupBy(stampRows, (row) => Number(asRecord(row.raw)?._dayNo));
+  const slots = [...stampSteps].flatMap(([step, rewards]) => {
+    const stars = rewards.filter((row) => row.resourceType === 1 && row.resourceId === 1);
+    const amount = Number(stars[0]?.resourceCount);
+    if (!Number.isSafeInteger(step) || step <= 0 || stars.length !== 1 || !Number.isSafeInteger(amount) || amount <= 0) return [];
+    return [{ step, amount, optional: rewards.length > 1 }];
+  }).sort((a, b) => a.step - b.step);
   return {
     daily,
     startDash,
-    stamps: steps.some((n) => n > 0) ? {
-      // First full week after the 1.2.0 reset fix.
-      startDay: "2026-11-30", steps, source: `${base}/items/1/`,
-    } : undefined,
+    stamps: slots.length ? { slots, source: `${base}/items/1/` } : undefined,
     campaigns: campaigns.sort((a, b) => (a.endsAt ?? Infinity) - (b.endsAt ?? Infinity) || b.startsAt - a.startsAt),
     legacyIds: legacyIds[server],
   };
