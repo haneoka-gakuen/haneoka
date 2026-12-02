@@ -284,6 +284,7 @@ export function pageStructuredData(
 
 export function pageDescriptionKey(locale: Locale, route: string): string {
   if (route === "/tools") return "common.seo.descriptions.tools";
+  if (route === "/about") return "legal.about.description";
   // Pages without content of their own carry a sentence written for them, keyed by route.
   const pageKey = route.replace(/^\/(?:catalog\/)?/u, "").split(/[/-]/u).filter(Boolean)
     .map((part, index) => (index ? part[0]!.toUpperCase() + part.slice(1) : part)).join("");

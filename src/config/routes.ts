@@ -77,7 +77,7 @@ const appPages: Array<[string, string]> = [
 ];
 
 export const ROUTES: RouteDefinition[] = [
-  { route: "/changelog", kind: "changelog", key: "changelog", titleKey: "navigation.changelog" },
+  // { route: "/changelog", kind: "changelog", key: "changelog", titleKey: "navigation.changelog" },
   { route: "/catalog/arena", kind: "arena", key: "arena", titleKey: "navigation.arena" },
   { route: "/download", kind: "download", key: "download", titleKey: "download.title" },
   { route: "/", kind: "home", key: "home", titleKey: "home.dashboard.overview" },
@@ -168,7 +168,7 @@ export const ROUTES: RouteDefinition[] = [
   { route: "/friend-links", kind: "legal", key: "friend-links", page: "friendLinksPage", titleKey: "legal.friendLinks.title" },
   { route: "/join", kind: "legal", key: "join", page: "joinPage", titleKey: "legal.join.title" },
   { route: "/sponsor", kind: "legal", key: "sponsor", page: "sponsorPage", titleKey: "legal.sponsor.title" },
-  { route: "/license", kind: "legal", key: "license", page: "licensePage", titleKey: "legal.license.title" },
+  // { route: "/license", kind: "legal", key: "license", page: "licensePage", titleKey: "legal.license.title" },
   { route: "/terms", kind: "legal", key: "terms", page: "termsPage", titleKey: "legal.terms.title" },
   { route: "/privacy", kind: "legal", key: "privacy", page: "privacyPage", titleKey: "legal.privacy.title" },
 ];

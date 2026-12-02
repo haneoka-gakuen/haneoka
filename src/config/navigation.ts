@@ -76,10 +76,10 @@ export const UTILITY_DESTINATIONS = [
 
 export const INFORMATION_DESTINATIONS = [
   { route: "/friend-links", icon: "link", label: "legal.friendLinks.title" },
-  { route: "/license", icon: "copyright", label: "legal.license.title" },
+  // { route: "/license", icon: "copyright", label: "legal.license.title" },
   { route: "/terms", icon: "description", label: "legal.terms.title" },
   { route: "/privacy", icon: "privacy_tip", label: "legal.privacy.title" },
-  { route: "/changelog", icon: "history", label: "navigation.changelog" },
+  // { route: "/changelog", icon: "history", label: "navigation.changelog" },
   { route: "/catalog/versions", icon: "update", label: "catalog.versions.title" },
 ] as const;
 

@@ -79,6 +79,7 @@ const features = [
   { icon: "forum", shape: "cookie-6", portrait: "tomori_takamatsu", href: `/${locale}/community/` },
 ] as const;
 
+/*
 const SUITE_ICONS = {
   site: "archive",
   extension: "extension",
@@ -149,6 +150,7 @@ const sourceHref = "https://github.com/haneoka-gakuen/haneoka";
 const contactHref = "https://github.com/haneoka-gakuen/haneoka/issues";
 const licenseHref = "https://github.com/haneoka-gakuen/haneoka/blob/main/LICENSE";
 const noticesHref = "https://github.com/haneoka-gakuen/haneoka/blob/main/THIRD_PARTY_NOTICES.md";
+*/
 const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https://docs.haneoka.org/";
 ---
 
@@ -240,6 +242,7 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
     })
   }
 
+{/*
   <section class="about-open" aria-labelledby="about-open-heading">
     <header class="about-open__header">
       <h2 id="about-open-heading" class="about-headline">
@@ -277,6 +280,7 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
       ))
     }
   </section>
+*/}
 
   <section class="about-closing" aria-labelledby="about-closing-heading">
     <h2 id="about-closing-heading" class="about-display about-display--small">
@@ -296,6 +300,7 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
       <a href={docsHref} target="_blank" rel="noreferrer">
         <Icon name="code" size={18} /><I18nText keyName="legal.about.apiLink" fallback={copy.apiLink} locale={locale} />
       </a>
+{/*
       <a href={sourceHref} target="_blank" rel="noreferrer">
         <I18nText keyName="legal.about.sourceLink" fallback={copy.sourceLink} locale={locale} />
       </a>
@@ -308,6 +313,8 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
       <a href={contactHref} target="_blank" rel="noreferrer">
         <I18nText keyName="legal.about.contactLink" fallback={copy.contactLink} locale={locale} />
       </a>
+*/}
+
       <ContactEmail />
     </nav>
   </footer>

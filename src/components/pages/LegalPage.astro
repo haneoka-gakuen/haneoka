@@ -3,7 +3,8 @@ import { group } from "../../i18n/messages";
 import { legalPageMessageRoot } from "../../config/routes";
 import type { Locale } from "../../i18n/locales";
 import I18nText from "../I18nText.astro";
-import Icon from "../Icon.astro";
+// import Icon from "../Icon.astro";
+import ContactEmail from "../ContactEmail.astro";
 import "../../styles/text-pages.css";
 
 interface TextPageCopy {
@@ -73,6 +74,7 @@ const summaryKey = copy.summary ? "summary" : "description";
     ))}
   </div>
 
+{/*
   {(copy.contactLabel || copy.sourceLink) && (
     <footer class="text-page__footer">
       {copy.sourceLink && (
@@ -108,6 +110,13 @@ const summaryKey = copy.summary ? "summary" : "description";
         <Icon name="open_in_new" size={18} />
       </a>
       )}
+    </footer>
+  )}
+*/}
+
+  {copy.contactLabel && (
+    <footer class="text-page__footer">
+      <ContactEmail class="text-link" />
     </footer>
   )}
 </article>

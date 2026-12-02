@@ -52,8 +52,8 @@ import { clientText } from "../i18n/client";
 import { japanDay, openSeasons } from "../lib/themes";
 import { relativeRelease, relativeSpan, relativeTimeWindow, relativeTimestamp } from "../lib/relative-time";
 import { setAppBarActions } from "../lib/app-bar";
-import { variants as githubVariants } from "@thesvg/icons/github";
-import { unsafeSVG } from "lit/directives/unsafe-svg.js";
+// import { variants as githubVariants } from "@thesvg/icons/github";
+// import { unsafeSVG } from "lit/directives/unsafe-svg.js";
 import { sonolusServerLink } from "../config/sonolus";
 import { observeSongDisplay, songTitle } from "../lib/song-display";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
@@ -244,7 +244,7 @@ const hideBrokenImage = (event: Event) => {
   image.hidden = true;
 };
 let homeActionSequence = 0;
-const githubMark = githubVariants.mono.replace(/^<svg[^>]*>|<\/svg>$/gu, "").replace(/<title>.*?<\/title>/u, "");
+// const githubMark = githubVariants.mono.replace(/^<svg[^>]*>|<\/svg>$/gu, "").replace(/<title>.*?<\/title>/u, "");
 
 export class HomeDashboard extends LitElement {
   static properties = {
@@ -738,6 +738,7 @@ export class HomeDashboard extends LitElement {
         >
           ${icon("description", 24)}
         </a>
+        ${/* html`
         <a
           class="icon-button"
           href="https://github.com/haneoka-gakuen/haneoka"
@@ -750,6 +751,7 @@ export class HomeDashboard extends LitElement {
             ${unsafeSVG(githubMark)}
           </svg>
         </a>
+        ` */ nothing}
         <button
           class="icon-button"
           type="button"
