@@ -14,7 +14,7 @@ import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
 import { songRulesControl } from "./song-rules";
 import { formation, manualTimingTools, renderResultDetails, resultCard, resultSong, saveTeam, teamFormation } from "./results";
-import { displayedPower, renderOpponentPower, renderOpponentComparison } from "./opponent-score";
+import { renderOpponentComparison } from "./opponent-score";
 import { accordion } from "../ui/accordion";
 import { attachManualResults, clearManualOrders, manualOrderScore, manualResultHit, manualResultRequest, manualResultSettings, snapshotManualResults } from "./manual-results";
 import { resultRequest, resultSettings } from "./score-goal";
@@ -27,6 +27,7 @@ import { clock } from "../../lib/team-builder/engine/execution";
 import { MAX_GEKISO_COUNT, validGekisoCount } from "../../lib/team-builder/constraint-feasibility";
 import { compareHits } from "../../lib/team-builder/engine/merge";
 import type { TeamBuilder } from "../team-builder";
+import { displayedPower, renderOpponentPower } from "./opponent-power";
 import { readFormation } from "../../lib/team-builder/song-comparison";
 
 import { separator } from "../../lib/natural-text";

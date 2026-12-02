@@ -8,19 +8,19 @@ import { html, nothing, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import { live } from "lit/directives/live.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
-import type { EngineHit, EngineRequest, OrderTiming, SongRef, TeamEvaluation } from "../../lib/team-builder/engine/api";
+import type { EngineHit, EngineRequest, OrderTiming, TeamEvaluation } from "../../lib/team-builder/engine/api";
 import { resolveBox } from "../../lib/team-builder/engine/box";
 import { isAllPerfect } from "../../lib/team-builder/engine/live";
 import { separator } from "../../lib/natural-text";
 import type { TeamBuilder } from "../team-builder";
 import { accordion } from "../ui/accordion";
 import { specList } from "../ui/spec";
+import { chartScope, displayedPower, parseScore } from "./opponent-power";
 import { manualResultSource } from "./score-goal";
 import { evaluateResult } from "./result-analysis";
 import { ORDERS } from "../../lib/team-builder/engine/order-equivalence";
 
 const actualScores = new WeakMap<TeamBuilder, Map<string, { value: string; invalid: boolean }>>();
-const maxScore = 2147483647;
 const bestTimings = new WeakMap<EngineHit, "running" | "error" | { score: number; order: number }>();
 
 async function calculateBestTiming(host: TeamBuilder, hit: EngineHit, input: EngineRequest) {
@@ -50,48 +50,6 @@ async function calculateBestTiming(host: TeamBuilder, hit: EngineHit, input: Eng
     host.releaseTask(task);
     host.requestUpdate();
   }
-}
-
-function chartScope(host: TeamBuilder, song: SongRef, musicType = 0) {
-  const identity = host.catalog!.songIdentity(song.songId);
-  return JSON.stringify([
-    host.checkpointOwner, host.server, identity.server, identity.sourceId, identity.releaseId,
-    song.songId, song.difficulty, musicType,
-  ]);
-}
-
-function parseScore(raw: string): number | null {
-  const text = raw.trim();
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(text)) return null;
-  const value = Number(text.replaceAll(",", ""));
-  return value <= maxScore ? value : null;
-}
-
-const opponentPowers = new WeakMap<TeamBuilder, Map<string, string>>();
-
-export function displayedPower(host: TeamBuilder, song: SongRef, musicType?: number) {
-  const raw = opponentPowers.get(host)?.get(chartScope(host, song, musicType));
-  return raw ? parseScore(raw) || null : undefined;
-}
-
-export function renderOpponentPower(host: TeamBuilder, song: SongRef, ready: boolean) {
-  const scope = chartScope(host, song, host.songRules(host.manualGoal())?.musicType);
-  const raw = opponentPowers.get(host)?.get(scope) ?? "";
-  return html`<md-outlined-text-field id="tb-opponent-power" inputmode="numeric"
-    label=${host.t("opponent.theirPower", "Opponent’s displayed power")} .value=${live(raw)}
-    .supportingText=${raw && !ready ? host.t("opponent.missing", "Opponent lineup and skills required") : "\u00a0"}
-    @focusout=${(event: Event) => {
-      const el = event.currentTarget as MdOutlinedTextField;
-      el.error = !!el.value && !parseScore(el.value);
-    }}
-    @input=${(event: Event) => {
-      const el = event.currentTarget as MdOutlinedTextField;
-      el.error = false;
-      let entries = opponentPowers.get(host);
-      if (!entries) opponentPowers.set(host, entries = new Map());
-      if (el.value) entries.set(scope, el.value); else entries.delete(scope);
-      host.requestUpdate();
-    }}></md-outlined-text-field>`;
 }
 
 function signed(host: TeamBuilder, value: number) {
