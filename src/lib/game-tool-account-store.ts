@@ -97,7 +97,7 @@ export function legacyGameToolAccountsWithData(tool: GameTool): PublicReleaseSer
     if (value.accounts.some((account) => account.id === legacySettingsId(tool, server))) matches.add(server);
   if (tool === "history") return [...matches];
   const boxOwner = scope === null ? "anonymous" : `account:${encodeURIComponent(scope)}`;
-  const dataKeys = tool === "songs" ? /^(?:l\.|pref\.pc-)/u : /^(?:m|s|bi|cr|br|cm|mm|p|team|plan)\./u;
+  const dataKeys = tool === "songs" ? /^(?:l\.|pref\.pc-)/u : /^(?:(?:m|s|bi|cr|br|cm|mm|p|team|plan)\.|pref\.fav-)/u;
   for (const server of ["jp", "intl"] as const) {
     try {
       const text = localStorage.getItem(`haneoka:team-box:v1:${boxOwner}:${server}`);

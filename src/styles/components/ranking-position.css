@@ -1,0 +1,36 @@
+.ranking-award {
+  --ranking-award-background: var(--md-sys-color-surface-container-high);
+  --ranking-award-foreground: var(--md-sys-color-on-surface-variant);
+}
+.ranking-award[data-award="top-ten"] {
+  --ranking-award-background: var(--md-sys-color-tertiary-container);
+  --ranking-award-foreground: var(--md-sys-color-on-tertiary-container);
+}
+.ranking-award:is([data-award="gold"], [data-award="silver"], [data-award="bronze"]) {
+  --ranking-award-foreground: var(--md-sys-color-on-rank-medal);
+}
+.ranking-award[data-award="gold"] {
+  --ranking-award-background: var(--md-sys-color-rank-gold);
+}
+.ranking-award[data-award="silver"] {
+  --ranking-award-background: var(--md-sys-color-rank-silver);
+}
+.ranking-award[data-award="bronze"] {
+  --ranking-award-background: var(--md-sys-color-rank-bronze);
+}
+.ranking-position {
+  position: relative;
+  isolation: isolate;
+  color: var(--ranking-award-foreground);
+  white-space: nowrap;
+}
+.ranking-position::before {
+  /* The background occupies the existing line box. */
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: -0.32em;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--ranking-award-background);
+  content: "";
+}

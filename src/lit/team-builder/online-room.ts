@@ -1,24 +1,35 @@
 // L3 — GEB
 // Input: Persistent local Box, release data, seat conditions and authenticated room state.
-// Output: Invite, resume, submit, host search and shared team/score views.
+// Output: Embedded lobby, submitted seat conditions, and shared room score and reward cards.
 // Pos: [Map](../L2-2.md); GEKISO section of the team builder.
 // Effects/Dependencies: Only an explicit submission shares the current player's calculation input.
-import { LitElement, html, nothing, type PropertyValues } from "lit";
-import { teamFormation } from "./results";
+import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { resultCard, teamFormation } from "./results";
 import { LazyImages } from "../ui/lazy-images";
 import { modal } from "../ui/modal";
+import { accordion } from "../ui/accordion";
+import { choiceField, sectionHeading } from "./catalog";
+import { boostControl } from "./boost-control";
+import { songList } from "./build-tab";
+import type { SongRef } from "../../lib/team-builder/engine/api";
+import { icon } from "../ui/icon";
+import { iconButton } from "../ui/controls";
+import { tileMedia } from "../ui/tile";
 import { navigationDocumentUrl } from "../../lib/document-url";
+import { songMissions } from "../../lib/catalog-filters";
 import { isReleasedContent } from "../../lib/content-release";
 import { snackbar } from "../../lib/snackbar";
 import { availableOnServer } from "../../lib/team-builder/song-comparison";
 import type { BoxView } from "../../lib/team-builder/sync/box-view";
-import type { RoomSettings } from "../../lib/team-builder/cooperative-room";
+import { assertRoomRelease, exportRoomPlayer, type EventRoomDraft, type RoomPlayer, type RoomResult, type RoomSettings } from "../../lib/team-builder/cooperative-room";
 import type { TeamBuilder } from "../team-builder";
 import { RoomConnection, RoomRequestError, lastRoomId, roomIdValid, type RoomView } from "./room-connection";
 import { toolLayout } from "./tool-layout";
+import { specList } from "../ui/spec";
 
 import { separator } from "../../lib/natural-text";
-type SeatDraft = { difficulty: number | null; just: number; great: number; missEvery: number; team: string };
+type SeatStatus = "waiting" | "checking" | "pending" | "ready";
+type SeatDraft = { difficulty: number | null; just: number; great: number; missEvery: number; team: string; boost?: number };
 const freshDraft = (h: TeamBuilder): SeatDraft => {
   const live = h.buildDrafts.live;
   return {
@@ -30,25 +41,24 @@ const freshDraft = (h: TeamBuilder): SeatDraft => {
   };
 };
 const draftKey = (id: string) => "haneoka.gekiso-room.conditions." + id;
-const valueOf = (event: Event) => (event.currentTarget as HTMLInputElement).value;
 
 class OnlineRoom extends LitElement {
   private readonly images = new LazyImages();
   static properties = {
     builder: { attribute: false },
+    eventDraft: { attribute: false },
     box: { attribute: false },
     route: {},
     server: {},
     compactConditions: { attribute: false },
-    conditionsOpen: { attribute: false },
     locale: { attribute: false },
   };
   declare builder: TeamBuilder;
+  declare eventDraft?: EventRoomDraft;
   declare box: BoxView;
   declare route: string;
   declare server: string;
   declare compactConditions: boolean;
-  declare conditionsOpen: boolean;
   declare locale: TeamBuilder["locale"];
   private readonly room = new RoomConnection(() => {
     const run = this.room.view?.run;
@@ -57,17 +67,24 @@ class OnlineRoom extends LitElement {
     this.requestUpdate();
   });
   private draft!: SeatDraft;
+  private submitted?: { version: number; input: string; difficulty: number };
+  private seatEditor?: "closed" | "before-results" | "after-results";
+  private loadingSubmission = false;
   private songId = 0;
-  private objective: RoomSettings["objective"] = "meanScore";
+  private objective: "meanScore" | "ssRate" = "meanScore";
   private sampleCount = 8;
   private seed = 0;
   private busy = false;
   private copied = false;
+  private showInvite = false;
+  private samplingOpen = false;
+  private playOpen = false;
+  private cardDetails = new Set<number>();
+  private otherTeamsOpen = false;
   private confirmLeave = false;
-  private submissionError = "";
   private workspace?: HTMLElement;
   private search?: { id: string; revision: number; controller: AbortController };
-  private songs?: { owner: TeamBuilder["publicData"]; locale: string; choices: [number, string][] };
+  private songs?: { owner: TeamBuilder["publicData"]; catalog: TeamBuilder["catalog"]; charts: SongRef[] };
 
   createRenderRoot() {
     return this;
@@ -76,6 +93,7 @@ class OnlineRoom extends LitElement {
     super.disconnectedCallback();
     this.images.disconnect();
     this.search?.controller.abort();
+    this.loadingSubmission = false;
     this.room.close();
   }
   connectedCallback() {
@@ -84,6 +102,7 @@ class OnlineRoom extends LitElement {
   }
   protected updated() {
     this.images.observe(this);
+    this.refreshSubmission();
     const workspace = this.querySelector<HTMLElement>(".tb-tool") ?? undefined;
     if (workspace !== this.workspace) {
       this.workspace = workspace;
@@ -92,15 +111,20 @@ class OnlineRoom extends LitElement {
   }
   protected willUpdate(changes: PropertyValues) {
     if (!this.builder) return;
-    if (changes.has("conditionsOpen") && !this.conditionsOpen) this.submissionError = "";
     if (changes.has("route") || changes.has("server")) {
       if (this.room.id === this.route && this.room.id && !changes.has("server")) return;
       this.search?.controller.abort();
       this.search = undefined;
       this.busy = false;
       this.copied = false;
+      this.showInvite = false;
+      this.playOpen = false;
+      this.seatEditor = undefined;
+      this.cardDetails.clear();
+      this.otherTeamsOpen = false;
       this.confirmLeave = false;
-      this.submissionError = "";
+      this.submitted = undefined;
+      this.loadingSubmission = false;
       this.draft = freshDraft(this.builder);
       this.room.open(this.route || "", this.server);
       if (this.route && this.room.hasSeat) {
@@ -136,7 +160,7 @@ class OnlineRoom extends LitElement {
   private t(key: string, fallback: string, params?: Record<string, number | string>) {
     return this.builder.t("onlineRoom." + key, fallback, params);
   }
-  private async action(fn: (signal: AbortSignal) => Promise<void>, onError?: (message: string) => void) {
+  private async action(fn: (signal: AbortSignal) => Promise<void>) {
     if (this.busy) return;
     const signal = this.room.signal;
     this.busy = true;
@@ -159,8 +183,7 @@ class OnlineRoom extends LitElement {
               : e instanceof TypeError && /fetch|network/i.test(e.message)
                 ? this.t("retry", "Connection interrupted. Try again when you are online.")
                 : String(e instanceof Error ? e.message : e);
-        if (onError) onError(error);
-        else snackbar(error, { error: true });
+        snackbar(error, { error: true });
         void this.room.sync();
       }
     } finally {
@@ -198,21 +221,58 @@ class OnlineRoom extends LitElement {
     const pair = known[code];
     return pair ? this.t(...pair) : this.t("serviceError", "Room request failed ({code}).", { code });
   }
-  private songChoices() {
-    const h = this.builder,
-      data = h.publicData!;
-    if (this.songs?.owner !== data || this.songs.locale !== h.locale) {
-      const choices: [number, string][] = Object.keys(data.songs)
-        .map(Number)
-        .filter(
-          (id) =>
-            availableOnServer(data, "songs", id) && h.catalog!.songVisible(id) && this.difficulties(id).length > 0,
-        )
-        .map((id) => [id, h.catalog!.songTitle(id)]);
-      this.songs = { owner: data, locale: h.locale, choices };
+  private roomCharts() {
+    const h = this.builder;
+    const data = h.publicData!;
+    if (this.songs?.owner !== data || this.songs.catalog !== h.catalog) {
+      const charts = Object.keys(data.songs).map(Number).flatMap((songId) => {
+        if (!availableOnServer(data, "songs", songId) || !h.catalog!.songVisible(songId)) return [];
+        const diffs = this.difficulties(songId);
+        const difficulty = diffs.includes(4) ? 4 : diffs.at(-1);
+        return difficulty === undefined ? [] : [{ songId, difficulty }];
+      });
+      this.songs = { owner: data, catalog: h.catalog, charts };
     }
-    return this.songs.choices;
+    return this.songs.charts;
   }
+
+  private lobbyCharts() {
+    const all = this.roomCharts();
+    if (!this.eventDraft) return all;
+    const charts = all.filter(chart => {
+      const missions = songMissions(this.builder.catalog!.song(chart.songId));
+      return missions.length === 3 && missions.every(Boolean);
+    });
+    const selected = this.eventDraft.songs;
+    const bySong = new Map(charts.map(chart => [chart.songId, chart]));
+    const choices = new Map<number, SongRef>();
+    for (const chart of selected) {
+      const available = bySong.get(chart.songId);
+      if (available && !choices.has(chart.songId))
+        choices.set(chart.songId, this.difficulties(chart.songId).includes(chart.difficulty) ? chart : available);
+    }
+    return choices.size ? [...choices.values()] : charts;
+  }
+  private selectedSong(charts: SongRef[]) {
+    if (this.eventDraft) {
+      return charts.find(chart => chart.songId === this.songId) ?? (charts.length === 1 ? charts[0] : undefined);
+    }
+    const previous = this.songId || this.builder.buildDrafts.live.songs[0]?.songId;
+    return charts.find((chart) => chart.songId === previous) ?? charts[0];
+  }
+
+  private objectiveLabel(objective: RoomSettings["objective"]) {
+    switch (objective) {
+      case "eventPoints": return this.t("targetPoints", "Total event PT");
+      case "eventBadges": return this.t("targetBadges", "Total event badges");
+      case "ssRate": return this.t("targetSS", "Secure SS");
+      case "meanScore": return this.t("mean", "Mean room score");
+    }
+  }
+  private eventName(id: number) {
+    return this.builder.catalog!.events().find(event => event.id === id)?.name ?? `#${id}`;
+  }
+
   private difficulties(id: number) {
     return this.builder
       .catalog!.difficultyRows(id)
@@ -223,70 +283,131 @@ class OnlineRoom extends LitElement {
     const selected = this.draft.difficulty;
     return selected !== null && this.difficulties(song.songId).includes(selected) ? selected : song.difficulty;
   }
-  private baseDifficulty(id: number) {
-    const diffs = this.difficulties(id);
-    return diffs.includes(4) ? 4 : diffs[diffs.length - 1];
-  }
   private async create() {
     const data = this.builder.publicData!;
-    const id = crypto.randomUUID(),
-      songId = this.songId || this.songChoices()[0]?.[0];
-    if (!songId) return;
+    const song = this.selectedSong(this.lobbyCharts());
+    if (!song) return;
+    const id = crypto.randomUUID();
     if (data.identity.server !== "jp" && data.identity.server !== "intl") return;
     const settings: RoomSettings = {
       server: data.identity.server,
       releaseId: data.identity.releaseId,
       ...(data.identity.sourceId ? { sourceId: data.identity.sourceId } : {}),
-      song: { songId, difficulty: this.baseDifficulty(songId) },
-      objective: this.objective,
+      song,
+      objective: this.eventDraft?.objective ?? this.objective,
+      ...(this.eventDraft ? { event: this.eventDraft.event } : {}),
       sampling: { seed: this.seed, count: this.sampleCount, skillOrders: "uniform" },
     };
     this.navigate(id);
     await this.updateComplete;
-    if (this.route === id && this.isConnected) await this.action(() => this.room.enter(settings));
+    if (this.route === id && this.isConnected) await this.action(async () => {
+      await this.room.enter(settings);
+      this.builder.eventRoomDraft = undefined;
+      this.eventDraft = undefined;
+    });
   }
+  private editDraft(patch: Partial<SeatDraft>) {
+    this.seatEditor ??= this.room.view?.run ? "after-results" : "before-results";
+    this.draft = { ...this.draft, ...patch };
+    localStorage.setItem(draftKey(this.room.id), JSON.stringify(this.draft));
+    this.requestUpdate();
+  }
+
+  private seatPlayer(view: RoomView): RoomPlayer {
+    const h = this.builder;
+    const { song, event } = view.settings;
+    const draft = this.draft;
+    const difficulty = this.seatDifficulty(song);
+    const count = this.eligibleCharacters();
+    if (count < 5) throw new Error(h.t("eligibleCharacters", "{count}/5 eligible characters", { count }));
+    assertRoomRelease(h.publicData!, view.settings);
+    const options = {
+      ...h.buildDrafts.live,
+      goal: "gekiso" as const,
+      scope: "box" as const,
+      songs: [{ ...song, difficulty }],
+    };
+    const goal = h.goal(options);
+    if (!goal) throw new Error(this.t("noInput", "Check the song and your card settings."));
+    const saved = this.box.teams.find((team) => team.id === draft.team);
+    const lockedTeam = saved
+      ? {
+          members: saved.members.map((id) => "m" + id),
+          snaps: saved.snaps.map((id) => (id === null ? null : "s" + id)),
+          leader: "m" + (saved.leader ?? saved.members[0]),
+        }
+      : undefined;
+    return exportRoomPlayer(this.box, {
+      difficulty,
+      ...(event ? { boost: draft.boost ?? event.boost } : {}),
+      accuracy: { just: draft.just / 100, great: draft.great / 100, missEvery: draft.missEvery },
+      constraints: h.constraintsFor(goal, options, this.box),
+      unknownPolicy: options.unknownPolicy,
+      ...(lockedTeam ? { lockedTeam } : {}),
+    });
+  }
+
+  private ownSeat(view: RoomView) {
+    return view.seats.find((row) => row.id === view.seatId)!;
+  }
+
+  private refreshSubmission() {
+    const view = this.room.view;
+    if (!view || this.loadingSubmission || this.room.failure) return;
+    const { version } = this.ownSeat(view);
+    if (!version || this.submitted?.version === version) return;
+    const signal = this.room.signal;
+    this.loadingSubmission = true;
+    void this.room.submission(signal).then((submission) => {
+      const current = this.room.view;
+      if (!signal.aborted && current && submission.player &&
+          this.ownSeat(current).version === submission.version) {
+        this.submitted = { version: submission.version, input: JSON.stringify(submission.player), difficulty: submission.player.difficulty };
+        this.requestUpdate();
+      }
+    }).catch(() => {
+      // The next successful room poll retries reading the submission.
+    }).finally(() => {
+      if (!signal.aborted) this.loadingSubmission = false;
+    });
+  }
+
+  private seatStatus(view: RoomView): SeatStatus {
+    const seat = this.ownSeat(view);
+    if (!seat.ready) return "waiting";
+    if (this.submitted?.version !== seat.version) return "checking";
+    try {
+      return JSON.stringify(this.seatPlayer(view)) === this.submitted.input ? "ready" : "pending";
+    } catch {
+      return "pending";
+    }
+  }
+
+  private seatStatusLabel(status: SeatStatus) {
+    switch (status) {
+      case "ready": return this.t("ready", "Cards submitted");
+      case "checking": return this.t("checkingSubmission", "Checking submission…");
+      case "pending": return this.t("pendingSubmission", "Needs resubmission");
+      case "waiting": return this.t("waiting", "Waiting for cards");
+    }
+  }
+
   private async submit(view: RoomView) {
-    this.submissionError = "";
     await this.action(async (signal) => {
-      const { exportRoomPlayer, assertRoomRelease } = await import("../../lib/team-builder/cooperative-room");
-      const h = this.builder,
-        { song } = view.settings;
-      const count = this.eligibleCharacters();
-      if (count < 5) throw new Error(h.t("eligibleCharacters", "{count}/5 eligible characters", { count }));
-      assertRoomRelease(h.publicData!, view.settings);
-      const options = {
-        ...h.buildDrafts.live,
-        goal: "gekiso" as const,
-        scope: "box" as const,
-        songs: [{ ...song, difficulty: this.seatDifficulty(song) }],
-      };
-      const goal = h.goal(options);
-      if (!goal) throw new Error(this.t("noInput", "Check the song and your card settings."));
-      const saved = this.box.teams.find((team) => team.id === this.draft.team);
-      const lockedTeam = saved
-        ? {
-            members: saved.members.map((id) => "m" + id),
-            snaps: saved.snaps.map((id) => (id === null ? null : "s" + id)),
-            leader: "m" + (saved.leader ?? saved.members[0]),
-          }
-        : undefined;
-      const player = exportRoomPlayer(this.box, {
-        difficulty: this.seatDifficulty(song),
-        accuracy: { just: this.draft.just / 100, great: this.draft.great / 100, missEvery: this.draft.missEvery },
-        constraints: h.constraintsFor(goal, options, this.box),
-        unknownPolicy: options.unknownPolicy,
-        ...(lockedTeam ? { lockedTeam } : {}),
-      });
-      if (signal.aborted) return;
-      const seat = view.seats.find((row) => row.id === view.seatId)!;
-      await this.room.mutate("/seat", "PUT", { version: seat.version, player }, signal);
-      if (!signal.aborted) localStorage.setItem(draftKey(view.roomId), JSON.stringify(this.draft));
-    }, (error) => {
-      if (this.conditionsOpen) this.submissionError = error;
-      else snackbar(error, { error: true });
+      const draft = this.draft;
+      const player = this.seatPlayer(view);
+      const response = await this.room.mutate("/seat", "PUT", { version: this.ownSeat(view).version, player }, signal);
+      if (!signal.aborted) {
+        const key = draftKey(response.roomId);
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(draft));
+        this.submitted = { version: this.ownSeat(response).version, input: JSON.stringify(player), difficulty: player.difficulty };
+        this.seatEditor = undefined;
+        this.requestUpdate();
+      }
     });
   }
   private async run(view: RoomView) {
+    if (this.seatStatus(view) !== "ready") return;
     await this.action(async (scope) => {
       const active = view.run
         ? view
@@ -369,34 +490,6 @@ class OnlineRoom extends LitElement {
       </button>
     `;
   }
-  private choice(
-    name: string,
-    label: string,
-    choices: [string | number, string][],
-    value: string | number,
-    onChange: (value: string) => void,
-  ) {
-    return html`
-      <label class="field-stack">
-        <span class="tb-field__label">${label}</span>
-        <span class="field">
-          <select
-            name=${name}
-            @change=${(e: Event) => {
-              onChange(valueOf(e));
-              this.requestUpdate();
-            }}
-          >
-            ${choices.map(
-              ([id, text]) => html`
-                <option value=${id} ?selected=${String(id) === String(value)}>${text}</option>
-              `,
-            )}
-          </select>
-        </span>
-      </label>
-    `;
-  }
   private number(name: string, label: string, value: number, min: number, max: number, onChange: (n: number) => void) {
     return html`
       <label class="field-stack">
@@ -428,18 +521,15 @@ class OnlineRoom extends LitElement {
   private lobby() {
     if (this.room.id)
       return html`
-        <section class="surface stack">
-          <h2 class="detail-section-title">${this.t("invitation", "Room invitation")}</h2>
-          ${this.room.failure ? html`<p role="status">${this.failure(this.room.failure)}</p>` : nothing}
-          <div class="cluster">
+        <section class="surface stack tb-room-panel tb-room-lobby">
+          <header class="tb-room-heading">
+            <h2 class="detail-section-title">${this.t("invitation", "Room invitation")}</h2>
+            ${this.room.failure ? html`<p role="status">${this.failure(this.room.failure)}</p>` : nothing}
+            ${this.room.hasSeat && !this.room.failure
+              ? html`<p role="status">${this.t("connecting", "Connecting to your seat…")}</p>` : nothing}
+          </header>
+          <div class="tb-room-actions">
             ${!this.room.failure && !this.room.hasSeat ? this.button("join", this.t("join", "Join room"), () => this.action(() => this.room.enter()), this.busy, true) : nothing}
-            ${
-              this.room.hasSeat && !this.room.failure
-                ? html`
-                    <p role="status">${this.t("connecting", "Connecting to your seat…")}</p>
-                  `
-                : nothing
-            }
             ${this.button("back", this.t("lobby", "Return to lobby"), () => {
               if (["room_missing", "room_expired", "invalid_seat", "room_full"].includes(this.room.failure))
                 this.clearRoom();
@@ -448,49 +538,64 @@ class OnlineRoom extends LitElement {
           </div>
         </section>
       `;
-    const choices = this.songChoices(),
-      last = lastRoomId(this.server);
-    if (!this.songId || !choices.some(([id]) => id === this.songId)) {
-      const selected = this.builder.buildDrafts.live.songs[0]?.songId;
-      this.songId = choices.find(([id]) => id === selected)?.[0] ?? choices[0]?.[0] ?? 0;
-    }
+    const charts = this.lobbyCharts();
+    const song = this.selectedSong(charts);
+    const farming = this.eventDraft;
+    const last = lastRoomId(this.server);
+    const goal = this.t("objective", "Optimize for");
     return html`
-      <form class="surface stack" @submit=${this.form(() => this.create())}>
-        <h2 class="detail-section-title">${this.t("title", "Co-op room")}</h2>
-        ${this.choice("room-song", this.builder.t("song", "Song"), choices, this.songId, (v) => {
-          this.songId = Number(v);
-        })}
-        ${this.choice(
-          "room-objective",
-          this.t("objective", "Optimize for"),
-          [
-            ["meanScore", this.t("mean", "Mean room score")],
-            ["ssRate", this.t("rate", "Room SS rate")],
+      <form class="surface stack tb-room-panel tb-room-lobby" @submit=${this.form(() => this.create())}>
+        ${sectionHeading({ icon: "groups", label: this.t("title", "Co-op room") })}
+        ${farming ? html`<div class="stack stack--tight" data-room-event>
+          <strong>${this.eventName(farming.event.eventId)}</strong>
+          <span>${this.objectiveLabel(farming.objective)}</span>
+        </div>` : nothing}
+        <div class="tb-free-inputs tb-room-roster">
+          ${songList(this.builder, song ? [song] : [], ([selected]) => {
+            this.songId = selected?.songId ?? 0;
+            this.requestUpdate();
+          }, true, farming ? charts.map(chart => chart.songId) : undefined, "tb-room-song-picker", charts, {
+            context: "gekiso-room-song",
+            compact: true,
+            compactShowDifficulty: false,
+            songRules: null,
+          })}
+        </div>
+        ${farming && charts.length === 0 ? html`<span role="status">${this.t("noEventSongs", "No GEKISO songs in this selection")}</span>` : nothing}
+        ${farming ? nothing : choiceField<"meanScore" | "ssRate">({
+          type: "buttons",
+          label: goal,
+          value: this.objective,
+          options: [
+            { value: "meanScore", label: this.objectiveLabel("meanScore") },
+            { value: "ssRate", label: this.objectiveLabel("ssRate") },
           ],
-          this.objective,
-          (v) => {
-            this.objective = v as RoomSettings["objective"];
+          onSelect: (value) => {
+            this.objective = value;
+            this.requestUpdate();
           },
-        )}
-        <div class="cluster">
-          ${this.number("room-samples", this.t("samples", "Samples"), this.sampleCount, 1, 4096, (n) => {
-            this.sampleCount = n;
-          })}
-          ${this.number("room-seed", this.t("seed", "Random seed"), this.seed, 0, 4294967295, (n) => {
-            this.seed = n;
-          })}
-        </div>
-        <div class="cluster">
-          <button
-            class="button button--filled"
-            data-room-action="create"
-            type="submit"
-            ?disabled=${!choices.length || this.busy}
-          >
-            ${this.t("create", "Create room")}
-          </button>
-          ${last && roomIdValid(last) ? this.button("resume", this.t("resume", "Return to my room"), () => this.navigate(last)) : nothing}
-        </div>
+        })}
+        ${accordion({
+          id: "tb-room-sampling",
+          label: this.t("advanced", "Advanced settings"),
+          expanded: this.samplingOpen,
+          onExpandedChange: (open) => { this.samplingOpen = open; this.requestUpdate(); },
+          content: html`
+            <fieldset class="tb-room-fields" ?disabled=${!this.samplingOpen}>
+              ${this.number("room-samples", this.t("samples", "Samples"), this.sampleCount, 1, 4096, (n) => {
+                this.sampleCount = n;
+              })}
+              ${this.number("room-seed", this.t("seed", "Random seed"), this.seed, 0, 4294967295, (n) => {
+                this.seed = n;
+              })}
+            </fieldset>
+          `,
+        })}
+        <button class="button button--filled tb-run__button" data-room-action="create" type="submit"
+          ?disabled=${!song || this.busy}
+        >${this.t("create", "Create room")}</button>
+        ${farming ? this.button("back-event", this.t("backEvent", "Back to farming recommendations"), () => this.builder.setTab("pt"))
+          : last && roomIdValid(last) ? this.button("resume", this.t("resume", "Return to my room"), () => this.navigate(last)) : nothing}
       </form>
     `;
   }
@@ -501,213 +606,203 @@ class OnlineRoom extends LitElement {
     );
   }
 
-  private connectionStatus(inSettings = false) {
-    const reconnecting = !!this.room.failure;
-    return html`
-      <span
-        class="tb-room-connection muted"
-        role="status"
-        ?data-room-connection-status=${!inSettings}
-        ?data-seat-connection-status=${inSettings}
-        ?data-reconnecting=${reconnecting}
-        aria-hidden=${!inSettings && this.conditionsOpen ? "true" : nothing}
-      >
-        <span aria-hidden=${String(reconnecting)}>${this.t("connected", "Connected")}</span>
-        <span aria-hidden=${String(!reconnecting)}>${this.t("retrying", "Reconnecting…")}</span>
-      </span>
-    `;
-  }
-
-  private seatForm(view: RoomView) {
-    const { song } = view.settings,
-      h = this.builder,
-      seat = view.seats.find((row) => row.id === view.seatId)!;
+  private seatForm(view: RoomView, status: SeatStatus) {
+    const { song, event } = view.settings;
+    const h = this.builder;
+    const seat = this.ownSeat(view);
     const diffs = this.difficulties(song.songId);
-    const choices: [number, string][] = diffs.map((id) => [id, h.catalog!.difficultyLabel(song.songId, id)]);
+    const difficulty = this.seatDifficulty(song);
     const members = [...this.box.members.values()].filter((card) => card.use).length;
     const snaps = [...this.box.snaps.values()].filter((card) => card.use).length;
     const count = this.eligibleCharacters();
-    return html`
-      <form class="surface stack" @submit=${this.form(() => this.submit(view))}>
-        <div class="row row--between row--wrap">
-          <h3 class="detail-section-title">${this.t("mySeat", "My seat, {id}", { id: view.seatId })}</h3>
-          ${this.compactConditions ? this.connectionStatus(true) : nothing}
-        </div>
-        <div class="row row--between">
-          <span role="status">${count < 5
-            ? h.t("eligibleCharacters", "{count}/5 eligible characters", { count })
-            : this.t("owned", "{members} available member cards, {snaps} snapshots", { members, snaps })}</span>
-          ${this.button("cards", h.t("tabBox", "My cards"), () => h.setTab("box"))}
-        </div>
-        ${this.choice(
-          "seat-team",
-          this.t("formation", "Team selection"),
-          [
-            ["", this.t("all", "Search my available cards")],
-            ...this.box.teams.map((team) => [team.id, team.name || team.id] as [string, string]),
-          ],
-          this.draft.team,
-          (v) => {
-            this.draft.team = v;
-          },
-        )}
-        <div class="cluster">
-          ${this.choice(
-            "seat-difficulty",
-            this.t("difficulty", "My difficulty"),
-            choices,
-            this.seatDifficulty(song),
-            (v) => {
-              this.draft.difficulty = Number(v);
-            },
-          )}
-          ${this.number("seat-just", this.t("just", "JUST on eligible notes (%)"), this.draft.just, 0, 100, (n) => {
-            this.draft.just = n;
-          })}
-          ${this.number("seat-great", this.t("great", "GREAT (%)"), this.draft.great, 0, 100, (n) => {
-            this.draft.great = n;
-          })}
-          ${this.number(
-            "seat-miss",
-            this.t("miss", "MISS every N notes (0 = off)"),
-            this.draft.missEvery,
-            0,
-            1000000,
-            (n) => {
-              this.draft.missEvery = n;
-            },
-          )}
-        </div>
-        <p class="muted">
-          ${this.t("consent", "The host receives your owned cards (including excluded cards), growth, account bonuses and play settings. Room members see the teams and scores.")}
-        </p>
-        <div>
-          <button
-            data-room-action="submit"
-            class="button button--filled"
-            type="submit"
-            ?disabled=${this.busy || !!this.room.failure || !choices.length || count < 5}
-          >
-            ${seat.ready ? this.t("update", "Update my submission") : this.t("submit", "Submit my cards")}
+    const selectedTeam = this.box.teams.find(team => team.id === this.draft.team);
+    const automatic = this.t("all", "Auto-build from my cards");
+    const locked = (name: string) => this.t("lockedTeamChoice", "{team} (locked)", { team: name });
+    const chart = (id: number) => h.catalog!.difficultyLabel(song.songId, id);
+    const previous = this.submitted?.version === seat.version ? this.submitted.difficulty : undefined;
+    const editor = html`
+      <div class="stack">
+        <div id="tb-room-difficulty">${choiceField({
+          type: "select", label: this.t("difficulty", "My difficulty"), value: String(difficulty),
+          options: diffs.map(id => ({ value: String(id), label: chart(id) })),
+          onSelect: value => this.editDraft({ difficulty: Number(value) }),
+        })}</div>
+        ${event ? boostControl(h, this.draft.boost ?? event.boost, boost => this.editDraft({ boost })) : nothing}
+        <div class="tb-free-inputs tb-room-roster">
+          <button class="tb-condition-summary__open" data-room-action="cards" type="button" @click=${() => h.setTab("box")}>
+            ${icon("style", 20)}
+            <span class="tb-condition-summary__text">
+              <strong>${h.t("tabBox", "My cards")}</strong>
+              <span>${count < 5
+                ? h.t("eligibleCharacters", "{count}/5 eligible characters", { count })
+                : this.t("owned", "{members} available member cards, {snaps} snapshots", { members, snaps })}</span>
+            </span>
+            ${icon("chevron_right", 20)}
           </button>
         </div>
-        ${this.submissionError ? html`
-          <div class="snackbar" role="alert">
-            <span class="snackbar__text">${this.submissionError}</span>
-            <button class="button button--text" type="button" @click=${() => {
-              this.submissionError = "";
-              this.requestUpdate();
-            }}>${h.common("common.actions.close", "Close")}</button>
-          </div>
-        ` : nothing}
+        <div id="tb-room-team-source">${choiceField({
+          type: "select", label: this.t("formation", "Team selection"), value: selectedTeam?.id ?? "",
+          options: [
+            { value: "", label: automatic },
+            ...this.box.teams.map(team => ({ value: team.id, label: locked(team.name || team.id) })),
+          ],
+          onSelect: team => this.editDraft({ team }),
+        })}</div>
+        ${accordion({
+          id: "tb-room-play",
+          label: this.t("playSettings", "Play settings"),
+          expanded: this.playOpen,
+          onExpandedChange: (open) => { this.playOpen = open; this.requestUpdate(); },
+          content: html`
+            <fieldset class="tb-room-fields" ?disabled=${!this.playOpen}>
+              ${this.number("seat-just", this.t("just", "JUST on eligible notes (%)"), this.draft.just, 0, 100, (n) => {
+                this.editDraft({ just: n });
+              })}
+              ${this.number("seat-great", this.t("great", "GREAT (%)"), this.draft.great, 0, 100, (n) => {
+                this.editDraft({ great: n });
+              })}
+              ${this.number("seat-miss", this.t("miss", "MISS every N notes (0 = off)"), this.draft.missEvery, 0, 1000000, (n) => {
+                this.editDraft({ missEvery: n });
+              })}
+            </fieldset>
+          `,
+        })}
+        <button class="button button--filled tb-run__button"
+          data-room-action="submit" type="submit"
+          ?disabled=${this.busy || !!this.room.failure || status === "ready" || status === "checking" || !diffs.length || count < 5}
+        >${seat.ready ? this.t("update", "Resubmit") : this.t("submit", "Submit my cards")}</button>
+      </div>`;
+    const label = this.t("mySeat", "My seat, {id}", { id: view.seatId });
+    const expanded = this.seatEditor ? this.seatEditor !== "closed" : status === "pending";
+    const state = html`<span role="status" data-room-seat-status=${status} class=${status === "ready" ? "tb-room-ready" : status === "pending" ? "tb-room-pending" : "muted"}>${this.seatStatusLabel(status)}</span>`;
+    return html`
+      <form class="surface stack tb-room-panel tb-room-settings tb-room-seat-form" @submit=${this.form(() => this.submit(view))}>
+        ${seat.ready ? accordion({
+          id: "tb-room-seat-settings",
+          label: html`<span class="row row--between row--wrap"><span>${label}</span><small>${state}</small></span>`,
+          headingLevel: 2,
+          supportingText: html`${chart(difficulty)}${separator()}${selectedTeam ? locked(selectedTeam.name || selectedTeam.id) : automatic}${event
+            ? html`${separator()}${this.t("boostAmount", "{n} LIVE BOOST", { n: this.draft.boost ?? event.boost })}` : nothing}${previous !== undefined && (expanded || previous !== difficulty)
+            ? html`<br>${this.t("submittedDifficulty", "Last submitted: {difficulty}", { difficulty: chart(previous) })}` : nothing}`,
+          expanded,
+          onExpandedChange: open => {
+            this.seatEditor = open ? (view.run ? "after-results" : "before-results") : "closed";
+            this.requestUpdate();
+          },
+          content: editor,
+        }) : html`<div class="row row--between row--wrap">${sectionHeading({ icon: "person", label })}${state}</div>${editor}`}
       </form>
     `;
   }
-  private result(view: RoomView, ready: boolean) {
-    const run = view.run,
-      result = run?.result;
-    const title = this.t("results", "Room results");
-    if (!run)
-      return html`
-        <section class="surface stack" data-room-result>
-          <h3 class="detail-section-title">${title}</h3>
-          <p role="status">${ready
-            ? this.t("readyToSearch", "Ready to search")
-            : this.t("needPlayers", "At least two players must join and everyone must submit their cards.")}</p>
-        </section>
-      `;
-    const phase =
-      result?.phase === "inventory"
-        ? this.t("phaseInventory", "Preparing each player’s teams")
-        : result?.phase === "bounds"
-          ? this.t("phaseBounds", "Checking possible room scores")
-          : this.t("phaseSearch", "Comparing room combinations");
+
+  private resultTeam(team: NonNullable<RoomResult["teams"]>[number], seatId: number, own: boolean, score: string, reward?: TemplateResult) {
+    const catalog = this.builder.catalog!;
+    const label = own ? this.t("myTeam", "My team") : this.t("seat", "Seat {id}", { id: seatId });
+    return html`<section data-room-team=${seatId}>${resultCard({
+      label: `${label}${separator()}${this.t("meanSeat", "Personal mean score")}`,
+      value: score,
+      content: html`${specList([{ label: this.builder.t("power", "Power"), value: team.power.toLocaleString(this.locale) }])}${reward ?? nothing}`,
+      formation: teamFormation(this.builder, team.members.map((member, i) => ({
+        member, snap: team.snaps[i] ?? null,
+      })), team.members.indexOf(team.leader), false),
+      details: accordion({
+          id: "tb-room-team-" + seatId,
+          label: this.t("cardList", "Cards by slot"),
+          expanded: this.cardDetails.has(seatId),
+          onExpandedChange: (open) => {
+            if (open) this.cardDetails.add(seatId);
+            else this.cardDetails.delete(seatId);
+            this.requestUpdate();
+          },
+          content: html`
+            <ul class="stack stack--tight tb-room-card-list">
+              ${team.members.map((member, slot) => {
+                const snap = team.snaps[slot];
+                return html`<li>${catalog.cardName("members", member)} (#${member})
+                  ${snap != null ? html`${separator()}${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
+                </li>`;
+              })}
+            </ul>
+          `,
+      }),
+    })}</section>`;
+  }
+
+  private readyStatus(view: RoomView, ready: boolean) {
+    if (view.seats.length < 2) return this.t("waitJoin", "Waiting for a player to join");
+    if (!ready) return this.t("waitSubmit", "Waiting for card submissions");
+    return this.t("waitHost", "Waiting for the host to calculate");
+  }
+
+  private result(view: RoomView, status: SeatStatus) {
+    const run = view.run;
+    if (!run) return nothing;
+    const result = run.result;
+    const phase = !result || result.phase === "inventory"
+      ? this.t("phaseInventory", "Preparing each player’s teams")
+      : result.phase === "bounds" ? this.t("phaseBounds", "Checking possible room scores")
+      : this.t("phaseSearch", "Comparing room combinations");
     const format = new Intl.NumberFormat(this.locale, { maximumFractionDigits: 2 }).format;
-    const percent = new Intl.NumberFormat(this.locale, { style: "percent", maximumFractionDigits: 2 }).format;
+    const rate = new Intl.NumberFormat(this.locale, { style: "percent", maximumFractionDigits: 2 }).format;
+    const ownIndex = view.seats.findIndex((seat) => seat.id === view.seatId);
+    const myTeam = result?.teams?.[ownIndex];
+    const meanScore = result?.meanTotal ?? null;
+    const rewards = result?.teams?.flatMap(team => team.reward ? [team.reward] : []);
+    const roomReward = rewards?.length ? rewards.reduce((sum, reward) => ({
+      points: sum.points + reward.points,
+      badges: sum.badges + reward.badges,
+      cp: sum.cp + reward.cp,
+      boost: sum.boost + reward.boost,
+    }), { points: 0, badges: 0, cp: 0, boost: 0 }) : null;
+    const badgesFirst = view.settings.objective === "eventBadges";
+    const rewardRow = ({ points, badges, cp, boost }: NonNullable<typeof roomReward>, seat?: number) => {
+      const pt = html`${format(points)} PT`;
+      const badgeAmount = this.t("badgesAmount", "{n} badges", { n: format(badges) });
+      const label = seat === undefined ? this.t("rewardTotal", "Room total")
+        : seat === view.seatId ? this.t("mySeat", "My seat, {id}", { id: seat }) : this.t("seat", "Seat {id}", { id: seat });
+      return html`<dl class="tb-room-reward-row" data-reward-seat=${seat ?? nothing}
+        ?data-own-seat=${seat === view.seatId} ?data-room-reward-total=${seat === undefined}>
+        <dt>${label}</dt>
+        <dd class="tb-room-reward-primary" data-reward=${badgesFirst ? "badges" : "points"}>${badgesFirst ? badgeAmount : pt}</dd>
+        <dd class="tb-room-reward-secondary" data-reward=${badgesFirst ? "points" : "badges"}>${badgesFirst ? pt : badgeAmount}</dd>
+        <dd class="tb-room-reward-detail muted">
+          ${cp > 0 ? html`<span data-reward="cp">${this.t("cpEarned", "{n} CP earned", { n: format(cp) })}</span>${separator()}` : nothing}
+          <span data-reward="boost">${this.t("boostAmount", "{n} LIVE BOOST", { n: format(boost) })}</span>
+        </dd>
+      </dl>`;
+    };
     return html`
-      <section class="surface stack" data-room-result>
-        <h3 class="detail-section-title">${title}</h3>
-        <p role="status">
-          ${
-            run.complete
-              ? this.t("complete", "Search complete")
-              : this.t("partial", "Search incomplete")
-          }
-          ${
-            result && !run.complete
-              ? html`
-                  <span>
-                    ${separator()}${phase}${separator()}${this.t("workDone", "{count} work units saved", { count: format(run.work) })}
-                  </span>
-                `
-              : nothing
-          }
-          ${result ? html`· ${this.t("evaluated", "{count} combinations evaluated", {
-            count: typeof result.evaluated === "string" ? result.evaluated : format(result.evaluated),
-          })}` : nothing}
-        </p>
-        ${
-          result?.teams && result.meanTotal !== null
-            ? html`
-                <dl class="spec-list spec-list--numeric" data-room-metrics>
-                  <dt>${this.t("mean", "Mean room score")}</dt>
-                  <dd data-room-metric="mean">${format(result.meanTotal)}</dd>
-                  <dt>${this.t("samples", "Samples")}</dt>
-                  <dd data-room-metric="samples">${format(result.sampleCount)}</dd>
-                  <dt>${this.t("ssHits", "SS hits")}</dt>
-                  <dd data-room-metric="ss-hits">${result.ssHits === null ? "—" : format(result.ssHits)}</dd>
-                  <dt>${this.t("rate", "Room sample SS rate")}</dt>
-                  <dd data-room-metric="ss-rate">${result.ssRate === null ? "—" : percent(result.ssRate)}</dd>
-                  <dt>${this.t("threshold", "Room SS threshold")}</dt>
-                  <dd data-room-metric="ss-threshold">${result.ssThreshold === null
-                    ? this.t("noThreshold", "Unavailable")
-                    : format(result.ssThreshold)}</dd>
-                </dl>
-                ${result.teams.map(
-                (team, index) => html`
-                  <section class="stack stack--tight" data-room-team=${view.seats[index]?.id}>
-                    <div class="row row--between">
-                      <strong>${this.t("seat", "Seat {id}", { id: view.seats[index]?.id ?? index + 1 })}</strong>
-                      <span>${this.t("meanSeat", "Mean score")}${separator()}${format(team.meanScore)}</span>
-                    </div>
-                    ${teamFormation(
-              this.builder,
-              team.members.map((member, i) => ({
-                member,
-                snap: team.snaps[i] ?? null,
-                memberGrowth: null,
-                snapGrowth: null,
-              })),
-              team.members.indexOf(team.leader),
-              false,
-            )}
-                    <span>
-                      ${this.t("leader", "Leader")}${separator()}${this.builder.catalog!.cardName("members", team.leader)}
-                    </span>
-                      <details>
-                        <summary>${this.t("cardList", "Cards by slot")}</summary>
-                        <ol>
-                          ${team.members.map((member, slot) => {
-                            const catalog = this.builder.catalog!;
-                            const snap = team.snaps[slot];
-                            return html`<li>
-                              ${catalog.characterName(catalog.member(member)?.characterId ?? 0)} ·
-                              ${catalog.cardName("members", member)} (#${member})
-                              ${snap != null ? html`${separator()}${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
-                            </li>`;
-                          })}
-                        </ol>
-                      </details>
-                  </section>
-                `,
-              )}
-              `
-            : html`
-                <p>
-                  ${run.complete ? this.t("none", "No legal room formation was found.") : this.t("waitingResult", "Waiting for the first room formation.")}
-                </p>
-              `
-        }
+      <section class="surface stack tb-room-panel tb-room-result" data-room-result ?data-room-metrics=${!!myTeam}>
+        <header class="tb-room-heading">
+          ${sectionHeading({ icon: "emoji_events", label: this.t("results", "Room results") })}
+          <span class="tb-room-run-status" role="status">${run.complete ? this.t("complete", "Search complete")
+            : this.search ? this.t("calculating", "Calculating…") : this.t("partial", "Search incomplete")}</span>
+          ${status === "pending" ? html`<span class="tb-room-pending" role="status">${this.t("previousSubmission", "Previous submission")}</span>` : nothing}
+        </header>
+        ${myTeam && result && meanScore !== null ? html`
+          <dl class="tb-room-metrics">
+            <div><dt>${this.t("mean", "Mean room score")}</dt><dd data-room-metric="mean">${format(meanScore)}</dd></div>
+            <div><dt>${this.t("samples", "Samples")}</dt><dd>${format(result.sampleCount)}</dd></div>
+            <div><dt>${this.t("ssHits", "SS hits")}</dt><dd data-room-metric="ss-hits">${result.ssHits === null ? "—" : format(result.ssHits)}</dd></div>
+            <div><dt>${this.t("rate", "Room SS rate")}</dt><dd>${result.ssRate === null ? "—" : rate(result.ssRate)}</dd></div>
+            <div><dt>${this.t("threshold", "Room SS threshold")}</dt><dd data-room-metric="ss-threshold">${result.ssThreshold === null ? "—" : format(result.ssThreshold)}</dd></div>
+          </dl>` : html`<p>${run.complete ? this.t("none", "No legal room formation was found.") : phase}</p>`}
+        ${roomReward ? html`<div data-room-rewards>${rewardRow(roomReward)}</div>` : nothing}
+        ${myTeam ? this.resultTeam(myTeam, view.seatId, true, format(myTeam.meanScore), myTeam.reward ? rewardRow(myTeam.reward, view.seatId) : undefined) : nothing}
+        ${!run.complete && run.work > 0 ? html`<span class="muted">${this.t("workDone", "{count} work units saved", { count: format(run.work) })}</span>` : nothing}
+        ${myTeam && result?.teams && result.teams.length > 1 ? accordion({
+          id: "tb-room-other-teams",
+          label: this.t("otherTeams", "Other seats"),
+          expanded: this.otherTeamsOpen,
+          onExpandedChange: (open) => { this.otherTeamsOpen = open; this.requestUpdate(); },
+          content: html`<div class="tb-room-result-teams">
+            ${result.teams.flatMap((team, index) => {
+              if (index === ownIndex) return [];
+              const seatId = view.seats[index]!.id;
+              return [this.resultTeam(team, seatId, false, format(team.meanScore), team.reward ? rewardRow(team.reward, seatId) : undefined)];
+            })}
+          </div>`,
+        }) : nothing}
       </section>
     `;
   }
@@ -717,71 +812,94 @@ class OnlineRoom extends LitElement {
       await navigator.clipboard.writeText(href);
       if (!signal.aborted) this.copied = true;
     } catch {
-      if (!signal.aborted) snackbar(this.t("copyHelp", "Select the invitation link and copy it."), { error: true });
+      if (signal.aborted) return;
+      this.showInvite = true;
+      this.requestUpdate();
+      await this.updateComplete;
+      if (!signal.aborted) this.querySelector<HTMLInputElement>('[name="room-invite"]')?.focus();
     }
     if (!signal.aborted) this.requestUpdate();
   }
-  private roomOverview(view: RoomView) {
-    const { settings, seats } = view;
-    const href = this.url(view.roomId).href;
+
+  private roomSong(settings: RoomSettings) {
+    const catalog = this.builder.catalog!;
+    const { songId, difficulty } = settings.song;
     return html`
-      <section class="surface stack">
-        <div class="row row--between row--wrap">
-          <h2 class="detail-section-title">${this.t("title", "Co-op room")}</h2>
-          ${this.connectionStatus()}
-        </div>
-        <div class="row row--between row--wrap">
-          <p>
-            <strong>${this.builder.catalog!.songTitle(settings.song.songId)}</strong>
-            ${separator()}${settings.objective === "ssRate" ? this.t("rate", "Room sample SS rate") : this.t("mean", "Mean room score")}
-          </p>
-          <span>${this.t("players", "{count}/5 players", { count: seats.length })}</span>
-        </div>
-        <label class="field-stack">
-          <span class="tb-field__label">${this.t("invite", "Invitation link")}</span>
-          <span class="field">
-            <input
-              name="room-invite"
-              type="url"
-              readonly
-              .value=${href}
-              @focus=${(e: Event) => (e.target as HTMLInputElement).select()}
-            />
+      <div class="list-item list-item--two-line tb-song tb-room-song">
+        <span class="list-item__leading tb-song__art">
+          ${tileMedia({ ...catalog.songOptions(songId, difficulty), marks: [] })}
+        </span>
+        <span class="list-item__body">
+          <strong class="list-item__headline" lang=${catalog.songTitleLanguage(songId)}>${catalog.songTitle(songId)}</strong>
+          <span class="list-item__supporting">${this.objectiveLabel(settings.objective)}</span>
+          ${settings.event ? html`<span class="list-item__supporting" data-room-event>${this.eventName(settings.event.eventId)}</span>` : nothing}
+        </span>
+      </div>
+    `;
+  }
+
+  private roomHeader(view: RoomView) {
+    const href = this.url(view.roomId).href;
+    const inviting = view.host && view.seats.length < 2 && !view.run;
+    const inviteLabel = this.copied ? this.t("copied", "Copied") : this.t("copy", "Copy invitation");
+    return html`
+      <header class="tb-room-header" data-room-header ?data-invite-first=${inviting}>
+        ${this.roomSong(view.settings)}
+        <div class="cluster tb-room-header-actions">
+          <span class="tb-room-connection muted" role="status" data-room-connection-status ?data-reconnecting=${!!this.room.failure}>
+            <span aria-hidden=${String(!!this.room.failure)}>${this.t("connected", "Connected")}</span>
+            <span aria-hidden=${String(!this.room.failure)}>${this.t("retrying", "Reconnecting…")}</span>
           </span>
-        </label>
+          ${this.builder.compactConditions && !inviting ? html`<span data-room-action="copy">
+            ${iconButton({ icon: "content_copy", content: this.copied ? icon("check") : undefined, label: inviteLabel, onClick: () => this.copyInvite(href) })}
+          </span>` : this.button("copy", inviteLabel, () => this.copyInvite(href), false, inviting)}
+        </div>
+        ${this.showInvite ? html`
+          <label class="field-stack">
+            <span class="tb-field__label">${this.t("invite", "Invitation link")}</span>
+            <span class="field"><input name="room-invite" type="url" readonly .value=${href}
+              @focus=${(e: Event) => (e.currentTarget as HTMLInputElement).select()} /></span>
+          </label>
+        ` : nothing}
+      </header>`;
+  }
+
+  private roomOverview(view: RoomView, status: SeatStatus) {
+    const { seats } = view;
+    const seatState = (seat: RoomView["seats"][number]) => seat.id === view.seatId ? status : seat.ready ? "ready" : "waiting";
+    const readyCount = seats.filter(seat => seatState(seat) === "ready").length;
+    const ready = seats.length >= 2 && readyCount === seats.length;
+    return html`
+      <section class="surface stack tb-room-panel" data-room-overview>
+        <div class="row row--between row--wrap">
+          ${sectionHeading({ icon: "groups", label: this.t("roster", "Room seats") })}
+          <span class="muted" data-room-counts>
+            ${this.t("joinedPlayers", "{count} joined", { count: seats.length })}${separator()}
+            ${ready ? this.t("allReady", "Everyone is ready") : this.t("readyCount", "{ready}/{count} ready", { ready: readyCount, count: seats.length })}
+          </span>
+        </div>
+        <ul class="list tb-room-seats">
+          ${seats.map((seat) => html`
+            <li class="row row--between row--wrap" data-room-seat=${seat.id}>
+              <span>${this.t("seat", "Seat {id}", { id: seat.id })}
+                ${seat.id === 1 ? html`${separator()}${this.t("host", "Host")}` : nothing}
+                ${seat.id === view.seatId ? html`${separator()}${this.t("you", "You")}` : nothing}
+                ${seat.ready && seat.difficulty != null ? html`${separator()}${this.builder.catalog!.difficultyLabel(view.settings.song.songId, seat.difficulty)}` : nothing}
+              </span>
+              <span class=${seatState(seat) === "ready" ? "tb-room-ready" : seatState(seat) === "pending" ? "tb-room-pending" : "muted"}>
+                ${this.seatStatusLabel(seatState(seat))}
+              </span>
+            </li>
+          `)}
+        </ul>
+        ${this.searchAction(view, ready)}
+        ${view.run || (ready && view.host) ? nothing : html`<span class="muted" role="status">${this.readyStatus(view, ready)}</span>`}
         <div class="cluster">
-          ${this.button("copy", this.copied ? this.t("copied", "Copied") : this.t("copy", "Copy invitation"), () =>
-            this.copyInvite(href),
-          )}
           ${this.button("leave", view.host ? this.t("close", "Close room") : this.t("leave", "Leave room"), () => {
             this.confirmLeave = true;
             this.requestUpdate();
           }, this.busy)}
         </div>
-        <ul class="stack stack--tight">
-          ${seats.map(
-            (s) => html`
-              <li data-room-seat=${s.id}>
-                ${this.t("seat", "Seat {id}", { id: s.id })}
-                ${
-              s.id === 1
-                ? html`
-                    ${separator()}${this.t("host", "Host")}
-                  `
-                : nothing
-            }
-                ${
-              s.id === view.seatId
-                ? html`
-                    ${separator()}${this.t("you", "You")}
-                  `
-                : nothing
-            }
-                ${separator()}${s.ready ? this.t("ready", "Cards submitted") : this.t("waiting", "Waiting for cards")}
-              </li>
-            `,
-          )}
-        </ul>
       </section>
     `;
   }
@@ -801,19 +919,24 @@ class OnlineRoom extends LitElement {
       >
         ${searching
           ? this.t("pause", "Pause search")
-          : view.run ? this.t("continue", "Continue search") : this.t("start", "Start search")}
+          : view.run ? this.t("continue", "Continue search") : this.t("start", "Start calculation")}
       </button>
     `;
   }
   private active(view: RoomView) {
-    const ready = view.seats.length >= 2 && view.seats.every((seat) => seat.ready);
-    const summary = this.t("mySeat", "My seat, {id}", { id: view.seatId });
-    return toolLayout(this.builder, this.seatForm(view), this.searchAction(view, ready), html`
-      <div class="stack">
-        ${this.roomOverview(view)}
-        ${this.result(view, ready)}
+    const status = this.seatStatus(view);
+    const overview = this.roomOverview(view, status);
+    const running = !!view.run;
+    const order = running && this.seatEditor !== "before-results" ? "after-results" : "before-results";
+    const seat = this.seatForm(view, status);
+    return html`
+      <div class="tb-room-active">
+        ${this.roomHeader(view)}
+        ${toolLayout(this.builder, html`${seat}${running ? overview : nothing}`, nothing,
+          running ? this.result(view, status) : overview,
+          { inlineConditions: order, validate: false })}
       </div>
-    `, { summary, validate: false });
+    `;
   }
   protected render() {
     if (!this.builder?.publicData || !this.box || !this.draft) return nothing;

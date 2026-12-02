@@ -175,6 +175,7 @@
         "events": "Sieh nach, wann Events aus BanG Dream! Our Notes stattfinden und welche Regeln, Belohnungen, Geschichten und Songs dazugehören."
       },
       "siteTitle": "BanG Dream! Our Notes Datenbank",
+      "homeTitle": "Datenbank und Wiki zu BanG Dream! Our Notes",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes Datenbank, Our Notes wiki, Spiel-Ressourcenarchiv, Bandori Our Notes",
         "resources": {
@@ -1438,6 +1439,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Kartenillustration",
+      "cardPrompt": "Wähle alle dargestellten Charaktere aus den Optionen",
+      "viewCard": "Karte ansehen",
+      "incomplete": "Es fehlen noch richtige Antworten",
+      "tryAgain": "Erneut versuchen",
       "title": "Den Song sehen",
       "jacket": "Jacke",
       "next": "Nächste",
@@ -3047,6 +3053,11 @@
       "planNormalSongs": "Normal LIVE Songs",
       "songs": "Lieder",
       "findTeams": "Finden Sie Teams",
+      "favoriteSongs": "Lieblingssongs",
+      "favoriteSong": "{song} als Favorit markieren",
+      "noPlaylistCharts": "Keine Charts dieser Playlist passen zu den aktuellen Filtern",
+      "noFavoriteSongs": "Keine passenden Lieblingssongs",
+      "choosePlaylist": "Aus Playlist wählen",
       "chooseSongs": "Wählen Sie Songs",
       "filters": "Filter",
       "songCount": "{count}-Songs",
@@ -5948,8 +5959,6 @@
     "friendLinks": {
       "title": "Partnerseiten",
       "description": "Spiele-Datenbanken und Fanprojekte rund um BanG Dream!",
-      "resources": "Spiele-Datenbanken",
-      "creations": "Fanprojekte",
       "sites": {
         "bestdori": "Eine Datenbank zu BanG Dream! Girls Band Party! mit Karten, Songs, Beatmaps und Events.",
         "moenotes": "Eine Datenbank mit Karten, Songs, Geschichten und Events aus BanG Dream! Our Notes.",
@@ -6804,7 +6813,6 @@
       "visibilityApplyShort": "Anwendung für alle",
       "visibilityTypes": {
         "cards": "Mitglieder",
-        "support-cards": "Snapshot",
         "songs": "Lieder",
         "characters": "Charaktere",
         "stories": "Geschichten",
@@ -6825,7 +6833,6 @@
         "passes": "Pässe",
         "challenge": "Challenge LIVE",
         "circle": "Kreis",
-        "real-lives": "Echte Leben",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Helfen",

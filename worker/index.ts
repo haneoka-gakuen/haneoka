@@ -126,7 +126,7 @@ import {
   cleanupCommunityCharts,
 } from "./community-charts";
 import type { ChartMediaRef } from "../src/lib/chart-creation/community-types";
-import { forumPermissionSql, handleCommunityForumsRequest } from "./community-forums";
+import { handleCommunityForumsRequest } from "./community-forums";
 import { handleCommunityEntityRequest, publicEntityDiscussion, readPublicEntityCommentPage, submitSonolusEntityComment } from "./community-entities";
 import type { CommunityEntityTarget } from "./community-entity-guard";
 import { createCommunityEntityResolver } from "./community-entity-catalog";
@@ -4786,6 +4786,7 @@ async function serveCanonicalResourceDocument(
 
   const direct = await env.ASSETS.fetch(request);
   if (direct.status !== 404) return direct;
+  if (route.view === "mv") return direct;
 
   const availability: DocumentEntityAvailability | null = pageReady
     ? { entity: {} }
@@ -4850,8 +4851,13 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   const currentPath = canonicalUrl.pathname;
   canonicalUrl.pathname = decodedPath.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/")
     .split("/").map((part) => encodeURIComponent(part)).join("/");
-  if (canonicalUrl.pathname !== currentPath)
-    return new Response(null, { status: 307, headers: { Location: canonicalUrl.pathname + canonicalUrl.search, "Cache-Control": "no-store" } });
+  if (canonicalUrl.pathname !== currentPath) {
+    const readOnly = request.method === "GET" || request.method === "HEAD";
+    return new Response(null, {
+      status: readOnly ? 308 : 307,
+      headers: { Location: canonicalUrl.pathname + canonicalUrl.search, "Cache-Control": readOnly ? "public, max-age=86400" : "no-store" },
+    });
+  }
   if (isRemovedCatalogPagePath(canonicalUrl.pathname) || isPlayerProfilePagePath(canonicalUrl.pathname))
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (rejectedResourceClient(request)) return new Response("Forbidden", { status: 403, headers: { "Cache-Control": "no-store", Vary: "User-Agent" } });
@@ -4925,12 +4931,18 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
       } })
       .transform(response);
   }
-  // Community posts, charts, stories and playlists are client-rendered; their shells describe the item a guest would see.
+  // Community shells describe the item a guest would see.
   const shell = response;
-  response = await describeCommunityDocument(url, response, async (path) => {
-    const read = await handleRequest(new Request(new URL(path, url.origin), { headers: { accept: "application/json" } }), env, ctx);
-    return read.ok ? ((await read.json()) as Record<string, unknown>) : null;
-  }).catch(() => shell);
+  response = await describeCommunityDocument(request, response, env, (path, viewer) => {
+    const headers = new Headers({ accept: "application/json" });
+    if (viewer) for (const name of ["cookie", "authorization"]) {
+      const value = request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    return handleRequest(new Request(new URL(path, url.origin), { headers }), env, ctx);
+  }, async (locale) => (await notFoundDocument(request, env, locale))
+    ?? new Response(request.method === "HEAD" ? null : "Not found", { status: 404, headers: { "Cache-Control": "no-store" } }),
+  ).catch(() => shell);
   if (isSiteHostname(url.hostname) && response.body && response.headers.get("Content-Type")?.includes("text/html")) {
     let structuredData = "";
     const rewriter = new HTMLRewriter().on('script[type="application/ld+json"]', { text(text) {
@@ -4957,6 +4969,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
         .on("img[src]", media)
         .on("audio[src]", media)
         .on("video[src]", media)
+        .on("video[poster]", { element(element) {
+          element.setAttribute("poster", siteLink(element.getAttribute("poster")!, origin));
+        } })
         .on("source[src]", media)
         .on(".sonolus-hub__server", {
           element() { hostnameWritten = false; },
@@ -5117,7 +5132,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   if (isSiteHostname(url.hostname) && url.protocol !== "https:") return redirectToHttps(url);
   const dynamicHost = isSiteHostname(url.hostname) || isLocalHostname(url.hostname);
   if (dynamicHost) {
-    const communitySitemap = await serveCommunitySitemap(request, env, siteOrigin(url), forumPermissionSql("post.forum_id", "?", "read"));
+    const communitySitemap = await serveCommunitySitemap(request, env, siteOrigin(url));
     if (communitySitemap) return communitySitemap;
     const discovery = await serveSiteDiscovery(request, env);
     if (discovery) return discovery;
@@ -5189,7 +5204,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
       async (readRequest) =>
         (await handleCommunityEntityRequest(readRequest, env, resolveCommunityEntity)) ??
         (await handleCommunityForumsRequest(readRequest, env)) ??
-        (await handlePublicProfileRequest(readRequest, env)) ??
+        (await handlePublicProfileRequest(readRequest, env, ctx)) ??
         (await handleCommunityRequest(readRequest, env)),
     );
     if (bootstrap) return bootstrap;
@@ -5225,7 +5240,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
     if (gachaHistory) return gachaHistory;
     const screenshotRecognition = await handleScreenshotRecognitionRequest(request, env, recognitionReferenceProvider);
     if (screenshotRecognition) return screenshotRecognition;
-    const publicProfile = await handlePublicProfileRequest(request, env);
+    const publicProfile = await handlePublicProfileRequest(request, env, ctx);
     if (publicProfile) return publicProfile;
     const avatar = await handleAvatarRequest(request, env);
     if (avatar) return avatar;

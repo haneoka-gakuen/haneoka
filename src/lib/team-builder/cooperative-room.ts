@@ -1,6 +1,6 @@
 // L3 — GEB
-// Input: 当前账号的持久卡库、每席编队和演奏条件、固定区服版本、已保存的累计工作量。
-// Output: 玩家可提交的卡库、按席位排序的阵容、固定样本均分与 SS 达标率、可继续的整房进度。
+// Input: 当前账号的持久卡库、每席编队和演奏条件、固定区服版本、可选活动奖励目标和逐席消耗、已保存的累计工作量。
+// Output: 玩家可提交的卡库、按席位排序的阵容、固定样本均分、SS 达标率或逐席奖励、可继续的整房进度。
 // Pos: [Map](L2-2.md)，激奏联机房与 Rust 联合搜索的浏览器接口。
 // Effects/Dependencies: 读取固定版本资料和谱面，独占一个引擎 Worker，取消时释放。
 import { throwIfAborted } from "../request-scope";
@@ -12,16 +12,25 @@ import { EngineClient } from "./engine/client";
 import { readSkillRoleLimits } from "./skill-roles";
 import { engineInputs, type BoxView, type OwnedMember, type OwnedSnap } from "./sync/box-view";
 
+export type RoomRewardObjective = "eventPoints" | "eventBadges";
+export type RoomEvent = { eventId: number; boost: number };
+export type EventRoomDraft = { event: RoomEvent; objective: RoomRewardObjective; songs: SongRef[] };
+export type RoomReward = {
+  points: number; badges: number; cp: number; boost: number; pointsBonus: number; badgeBonus: number;
+};
+
 export interface RoomSettings {
   server: "jp" | "intl";
   releaseId: string;
   sourceId?: string;
   song: SongRef;
-  objective: "meanScore" | "ssRate";
+  objective: "meanScore" | "ssRate" | RoomRewardObjective;
+  event?: RoomEvent;
   sampling?: { seed: number; count: number; skillOrders: "fixed" | "uniform" };
 }
 export interface RoomPlayerOptions {
   difficulty: number;
+  boost?: number;
   accuracy: { just: number; great: number; missEvery: number };
   constraints: ConstraintInput;
   unknownPolicy: UnknownPolicy;
@@ -34,7 +43,7 @@ export interface RoomPlayer extends RoomPlayerOptions {
   snaps: SnapInput[];
   player: PlayerInput;
 }
-export type RoomSearchInput = Pick<RoomSettings, "song" | "objective" | "sampling"> & { players: RoomPlayer[] };
+export type RoomSearchInput = Pick<RoomSettings, "song" | "objective" | "sampling" | "event"> & { players: RoomPlayer[] };
 type Phase = "inventory" | "bounds" | "search" | "complete";
 export interface RoomSearchSlice {
   release: string;
@@ -42,20 +51,20 @@ export interface RoomSearchSlice {
   stepWork: number;
   complete: boolean;
   phase: Phase;
-  upperBound: number;
+  upperBound: number | null;
   evaluated: number | string;
   ss: { roomThreshold?: number };
-  teams: { team: TeamSpec; power: number; score: number }[] | null;
+  teams: { team: TeamSpec; power: number; score: number; reward?: Omit<RoomReward, "boost"> }[] | null;
   statistics: { meanTotal: number; meanScores: number[]; ssHits: number | null; ssRate: number | null } | null;
   sampleProgress: { sampleCount: number };
 }
 export interface RoomResult {
   phase: Phase;
   evaluated: number | string;
-  upperBound: number;
+  upperBound: number | null;
   sampleCount: number;
   ssThreshold: number | null;
-  teams: { leader: number; members: number[]; snaps: (number | null)[]; power: number; score: number; meanScore: number }[] | null;
+  teams: { leader: number; members: number[]; snaps: (number | null)[]; power: number; score: number; meanScore: number; reward?: RoomReward }[] | null;
   meanTotal: number | null;
   ssHits: number | null;
   ssRate: number | null;
@@ -99,6 +108,7 @@ export function exportRoomPlayer(view: BoxView, options: RoomPlayerOptions): Roo
     player: { characterRanks: { ...characterRanks }, characterTotalRank, bandItems: { ...bandItems }, vipRank,
       characterMemory: { ...characterMemory }, musicMemory: { ...musicMemory } },
     unknownPolicy: options.unknownPolicy, difficulty: options.difficulty, accuracy: { just, great, missEvery },
+    ...(options.boost === undefined ? {} : { boost: options.boost }),
     ...(locked ? { lockedTeam: { leader: locked.leader, members: [...locked.members], snaps: [...locked.snaps] } } : {}),
     ...(options.orderIndex !== undefined ? { orderIndex: options.orderIndex } : {}),
     ...(options.seed !== undefined ? { seed: options.seed } : {}),
@@ -125,7 +135,7 @@ async function roomData(data: TeamBuilderData, settings: RoomSettings, signal: A
   return pinned;
 }
 
-function roomResult(slice: RoomSearchSlice, cards: { members: Map<string, number>; snaps: Map<string, number> }[]): RoomResult {
+function roomResult(slice: RoomSearchSlice, cards: { members: Map<string, number>; snaps: Map<string, number>; boost?: number }[]): RoomResult {
   const { phase, evaluated, upperBound, statistics } = slice;
   const id = (keys: Map<string, number>, key: string) => {
     const value = keys.get(key);
@@ -134,10 +144,10 @@ function roomResult(slice: RoomSearchSlice, cards: { members: Map<string, number
   };
   return {
     phase, evaluated, upperBound, sampleCount: slice.sampleProgress.sampleCount, ssThreshold: slice.ss.roomThreshold ?? null,
-    teams: slice.teams?.map(({ team, power, score }, index) => {
+    teams: slice.teams?.map(({ team, power, score, reward }, index) => {
       const seat = cards[index]!;
       return { leader: id(seat.members, team.leader), members: team.members.map(key => id(seat.members, key)),
-        snaps: team.snaps.map(key => key === null ? null : id(seat.snaps, key)), power, score, meanScore: statistics!.meanScores[index]! };
+        snaps: team.snaps.map(key => key === null ? null : id(seat.snaps, key)), power, score, meanScore: statistics!.meanScores[index]!, ...(reward ? { reward: { ...reward, boost: seat.boost! } } : {}) };
     }) ?? null,
     meanTotal: statistics?.meanTotal ?? null, ssHits: statistics?.ssHits ?? null, ssRate: statistics?.ssRate ?? null,
   };
@@ -150,15 +160,15 @@ export async function* runRoomSearch(data: TeamBuilderData, settings: RoomSettin
   if (!Number.isSafeInteger(resumeWork) || resumeWork < 0) throw new Error("invalid-room-checkpoint");
   const pinned = await roomData(data, settings, signal);
   throwIfAborted(signal);
-  const cards = players.map(player => ({ members: new Map(player.members.map(card => [card.key, card.cardId])),
+  const cards = players.map(player => ({ boost: player.boost ?? settings.event?.boost, members: new Map(player.members.map(card => [card.key, card.cardId])),
     snaps: new Map(player.snaps.map(card => [card.key, card.cardId])) }));
   const engine = new EngineClient(pinned, undefined, { maxWorkers: 1 });
   const dispose = () => engine.dispose();
   signal.addEventListener("abort", dispose, { once: true });
   try {
-    const { song, objective, sampling } = settings;
+    const { song, objective, sampling, event } = settings;
     let work = 0;
-    let slice = await engine.roomSearchStart({ song, objective, ...(sampling ? { sampling } : {}), players }, 0, 0);
+    let slice = await engine.roomSearchStart({ song, objective, ...(sampling ? { sampling } : {}), ...(event ? { event } : {}), players }, 0, 0);
     while (true) {
       throwIfAborted(signal);
       if (slice.release !== settings.releaseId) throw new Error("room-release-mismatch");

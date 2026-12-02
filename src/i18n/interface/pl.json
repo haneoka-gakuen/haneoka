@@ -175,6 +175,7 @@
         "events": "Sprawdź daty, zasady i nagrody wydarzeń BanG Dream! Our Notes oraz powiązane historie i utwory."
       },
       "siteTitle": "BanG Dream! Our Notes Baza danych",
+      "homeTitle": "Baza danych i wiki BanG Dream! Our Notes",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes baza danych, Our Notes wiki, archiwum zasobów gier, Bandori Our Notes",
         "resources": {
@@ -1438,6 +1439,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Ilustracja karty",
+      "cardPrompt": "Wybierz z listy postacie widoczne na ilustracji",
+      "viewCard": "Zobacz kartę",
+      "incomplete": "Wybierz pozostałe poprawne odpowiedzi",
+      "tryAgain": "Spróbuj ponownie",
       "title": "Zobacz piosenkę",
       "jacket": "Jacek",
       "next": "Dalej",
@@ -3047,6 +3053,11 @@
       "planNormalSongs": "Normal LIVE piosenki",
       "songs": "Utwory",
       "findTeams": "Znajdź zespoły",
+      "favoriteSongs": "Ulubione utwory",
+      "favoriteSong": "Dodaj {song} do ulubionych",
+      "noPlaylistCharts": "Żadna mapa z tej playlisty nie pasuje do obecnych filtrów",
+      "noFavoriteSongs": "Brak pasujących ulubionych utworów",
+      "choosePlaylist": "Wybierz z playlisty",
       "chooseSongs": "Wybierz piosenki",
       "filters": "Filtry",
       "songCount": "{count} piosenki",
@@ -5948,8 +5959,6 @@
     "friendLinks": {
       "title": "Polecane strony",
       "description": "Poznaj bazy danych i projekty fanów BanG Dream!",
-      "resources": "Bazy danych gier",
-      "creations": "Projekty fanowskie",
       "sites": {
         "bestdori": "Baza danych BanG Dream! Girls Band Party! z kartami, utworami, mapami nut i wydarzeniami.",
         "moenotes": "Baza danych kart, utworów, historii i wydarzeń z BanG Dream! Our Notes.",
@@ -6804,7 +6813,6 @@
       "visibilityApplyShort": "Aplikuj do wszystkich",
       "visibilityTypes": {
         "cards": "Członkinie",
-        "support-cards": "Snapshot",
         "songs": "Utwory",
         "characters": "Charaktery",
         "stories": "Historie",
@@ -6825,7 +6833,6 @@
         "passes": "Przechodzisz",
         "challenge": "Challenge LIVE",
         "circle": "krąg",
-        "real-lives": "Prawdziwe życie",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Pomoc",

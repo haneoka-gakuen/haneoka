@@ -1103,6 +1103,245 @@
     border-radius: var(--md-sys-shape-corner-large);
     background: var(--md-sys-color-surface-container-high);
   }
+  .community-user-page .community-game-account__rankings {
+    --rank-ease: var(--md-sys-motion-easing-emphasized-decelerate, cubic-bezier(0.05, 0.7, 0.1, 1));
+    --rank-duration: var(--md-sys-motion-duration-medium2, 300ms);
+    display: grid;
+    min-width: 0;
+    gap: var(--md-sys-spacing-3);
+  }
+
+  .community-user-page .community-game-account__rank-capsules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--md-sys-spacing-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .community-user-page .community-game-account__rank-capsules > li {
+    display: flex;
+    min-width: 0;
+    max-inline-size: 100%;
+  }
+
+  .community-user-page .community-game-account__rank-capsule {
+    --rank-capsule-fill: var(--md-sys-color-surface-container-high);
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+    box-sizing: border-box;
+    min-width: 0;
+    max-inline-size: 100%;
+    min-block-size: 48px;
+    padding: var(--md-sys-spacing-1);
+    /* Transparent border keeps capsule edges visible in forced-colors mode. */
+    border: 1px solid transparent;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--rank-capsule-fill);
+    color: var(--md-sys-color-on-surface);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-radius var(--rank-duration) var(--rank-ease);
+  }
+
+  .community-user-page .community-game-account__rank-capsule:focus-visible {
+    outline: 3px solid var(--md-sys-color-secondary);
+    outline-offset: 2px;
+  }
+
+  /* Expressive press: the pill squishes toward a rounded rectangle. */
+  .community-user-page .community-game-account__rank-capsule:active {
+    border-radius: var(--md-sys-shape-corner-large);
+  }
+
+  .community-user-page .community-game-account__rank-art {
+    display: grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    inline-size: 40px;
+    block-size: 40px;
+    overflow: hidden;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface-variant);
+    transition: border-radius var(--rank-duration) var(--rank-ease);
+  }
+
+  .community-user-page .community-game-account__rank-art > img,
+  .community-user-page .community-game-account__rank-tier > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+  }
+
+  .community-user-page .community-game-account__rank-art > svg {
+    inline-size: 24px;
+    block-size: 24px;
+    fill: currentColor;
+  }
+
+  .community-user-page .community-game-account__rank-capsule[data-kind="arena"] .community-game-account__rank-art {
+    padding: var(--md-sys-spacing-1);
+    border-radius: var(--md-sys-shape-corner-full);
+  }
+
+  .community-user-page .community-game-account__rank-capsule[data-kind="event-challenge"] .community-game-account__rank-art:not([data-wide]) > img {
+    object-fit: cover;
+  }
+
+  /* Wide event logo: unplated and inset so the pill curve never clips the wordmark. */
+  .community-user-page .community-game-account__rank-art[data-wide] {
+    inline-size: clamp(72px, 22cqi, 96px);
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    margin-inline-start: calc(var(--md-sys-spacing-1) / 2);
+    padding-block: calc(var(--md-sys-spacing-1) / 2);
+    border-radius: var(--md-sys-shape-corner-small);
+    background: none;
+  }
+
+  .community-user-page .community-game-account__rank-tier {
+    position: relative;
+    flex: none;
+    inline-size: 32px;
+    block-size: 32px;
+    margin-inline-start: auto;
+  }
+
+  /* Division pip is ringed in the capsule's own fill so it reads on any tier art. */
+  .community-user-page .community-game-account__rank-tier > small {
+    position: absolute;
+    inset-block-end: -2px;
+    inset-inline-end: -4px;
+    box-sizing: border-box;
+    min-inline-size: 16px;
+    block-size: 16px;
+    padding-inline: 3px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-inverse-surface);
+    box-shadow: 0 0 0 2px var(--rank-capsule-fill);
+    color: var(--md-sys-color-inverse-on-surface);
+    font: var(--md-sys-typescale-emphasized-label-weight) 11px / 16px var(--app-font);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .community-user-page .community-game-account__rank-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: var(--md-sys-spacing-1);
+    box-sizing: border-box;
+    min-inline-size: 48px;
+    block-size: 40px;
+    margin-inline-start: auto;
+    padding-inline: var(--md-sys-spacing-3);
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--ranking-award-background);
+    color: var(--ranking-award-foreground);
+    font: var(--md-sys-typescale-emphasized-label-weight) var(--md-sys-typescale-title-medium-size) /
+      var(--md-sys-typescale-title-medium-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transition:
+      border-radius var(--rank-duration) var(--rank-ease),
+      background-color var(--rank-duration) var(--rank-ease);
+  }
+
+  .community-user-page .community-game-account__rank-tier + .community-game-account__rank-badge {
+    margin-inline-start: 0;
+  }
+
+  .community-user-page .community-game-account__rank-capsule[data-award] {
+    --rank-capsule-fill: color-mix(
+      in srgb,
+      var(--ranking-award-background) 30%,
+      var(--md-sys-color-surface-container-high)
+    );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .community-user-page .community-game-account__rank-capsule,
+    .community-user-page .community-game-account__rank-art,
+    .community-user-page .community-game-account__rank-badge {
+      transition: none;
+    }
+  }
+  /* One ul.rank-capsules per season or event. Groups are separated by spacing only, with no headings. */
+  .community-user-page .community-game-account__rank-groups {
+    display: grid;
+    gap: var(--md-sys-spacing-3);
+    min-width: 0;
+  }
+
+  /* Arena: the art stays a 40px circle, but overflow is opened so the season chip
+     can sit in the bottom-right corner. The logo is still clipped to the same circle. */
+  .community-user-page .community-game-account__rank-capsule[data-kind="arena"] .community-game-account__rank-art {
+    position: relative;
+    overflow: visible;
+  }
+
+  .community-user-page .community-game-account__rank-capsule[data-kind="arena"] .community-game-account__rank-art > img {
+    clip-path: circle(20px);
+  }
+
+  /* Season chip: a squared primary tag, so it can't be mistaken for the inverse-surface
+     division pill on the tier further right. */
+  .community-user-page .community-game-account__rank-season {
+    position: absolute;
+    z-index: 1;
+    inset-block-end: 0;
+    inset-inline-end: 0;
+    box-sizing: border-box;
+    min-inline-size: 18px;
+    block-size: 14px;
+    padding-inline: 2px;
+    border-radius: var(--md-sys-shape-corner-extra-small, 4px);
+    background: var(--md-sys-color-primary);
+    box-shadow: 0 0 0 2px var(--rank-capsule-fill);
+    color: var(--md-sys-color-on-primary);
+    font: var(--md-sys-typescale-emphasized-label-weight) 10px / 14px var(--app-font);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Wide event artwork keeps its aspect ratio (contain) and never changes shape. */
+  .community-user-page .community-game-account__rank-art[data-wide] {
+    transition: none;
+  }
+
+  /* Challenge: when a jacket follows, the wide title shrinks for repeated use
+     and the jacket becomes the focus. */
+  .community-user-page .community-game-account__rank-art[data-wide]:has(+ .community-game-account__rank-art:not([data-wide])) {
+    inline-size: clamp(56px, 16cqi, 72px);
+    block-size: 32px;
+  }
+
+  @media (hover: hover) {
+    .community-user-page .community-game-account__rank-capsule[data-kind="event-challenge"]:hover
+      .community-game-account__rank-art:not([data-wide]) {
+      border-radius: var(--md-sys-shape-corner-full);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .community-user-page .community-game-account__rank-season {
+      border: 1px solid CanvasText;
+      line-height: 12px;
+    }
+  }
+
   @container community-game-account (min-width: 600px) {
     .community-user-page .community-game-account__head {
       grid-template-columns: auto minmax(0, 1fr) auto;

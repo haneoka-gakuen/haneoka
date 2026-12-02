@@ -15,6 +15,7 @@ import { specList } from "../ui/spec";
 import { emptyState } from "../ui/state";
 import { manualReady, savedFormation } from "./teams-tab";
 import { teamFormation } from "./results";
+import { scoreRankName } from "./score-goal";
 import { toolLayout } from "./tool-layout";
 import { parkingPlays, parkingPlan, type ParkingPlan, type ParkingPlay, type ParkingResult } from "../../lib/team-builder/parking";
 import { plannerMaster } from "../../lib/team-builder/planner-data";
@@ -67,7 +68,6 @@ export function stopParking(host: TeamBuilder) {
   host.engine?.cancel();
   host.releaseTask(task);
 }
-const ranks = ["", "E", "D", "C", "B", "A", "S", "SS"];
 function draftFor(host: TeamBuilder) {
   const owner = JSON.stringify([host.checkpointOwner, host.data!.identity]);
   let d = drafts.get(host);
@@ -215,7 +215,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         const bonus = row.event!.bonusPercent;
         const choices = parkingPlays(master, eventId!, d.songId, d.challenge, d.consumption, Math.round(bonus * 100), Math.floor(row.score.min), Math.floor(row.score.max))
           .filter(play => row.score.orders.some(score => play.scoreMin <= score && score <= play.scoreMax));
-        const values = [...new Set(choices.map(play => play.points))], label = [...new Set(choices.map(play => ranks[play.rank]))].join(separator());
+        const values = [...new Set(choices.map(play => play.points))], label = [...new Set(choices.map(play => scoreRankName(play.rank)))].join(separator());
         const stable = !row.unsupported?.length && values.length === 1 && row.event!.points === values[0];
         const option = stable ? { ...choices[0]!, scoreMin: row.score.min, scoreMax: row.score.max, teamKey: job.key, teamName: job.name, rankLabel: label,
           cpGain: Math.min(...choices.map(play => play.cpGain)), cpGainMax: Math.max(...choices.map(play => play.cpGain)) } : null;

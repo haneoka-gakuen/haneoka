@@ -22,9 +22,18 @@ export function canonicalPath(route: string): string {
 }
 
 export function pageTitle(locale: Locale, route: string, title: string | readonly string[]): string {
+  if (route === "/")
+    return formatDocumentTitle("", serverText(locale, "common.seo.homeTitle", undefined, "BanG Dream! Our Notes Database & Wiki"));
   const site = serverText(locale, "common.seo.siteTitle", undefined, "BanG Dream! Our Notes Database");
-  return formatDocumentTitle(route === "/" ? "" : title, site);
+  return formatDocumentTitle(title, site);
 }
+
+const HOME_SEARCH_TERMS = [
+  "Our Notes DB", "Our Notes Database", "Our Notes Wiki", "BanG Dream! Our Notes Wiki",
+  "Our Notes songs", "Our Notes charts", "Our Notes card database", "Our Notes Snapshots",
+  "Our Notes story archive", "Our Notes event tracker", "Our Notes team builder",
+  "GEKISO Arena rankings", "Our Notes Live2D", "Our Notes Spine", "Our Notes Sonolus",
+];
 
 /** Small, page-specific vocabulary for clients that consume keyword metadata. */
 export function pageKeywords(locale: Locale, route: string, title: string): string {
@@ -45,7 +54,8 @@ export function pageKeywords(locale: Locale, route: string, title: string): stri
               : "";
   return [
     ...new Set(
-      [withoutSiteSuffix(title), serverText(locale, "common.seo.keywords.base", undefined, ""), category]
+      [...(route === "/" ? HOME_SEARCH_TERMS : [withoutSiteSuffix(title)]),
+        serverText(locale, "common.seo.keywords.base", undefined, ""), category]
         .flatMap((value) => value.split(",").map((term) => term.trim()))
         .filter(Boolean),
     ),
@@ -99,7 +109,7 @@ export interface StructuredContent {
   alternateNames?: string[];
   items?: { href: string; name: string }[];
   images?: { url: string; label: string }[];
-  videos?: { url: string; label: string; width?: number; height?: number; thumbnail?: string }[];
+  video?: { url: string; label: string; thumbnailUrl: string; uploadDate: string; width?: number; height?: number };
   published?: string;
   comments?: { author: string; text: string; createdAt: number; likes: number }[];
 }
@@ -107,7 +117,7 @@ export interface StructuredContent {
 const GAME = {
   "@type": "VideoGame",
   name: "BanG Dream! Our Notes",
-  alternateName: ["バンドリ！ アワーノーツ", "Our Notes"],
+  alternateName: ["Our Notes", "バンドリ！アワーノーツ", "交织的乐章", "交織的樂章", "뱅드림! 아워 노트"],
   gamePlatform: ["Android", "iOS"],
   applicationCategory: "Game",
 };
@@ -141,7 +151,7 @@ export function pageStructuredData(
     "@id": `${origin}/#website`,
     url: `${origin}/`,
     name: "haneoka",
-    alternateName: "Haneoka",
+    alternateName: ["Haneoka", "Haneoka Our Notes Wiki"],
     inLanguage: LOCALES.map(localeTag),
     ...(route === "/" ? { description, keywords } : {}),
   };
@@ -156,19 +166,19 @@ export function pageStructuredData(
     caption: entry.label,
     name: entry.label,
   }));
-  const videos = content.published
-    ? (content.videos ?? []).slice(0, 8).map((entry, index) => ({
+  const video = content.video
+    ? {
         "@type": "VideoObject",
-        "@id": `${url}#video-${index + 1}`,
-        name: entry.label,
+        "@id": `${url}#video`,
+        name: content.video.label,
         description,
-        contentUrl: absolute(entry.url),
-        thumbnailUrl: absolute(entry.thumbnail || content.images?.[0]?.url || image || ""),
-        uploadDate: content.published,
-        ...(entry.width && entry.height ? { width: entry.width, height: entry.height } : {}),
+        contentUrl: absolute(content.video.url),
+        thumbnailUrl: absolute(content.video.thumbnailUrl),
+        uploadDate: content.video.uploadDate,
+        ...(content.video.width && content.video.height ? { width: content.video.width, height: content.video.height } : {}),
         inLanguage: language,
-      }))
-    : [];
+      }
+    : undefined;
   const entityType = resource?.id ? ENTITY_TYPES[resource.kind] ?? "Thing" : undefined;
   const entityName = content.entityName || withoutSiteSuffix(name).split(" - ")[0]!;
   const entity = entityType
@@ -189,7 +199,7 @@ export function pageStructuredData(
         ...(entityType === "VisualArtwork" || entityType === "CreativeWork" || entityType === "Article"
           ? { about: { "@id": game["@id"] }, isPartOf: { "@id": game["@id"] } }
           : {}),
-        ...(videos.length ? { video: videos.map((video) => ({ "@id": video["@id"] })) } : {}),
+        ...(video ? { video: { "@id": video["@id"] } } : {}),
         ...(content.comments?.length
           ? {
               commentCount: content.comments.length,
@@ -227,12 +237,13 @@ export function pageStructuredData(
     inLanguage: language,
     isPartOf: { "@id": website["@id"] },
     about: entity ? [{ "@id": entity["@id"] }, { "@id": game["@id"] }] : { "@id": game["@id"] },
-    ...(entity ? { mainEntity: { "@id": entity["@id"] } } : items ? { mainEntity: { "@id": items["@id"] } } : {}),
+    ...(video ? { mainEntity: { "@id": video["@id"] } }
+      : entity ? { mainEntity: { "@id": entity["@id"] } } : items ? { mainEntity: { "@id": items["@id"] } } : {}),
     ...(image ? { primaryImageOfPage: { "@type": "ImageObject", url: image } } : {}),
     ...(images.length ? { image: images.map((entry) => ({ "@id": entry["@id"] })) } : {}),
-    ...(videos.length ? { video: videos.map((entry) => ({ "@id": entry["@id"] })) } : {}),
+    ...(video ? { video: { "@id": video["@id"] } } : {}),
   };
-  const nodes = [game, ...(entity ? [entity] : []), ...(items ? [items] : []), ...images, ...videos];
+  const nodes = [game, ...(entity ? [entity] : []), ...(items ? [items] : []), ...images, ...(video ? [video] : [])];
   if (route === "/") return { "@context": "https://schema.org", "@graph": [website, page, ...nodes] };
   const parent = PRIMARY_DESTINATIONS.find((destination) => isDestinationActive(destination, route));
   const canonicalResource = parseResourceRoute(canonicalRoute);

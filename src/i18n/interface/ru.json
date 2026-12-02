@@ -175,6 +175,7 @@
         "events": "Узнавайте даты, правила и награды событий BanG Dream! Our Notes, а также связанные истории и песни."
       },
       "siteTitle": "BanG Dream! Our Notes База данных",
+      "homeTitle": "База данных и вики BanG Dream! Our Notes",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes база данных, Our Notes wiki, архив ресурсов игры, Bandori Our Notes",
         "resources": {
@@ -1438,6 +1439,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Иллюстрация карты",
+      "cardPrompt": "Выберите из списка персонажей, изображённых на карте",
+      "viewCard": "Посмотреть карту",
+      "incomplete": "Выберите оставшиеся правильные варианты",
+      "tryAgain": "Попробуйте ещё раз",
       "title": "Подумайте о песне",
       "jacket": "Яксель",
       "next": "Следующий",
@@ -3047,6 +3053,11 @@
       "planNormalSongs": "Normal LIVE songs",
       "songs": "Песни",
       "findTeams": "Найти команды",
+      "favoriteSongs": "Избранные песни",
+      "favoriteSong": "Добавить «{song}» в избранное",
+      "noPlaylistCharts": "В этом плейлисте нет карт, соответствующих выбранным фильтрам",
+      "noFavoriteSongs": "Нет подходящих избранных песен",
+      "choosePlaylist": "Выбрать из плейлиста",
       "chooseSongs": "Выбирайте песни",
       "filters": "Фильтры",
       "songCount": "Песни {count}",
@@ -5948,8 +5959,6 @@
     "friendLinks": {
       "title": "Дружественные сайты",
       "description": "Игровые ресурсы и фанатские проекты BanG Dream!",
-      "resources": "Игровые ресурсы",
-      "creations": "Фанатские проекты",
       "sites": {
         "bestdori": "База данных BanG Dream! Girls Band Party! с карточками, песнями, нотными картами и событиями.",
         "moenotes": "База данных карточек, песен, историй и событий BanG Dream! Our Notes.",
@@ -6804,7 +6813,6 @@
       "visibilityApplyShort": "Применяем всех",
       "visibilityTypes": {
         "cards": "Члены",
-        "support-cards": "Snapshot",
         "songs": "Песни",
         "characters": "Персонажи",
         "stories": "Истории",
@@ -6825,7 +6833,6 @@
         "passes": "Проходит",
         "challenge": "Challenge LIVE",
         "circle": "Круг",
-        "real-lives": "Реальные жизни",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Помощь",

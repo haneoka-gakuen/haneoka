@@ -23,7 +23,7 @@ function orderPreferences(host: TeamBuilder) {
   return value.orders;
 }
 export const clearManualOrders = (host: TeamBuilder) => orderPreferences(host).clear();
-export function manualSettingsFromResult(host: TeamBuilder, hit: EngineHit): Partial<BuildSettings> {
+export function manualSettingsFromResult(host: TeamBuilder, hit: EngineHit, keepAssumedGrowth = false): Partial<BuildSettings> {
   const source = resultSettings(host, hit);
   const input = resultRequest(host, hit);
   const goal = input?.goal;
@@ -34,6 +34,11 @@ export function manualSettingsFromResult(host: TeamBuilder, hit: EngineHit): Par
     scope: source.scope,
     maxAccountBonuses: source.maxAccountBonuses,
     manualFullGrowth: source.scope === "theoretical" && (!manualResultSource(hit) || source.manualFullGrowth),
+    ...(keepAssumedGrowth ? {
+      assumeGrowth: source.assumeGrowth,
+      assumeTargets: source.assumeTargets,
+      assumeSnapTargets: source.assumeSnapTargets,
+    } : {}),
     unknownPolicy: input?.unknownPolicy ?? source.unknownPolicy,
     playMode: source.playMode,
     great: source.great,
