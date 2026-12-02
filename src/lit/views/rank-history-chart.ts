@@ -81,7 +81,7 @@ class RankHistoryChart extends LitElement {
   declare view: ChartView;
   declare private selection?: TimeWindow;
   declare private shown?: ReadonlySet<number>;
-  declare private hover?: { at: number; x: number };
+  declare private hover?: { at: number; x: number; left: number; flip: boolean };
   private drag?: { id: number; start: number; window: TimeWindow };
 
   createRenderRoot() { return this; }
@@ -126,7 +126,11 @@ class RankHistoryChart extends LitElement {
         this.hover = undefined;
         return;
       }
-      this.hover = { x: point.x, at: window.from + (point.x - LEFT) / (RIGHT - LEFT) * (window.to - window.from) };
+      // The readout follows the rendered pointer, so letterboxing of the scaled chart cannot offset it.
+      const box = (event.currentTarget as SVGSVGElement).getBoundingClientRect();
+      const left = event.clientX - box.left;
+      this.hover = { x: point.x, left, flip: left > box.width / 2,
+        at: window.from + (point.x - LEFT) / (RIGHT - LEFT) * (window.to - window.from) };
       return;
     }
     const point = this.coordinate(event);
@@ -237,6 +241,7 @@ class RankHistoryChart extends LitElement {
               onClick: () => this.shift(window, end, 1) })}
           </div>
         </div>` : nothing}
+        <div class="history-plot">
         <svg class="history-chart" viewBox="0 0 560 272" role="img" aria-label=${label}
           @pointerdown=${(event: PointerEvent) => this.startDrag(event, window)}
           @pointermove=${(event: PointerEvent) => this.drawDrag(event, window)}
@@ -263,7 +268,7 @@ class RankHistoryChart extends LitElement {
             ${readout.map((item) => svg`<circle class="history-point" cx=${hover.x} cy=${item.y} r="4" fill=${item.color}></circle>`)}` : nothing}
           <rect class="history-selection" x=${LEFT} y=${TOP} width="0" height=${BOTTOM - TOP} aria-hidden="true"></rect>
         </svg>
-        ${hover && readout.length ? html`<div class="history-readout" style=${`--readout-x:${((hover.x - LEFT) / (RIGHT - LEFT)) * 100}%`}>
+        ${hover && readout.length ? html`<div class=${`history-readout${hover.flip ? " is-flipped" : ""}`} style=${`--readout-left:${hover.left}px`}>
           <strong>${timeLabel(hover.at, calendarReadout)}</strong>
           ${readout.map((item) => html`<span>${rankSwatch(item.color, item.dashed)}${single ? nothing : `#${item.rank}`}
             <b class="tabular">${position ? positionLabel(item.value) : percentage ? scale.format(item.value) : Math.round(item.value).toLocaleString(locale)}</b></span>`)}
