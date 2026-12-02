@@ -1,0 +1,82 @@
+{
+  "asOf": "2026-12-01",
+  "daily": [
+    {
+      "id": "regularLogin",
+      "startDay": "2026-09-24",
+      "amount": 20,
+      "source": "https://github.com/Srirus-Project/sirius-jp-master/blob/186abe8e81164c9bdb37f91f987b1c33d1c91141/MasterLoginBonusSlot.json"
+    },
+    {
+      "id": "dailyMissions",
+      "startDay": "2026-10-29",
+      "amount": 15,
+      "source": "https://haneoka.org/jp/ja/items/1/"
+    }
+  ],
+  "weekly": [
+    {
+      "id": "liveStamps",
+      "startDay": "2026-11-30",
+      "dayOfWeek": 1,
+      "steps": [10, 10, 10, 10, 100, 10, 10],
+      "source": "https://github.com/Srirus-Project/sirius-jp-master/blob/186abe8e81164c9bdb37f91f987b1c33d1c91141/MasterLiveStamp.json"
+    }
+  ],
+  "announced": [
+    {
+      "id": "light-through-my-fingers",
+      "title": "光、ゆびのすきまから。",
+      "condition": "points",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-08",
+      "source": "https://haneoka.org/jp/ja/events/7/",
+      "tiers": [
+        { "threshold": 500, "amount": 45 },
+        { "threshold": 9000, "amount": 45 },
+        { "threshold": 27000, "amount": 45 },
+        { "threshold": 100000, "amount": 45 },
+        { "threshold": 150000, "amount": 45 },
+        { "threshold": 220000, "amount": 45 },
+        { "threshold": 450000, "amount": 45 },
+        { "threshold": 900000, "amount": 45 }
+      ]
+    },
+    {
+      "id": "light-through-my-fingers-pass",
+      "title": "光、ゆびのすきまから。ミッションパス",
+      "condition": "claim",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-08",
+      "source": "https://haneoka.org/jp/ja/announcements/118/",
+      "tiers": [{ "threshold": 1, "amount": 50 }]
+    },
+    {
+      "id": "maintenance-120",
+      "title": "Ver.1.2.0メンテナンスのお礼",
+      "condition": "claim",
+      "startDay": "2026-11-28",
+      "endDay": "2026-12-06",
+      "source": "https://haneoka.org/jp/ja/announcements/110/",
+      "tiers": [{ "threshold": 1, "amount": 800 }]
+    },
+    {
+      "id": "issues-110",
+      "title": "Ver.1.1.0不具合のお詫び",
+      "condition": "claim",
+      "startDay": "2026-11-27",
+      "endDay": "2026-12-04",
+      "source": "https://haneoka.org/jp/ja/announcements/113/",
+      "tiers": [{ "threshold": 1, "amount": 500 }]
+    },
+    {
+      "id": "abracadabra-missions",
+      "title": "「Abracadabra」期間限定ミッション",
+      "condition": "claim",
+      "startDay": "2026-10-31",
+      "endDay": "2026-12-04",
+      "source": "https://haneoka.org/jp/ja/announcements/87/",
+      "tiers": [{ "threshold": 1, "amount": 100 }]
+    }
+  ]
+}

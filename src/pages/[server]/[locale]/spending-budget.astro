@@ -1,0 +1,29 @@
+---
+import Base from "../../../layouts/Base.astro";
+import AppShell from "../../../components/AppShell.astro";
+import { LOCALES, type Locale } from "../../../i18n/locales";
+import { t } from "../../../i18n/messages";
+import { staticCatalogPageServers } from "../../../lib/entity-graph";
+import { staticBuildPaths } from "../../../server/static-build";
+import { loadBudgetCatalog } from "../../../lib/spending-budget-catalog";
+import { serializePageData } from "../../../lib/page-data-codec";
+
+export async function getStaticPaths() {
+  return staticBuildPaths("src/pages/[server]/[locale]/spending-budget.astro",
+    (await staticCatalogPageServers()).flatMap((server) => LOCALES.map((locale) => ({ params: { server, locale } }))));
+}
+const { server, locale } = Astro.params as { server: "jp" | "intl"; locale: Locale };
+const catalog = await loadBudgetCatalog(server, locale);
+const route = "/spending-budget";
+const titleKey = "tools.spendingBudget.title";
+const title = t(locale, titleKey);
+---
+<Base locale={locale} route={route} canonicalRoute={`/${server}/${locale}${route}/`} title={title} titleKey={titleKey}>
+  <AppShell locale={locale} server={server} route={route} title={title} titleKey={titleKey}>
+    <spending-budget class="page" locale={locale} server={server} data-page-data="budget-catalog"></spending-budget>
+    <script is:inline type="application/json" id="budget-catalog" set:html={serializePageData(catalog)}></script>
+  </AppShell>
+</Base>
+<script>
+  import "../../../lit/spending-budget";
+</script>

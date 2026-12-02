@@ -93,7 +93,7 @@ import { sortControl } from "./ui/sort-control";
 import { observeSongDisplay, songTitle } from "../lib/song-display";
 import { observeDifficultyDisplay } from "../lib/difficulty-display";
 import { resolveLocalizedText } from "../lib/localized-text";
-import { SHOP_PAYMENT_KINDS, shopPaymentKind, shopPaymentPrices, shopPriceLine, type ShopStarRewards } from "../lib/shop-currency";
+import { SHOP_PAYMENT_KINDS, SHOP_METRICS, availableShopCurrencies, formatMoney, jpShopReferencePrice, localeShopCurrency, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopPriceEntries, shopPriceLine, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
 import "./catalog-table";
 import { filterDateBound } from "../lib/filter-date";
 import { cardRarityRank } from "../lib/card-rarity";
@@ -1113,15 +1113,108 @@ export class CatalogScreen extends LitElement {
     };
     return pin(row) as Item;
   }
-  private shopStarSummaries = new Map<string, ShopStarRewards>();
+  private shopComparison?: { metric: ShopMetric; currency: string };
+  private shopCatalog?: {
+    source: Item[]; server: string; visibility: string; rows: Item[]; currencies: string[];
+    prices: Map<Item, Record<string, number>>; reference: Set<Item>;
+  };
+  private shopScores = new Map<Item, { price?: number; efficiency?: number; rank?: number }>();
+
+  private restoreShopComparison(params: URLSearchParams) {
+    this.shopComparison = undefined;
+    if (this.settings.resource !== "shop" || this.settings.entityContext || params.get("compare") !== "1") return;
+    const metric = params.get("metric");
+    this.shopComparison = {
+      metric: metric === "paid" || metric === "free" ? metric : "total",
+      currency: params.get("currency")?.toLowerCase() || localeShopCurrency(this.settings.locale),
+    };
+    this.view = "table";
+    this.sort = params.get("sort") === "shopPrice" ? "shopPrice" : "shopEfficiency";
+    this.order = params.has("order") ? (params.get("order") === "asc" ? "asc" : "desc") : this.defaultSortOrder();
+  }
+
+  private comparisonCatalog() {
+    const server = this.dataServer();
+    const visibility = prerenderViewKey();
+    if (this.shopCatalog?.source === this.items && this.shopCatalog.server === server && this.shopCatalog.visibility === visibility)
+      return this.shopCatalog;
+    const rows: Item[] = [];
+    const prices = new Map<Item, Record<string, number>>();
+    const reference = new Set<Item>();
+    const currencies: Record<string, number> = {};
+    for (const item of this.items) {
+      const entry = this.unionEntry(item);
+      if (entry ? !entry.perServer[server] : this.itemSourceServer(item) !== server) continue;
+      const row = entry && entry.displayServer !== server
+        ? this.unionPrimaryRow({ ...entry, displayServer: server }) : item;
+      if (!isContentListed("shop", row, this.itemEntityId(row))) continue;
+      const table = Object.fromEntries(shopPriceEntries(shopPaymentPrices(row.payment, server)).map(({ code, amount }) => [code, amount]));
+      rows.push(row);
+      prices.set(row, table);
+      if (jpShopReferencePrice(row.payment, server) !== undefined) reference.add(row);
+      Object.assign(currencies, table);
+    }
+    return this.shopCatalog = { source: this.items, server, visibility, rows, prices, reference, currencies: availableShopCurrencies(currencies) };
+  }
+
+  private comparisonCurrency() {
+    const { currencies } = this.comparisonCatalog();
+    const requested = this.shopComparison!.currency;
+    return currencies.includes(requested) ? requested : currencies[0] ?? "";
+  }
+
+  private shopMetricLabel(metric: ShopMetric, currency: string) {
+    return this.label(`catalog.shop.${metric}PerAmount`, metric).replace("{amount}", formatMoney(100, currency, this.settings.locale));
+  }
+
+  private renderShopComparison() {
+    const comparison = this.shopComparison;
+    if (!comparison) return nothing;
+    const { currencies } = this.comparisonCatalog();
+    const currency = this.comparisonCurrency();
+    return html`<div class="cluster shop-comparison">
+      <label class="field select-field"><span class="field__label">${this.label("catalog.shop.currency", "Currency")}</span>
+        <select data-shop-currency ?disabled=${!currencies.length} @change=${(event: Event) => {
+          comparison.currency = (event.currentTarget as HTMLSelectElement).value;
+          this.syncUrl();
+          this.requestUpdate();
+        }}>${currencies.length ? currencies.map(code => html`<option value=${code} ?selected=${currency === code}>${code.toUpperCase()}</option>`) : html`<option>—</option>`}</select>${icon("expand_more", 18)}
+      </label>
+      <label class="field select-field"><span class="field__label">${this.label("catalog.shop.metric", "Metric")}</span>
+        <select data-shop-metric @change=${(event: Event) => {
+          comparison.metric = (event.currentTarget as HTMLSelectElement).value as ShopMetric;
+          this.sort = "shopEfficiency";
+          this.order = "desc";
+          this.syncUrl();
+          this.requestUpdate();
+        }}>${SHOP_METRICS.map(metric => html`<option value=${metric} ?selected=${comparison.metric === metric}>${this.shopMetricLabel(metric, currency)}</option>`)}</select>${icon("expand_more", 18)}
+      </label>
+    </div>`;
+  }
+
+  private shopSummaries = new Map<string, Pick<Item, "starRewards" | "limit" | "vipRank">>();
+  private restoreShopSummary(row: Item, variant: { identity: CrossCatalogIdentity; id: string }) {
+    const { server, releaseId, sourceId } = variant.identity;
+    const summary = this.shopSummaries.get(JSON.stringify([server, releaseId, sourceId, variant.id]));
+    if (summary) {
+      row.starRewards ??= summary.starRewards;
+      row.limit ??= summary.limit;
+      row.vipRank ??= summary.vipRank;
+    }
+  }
   private unionPrimaryRow(entry: CrossCatalogEntry, itemEntries = this.unionItems): Item {
     const variant = entry.perServer[entry.displayServer]!;
     const row = crossServerDisplayRow(entry);
     if (entry.resource === "shop") {
-      for (const source of Object.values(entry.perServer))
-        if (source?.row.starRewards) this.shopStarSummaries.set(JSON.stringify([source.identity.server, source.identity.releaseId, source.identity.sourceId, source.id]), source.row.starRewards as ShopStarRewards);
-      const key = JSON.stringify([variant.identity.server, variant.identity.releaseId, variant.identity.sourceId, variant.id]);
-      if (!row.starRewards && this.shopStarSummaries.has(key)) row.starRewards = this.shopStarSummaries.get(key);
+      for (const source of Object.values(entry.perServer)) {
+        if (!source?.row.starRewards) continue;
+        const { server, releaseId, sourceId } = source.identity;
+        const key = JSON.stringify([server, releaseId, sourceId, source.id]);
+        const { starRewards, limit, vipRank } = source.row;
+        this.shopSummaries.set(key, { starRewards, limit: limit ?? this.shopSummaries.get(key)?.limit,
+          vipRank: vipRank ?? this.shopSummaries.get(key)?.vipRank });
+      }
+      this.restoreShopSummary(row, variant);
     }
     // Shared text may supplement this presentation; primary artwork remains on its own source.
     for (const supplement of entry.content.supplements)
@@ -1137,8 +1230,7 @@ export class CatalogScreen extends LitElement {
   private unionDetailRow(detail: ReturnType<typeof crossServerDetail>): Item {
     const own = detail.perServer[detail.activeServer]!;
     const row = { ...detail.row };
-    if (this.settings.resource === "shop" && !row.starRewards)
-      row.starRewards = this.shopStarSummaries.get(JSON.stringify([own.identity.server, own.identity.releaseId, own.identity.sourceId, own.id]));
+    if (this.settings.resource === "shop") this.restoreShopSummary(row, own);
     for (const supplement of detail.content.supplements)
       if (supplement.classification === "source-asset") {
         const field = supplement.field.split(".")[0];
@@ -1706,6 +1798,7 @@ export class CatalogScreen extends LitElement {
     this.restoreFacets(params);
     this.sort = this.normalizeSort(params.get("sort") || this.profile.defaultSort);
     this.order = params.has("order") ? (params.get("order") === "desc" ? "desc" : "asc") : this.defaultSortOrder();
+    this.restoreShopComparison(params);
     this.ensureSongMeta();
     const id = (providerEntity?.resource === "songs" && providerEntity.provider === this.settings.origin ? providerEntity.id : "") ||
       this.settings.entityId || params.get(this.selectionParam()) || "";
@@ -1767,6 +1860,7 @@ export class CatalogScreen extends LitElement {
       kind: card ? [] : params.getAll("kind"),
       ...Object.fromEntries(EXTRA_FILTERS.map((key) => [key, params.getAll(key)])),
     };
+    if (this.settings.resource === "shop" && params.get("compare") === "1") delete this.facets.shopServer;
     if (this.unionCatalog)
       for (const key of ["character", "collectionBand"] as const)
         this.facets[key] = this.facets[key].map((value) => {
@@ -1937,7 +2031,11 @@ export class CatalogScreen extends LitElement {
       if (this.isConnected) this.syncEntityChrome();
     });
   };
-  private contentAccessChanged = () => { void this.load(); };
+  private contentAccessChanged = () => {
+    this.shopCatalog = undefined;
+    this.resultCache = undefined;
+    void this.load();
+  };
   connectedCallback() {
     if (waitForPageData(this, () => this.connectedCallback())) return;
     super.connectedCallback();
@@ -2015,6 +2113,7 @@ export class CatalogScreen extends LitElement {
     this.view = this.profile.perDifficulty ? "table" : collectionView(params.get("view"));
     if (this.profile.presentation === "song") this.restoreMetaReference(params);
     this.restoreFacets(params);
+    this.restoreShopComparison(params);
     this.selectedId = (providerEntity?.resource === "songs" && providerEntity.provider === this.settings.origin ? providerEntity.id : "") ||
       this.settings.entityId || params.get(this.selectionParam()) || "";
     if (this.isProvider() && this.profile.presentation === "song") {
@@ -2038,7 +2137,7 @@ export class CatalogScreen extends LitElement {
     void this.load().finally(() => this.pageRefresh.check());
   }
   disconnectedCallback() {
-    this.shopStarSummaries.clear();
+    this.shopSummaries.clear();
     this.songRateSnapshots.clear();
     this.pageRefresh.cancel();
     window.clearTimeout(this.relativeTimeClock);
@@ -2088,7 +2187,8 @@ export class CatalogScreen extends LitElement {
       event.preventDefault();
     }
     const id = holder.getAttribute("data-open-item");
-    const item = (this.items || []).find((it) => this.itemKey(it) === id);
+    const rows = this.shopComparison ? this.comparisonCatalog().rows : this.items;
+    const item = rows.find((it) => this.itemKey(it) === id);
     if (item) this.open(item);
   };
   private setEntityReady(value: boolean) {
@@ -2364,6 +2464,7 @@ export class CatalogScreen extends LitElement {
     return clientText(this.settings.locale, uiLabelPaths[alias] ?? alias, fallback);
   }
   private defaultSortOrder(): "asc" | "desc" {
+    if (this.shopComparison) return this.sort === "shopEfficiency" ? "desc" : "asc";
     return this.sort === "availability" ? "asc" : this.profile.defaultOrder;
   }
   private normalizeSort(value: string) {
@@ -2972,9 +3073,13 @@ export class CatalogScreen extends LitElement {
     const set = (key: string, value: string, fallback = "") =>
       value && value !== fallback ? params.set(key, value) : params.delete(key);
     set("q", this.query);
-    set("sort", this.sort, this.profile.defaultSort);
+    if (this.shopComparison) {
+      set("currency", this.comparisonCurrency().toUpperCase());
+      set("metric", this.shopComparison.metric);
+    }
+    set("sort", this.sort, this.shopComparison ? "shopEfficiency" : this.profile.defaultSort);
     set("order", this.order, this.defaultSortOrder());
-    set("view", this.view, this.profile.perDifficulty ? "table" : "grid");
+    set("view", this.view, this.profile.perDifficulty || this.shopComparison ? "table" : "grid");
     if (this.settings.resource === "song-meta") {
       set("view", this.metaChart ? "chart" : "", "");
       set("metaMode", this.metaMode, "live");
@@ -3023,7 +3128,7 @@ export class CatalogScreen extends LitElement {
    * collection several times over (render, then the app-bar sync, then the
    * play-all handler). The search field was the slowest thing on the site.
    */
-  private resultCache?: { key: string; items: Item[]; source: number };
+  private resultCache?: { population: Item[]; key: string; items: Item[]; source: number };
   private results() {
     this.ensureBandSelection();
     const key = [
@@ -3034,17 +3139,18 @@ export class CatalogScreen extends LitElement {
       this.order,
       this.activeBand,
       this.settings.locale,
+      this.shopComparison && [this.dataServer(), this.shopComparison.currency, this.shopComparison.metric].join("|"),
       this.selectedSongDifficulty,
       this.settings.resource === "song-meta" ? `${this.metaMode}|${this.metaTier}|${this.metaBand}|${this.metaFrontier}` : "",
       Object.keys(this.chartRates).join(","),
       JSON.stringify(this.facets),
     ].join("\u0000");
-    if (this.resultCache?.key === key && this.resultCache.items.length <= this.expandedItems().length)
+    if (this.resultCache?.population === this.items && this.resultCache.key === key && this.resultCache.items.length <= this.expandedItems().length)
       return this.resultCache;
     const value = this.computeResults();
     if (this.settings.resource === "song-meta" && this.metaFrontier && this.metaMode === "live" && this.hasChartRates())
       value.items = this.frontier(value.items);
-    this.resultCache = { key, ...value };
+    this.resultCache = { population: this.items, key, ...value };
     return this.resultCache;
   }
   private filtered() {
@@ -3125,11 +3231,27 @@ export class CatalogScreen extends LitElement {
     const facets = intersectCatalogFacets(this.facets, query.facets);
     // A roster shows one band at a time, so that band is the population the
     // result count is measured against — not the whole catalogue.
-    const source = (this.hasBandRail()
+    const source = this.shopComparison ? this.comparisonCatalog().rows : (this.hasBandRail()
       ? this.items.filter((item) => this.activeBand > 0 && Number(item.bandId) === this.activeBand)
       : this.expandedItems()).filter((item) => isContentListed(this.settings.resource, item, this.itemEntityId(item)));
     let items = source.filter((item) => this.matchesFacets(item, "", facets) && this.queryTextMatches(item, query.text));
-    if (this.settings.resource === "shop" && (facets.shopServer?.length || facets.shopPayment?.length)) {
+    if (this.shopComparison) {
+      const { prices } = this.comparisonCatalog();
+      const currency = this.comparisonCurrency();
+      this.shopScores.clear();
+      for (const item of items) {
+        const price = prices.get(item)?.[currency];
+        const efficiency = shopEfficiency(item.starRewards as ShopStarRewards | undefined, price, this.shopComparison.metric);
+        this.shopScores.set(item, { price, efficiency });
+      }
+      const ranked = [...this.shopScores.values()].filter(value => value.efficiency !== undefined)
+        .sort((a, b) => b.efficiency! - a.efficiency!);
+      let rank = 0;
+      ranked.forEach((row, index) => {
+        if (!index || row.efficiency !== ranked[index - 1].efficiency) rank = index + 1;
+        row.rank = rank;
+      });
+    } else if (this.settings.resource === "shop" && (facets.shopServer?.length || facets.shopPayment?.length)) {
       items = items.map((item) => {
         const entry = this.unionEntry(item);
         const server = this.shopVariants(item, facets)[0]?.server;
@@ -3139,7 +3261,7 @@ export class CatalogScreen extends LitElement {
     }
     const direction = this.order === "asc" ? 1 : -1;
     const now = Date.now();
-    const numeric = (this.profile.presentation === "song" &&
+    const numeric = Boolean(this.shopComparison) || (this.profile.presentation === "song" &&
       ["level", "time", "nativeScore", "score", "eff", "bpm", "n", "nps", "sr", "justable", "justableRate", "luck", ...DECK_METRICS].includes(this.sort)) ||
       (this.profile.presentation === "system" && (["startAt", "endAt"].includes(this.sort) || this.sort.startsWith("starRewards.")));
     items.sort((a, b) => {
@@ -3683,6 +3805,7 @@ export class CatalogScreen extends LitElement {
     return Math.round(value).toLocaleString();
   }
   private sortValue(item: Item): unknown {
+    if (this.shopComparison) return this.sort === "shopPrice" ? this.shopScores.get(item)?.price : this.shopScores.get(item)?.efficiency;
     if (this.sort === "nativeScore") return this.nativeSongScore(item) ?? Number.NaN;
     if (this.sort === "id") return this.itemId(item);
     if (this.sort === "title") return this.itemTitle(item);
@@ -4013,7 +4136,7 @@ export class CatalogScreen extends LitElement {
   }
   private shopVariants(item: Item, facets?: CatalogQueryFacets) {
     const entry = this.unionEntry(item);
-    const variants = entry
+    const variants = entry && !this.shopComparison
       ? [entry.displayServer, ...entry.sourceIds.filter((server) => server !== entry.displayServer)]
           .map((server) => ({ server, payment: (entry.perServer[server]?.row.payment ?? {}) as Item }))
       : [{ server: this.itemSourceServer(item), payment: (item.payment ?? {}) as Item }];
@@ -4144,13 +4267,13 @@ export class CatalogScreen extends LitElement {
   }
   private facetCache?: { items: Item[]; locale: string; groups: ReturnType<CatalogScreen["computeFacetGroups"]> };
   private facetGroups() {
-    const population = this.expandedItems();
+    const population = this.shopComparison ? this.comparisonCatalog().rows : this.expandedItems();
     let groups =
       this.facetCache?.items === population && this.facetCache.locale === this.settings.locale
         ? this.facetCache.groups
         : undefined;
     if (!groups) {
-      groups = this.computeFacetGroups();
+      groups = this.computeFacetGroups(population);
       this.facetCache = { items: population, locale: this.settings.locale, groups };
     }
     const query = this.currentQuery();
@@ -4175,7 +4298,7 @@ export class CatalogScreen extends LitElement {
       };
     });
   }
-  private computeFacetGroups() {
+  private computeFacetGroups(population: Item[]) {
     const kind = this.profile.presentation;
     const groups: Array<{
       key: string;
@@ -4192,7 +4315,7 @@ export class CatalogScreen extends LitElement {
     /** How many entries each facet value would leave. Shown on every chip. */
     const tally = (values: (item: Item) => unknown[]) => {
       const counts = new Map<string, number>();
-      for (const item of this.expandedItems())
+      for (const item of population)
         for (const value of new Set(values(item).map(String))) counts.set(value, (counts.get(value) || 0) + 1);
       return counts;
     };
@@ -4353,14 +4476,15 @@ export class CatalogScreen extends LitElement {
     if (this.settings.resource === "shop") {
       const servers = tally((item) => this.facetValues(item, "shopServer"));
       const payments = tally((item) => this.facetValues(item, "shopPayment"));
-      groups.push({
+      if (!this.shopComparison) groups.push({
         key: "shopServer",
         label: uiText(this.settings.locale, "settings.labels.server"),
         options: ["jp", "intl"].filter((server) => servers.has(server)).map((server) => ({
           value: server,
           label: this.label(server === "jp" ? "settingsJapan" : "settingsGlobal", server),
         })),
-      }, {
+      });
+      groups.push({
         key: "shopPayment",
         label: uiText(this.settings.locale, "catalog.shop.paymentMethod"),
         options: SHOP_PAYMENT_KINDS.filter((payment) => payments.has(payment)).map((payment) => ({
@@ -5145,7 +5269,7 @@ export class CatalogScreen extends LitElement {
           },
           onClose: () => (this.filtersOpen = false),
           onReset: () => this.reset(),
-          body: this.renderFilters(),
+          body: this.shopComparison ? html`${this.renderShopComparison()}${this.renderFilters()}` : this.renderFilters(),
         },
       })}
       ${this.selected ? this.renderDetail(this.selected) : nothing}
@@ -5280,6 +5404,7 @@ export class CatalogScreen extends LitElement {
     `;
   }
   private renderBarModes() {
+    if (this.shopComparison) return nothing;
     // The meta table swaps its metric columns between the live and gekisou
     // models instead of switching grid/table views.
     if (this.profile.perDifficulty)
@@ -5480,7 +5605,7 @@ export class CatalogScreen extends LitElement {
           descendingLabel: this.label("descending", "desc"),
           changeSort: (value) => {
             this.sort = value || this.profile.defaultSort;
-            if (this.sort === "availability") this.order = "asc";
+            if (this.sort === "availability" || this.shopComparison) this.order = this.defaultSortOrder();
             this.ensureSongMeta();
             this.syncUrl();
           },
@@ -5506,11 +5631,15 @@ export class CatalogScreen extends LitElement {
   private reset() {
     this.query = "";
     this.facets = {};
-    this.sort = this.profile.defaultSort;
-    this.order = this.profile.defaultOrder;
+    this.sort = this.shopComparison ? "shopEfficiency" : this.profile.defaultSort;
+    this.order = this.shopComparison ? "desc" : this.profile.defaultOrder;
     this.syncUrl();
   }
   private sortOptions() {
+    if (this.shopComparison) return [
+      { value: "shopEfficiency", label: this.shopMetricLabel(this.shopComparison.metric, this.comparisonCurrency()) },
+      { value: "shopPrice", label: this.label("catalog.shop.price", "Price") },
+    ];
     const presentation = this.profile.presentation;
     if (presentation === "member" || presentation === "support" || presentation === "song")
       return catalogSortOptions(presentation, (key, fallback, alias) => this.label(alias ?? key, fallback), {

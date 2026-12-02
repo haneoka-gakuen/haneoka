@@ -1,0 +1,459 @@
+// L3 — GEB
+// Input: The budget month's ledger, selected income conditions and same-server grants.
+// Output: Opening balances, the first underfunded purchase, daily reconciliation and dated birthday goal affordability.
+// Pos: [Map](L2-2.md)
+// Effects/Dependencies: Saves opening balances, spending order and applied income by server and month.
+import { LitElement, html, nothing, type PropertyValues } from "lit";
+import { live } from "lit/directives/live.js";
+import { clientText } from "../i18n/client";
+import { snackbar } from "../lib/snackbar";
+import type { Locale } from "../i18n/locales";
+import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
+import { budgetGameDay } from "../lib/budget-gacha-goal";
+import { calendarDayAt } from "../lib/calendar-model";
+import { monthlyIncome, readIncome, readIntlCampaigns, type IncomeCategory, type IncomeChoice, type IncomeReceipt, type IncomeSettings } from "../lib/budget-income";
+import type { BudgetEntry, BudgetPlan } from "../lib/spending-budget";
+import { accordion } from "./ui/accordion";
+import "../styles/components/table.css";
+import "./budget-income";
+
+type OpeningAmounts = Pick<BalanceSettings, "paid" | "free">;
+
+interface IntlIncomeStorage {
+  months?: Record<string, IncomeSettings | null>;
+  campaigns?: Record<string, IncomeChoice>;
+}
+
+const intlIncomeKey = "haneoka.budget.income.v2.intl";
+const recruitmentOpeningKey = "haneoka.budget.recruitment-opening.v1.intl";
+const initial = (): BalanceSettings => ({ paid: 0, free: 0, order: "freeFirst" });
+const validBalance = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+function readOpening(raw: string | null): BalanceSettings {
+  const saved = JSON.parse(raw ?? "null");
+  return saved && validBalance(saved.paid) && validBalance(saved.free) && ["freeFirst", "paidFirst"].includes(saved.order)
+    ? { paid: saved.paid, free: saved.free, order: saved.order }
+    : initial();
+}
+
+class BudgetBalance extends LitElement {
+  static properties = {
+    locale: { type: String },
+    server: { type: String },
+    month: { type: String },
+    entries: { attribute: false },
+    plans: { attribute: false },
+    recruitment: { attribute: false },
+    planNames: { attribute: false },
+    grants: { attribute: false },
+  };
+  declare locale: Locale;
+  declare server: string;
+  declare month: string;
+  declare entries?: readonly BudgetEntry[];
+  declare plans?: readonly BudgetPlan[];
+  declare recruitment?: readonly RecruitmentBudget[];
+  declare planNames?: ReadonlyMap<string, string>;
+  declare grants?: readonly BudgetGrant[];
+  private opening = initial();
+  private appliedIncome: IncomeSettings | null = null;
+  private intlIncome: IntlIncomeStorage = {};
+  private recruitmentOpenings: Record<string, OpeningAmounts> = {};
+  private readonly openingEditors = new Set<string>();
+  private dailyOpen = false;
+
+  createRenderRoot() {
+    return this;
+  }
+
+  private balanceKey(month = this.month) {
+    return `haneoka.budget.balance.v1.${this.server}.${month}`;
+  }
+  private incomeKey(month = this.month) {
+    return `haneoka.budget.income.v1.${this.server}.${month}`;
+  }
+  private savedIncome(month: string) {
+    const months = this.intlIncome.months;
+    const saved = months && Object.hasOwn(months, month)
+      ? months[month]
+      : JSON.parse(localStorage.getItem(this.incomeKey(month)) ?? "null");
+    return readIncome(saved, this.server, month);
+  }
+
+  private loadIntlIncome() {
+    const saved = JSON.parse(localStorage.getItem(intlIncomeKey) ?? "null") as IntlIncomeStorage | null;
+    return { months: saved?.months, campaigns: readIntlCampaigns(saved?.campaigns) };
+  }
+
+  private loadRecruitmentOpenings() {
+    const saved = JSON.parse(localStorage.getItem(recruitmentOpeningKey) ?? "{}") as Record<string, OpeningAmounts>;
+    return Object.fromEntries(Object.entries(saved).filter(([, value]) =>
+      value && validBalance(value.paid) && validBalance(value.free)));
+  }
+
+  private setRecruitmentOpening(id: string, amounts?: OpeningAmounts) {
+    const next = { ...this.recruitmentOpenings };
+    if (amounts) next[id] = amounts;
+    else delete next[id];
+    this.recruitmentOpenings = next;
+    try {
+      localStorage.setItem(recruitmentOpeningKey, JSON.stringify(next));
+    } catch {
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
+    }
+    this.requestUpdate();
+  }
+  private readonly localeReady = () => this.requestUpdate();
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("haneoka:locale-ready", this.localeReady);
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("haneoka:locale-ready", this.localeReady);
+  }
+  protected willUpdate(changed: PropertyValues) {
+    if (!changed.has("month") && !changed.has("server")) return;
+    this.opening = initial();
+    this.appliedIncome = null;
+    this.intlIncome = {};
+    this.recruitmentOpenings = {};
+    try {
+      this.opening = readOpening(localStorage.getItem(this.balanceKey()));
+      if (this.server === "intl") {
+        this.intlIncome = this.loadIntlIncome();
+        this.recruitmentOpenings = this.loadRecruitmentOpenings();
+      }
+      this.appliedIncome = this.savedIncome(this.month);
+    } catch {
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
+    }
+  }
+  private applyIncome(settings: IncomeSettings | null) {
+    this.appliedIncome = settings;
+    try {
+      if (this.server === "intl") {
+        const latest = this.loadIntlIncome();
+        const campaigns = latest.campaigns;
+        if (settings) {
+          const previous = this.intlIncome.campaigns ?? {};
+          const desired = readIntlCampaigns(settings.campaigns);
+          for (const id of new Set([...Object.keys(previous), ...Object.keys(desired)])) {
+            if (JSON.stringify(previous[id]) === JSON.stringify(desired[id])) continue;
+            if (desired[id]) campaigns[id] = desired[id];
+            else delete campaigns[id];
+          }
+        } else {
+          for (const [id, choice] of Object.entries(campaigns)) {
+            if (budgetGameDay(this.server, choice.at!).slice(0, 7) === this.month) delete campaigns[id];
+          }
+        }
+        this.appliedIncome = settings ? { ...settings, campaigns: {} } : null;
+        this.intlIncome = {
+          months: { ...latest.months, [this.month]: this.appliedIncome },
+          campaigns: readIntlCampaigns(campaigns),
+        };
+        localStorage.setItem(intlIncomeKey, JSON.stringify(this.intlIncome));
+      } else if (settings) localStorage.setItem(this.incomeKey(), JSON.stringify(settings));
+      else localStorage.removeItem(this.incomeKey());
+    } catch {
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
+    }
+    this.requestUpdate();
+  }
+  private setOpening(value: Partial<BalanceSettings>) {
+    this.opening = { ...this.opening, ...value };
+    try {
+      localStorage.setItem(this.balanceKey(), JSON.stringify(this.opening));
+    } catch {
+      snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
+    }
+    this.requestUpdate();
+  }
+  private t(key: string) {
+    return clientText(this.locale, `tools.spendingBudget.balance.${key}`);
+  }
+  private num(value: number) {
+    return value.toLocaleString(this.locale, { maximumFractionDigits: 2 });
+  }
+
+  private renderRecruitment(target: RecruitmentBudget) {
+    const { opens, closes } = target.window;
+    const startMonth = budgetGameDay(this.server, opens).slice(0, 7);
+    const endMonth = budgetGameDay(this.server, closes).slice(0, 7);
+    const receipts = new Map<string, Record<IncomeCategory, number>>();
+    const rows: IncomeReceipt[] = [];
+    const openingKey = target.id + "/" + opens;
+    const snapshot = this.server === "intl" ? this.recruitmentOpenings[openingKey] : undefined;
+    let opening: BalanceSettings;
+    try {
+      opening = startMonth === this.month ? this.opening : readOpening(localStorage.getItem(this.balanceKey(startMonth)));
+      const cursor = new Date(startMonth + "-01T00:00:00Z");
+      for (let month = startMonth; month <= endMonth; month = cursor.toISOString().slice(0, 7)) {
+        const applied = month === this.month ? this.appliedIncome : this.savedIncome(month);
+        const income = monthlyIncome(this.server, month, applied, this.intlIncome.campaigns);
+        for (const [day, totals] of income.byDate) receipts.set(day, totals);
+        rows.push(...income.rows);
+        cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+      }
+    } catch {
+      return html`<section class="stack" data-recruitment-budget>
+        <h3 class="detail-section-title">${target.title}</h3>
+        <span role="status">${clientText(this.locale, "tools.spendingBudget.storageError")}</span>
+      </section>`;
+    }
+    const status = recruitmentBalance(
+      this.server, target, this.plans ?? [], { ...opening, ...snapshot }, receipts, this.grants,
+      this.server === "intl" ? { rows, openingAt: snapshot ? opens : undefined } : undefined,
+    );
+    const openingDay = budgetGameDay(this.server, opens);
+    const opensBeforeReset = openingDay !== calendarDayAt(opens, "Asia/Tokyo");
+    const t = (key: string) => clientText(this.locale, `tools.spendingBudget.recruitment.${key}`);
+    const clock = new Intl.DateTimeFormat(this.locale, {
+      year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hourCycle: "h23", timeZone: "Asia/Tokyo",
+    });
+    const currency = clientText(this.locale, `tools.spendingBudget.${target.product.currency}`);
+    const margin = (value: number) => {
+      if (!value) return t("exact");
+      const amount = Math.abs(value).toLocaleString(this.locale, { maximumFractionDigits: Math.abs(value) < 0.01 ? 8 : 2 });
+      return `${t(value > 0 ? "left" : "short")} ${amount} ${currency}`;
+    };
+    return html`
+      <section class="stack" id=${`budget-recruitment-${target.id}`} data-recruitment-budget>
+        <h3 class="detail-section-title">${target.title}</h3>
+        <dl class="spec-list">
+          <div><dt>${t("cost")}</dt><dd>${clientText(this.locale, `tools.spendingBudget.${target.basis}`)} · ${this.num(target.forecast.cost)} ${currency}</dd></div>
+          <div><dt>${t("window")}<br />UTC+9</dt><dd><time datetime=${new Date(opens).toISOString()}>${clock.format(opens)}</time> – <time datetime=${new Date(closes).toISOString()}>${clock.format(closes)}</time></dd></div>
+          <div><dt>${t("first")}</dt><dd data-recruitment-first=${status.status === "owned" ? "owned" : status.first ?? "none"}>
+            ${status.status === "owned" ? t("owned") : status.first ?? t("noDay")}
+            ${status.status === "budget" && status.first === openingDay && opensBeforeReset
+              ? html`<span> · ${t("overnightOpening")}</span>` : nothing}
+            ${status.status === "budget" && status.firstRequiresReceipts ? html`<span> · ${t("afterClaim")}</span>` : nothing}
+          </dd></div>
+          <div><dt>${t("close")}</dt><dd data-recruitment-close=${status.status === "owned" ? "owned" : status.atClose ?? "unavailable"}>
+            ${status.status === "owned" ? t("noPulls") : status.atClose === undefined ? t("unavailable") : margin(status.atClose)}
+            ${status.status === "budget" && status.beforeReceipts !== undefined && status.beforeReceipts !== status.atClose
+              ? html`<div>${t("claimBefore")} · ${t("beforeClaim")} ${margin(status.beforeReceipts)}</div>` : nothing}
+          </dd></div>
+          ${status.status === "budget" && target.exchangeThrough && target.exchangeThrough > closes
+            ? html`<div><dt>${t("exchange")}<br />UTC+9</dt><dd data-recruitment-exchange><time datetime=${new Date(target.exchangeThrough).toISOString()}>${clock.format(target.exchangeThrough)}</time></dd></div>`
+            : nothing}
+          ${status.status === "budget" && !snapshot ? html`<div><dt>${t("opening")}</dt><dd><a href=${`?month=${startMonth}#budget-opening`}>${startMonth}</a></dd></div>` : nothing}
+          ${status.status === "budget" && this.server === "intl" ? html`
+            <div><dt>${t("windowIncome")}</dt><dd data-recruitment-income=${status.windowIncome}>${this.num(status.windowIncome)}</dd></div>
+          ` : nothing}
+        </dl>
+        ${status.status === "budget" && this.server === "intl" ? accordion({
+          id: `budget-opening-${target.id}`,
+          label: t("balanceBasis"),
+          metadata: t(snapshot ? "poolOpening" : "monthOpening"),
+          expanded: this.openingEditors.has(target.id),
+          headingLevel: 4,
+          onExpandedChange: (open) => {
+            if (open) this.openingEditors.add(target.id);
+            else this.openingEditors.delete(target.id);
+            this.requestUpdate();
+          },
+          content: html`
+            <div class="cluster">
+              <label class="field-stack">
+                <span class="md-label-large">${t("balanceBasis")}</span>
+                <span class="field"><select name="recruitment-opening-basis" @change=${(event: Event) => {
+                  const select = event.currentTarget as HTMLSelectElement;
+                  this.setRecruitmentOpening(openingKey, select.value === "pool" ? { paid: 0, free: 0 } : undefined);
+                }}>
+                  <option value="month" .selected=${live(!snapshot)}>${t("monthOpening")}</option>
+                  <option value="pool" .selected=${live(!!snapshot)}>${t("poolOpening")}</option>
+                </select></span>
+              </label>
+              ${(["paid", "free"] as const).map((kind) => html`
+                <label class="field-stack">
+                  <span class="md-label-large">${this.t(kind)}</span>
+                  <span class="field"><input type="number" name=${`recruitment-opening-${kind}`} min="0" max=${Number.MAX_SAFE_INTEGER}
+                    step="1" required ?disabled=${!snapshot} .value=${live(String(snapshot?.[kind] ?? 0))}
+                    @change=${(event: Event) => {
+                      const input = event.currentTarget as HTMLInputElement;
+                      if (snapshot && input.reportValidity()) {
+                        this.setRecruitmentOpening(openingKey, { ...snapshot, [kind]: input.valueAsNumber });
+                      }
+                    }} /></span>
+                </label>
+              `)}
+            </div>
+            <span class="md-body-small">${t("poolOpeningTiming")}</span>
+          `,
+        }) : nothing}
+        ${status.status === "budget" && (status.manualIncome || status.unresolved)
+          ? html`<div class="cluster">
+              ${status.manualIncome ? html`<span data-recruitment-manual>${t("manualIncome")}</span>` : nothing}
+              ${status.unresolved ? html`<span>${t("pendingSpending")}</span>` : nothing}
+            </div>` : nothing}
+      </section>
+    `;
+  }
+  private amount(kind: "paid" | "free", label: string) {
+    return html`
+      <label class="field-stack">
+        <span class="md-label-large">${this.t(label)}</span>
+        <span class="field"><input
+          type="number"
+          name=${`opening-${kind}`}
+          min="0"
+          max=${Number.MAX_SAFE_INTEGER}
+          step="1"
+          required
+          .value=${live(String(this.opening[kind]))}
+          @change=${(event: Event) => {
+            const input = event.currentTarget as HTMLInputElement;
+            if (!input.reportValidity()) return;
+            this.setOpening({ [kind]: input.valueAsNumber });
+          }}
+        /></span>
+      </label>
+    `;
+  }
+
+  render() {
+    if (!this.month) return nothing;
+    const { byDate, hasIncome } = monthlyIncome(this.server, this.month, this.appliedIncome, this.intlIncome.campaigns);
+    const { days, first } = monthlyBalance(
+      this.opening,
+      this.entries ?? [],
+      byDate,
+      this.grants,
+    );
+    const income = days.reduce((sum, day) => sum + day.income, 0);
+    const unresolved = days.reduce((sum, day) => sum + day.unresolved, 0);
+    const firstTitle =
+      first &&
+      (this.planNames?.get(first.entry.planId) ?? clientText(this.locale, `tools.spendingBudget.${first.entry.kind}`));
+    return html`
+      <section class="surface stack">
+        <h2 class="detail-section-title">${this.t("title")}</h2>
+        <div class="budget-summary">
+          <div class="budget-total" aria-live="polite">
+            <span>${this.t("first")}</span>
+            <strong data-balance-first>
+              ${first ? `${first.entry.date} · ${firstTitle} · ${this.t(first.entry.currency === "paid" ? "paidGap" : "anyGap")} ${this.num(first.amount)}` : this.t("clear")}
+            </strong>
+          </div>
+          ${
+            first
+              ? html`
+                  <div class="md-body-small">
+                    ${this.t("before")} · ${this.t("paid")} ${this.num(first.paidBefore)} · ${this.t("free")}
+                    ${this.num(first.freeBefore)}
+                  </div>
+                `
+              : nothing
+          }
+          ${
+            unresolved
+              ? html`
+                  <span>${this.t("unresolved")} · ${unresolved}</span>
+                `
+              : nothing
+          }
+        </div>
+        <div class="cluster" id="budget-opening">
+          ${this.amount("paid", "openingPaid")}${this.amount("free", "openingFree")}
+          <label class="field-stack">
+            <span class="md-label-large">${this.t("order")}</span>
+            <span class="field"><select
+              name="balance-order"
+              @change=${(event: Event) => this.setOpening({ order: (event.currentTarget as HTMLSelectElement).value as BalanceSettings["order"] })}
+            >
+              ${(["freeFirst", "paidFirst"] as const).map(
+                (order) => html`
+                  <option value=${order} .selected=${live(order === this.opening.order)}>${this.t(order)}</option>
+                `,
+              )}
+            </select></span>
+          </label>
+        </div>
+        <budget-income
+          id="budget-income"
+          .locale=${this.locale}
+          .server=${this.server}
+          .month=${this.month}
+          .applied=${this.appliedIncome}
+          .appliedCampaigns=${this.intlIncome.campaigns}
+          @budget-income-apply=${(event: CustomEvent<IncomeSettings | null>) => this.applyIncome(event.detail)}
+        ></budget-income>
+        ${this.recruitment?.map((target) => this.renderRecruitment(target))}
+        ${accordion({
+          id: "budget-daily",
+          label: this.t("dailyLedger"),
+          metadata: hasIncome ? `${this.t("income")} ${this.num(income)}` : undefined,
+          expanded: this.dailyOpen,
+          headingLevel: 3,
+          onExpandedChange: (open) => {
+            this.dailyOpen = open;
+            this.requestUpdate();
+          },
+          content: html`
+            <span class="md-body-small">${this.t("timing")}</span>
+            <div class="table-scroll" tabindex="0" role="region" aria-label=${this.t("title")}>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    ${[
+                  "date",
+                  "newGap",
+                  "closingPaid",
+                  "closingFree",
+                  "income",
+                  "grantPaid",
+                  "grantFree",
+                  "cost",
+                  "unresolved",
+                ].map(
+                  (key) => html`
+                    <th scope="col">${this.t(key)}</th>
+                  `,
+                )}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${days.map(
+                (d) => html`
+                  <tr data-balance-day=${d.date}>
+                    <th scope="row">${d.date}</th>
+                    <td>
+                      ${
+                    d.paidGap
+                      ? html`
+                          <div>${this.t("paidGap")} ${this.num(d.paidGap)}</div>
+                        `
+                      : nothing
+                  }
+                      ${
+                    d.anyGap
+                      ? html`
+                          <div>${this.t("anyGap")} ${this.num(d.anyGap)}</div>
+                        `
+                      : nothing
+                  }
+                      ${!d.anyGap && !d.paidGap ? "0" : nothing}
+                    </td>
+                    <td>${this.num(d.paid)}</td>
+                    <td>${this.num(d.free)}</td>
+                    <td>${hasIncome ? this.num(d.income) : "—"}</td>
+                    <td>${this.num(d.grantPaid)}</td>
+                    <td>${this.num(d.grantFree)}</td>
+                    <td>${this.num(d.cost)}</td>
+                    <td>${d.unresolved}</td>
+                  </tr>
+                `,
+              )}
+                </tbody>
+              </table>
+            </div>
+          `,
+        })}
+      </section>
+    `;
+  }
+}
+if (!customElements.get("budget-balance")) customElements.define("budget-balance", BudgetBalance);

@@ -379,8 +379,8 @@ export function resourceCollectionHref(route: string, server: ReleaseServer, loc
   if (source.pathname === "/community/charts") return `${communityChartPath(server, locale)}${source.search}`;
   const parts = source.pathname.replace(/^\/+|\/+$/gu, "").split("/");
   if (parts.length === 1 && parts[0] === "charts") return `${communityChartPath(server, locale)}${source.search}`;
-  if (parts.length === 1 && parts[0] === "calendar")
-    return `/${server}/${locale}/calendar/${source.search}`;
+  if (parts.length === 1 && (parts[0] === "calendar" || parts[0] === "spending-budget"))
+    return `/${server}/${locale}/${parts[0]}/${source.search}`;
   if (parts[0] !== "catalog") return undefined;
   if (parts.length === 1) {
     const target = new URL(`/${server}/${locale}/catalog/`, source);
@@ -497,7 +497,7 @@ export function legacyCollectionRedirectTarget(pathname: string, search = ""): s
 
 const SERVER_DOCUMENT_ROOTS = new Set<string>([
   ...RESOURCE_KINDS,
-  "cards", "catalog", "assets", "song-meta", "studio", "announcements", "calendar", "anon-tokyo",
+  "cards", "catalog", "assets", "song-meta", "studio", "announcements", "calendar", "spending-budget", "anon-tokyo",
   "player-ranks", "friendship-ranks", "band-rating", "high-score-rating", "versions",
 ]);
 const LOCALE_DOCUMENT_ROOTS = new Set([

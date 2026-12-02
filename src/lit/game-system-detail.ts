@@ -1,4 +1,6 @@
 import { gachaPrizeCard } from "./shared/gacha-prize-card";
+import "./gacha-forecast-panel";
+import { keyed } from "lit/directives/keyed.js";
 import { cardRarityRank } from "../lib/card-rarity";
 import { EVENT_LABEL_PATHS, SYSTEM_LABEL_PATHS } from "../i18n/system-labels";
 import { cardRarityName, rarityIcon } from "./shared/rarity-icon";
@@ -29,7 +31,9 @@ import {
   moneyName,
   officialIntlShopUrl,
   shopPriceEntries,
-  shopStarsPer100,
+  jpShopReferencePrice,
+  SHOP_METRICS,
+  shopEfficiency,
   type ShopStarRewards,
 } from "../lib/shop-currency";
 import { renderDetailSectionHeading } from "./shared/detail-section-heading";
@@ -779,7 +783,9 @@ function renderExchangeGoods(c: Controller, item: Item) {
 function renderShopFacts(c: Controller, item: Item) {
   const payment = (item.payment || {}) as Item;
   const rows: Array<{ label: string; value: unknown }> = [];
-  const prices = shopPaymentPrices(payment, c.unionDetail?.activeServer ?? c.itemSourceServer(item));
+  const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
+  const prices = shopPaymentPrices(payment, server);
+  const reference = jpShopReferencePrice(payment, server) !== undefined;
   const kind = shopPaymentKind(payment);
   if (kind === "free") {
     rows.push({ label: c.detailLabel("price"), value: c.label("catalog.shop.paymentKinds.free", "Free") });
@@ -810,7 +816,7 @@ function renderShopFacts(c: Controller, item: Item) {
       rows.push({
         label: moneyName(code, c.settings.locale),
         value: html`
-          ${price} ${converted}
+          ${price} ${reference ? c.label("catalog.shop.masterReference", "Master reference") : nothing} ${converted}
         `,
       });
     }
@@ -840,10 +846,12 @@ function renderShopFacts(c: Controller, item: Item) {
         .replace("{stars}", number(stars.pass)).replace("{days}", number(stars.days)),
     });
     rows.push({ label: c.label("catalog.shop.totalStars", "Total Stars"), value: number(stars.total) });
-    for (const { code, stars: amount } of shopStarsPer100(stars, prices)) rows.push({
-      label: c.label("catalog.shop.starsPerAmount", "Stars / {amount}").replace("{amount}", formatMoney(100, code, c.settings.locale)),
-      value: number(amount),
-    });
+    for (const { code, amount } of shopPriceEntries(prices)) {
+      for (const metric of SHOP_METRICS) {
+        const efficiency = shopEfficiency(stars, amount, metric);
+        rows.push({ label: c.shopMetricLabel(metric, code), value: efficiency === undefined ? "—" : number(efficiency) });
+      }
+    }
   }
   if (Number(item.limit || 0))
     rows.push({ label: c.detailLabel("limit"), value: Number(item.limit).toLocaleString(c.settings.locale) });
@@ -1749,11 +1757,25 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
             : nothing
         }
       `;
-    case "gacha":
+    case "gacha": {
+      const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
+      const payload = c.payload?.server === server && String(c.payload.id) === String(item.id) ? c.payload : undefined;
+      const scope = [server, payload?.releaseId ?? c.nativeCatalogPin?.releaseId, payload?.sourceId ?? c.nativeCatalogPin?.sourceId, item.id].join("/");
       return html`
-        ${renderRotatingOverview(c, item)} ${renderSimulator(c, item)}
+        ${renderRotatingOverview(c, item)}
+        ${keyed(scope, html`
+          <gacha-forecast-panel
+            .item=${item}
+            .locale=${c.settings.locale}
+            .server=${server}
+            .release=${payload?.releaseId ?? c.nativeCatalogPin?.releaseId}
+            .exchanges=${payload?.aux?.forecastExchanges}
+          ></gacha-forecast-panel>
+        `)}
+        ${renderSimulator(c, item)}
         ${featuredGrid(c, (Array.isArray(item.featured) ? item.featured : []) as Item[])} ${renderRates(c, item)}
       `;
+    }
     case "login-campaigns":
       return renderLoginDays(c, rewards);
     case "shop": {

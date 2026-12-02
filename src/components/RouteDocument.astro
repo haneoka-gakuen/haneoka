@@ -101,7 +101,14 @@ const trackerPage = trackerPayload ? await renderEventTracker(trackerPayload, lo
     {entry.kind === "catalog" && (
       <>
         <script is:inline type="application/json" id={collectionDataId} set:html={serializePageData(collectionPayload)}></script>
-        <catalog-screen config={screenConfig} data-prerendered data-page-data={collectionDataId} set:html={collectionPage?.body || ""}></catalog-screen>
+        <catalog-screen config={screenConfig} data-prerendered data-page-data={collectionDataId}>
+          {entry.resource === "shop" && (
+            <div class="state" role="status" data-shop-comparison-loading data-pagefind-ignore="all" data-nosnippet>
+              <p class="state__title">{t(locale, "common.states.loading")}</p>
+            </div>
+          )}
+          <Fragment set:html={collectionPage?.body || ""} />
+        </catalog-screen>
       </>
     )}
     {systemPayload && <script is:inline type="application/json" id={systemDataId} set:html={serializePageData(systemPayload)}></script>}

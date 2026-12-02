@@ -1,0 +1,542 @@
+{
+  "server": "intl",
+  "asOf": "2026-12-01",
+  "coverageStartDay": "2026-11-01",
+  "coverageEndDay": "2026-12-31",
+  "daily": [
+    {
+      "id": "regularLogin",
+      "startDay": "2026-10-29",
+      "amount": 20,
+      "source": "https://github.com/Srirus-Project/sirius-en-master/blob/931d0139c2ac3a87e3f21e3558ce53cb0bccf732/MasterLoginBonusSlot.json"
+    },
+    {
+      "id": "dailyMissions",
+      "startDay": "2026-10-29",
+      "amount": 10,
+      "source": "https://haneoka.org/intl/en/missions/regular-mission-100000024/"
+    },
+    {
+      "id": "dailyLb",
+      "startDay": "2026-10-29",
+      "amount": 5,
+      "source": "https://haneoka.org/intl/en/missions/regular-mission-100000022/"
+    }
+  ],
+  "weekly": [],
+  "announced": [
+    {
+      "id": "mygo-kobe-login",
+      "title": "MyGO!!!!! 9th LIVE Celebration Login Bonus",
+      "startDay": "2026-11-14",
+      "endDay": "2026-11-22",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785312/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-14T12:00:00+09:00",
+      "endsAt": "2026-11-22T20:59:59+09:00"
+    },
+    {
+      "id": "maru-points",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-11-27",
+      "condition": "points",
+      "source": "https://haneoka.org/intl/en/events/6/",
+      "tiers": [
+        {
+          "threshold": 500,
+          "amount": 45
+        },
+        {
+          "threshold": 9000,
+          "amount": 45
+        },
+        {
+          "threshold": 27000,
+          "amount": 45
+        },
+        {
+          "threshold": 100000,
+          "amount": 45
+        },
+        {
+          "threshold": 150000,
+          "amount": 45
+        },
+        {
+          "threshold": 220000,
+          "amount": 45
+        },
+        {
+          "threshold": 450000,
+          "amount": 45
+        },
+        {
+          "threshold": 900000,
+          "amount": 45
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2026-11-27T14:59:59+09:00"
+    },
+    {
+      "id": "maru-pass-lv10",
+      "title": "You're Maru-kun Mission Pass",
+      "startDay": "2026-11-18",
+      "endDay": "2026-11-27",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-11/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2026-11-27T14:59:59+09:00",
+      "level": 10
+    },
+    {
+      "id": "season-1-pass-lv2",
+      "title": "Season Mission Pass Season 1",
+      "startDay": "2026-10-28",
+      "endDay": "2026-11-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-7/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-10-28T12:00:00+09:00",
+      "endsAt": "2026-11-28T14:59:59+09:00",
+      "level": 2
+    },
+    {
+      "id": "season-1-pass-lv5",
+      "title": "Season Mission Pass Season 1",
+      "startDay": "2026-10-28",
+      "endDay": "2026-11-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-7/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-10-28T12:00:00+09:00",
+      "endsAt": "2026-11-28T14:59:59+09:00",
+      "level": 5
+    },
+    {
+      "id": "season-1-pass-lv10",
+      "title": "Season Mission Pass Season 1",
+      "startDay": "2026-10-28",
+      "endDay": "2026-11-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-7/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-10-28T12:00:00+09:00",
+      "endsAt": "2026-11-28T14:59:59+09:00",
+      "level": 10
+    },
+    {
+      "id": "season-1-pass-lv15",
+      "title": "Season Mission Pass Season 1",
+      "startDay": "2026-10-28",
+      "endDay": "2026-11-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-7/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-10-28T12:00:00+09:00",
+      "endsAt": "2026-11-28T14:59:59+09:00",
+      "level": 15
+    },
+    {
+      "id": "maintenance-120",
+      "title": "Ver.1.2.0 maintenance compensation",
+      "startDay": "2026-11-27",
+      "endDay": "2026-12-04",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785325/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 100
+        }
+      ],
+      "startsAt": "2026-11-27T20:00:00+09:00",
+      "endsAt": "2026-12-04T23:59:59+09:00"
+    },
+    {
+      "id": "issues-110",
+      "title": "Ver.1.1.0 general compensation",
+      "startDay": "2026-11-27",
+      "endDay": "2026-12-04",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785324/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 500
+        }
+      ],
+      "startsAt": "2026-11-27T20:00:00+09:00",
+      "endsAt": "2026-12-04T23:59:59+09:00"
+    },
+    {
+      "id": "light-points",
+      "title": "Light, Through My Fingers",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-08",
+      "condition": "points",
+      "source": "https://haneoka.org/intl/en/events/7/",
+      "tiers": [
+        {
+          "threshold": 500,
+          "amount": 45
+        },
+        {
+          "threshold": 9000,
+          "amount": 45
+        },
+        {
+          "threshold": 27000,
+          "amount": 45
+        },
+        {
+          "threshold": 100000,
+          "amount": 45
+        },
+        {
+          "threshold": 150000,
+          "amount": 45
+        },
+        {
+          "threshold": 220000,
+          "amount": 45
+        },
+        {
+          "threshold": 450000,
+          "amount": 45
+        },
+        {
+          "threshold": 900000,
+          "amount": 45
+        }
+      ],
+      "startsAt": "2026-11-29T15:00:00+09:00",
+      "endsAt": "2026-12-08T14:59:59+09:00"
+    },
+    {
+      "id": "light-pass-lv10",
+      "title": "Light, Through My Fingers Mission Pass",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-08",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-12/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-29T15:00:00+09:00",
+      "endsAt": "2026-12-08T14:59:59+09:00",
+      "level": 10
+    },
+    {
+      "id": "season-2-pass-lv2",
+      "title": "Season Mission Pass Season 2",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-13/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-29T15:00:00+09:00",
+      "endsAt": "2026-12-28T14:59:59+09:00",
+      "level": 2
+    },
+    {
+      "id": "season-2-pass-lv5",
+      "title": "Season Mission Pass Season 2",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-13/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-29T15:00:00+09:00",
+      "endsAt": "2026-12-28T14:59:59+09:00",
+      "level": 5
+    },
+    {
+      "id": "season-2-pass-lv10",
+      "title": "Season Mission Pass Season 2",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-13/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-29T15:00:00+09:00",
+      "endsAt": "2026-12-28T14:59:59+09:00",
+      "level": 10
+    },
+    {
+      "id": "season-2-pass-lv15",
+      "title": "Season Mission Pass Season 2",
+      "startDay": "2026-11-29",
+      "endDay": "2026-12-28",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/passes/season-13/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-29T15:00:00+09:00",
+      "endsAt": "2026-12-28T14:59:59+09:00",
+      "level": 15
+    },
+    {
+      "id": "maru-story-1001",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 1,
+        "extra": false,
+        "unlockPoints": 500,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1002",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 2,
+        "extra": false,
+        "unlockPoints": 6000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1003",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 3,
+        "extra": false,
+        "unlockPoints": 14000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1004",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 4,
+        "extra": false,
+        "unlockPoints": 22000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1005",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 5,
+        "extra": false,
+        "unlockPoints": 30000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1006",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 6,
+        "extra": false,
+        "unlockPoints": 45000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1007",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 50
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 7,
+        "extra": false,
+        "unlockPoints": 60000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1008",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 25
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 1,
+        "extra": true,
+        "unlockPoints": 75000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    },
+    {
+      "id": "maru-story-1009",
+      "title": "You're Maru-kun",
+      "startDay": "2026-11-18",
+      "endDay": "2026-12-31",
+      "condition": "claim",
+      "source": "https://haneoka.org/intl/en/announcements/2251799813785318/",
+      "tiers": [
+        {
+          "threshold": 1,
+          "amount": 25
+        }
+      ],
+      "startsAt": "2026-11-18T15:00:00+09:00",
+      "endsAt": "2027-01-01T03:59:59+09:00",
+      "story": {
+        "episode": 2,
+        "extra": true,
+        "unlockPoints": 100000,
+        "eventEndsAt": "2026-11-27T14:59:59+09:00",
+        "afterAmount": 25
+      }
+    }
+  ]
+}
