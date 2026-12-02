@@ -639,7 +639,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
         value: chartKey(song),
         label: `${catalog.songTitle(song.songId)} ${catalog.difficultyLabel(song.songId, song.difficulty)}`,
         mediaAction: html`
-          <button type="button" class=${compact ? "icon-button" : "icon-button icon-button--tonal icon-button--toggle"}
+          <button type="button" class="icon-button icon-button--tonal icon-button--toggle"
             data-song-favorite=${song.songId} aria-label=${favoriteLabel} title=${favoriteLabel} aria-pressed=${String(liked)}
             @click=${(event: MouseEvent) => toggleFavorite(song.songId, event.currentTarget as HTMLButtonElement)}>
             ${liked ? iconFilled("favorite", 24) : icon("favorite", 24)}

@@ -176,7 +176,7 @@ export function renderPickerPlaylists(host: TeamBuilder, selectedId: string | nu
     </div>
     ${failed.length || trackError ? html`<span class="selection-pane__source-status" role="status">
       ${icon("cloud_off", 18)}<span>${playlistText(host, "unavailable", "Playlists are unavailable")}</span>
-      <button type="button" class="button button--text button--small" @click=${() => {
+      <button type="button" class="button button--text" @click=${() => {
         for (const group of failed) loadGroup(host, state, group);
         if (trackError && selectedId) loadTracks(host, state, selectedId);
       }}>${playlistText(host, "retry", "Retry")}</button>

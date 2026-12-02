@@ -1840,16 +1840,6 @@
   .team-builder .tb-picker-footer .row {
     flex-wrap: wrap;
   }
-  @media (min-width: 600px) {
-    .team-builder .collection--song .selection-pane__media-action .icon-button {
-      border: var(--md-sys-spacing-2) solid transparent;
-      background-clip: padding-box;
-    }
-    .team-builder .collection--song .selection-pane__media-action .icon-button[aria-pressed="false"] {
-      background-color: var(--md-sys-color-surface-container-high);
-      color: var(--md-sys-color-on-surface-variant);
-    }
-  }
   @media (max-width: 599px) {
     .team-builder .selection-pane--list:not(.is-filtering):has(.selection-pane__sources) .selection-pane__body {
       display: grid;
