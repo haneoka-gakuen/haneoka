@@ -119,6 +119,14 @@
     margin: var(--md-sys-spacing-1);
     pointer-events: auto;
   }
+  @media (min-width: 600px) {
+    .selection-pane__media-action .song-favorite-button > .material-icon {
+      box-sizing: content-box;
+      padding: var(--md-sys-spacing-1);
+      border-radius: var(--md-sys-shape-corner-full);
+      background: color-mix(in srgb, var(--md-sys-color-surface) 90%, transparent);
+    }
+  }
   .selection-pane__choice-media {
     position: relative;
     display: grid;

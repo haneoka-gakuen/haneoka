@@ -546,18 +546,40 @@
     min-inline-size: 0;
   }
   catalog-screen .catalog-song-tile__actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+    display: contents;
+  }
+  catalog-screen .catalog-song-tile__actions > .icon-button {
     position: absolute;
-    inset-block-start: 8px;
-    right: 8px;
     z-index: 2;
   }
-  catalog-screen .catalog-song-tile__actions .icon-button {
-    --icon-button-size: 48px;
-    box-shadow: var(--md-sys-elevation-level1);
+  catalog-screen .catalog-song-tile__play {
+    --icon-button-size: var(--md-comp-control-height-touch);
+    --icon-size: 20px;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    padding: var(--md-sys-spacing-2);
+    background-clip: content-box;
+  }
+  catalog-screen .catalog-song-tile__play::before {
+    inset: var(--md-sys-spacing-2);
+  }
+  catalog-screen .catalog-song-tile__actions > .song-favorite-button {
+    inset-block-end: 0;
+    inset-inline-end: 0;
+  }
+  catalog-screen .catalog-song-tile:has(.song-favorite-button) .tile__identity {
+    grid-template-rows: auto var(--md-comp-control-height-touch);
+    row-gap: 0;
+    padding-block-end: 0;
+    padding-inline-end: 0;
+  }
+  catalog-screen .catalog-song-tile:has(.song-favorite-button) .tile__title {
+    padding-inline-end: var(--md-sys-spacing-3);
+  }
+  catalog-screen .catalog-song-tile:has(.song-favorite-button) .tile__subtitle {
+    align-self: center;
+    gap: var(--md-sys-spacing-1);
+    padding-inline-end: var(--md-comp-control-height-touch);
   }
 }
 

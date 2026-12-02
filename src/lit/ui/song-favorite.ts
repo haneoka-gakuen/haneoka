@@ -14,8 +14,6 @@ export function songFavoriteButton(favorites: SongFavorites, ref: SongFavoriteRe
     icon: "favorite",
     content: liked ? iconFilled("favorite", 24) : icon("favorite", 24),
     label: clientText(locale, "tools.teamBuilder.favoriteSong", undefined, { song: title }),
-    variant: "tonal",
-    toggle: true,
     pressed: liked,
     disabled: !favorites.ready,
     className: "song-favorite-button",
