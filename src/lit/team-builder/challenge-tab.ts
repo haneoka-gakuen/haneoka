@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: An account's challenge draft, visible events with their pinned challenge tracks, release-scoped event rules and an optional event or ranking link.
-// Output: A single chart or the event totals under the selected region's ranking rules, with a return link to the source.
+// Output: A scoring goal for one chart or event totals under the region's ranking rules, with a return link to the source.
 // Pos: [Map](../L2-2.md); event challenge task in the shared team workspace.
 // Effects/Dependencies: Updates the challenge draft and current URL, delegates search and saving to the existing engine and results.
 import { html, nothing } from "lit";
@@ -9,6 +9,7 @@ import type { BuildSettings } from "./types";
 import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates } from "./build-tab";
 import { choiceField, sectionHeading } from "./catalog";
 import { renderResults, searchMobileAction } from "./results";
+import { renderScoreGoal, scoreGoal, scoreText, SCORE_GOALS } from "./score-goal";
 import { countChallengeSongs } from "../../lib/team-builder/challenge-total";
 import { ChallengeTotal, totalControls, totalResults } from "./challenge-total";
 import { mobileSaveAction, toolLayout } from "./tool-layout";
@@ -46,7 +47,8 @@ export class ChallengeController {
     const s = this.host.settings;
     if (this.unavailable) return { ...s, ...this.unavailable };
     if (s.challengeTotal) return { ...s, songs: this.total.selected ? this.total.charts(s.eventId) : [],
-      aggregation: this.total.shared ? "mean" : "individual", criterion: this.total.shared ? "mean" : "max" };
+      aggregation: this.total.shared ? "mean" : "individual", criterion: this.total.shared ? "mean" : "max",
+      scoreTarget: "none", scoreTiming: "nominal" };
     return s;
   }
 
@@ -195,6 +197,7 @@ export function renderChallengeTab(host: TeamBuilder) {
   const total = challenge.total.selected;
   const title = host.t("challenge.title", "Challenge song ranking");
   const max = host.t("criterionMax", "Single-run maximum (ranking)");
+  const goal = scoreText(host, SCORE_GOALS[scoreGoal(s)].label);
   const unavailable = host.t("unavailable", "Unavailable");
   const region = GAME_RECORDS_REGIONS.find(option => option.value === challenge.region);
   const scope = region && [
@@ -203,7 +206,7 @@ export function renderChallengeTab(host: TeamBuilder) {
   ].join(host.locale.startsWith("zh") ? "、" : separator(host.locale));
   const compact = host.compactConditions && !host.classicLayout;
   const summary = (total ? [event?.name, host.t("challenge.all", "All challenge songs"), host.t(challenge.total.shared ? "challenge.shared" : "challenge.individual", max)] :
-    [scope, event?.name, track && catalog!.songTitle(track.liveMusicId), song && catalog!.difficultyLabel(song.songId, song.difficulty), max])
+    [scope, event?.name, track && catalog!.songTitle(track.liveMusicId), song && catalog!.difficultyLabel(song.songId, song.difficulty), goal])
     .filter(Boolean).join(separator());
   const back = challenge.returnHref;
   const returnLink = back ? html`<a class="button button--text" href=${back}>${icon("arrow_back", 18)}${host.t(
@@ -254,7 +257,8 @@ export function renderChallengeTab(host: TeamBuilder) {
         ${total ? totalControls(host) : track ? html`
           <div id=${quickChart && !host.conditionsOpen ? nothing : "tb-challenge-difficulty"} data-tb-field tabindex="-1">${difficulty("buttons")}</div>` : nothing}
       </div>
-      <span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${separator()}${total && challenge.total.shared ? host.t("criterionMean", "Average score") : max}</span>
+      <span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${total ? html`${separator()}${goal}` : nothing}</span>
+      ${total ? nothing : renderScoreGoal(host, s, patch => host.updateSettings(patch))}
       ${playConditions(host, s)}
     </section>
     ${renderCandidates(host)}`, renderBuildRun(host), html`

@@ -319,6 +319,22 @@ function luckRangeLabel(host: TeamBuilder, hit: EngineHit): string | undefined {
     return host.t("orderMeanScoreRange", "Range of skill-order averages");
 }
 
+function resultRankReach(host: TeamBuilder, hit: EngineHit) {
+  const goal = resultRequest(host, hit)?.goal;
+  const target = goal && goal.kind === "score" && goal.target && "rank" in goal.target ? goal.target.rank : null;
+  const charts = hit.aggregate?.songs ?? [hit];
+  const observed = charts.flatMap(chart => Object.entries(chart.score?.ranks ?? {}).filter(([, count]) => count > 0).map(([rank]) => Number(rank)));
+  const rank = target ?? (observed.length ? Math.max(3, ...observed) : 7);
+  const risks = charts.map(chart => rankRisk(chart, rank));
+  const reach = risks.length && risks.every(risk => risk !== null)
+    ? 100 * risks.reduce((sum, risk) => sum + (1 - risk), 0) / risks.length : null;
+  const label = `${scoreRankName(rank)} ${host.t("rankReachRate", "Clear rate")}`;
+  return {
+    label: hit.aggregate ? host.t("multiSong.average", "Average {metric}", { metric: label }) : label,
+    value: reach === null ? "—" : `${format(host, reach, 1)}%`,
+  };
+}
+
 function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: NonNullable<ReturnType<typeof farmingResult>>): TemplateResult[] {
   const s = resultSettings(host, hit);
   const bonusLabel = s.weighted
@@ -328,8 +344,6 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
     : s.measure === "items"
       ? host.t("itemsBonus", "Item bonus")
       : host.t("pointsBonus", "Point bonus");
-  const out: TemplateResult[] = [];
-  let rankLabel: string | undefined;
   const labels = new Map<TemplateResult, string>();
   const chip = (label: string, value: string | TemplateResult, leading?: TemplateResult) => {
     const result = html`
@@ -345,38 +359,25 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
   const range = (min: number, max: number, digits?: number) => html`
     <span class="tb-number">${format(host, min, digits)}</span> – <span class="tb-number">${format(host, max, digits)}</span>
   `;
+  const powerLabel = hit.aggregate ? host.t("arena.meanPower", "Average power") : host.t("power", "Power");
+  const rangeLabel = hit.aggregate ? host.t("averageSongScoreRanges", "Average of song score ranges")
+    : luckRangeLabel(host, hit) ?? host.t("scoreRange", "Range");
+  const scoreRange = hit.score ? range(hit.score.min, hit.score.max) : hit.skipScore === null ? "—" : range(hit.skipScore, hit.skipScore);
+  const rankReach = resultRankReach(host, hit);
+  const summary = [
+    chip(powerLabel, format(host, hit.power), icon("bolt", 16)),
+    chip(rangeLabel, scoreRange),
+    chip(rankReach.label, rankReach.value, icon("workspace_premium", 16)),
+  ];
+  const out = [...summary];
   if (hit.aggregate) {
-    out.push(chip(host.t("arena.meanPower", "Average power"), format(host, hit.power), icon("bolt", 16)));
-    if (sampledLuck(host, hit)) {
-      if (hit.score) out.push(chip(host.t("averageSongScoreRanges", "Average of song score ranges"), range(hit.score.min, hit.score.max)));
-      if (hit.event) out.push(chip(host.t("averageSongRewardRanges", "Average of song direct reward ranges"),
-        range(hit.event.perPlayMin, hit.event.perPlayMax, 2)));
-    }
+    if (sampledLuck(host, hit) && hit.event) out.push(chip(host.t("averageSongRewardRanges", "Average of song direct reward ranges"),
+      range(hit.event.perPlayMin, hit.event.perPlayMax, 2)));
     return out;
   }
-  if (s.goal !== "power") out.push(chip(host.t("power", "Power"), format(host, hit.power), icon("bolt", 16)));
-  if (hit.score) {
-    if ((s.goal !== "score" && s.goal !== "gekiso") || scoreGoal(s) !== "mean")
-      out.push(chip(host.t("expectedScore", "Average score"), format(host, hit.score.mean)));
-    out.push(chip(luckRangeLabel(host, hit) ?? host.t("scoreRange", "Range"), range(hit.score.min, hit.score.max)));
-    const ranks = Object.entries(hit.score.ranks).sort((a, b) => Number(b[0]) - Number(a[0]));
-    const top = ranks[0];
-    if (top) {
-      rankLabel = scoreRankName(Number(top[0])) || top[0];
-      out.push(
-        chip(
-          s.goal === "score" ? `${rankLabel} ${host.t("rankReachRate", "Clear rate")}` : rankLabel,
-          `${format(host, (top[1] / Object.values(hit.score.ranks).reduce((sum, count) => sum + count, 0)) * 100, top[1] === Object.values(hit.score.ranks).reduce((sum, count) => sum + count, 0) ? 0 : 1)}%`,
-          icon("workspace_premium", 16),
-        ),
-      );
-    }
-  }
+  if (hit.score && ((s.goal !== "score" && s.goal !== "gekiso") || scoreGoal(s) !== "mean"))
+    out.push(chip(host.t("expectedScore", "Average score"), format(host, hit.score.mean)));
   const request = resultRequest(host, hit);
-  const leaderLabel = host.t("leader", "Leader");
-  const challengeLeader = compact && host.tab === "challenge" && request?.goal.kind === "score" && request.goal.challengeEventId !== null
-    ? host.catalog!.member(cardIdOf(hit.members[0]!)) : undefined;
-  if (challengeLeader) out.push(chip(leaderLabel, host.catalog!.characterName(challengeLeader.characterId)));
   const skipRank = request?.goal.kind === "event" && request.goal.route === "skip" ? request.goal.skipRank : undefined;
   const skipRankLabel = host.t("farm.skipRecordRank", "Highest recorded score rank");
   if (skipRank !== undefined && !farming?.rank) out.push(chip(skipRankLabel, scoreRankName(skipRank), icon("workspace_premium", 16)));
@@ -475,22 +476,18 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
             ? host.t("pointsPerPlay", "Event points per play")
             : host.t("itemsPerPlay", "Items per play"),
           hit.comboBonus != null ? host.t("comboBonus", "Base COMBO BONUS") : bonusLabel,
-          rankLabel ?? host.t("power", "Power"),
+          rankReach.label,
         ]
       : s.goal === "gekiso"
         ? [host.t("comboBonus", "Base COMBO BONUS"), host.t("gekisoPlacements", "Placements"), host.t("power", "Power")]
-        : [
-            ...(challengeLeader ? [leaderLabel] : []),
-            host.t("power", "Power"),
-            host.t("scoreRange", "Range"),
-            ...(s.goal === "score" && rankLabel ? [`${rankLabel} ${host.t("rankReachRate", "Clear rate")}`] : []),
-          ];
-  return [
+        : [powerLabel, rangeLabel, rankReach.label];
+  const contextual = [
     ...(skipRank === undefined ? [] : out.filter((item) => labels.get(item) === skipRankLabel)),
     ...(rankingLabel ? out.filter(item => labels.get(item) === rankingLabel) : []),
     ...selected.flatMap((label) => out.filter((item) => labels.get(item) === label)),
     ...out.filter((item) => labels.get(item) !== skipRankLabel && labels.get(item) !== rankingLabel && !selected.includes(labels.get(item)!)),
   ].slice(0, 3);
+  return [...summary, ...contextual.filter(item => !summary.includes(item))];
 }
 
 interface FormationSlot {
@@ -573,9 +570,7 @@ export function formation(host: TeamBuilder, hit: EngineHit, allowEdit = true): 
       memberGrowth: resultGrowth(host, hit, "members", key),
       snapGrowth: snapKey ? resultGrowth(host, hit, "snaps", snapKey) : null,
       title: `${name}${separator()}${host.t("slotPower", "Slot power")} ${format(host, hit.slotPowers[index] ?? 0)}`,
-      flag: index === 0 && host.tab === "live" && !host.classicLayout && settings.liveFormation
-        ? html`<span class="tb-slot__name">${host.t("leader", "Leader")}</span>`
-        : !host.view?.members.has(member) && settings.scope === "theoretical"
+      flag: !host.view?.members.has(member) && settings.scope === "theoretical"
           ? html`<span class="tb-slot__flag">${host.t("notOwned", "Not owned")}</span>` : undefined,
     };
   }), 0, allowEdit && !host.running && ((kind, cardId) => {

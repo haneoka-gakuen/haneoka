@@ -1,4 +1,5 @@
-import type { TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import { PLAYER_SCORE_RANKS, type EngineHit, type EngineRequest } from "../../lib/team-builder/engine/api";
 import { manualEventFromEffects } from "../../lib/team-builder/manual-event";
 import { DEFAULT_SETTINGS, type BuildSettings } from "./types";
@@ -92,12 +93,13 @@ export const SCORE_GOALS = {
 } as const;
 
 export function renderScoreGoal(host: TeamBuilder, s: BuildSettings, set: (patch: Partial<BuildSettings>) => void): TemplateResult {
+  const goal = scoreGoal(s);
   const goals = s.goal === "score"
     ? (["mean", "max", "max-best-timing", "max-worst-timing", "min", "at-least", "capped"] as const)
     : (["mean", "max", "min"] as const);
-  return choiceField({
+  const selector = choiceField({
     type: "select",
-    label: host.t("criterion", "Score goal"), value: scoreGoal(s),
+    label: host.t("criterion", "Score goal"), value: goal,
     options: goals.map(value => ({value, label: scoreText(host, SCORE_GOALS[value].label), disabled: s.aggregation === "mean"})),
     onSelect: value => set(
       value === "max-best-timing" || value === "max-worst-timing"
@@ -107,6 +109,28 @@ export function renderScoreGoal(host: TeamBuilder, s: BuildSettings, set: (patch
         : {scoreTarget: "none", criterion: value, scoreTiming: "nominal"},
     ),
   });
+  return html`
+    ${selector}
+    ${goal === "at-least"
+      ? rankTargetControl(host, s.targetRank, host.t("targetScore", "Target score"), targetRank => set({ targetRank }), host.t("targetGrade", "Target grade"))
+      : nothing}
+    ${goal === "capped" || (goal === "at-least" && s.targetRank === null) ? html`
+      <md-outlined-text-field
+        type="number"
+        min="1"
+        step="1"
+        inputmode="numeric"
+        id="tb-target-score"
+        data-tb-field
+        label=${host.t("targetScore", "Target score")}
+        .value=${live(s.targetScore ? String(s.targetScore) : "")}
+        @change=${(event: Event) => {
+          const value = Math.floor(Number((event.target as HTMLInputElement).value) || 0);
+          set({ targetScore: value > 0 ? value : null });
+        }}
+      ></md-outlined-text-field>
+    ` : nothing}
+  `;
 }
 
 export const scoreRankName = (rank: number) => ["", "< C", "< C", "C", "B", "A", "S", "SS"][rank] ?? "";
