@@ -846,10 +846,10 @@
         "thresholdMissing": "목표 등급 기준 없음",
         "title": "5인 SS 참고 점수",
         "threshold": "5인 방 SS 기준 점수",
-        "base": "1인 기본 점수 · 비슷한 편성",
+        "base": "1인 기본 점수(비슷한 편성)",
         "placements": "구간별 순위",
         "personal": "개인 참고 점수",
-        "offset": "점수 보완 · 초과분 → 부족분",
+        "offset": "점수 보완: 초과분으로 부족분 보충",
         "failed": "참고 점수를 불러오지 못했습니다"
       },
       "fields": {
@@ -4059,7 +4059,7 @@
       "stepCardsDone": "{count}장",
       "stepSongs": "곡 고르기",
       "addCards": "카드 등록",
-      "freeCardCount": "카드 {cards}장 · 캐릭터 {characters}/5명",
+      "freeCardCount": "카드 {cards}장, 캐릭터 {characters}/5명",
       "noTeamsYet": "편성 결과 없음",
       "originalTeam": "기존 팀",
       "swappedTeam": "교체 팀",

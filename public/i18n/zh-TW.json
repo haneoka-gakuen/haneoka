@@ -846,10 +846,10 @@
         "thresholdMissing": "目標評級門檻缺失",
         "title": "五人 SS 參考分數",
         "threshold": "五人房 SS 門檻",
-        "base": "單人基礎分數 · 相近練度",
+        "base": "單人基礎分數（相近練度）",
         "placements": "三段名次",
         "personal": "個人參考分數",
-        "offset": "分數互補 · 超額補缺口",
+        "offset": "分數互補：超額補缺口",
         "failed": "參考分數載入失敗"
       },
       "fields": {
@@ -4059,7 +4059,7 @@
       "stepCardsDone": "{count} 張卡牌",
       "stepSongs": "選擇樂曲",
       "addCards": "登錄卡牌",
-      "freeCardCount": "{cards} 張卡牌 · {characters}/5 位角色",
+      "freeCardCount": "{cards} 張卡牌，{characters}/5 位角色",
       "noTeamsYet": "暫無配隊結果",
       "originalTeam": "原隊伍",
       "swappedTeam": "換卡隊伍",

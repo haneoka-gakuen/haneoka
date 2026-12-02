@@ -1028,7 +1028,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
       ${icon("style", 20)}
       <span class="tb-condition-summary__text">
         <strong>${cardScopeLabel(host, s)}</strong>
-        <span>${host.t("freeCardCount", "{cards} cards · {characters}/5 characters", {
+        <span>${host.t("freeCardCount", "{cards} cards, {characters}/5 characters", {
           cards: s.scope === "box" ? host.view!.members.size : host.engineCards().members.length,
           characters: Math.min(5, host.characterCount(host.engineCards().members)),
         })}</span>

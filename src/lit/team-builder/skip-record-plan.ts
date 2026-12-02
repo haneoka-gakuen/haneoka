@@ -10,6 +10,7 @@ import { freshGrowthRequest } from "../../lib/team-builder/team-growth";
 import { icon } from "../ui/icon";
 import { iconButton } from "../ui/controls";
 import { modal } from "../ui/modal";
+import { separator } from "../../lib/natural-text";
 import type { TeamBuilder } from "../team-builder";
 import { choiceField } from "./choice-field";
 import { formation, resultSong } from "./results";
@@ -273,7 +274,7 @@ export class SkipRecordPlan {
           <span class="supporting-text" ?hidden=${complete} role="status" data-skip-plan-status=${state.phase}>${status}</span>
           ${record ? html`
             <section class="surface stack stack--tight" data-skip-plan-team="record" tabindex="-1">
-              <h3 class="detail-section-title">${t("recordTeam", "Record-setting team")} · ${scoreRankName(record.rank)}</h3>
+              <h3 class="detail-section-title">${t("recordTeam", "Record-setting team")}${separator()}${scoreRankName(record.rank)}</h3>
               ${complete ? html`<span class="supporting-text">${host.t("playAp", "All Perfect")}</span>` : nothing}
               <dl class="spec-list spec-list--trailing">
                 <div><dt>${t("chance", "Skill orders reaching the target")}</dt><dd class="tabular">${percent.format(record.chance)}</dd></div>
@@ -283,7 +284,7 @@ export class SkipRecordPlan {
             </section>` : nothing}
           ${skip && record && !reuse ? html`
             <section class="surface stack stack--tight" data-skip-plan-team="skip" tabindex="-1">
-              <h3 class="detail-section-title">${t("skipTeam", "Skip team after setting the record")} · ${scoreRankName(record.rank)}</h3>
+              <h3 class="detail-section-title">${t("skipTeam", "Skip team after setting the record")}${separator()}${scoreRankName(record.rank)}</h3>
               ${formation(host, skip, false)}
             </section>` : nothing}
         </div>

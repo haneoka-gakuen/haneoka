@@ -154,7 +154,7 @@ class RoomSsReferenceElement extends LitElement {
         <dl class="spec-list spec-list--trailing spec-list--numeric">
           <div><dt>${this.referenceText("threshold", "Five-player SS threshold")}</dt>
             <dd>${result ? format(result.reference.roomThreshold) : this.text("common.states.loading", "Loading")}</dd></div>
-          ${!result || crossing ? html`<div><dt>${this.referenceText("base", "Base per player · similar teams")}</dt>
+          ${!result || crossing ? html`<div><dt>${this.referenceText("base", "Base per player (similar teams)")}</dt>
             <dd>${format(crossing?.baseScore)}</dd></div>` : nothing}
         </dl>
         ${result && !crossing ? html`<span role="status">${this.text("common.states.unavailable", "Unavailable")}</span>` : html`
@@ -170,7 +170,7 @@ class RoomSsReferenceElement extends LitElement {
               `)}
             </tbody>
           </table>
-          <div>${this.referenceText("offset", "Score sharing · surplus → shortfall")}</div>
+          <span class="muted">${this.referenceText("offset", "Score sharing: surplus covers shortfall")}</span>
         `}
       </div>
       ${!result ? html`<span class="sr-only" role="status">${this.text("common.states.loading", "Loading")}</span>` : nothing}

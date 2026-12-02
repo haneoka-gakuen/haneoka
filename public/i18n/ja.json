@@ -849,7 +849,7 @@
         "base": "1人分の基礎スコア（同等編成）",
         "placements": "各区間の順位",
         "personal": "個人参考スコア",
-        "offset": "スコア補完 · 超過分 → 不足分",
+        "offset": "スコア補完：超過分で不足分を補う",
         "failed": "参考スコアを読み込めませんでした"
       },
       "fields": {
@@ -4059,7 +4059,7 @@
       "stepCardsDone": "{count} 枚",
       "stepSongs": "楽曲を選ぶ",
       "addCards": "カードを登録",
-      "freeCardCount": "{cards}枚・メンバー {characters}/5人",
+      "freeCardCount": "{cards}枚、メンバー {characters}/5人",
       "noTeamsYet": "編成結果なし",
       "originalTeam": "元の編成",
       "swappedTeam": "入替後の編成",

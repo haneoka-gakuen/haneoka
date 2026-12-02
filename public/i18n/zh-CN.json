@@ -846,10 +846,10 @@
         "thresholdMissing": "目标评级门槛缺失",
         "title": "五人 SS 参考分",
         "threshold": "五人房 SS 线",
-        "base": "单人基础分 · 相近练度",
+        "base": "单人基础分（相近练度）",
         "placements": "三段名次",
         "personal": "个人参考分",
-        "offset": "分数互补 · 超额补缺口",
+        "offset": "分数互补：超额补缺口",
         "failed": "参考分加载失败"
       },
       "fields": {
@@ -4059,7 +4059,7 @@
       "stepCardsDone": "{count} 张卡牌",
       "stepSongs": "选择乐曲",
       "addCards": "录入卡牌",
-      "freeCardCount": "{cards} 张卡牌 · {characters}/5 位角色",
+      "freeCardCount": "{cards} 张卡牌，{characters}/5 位角色",
       "noTeamsYet": "暂无配队结果",
       "originalTeam": "原队伍",
       "swappedTeam": "换卡队伍",

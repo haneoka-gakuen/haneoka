@@ -846,10 +846,10 @@
         "thresholdMissing": "Target threshold unavailable",
         "title": "Five-player SS reference",
         "threshold": "Five-player SS threshold",
-        "base": "Base per player · similar teams",
+        "base": "Base per player (similar teams)",
         "placements": "Places by section",
         "personal": "Personal reference",
-        "offset": "Score sharing · surplus → shortfall",
+        "offset": "Score sharing: surplus covers shortfall",
         "failed": "Could not load reference scores"
       },
       "fields": {
@@ -4059,7 +4059,7 @@
       "stepCardsDone": "{count} cards",
       "stepSongs": "Choose songs",
       "addCards": "Add cards",
-      "freeCardCount": "{cards} cards · {characters}/5 characters",
+      "freeCardCount": "{cards} cards, {characters}/5 characters",
       "noTeamsYet": "No teams yet",
       "originalTeam": "Original team",
       "swappedTeam": "Swapped team",

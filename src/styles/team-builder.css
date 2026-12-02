@@ -677,9 +677,16 @@
   }
   .team-builder gekiso-online-room .tb-slot__empty::before {
     content: "—";
+    content: "—" / "";
   }
+  /* Visually replaced by the dash; the "No snap" text stays for assistive tech. */
   .team-builder gekiso-online-room .tb-slot__empty > small {
-    display: none;
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .team-builder gekiso-online-room .tb-room-card-list {
     padding-inline-start: var(--md-sys-spacing-4);
@@ -702,7 +709,7 @@
     overflow-wrap: anywhere;
   }
   .team-builder gekiso-online-room .tb-room-reward-row :is(dt, .tb-room-reward-primary) {
-    font-weight: 600;
+    font-weight: var(--md-sys-typescale-emphasized-title-weight);
   }
   .team-builder gekiso-online-room .tb-room-reward-primary {
     font-size: var(--md-sys-typescale-title-medium-size);
