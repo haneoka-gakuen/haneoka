@@ -93,7 +93,11 @@ const namespaceRootKeys: Readonly<Record<MainI18nNamespace, readonly string[]>> 
   help: ["common.help"],
   songSlidePuzzle: ["tools.songPuzzle"],
   stampMaker: ["tools.stampMaker"],
-  teamBuilder: ["tools.teamBuilder"],
+  teamBuilder: [
+    "tools.teamBuilder",
+    ...["mine", "liked", "official", "loading", "unavailable", "retry", "allSongs", "newReleases"]
+      .map(key => `community.page.playlistPage.${key}`),
+  ],
   eventTracker: ["tools.eventTracker"],
 };
 

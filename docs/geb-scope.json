@@ -422,6 +422,7 @@
     "src/lit/team-builder/manual-event.ts",
     "src/lit/team-builder/card-picker.ts",
     "src/lit/team-builder/song-picker.ts",
+    "src/lit/team-builder/song-picker-playlists.ts",
     "src/lit/team-builder/result-comparison.ts",
     "src/lit/team-builder/result-metric.ts",
     "src/lit/team-builder/tool-layout.ts",

@@ -33,7 +33,7 @@ export function selectionPane(options: {
   groups?: readonly { title: string; values: ReadonlySet<string> }[];
   renderGroup?: (title: string, count: number, content: unknown) => unknown;
   renderItem?: (item: TileOptions & { value: string; disabled?: boolean }, index: number) => unknown;
-  items: ReadonlyArray<TileOptions & { value: string; disabled?: boolean }>;
+  items: ReadonlyArray<TileOptions & { value: string; disabled?: boolean; mediaAction?: unknown }>;
   /** Keeps unavailable choices visible with the native disabled state. */
   disabled?: boolean;
   selected: string;
@@ -41,6 +41,7 @@ export function selectionPane(options: {
   selectedValues?: ReadonlySet<string>;
   select: (value: string) => void;
   countLabel: string;
+  countActions?: unknown;
   emptyLabel: string;
   /** Optional source paging for other tools. Team pickers pass the full domain. */
   moreLabel?: string;
@@ -71,7 +72,7 @@ export function selectionPane(options: {
     >
       ${items.map((item) => {
             const index = indexes.get(item)!;
-            return options.selectedValues
+            const choice = options.selectedValues
               ? html`
                   <label
                     class=${`tile tile--${item.kind ?? options.kind} selection-pane__choice${options.selectedValues.has(item.value) ? " is-selected" : ""}`}
@@ -115,6 +116,14 @@ export function selectionPane(options: {
                     tabIndex: item.value === options.selected || (!selectedVisible && index === 0) ? 0 : -1,
                     onOpen: () => options.select(item.value),
                   });
+            return item.mediaAction ? html`
+              <div class="selection-pane__choice-with-action">
+                ${choice}
+                <div class="selection-pane__media-action" style=${`aspect-ratio: ${item.aspectRatio ?? 1}`}>
+                  ${item.mediaAction}
+                </div>
+              </div>
+            ` : choice;
           })}
     </div>
   `;
@@ -164,7 +173,10 @@ export function selectionPane(options: {
           @input=${(event: Event) => options.search((event.currentTarget as HTMLInputElement).value)}
         ></md-outlined-text-field>
         ${options.quickFilters ?? nothing}
-        <p role="status" class="team-builder__hint">${options.countLabel}</p>
+        ${options.countActions ? html`<div class="row row--wrap selection-pane__results-heading">
+          <p role="status" class="team-builder__hint">${options.countLabel}</p>
+          ${options.countActions}
+        </div>` : html`<p role="status" class="team-builder__hint">${options.countLabel}</p>`}
         ${options.status ?? nothing}
         ${
           options.groups && options.renderGroup
