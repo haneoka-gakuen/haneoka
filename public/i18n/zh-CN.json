@@ -846,7 +846,7 @@
         "thresholdMissing": "目标评级门槛缺失",
         "title": "五人 SS 参考分",
         "threshold": "五人房 SS 线",
-        "base": "单人基础分 · 相近练度",
+        "base": "单人基础分（相近练度）",
         "placements": "三段名次",
         "personal": "个人参考分",
         "offset": "一人超出的分数可补另一人的差额。",

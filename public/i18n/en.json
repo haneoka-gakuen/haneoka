@@ -846,7 +846,7 @@
         "thresholdMissing": "Target threshold unavailable",
         "title": "Five-player SS reference",
         "threshold": "Five-player SS threshold",
-        "base": "Base per player · similar teams",
+        "base": "Base per player (similar teams)",
         "placements": "Places by section",
         "personal": "Personal reference",
         "offset": "A surplus can cover another player’s shortfall.",

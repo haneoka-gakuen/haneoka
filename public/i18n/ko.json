@@ -846,7 +846,7 @@
         "thresholdMissing": "목표 등급 기준 없음",
         "title": "5인 SS 참고 점수",
         "threshold": "5인 방 SS 기준 점수",
-        "base": "1인 기본 점수 · 비슷한 편성",
+        "base": "1인 기본 점수(비슷한 편성)",
         "placements": "구간별 순위",
         "personal": "개인 참고 점수",
         "offset": "초과 점수로 다른 사람의 부족분을 채울 수 있습니다.",
