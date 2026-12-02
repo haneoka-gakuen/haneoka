@@ -5,7 +5,7 @@
 // Effects/Dependencies: Build-time reads only. Retains claim IDs from earlier saved budgets.
 import type { Locale } from "../i18n/locales";
 import { announcementPageData } from "../server/announcement-page-data";
-import { budgetGameDay } from "./budget-gacha-goal";
+import { budgetDayStart, budgetGameDay } from "./budget-gacha-goal";
 import { contentPublished } from "./content-publication";
 import type { DailyIncome, IncomeAnnouncement, IncomeCatalog } from "./budget-income";
 import { resolveLocalizedText } from "./localized-text";
@@ -124,6 +124,7 @@ export async function buildBudgetIncome(
     }];
   });
   const campaigns: IncomeAnnouncement[] = [...notices];
+  let startDash: IncomeCatalog["startDash"];
   for (const row of logins) {
     if (row.premium || row.comeback) continue;
     const title = name(row.title, locale);
@@ -131,15 +132,24 @@ export async function buildBudgetIncome(
     if (!title || startsAt === undefined) continue;
     const slots = rows(row.rewards);
     const rewards = Map.groupBy(slots, (slot) => `${slot.sheet}:${slot.day}`);
-    const amounts = [...rewards.values()].map((day) => starAmount(day.map((slot) => slot.reward)));
-    const value = amounts[0];
+    const days = [...rewards.values()].map((entries) => ({
+      sheet: entries[0].sheet, day: Number(entries[0].day), amount: starAmount(entries.map((entry) => entry.reward)),
+    }));
+    const value = days[0]?.amount ?? 0;
     const source = `${base}/login-campaigns/${row.id}/`;
-    if (value > 0 && row.recurring && amounts.every((n) => n === value)) {
+    if (server === "intl" && row.id === "2" && !row.recurring) {
+      days.sort((a, b) => a.day - b.day);
+      if (days.every((slot, i) => slot.sheet === 1 && slot.day === i + 1 && Number.isSafeInteger(slot.amount) && slot.amount >= 0) &&
+          days.some((slot) => slot.amount > 0)) {
+        startDash = { title, source, startsAt: Math.max(startsAt, budgetDayStart(server, launchDay)), endsAt,
+          slots: days.map(({ day, amount }) => ({ day, amount })) };
+      }
+    } else if (value > 0 && row.recurring && days.every((slot) => slot.amount === value)) {
       daily.unshift({
         id: "regularLogin", title, amount: value, source,
         startDay: firstRewardDay(startsAt), endDay: endsAt === undefined ? undefined : gameDay(endsAt),
       });
-    } else if (endsAt !== undefined && amounts.length === 1 && slots[0].day === 1 && value > 0) {
+    } else if (endsAt !== undefined && days.length === 1 && days[0].day === 1 && value > 0) {
       campaigns.push({
         id: `login:${row.id}`, title, source, condition: "claim", startsAt, endsAt,
         tiers: [{ threshold: 1, amount: value }],
@@ -194,6 +204,7 @@ export async function buildBudgetIncome(
   }
   return {
     daily,
+    startDash,
     stamps: steps.some((n) => n > 0) ? {
       // First full week after the 1.2.0 reset fix.
       startDay: "2026-11-30", steps, source: `${base}/items/1/`,
