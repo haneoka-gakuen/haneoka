@@ -10,15 +10,11 @@ import { RequestScope } from "../lib/request-scope";
 import { fetchEventRankingResponse, loadEventMilestoneWindow } from "../lib/event-rank-history-data";
 import { analyzeEventCards, type EventCardAnalysis, type EventCardKind } from "../lib/event-card-analysis";
 import type { EventRankingDto, GameRecordsRegion, RankingCardCatalog } from "../lib/game-records";
-import { resolveLocalizedText } from "../lib/localized-text";
-import { cardRarityName } from "../lib/card-rarity";
-import { resourcePath } from "../lib/resource-route";
-import type { Locale } from "../i18n/locales";
-import { localizedAssetUrl } from "./ui/lazy-images";
 import {
   eventScorePosition, parseStatsScore, summarizeEventBoard, summarizeEventTrend,
   type EventBoardComparison, type EventBoardStatistics, type EventRankingTrend, type EventSongSurge,
 } from "../lib/event-ranking-statistics";
+import { rankingCardInfo } from "./shared/ranking-card-info";
 import { renderEventRankingStatistics } from "./views/event-ranking-statistics";
 
 export type EventStatisticsBoard = { value: string; label: string };
@@ -33,7 +29,7 @@ export class EventRankingStatistics extends LitElement {
   static properties = {
     locale: {}, region: {}, eventId: {}, endAtMs: {}, boards: { attribute: false }, onHistory: { attribute: false }, cardCatalog: { attribute: false },
     board: { state: true }, phase: { state: true }, data: { state: true }, goal: { state: true },
-    trendData: { state: true }, trendPhase: { state: true }, surges: { state: true }, surgePhase: { state: true },
+    trendData: { state: true }, surges: { state: true }, surgePhase: { state: true },
     comparison: { state: true }, comparePhase: { state: true },
     expanded: { state: true }, cardAnalysis: { state: true }, cardPhase: { state: true },
   };
@@ -50,7 +46,7 @@ export class EventRankingStatistics extends LitElement {
   declare private data?: EventBoardStatistics;
   declare private goal: string;
   declare private trendData?: EventRankingTrend;
-  declare private trendPhase: OptionalPhase;
+  private trendPhase: OptionalPhase;
   declare private surges: EventSongSurge[];
   declare private surgePhase: OptionalPhase;
   declare private comparison: EventBoardComparison[];
@@ -256,25 +252,7 @@ export class EventRankingStatistics extends LitElement {
     }
   }
 
-  private cardInfo = (kind: EventCardKind, id: number) => {
-    const card = this.cardCatalog?.[kind][id];
-    if (!card) return { label: `#${id}` };
-    const name = resolveLocalizedText(card.name, this.locale);
-    const color = ["", "red", "blue", "green", "yellow", "purple"][card.cardType ?? 0];
-    const characters = (card.characterIds ?? []).flatMap(id => {
-      const character = this.cardCatalog?.characters?.[id];
-      return character ? [{ id, ...character }] : [];
-    });
-    return {
-      label: name.text || `#${id}`, titleLanguage: name.locale,
-      image: card.image ? localizedAssetUrl(card.image, this.locale) : undefined,
-      characters, cardType: card.cardType, rarity: card.rarity,
-      attributeLabel: color ? clientText(this.locale, `catalog.songs.liveTypes.${color}`, color) : "",
-      attributeIcon: card.attributeIcon, rarityIcon: card.rarityIcon, rarityLabel: cardRarityName(card.rarity),
-      href: resourcePath({ server: card.server, locale: this.locale as Locale,
-        kind: kind === "member" ? "member-cards" : "support-cards", id: String(id) }),
-    };
-  };
+  private cardInfo = (kind: EventCardKind, id: number) => rankingCardInfo(this.cardCatalog, this.locale, kind, id);
 
   render() {
     const board = this.selectedBoard()?.value ?? "";
@@ -292,7 +270,7 @@ export class EventRankingStatistics extends LitElement {
       phase: this.phase, data: this.data, goal: this.goal,
       place: this.snapshot && score !== null ? eventScorePosition(this.snapshot, score) : null,
       onGoal: (value) => { this.goal = value; },
-      changes: this.trendData?.changes ?? [], trendPhase: this.trendPhase, trendAtMs: this.trendData?.fromAtMs,
+      changes: this.trendData?.changes ?? [],
       onTrend: () => void this.loadTrend(),
       trend: this.trendData, surges: this.surges, surgePhase: this.surgePhase, onSurges: () => void this.loadSurges(),
       showComparison: this.compareChoices().length > 0, comparePhase: this.comparePhase, comparison: this.comparison,

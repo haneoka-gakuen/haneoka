@@ -126,11 +126,6 @@ export class TeamGrowthComparison {
     const source = this.resultSource(hit);
     if (source) this.show(source, upgrade && { ...upgrade, actions: teamGrowthActions(upgrade.kind), target: "cap" });
   }
-  tryCard(hit: EngineHit, kind: "members" | "snaps", cardId: number) {
-    const source = this.resultSource(hit);
-    if (!source) return;
-    this.show(source, { kind, key: `${kind === "members" ? "m" : "s"}${cardId}`, actions: ["level"], target: "next" });
-  }
   openTraining(hit: EngineHit) {
     const source = this.resultSource(hit);
     if (source) this.showTraining(source);

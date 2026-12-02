@@ -128,7 +128,7 @@ export class ResultComparison {
   open = false;
   sync(host: TeamBuilder) {
     const pt = usesPtResults(host),
-      session = pt ? (host.pt.job?.id ?? "") : host.resultSession;
+      session = pt ? (host.pt.job?.id ?? "") : host.challenge.total.result ? host.challenge.total.session : host.resultSession;
     const scope = canonical([host.snapshot?.owner, host.data?.identity, host.data?.crossServer?.identities]);
     if (scope !== this.scope) {
       this.items = [];
@@ -188,7 +188,12 @@ export class ResultComparison {
         const source = manualResultSource(hit)!;
         return entry(host, hit, "manual", { proven: false }, source.input, source.session, source.settings);
       }) : [];
-    return [...manual, ...converted, ...(host.resultInputs ? (host.results?.results.flatMap((result) =>
+    const challenge = host.challenge.total.visibleHits().filter(hit => selected.has(identity("challenge-total", hit)))
+      .flatMap(hit => {
+        const source = host.challenge.total.resultSource(hit);
+        return source ? [entry(host, hit, "challenge-total", source.chart, source.input, host.challenge.total.session, source.settings)] : [];
+      });
+    return [...manual, ...challenge, ...converted, ...(host.resultInputs ? (host.results?.results.flatMap((result) =>
           result.hits
             .filter((hit) => selected.has(identity("build", hit)))
             .map((hit) => entry(host, hit, "build", result, host.resultInputs!, host.resultSession)),
@@ -202,6 +207,11 @@ export class ResultComparison {
     if (manual) return host.manualResultsFor === host.manualContext() && host.manualResults?.some((row) => manualResultHit(row) === hit)
       ? { input: manual.input, settings: manual.settings, session: manual.session, source: "manual", result: { proven: false } }
       : null;
+    const challenge = host.challenge.total.resultSource(hit);
+    if (challenge) return {
+      input: challenge.input, settings: challenge.settings, session: host.challenge.total.session,
+      source: "challenge-total", result: challenge.chart,
+    };
     if (isCpChallenge(host, hit)) {
       const input = resultRequest(host, hit);
       return input ? { result: { proven: true }, input, source: "cp-challenge", settings: resultSettings(host, hit) } : null;

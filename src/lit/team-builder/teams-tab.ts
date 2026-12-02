@@ -13,7 +13,7 @@ import { tileMedia } from "../ui/tile";
 import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
 import { songRulesControl } from "./song-rules";
-import { formation, renderResultDetails, resultSong, saveTeam, teamFormation } from "./results";
+import { formation, renderResultDetails, resultCard, resultSong, saveTeam, teamFormation } from "./results";
 import { accordion } from "../ui/accordion";
 import { attachManualResults, clearManualOrders, manualOrderScore, manualResultHit, manualResultRequest, manualResultSettings, snapshotManualResults } from "./manual-results";
 import { resultRequest, resultSettings } from "./score-goal";
@@ -730,68 +730,63 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                     const base = stale ? undefined : baseOf(song);
                     const reference = hit ? host.comparison.idFor(host, hit) : null;
                     const compared = !!reference && host.comparison.items.some((item) => item.id === reference);
-                    return html`
-                      <article class="card card--outlined tb-hit">
-                        ${resultSong(host, song, (hit ? resultRequest(host, hit)?.songRules : host.songRules(host.manualGoal())) ?? null)}
-                        <div class="card__body stack stack--flex">
-                          <div class="tb-manual__metrics">${specList([
-                            { label: host.t("expectedScore", "Average score"), value: row ? html`${format(host, row.score.mean)} ${delta(host, row.score.mean, base?.score.mean)}` : "—" },
-                            { label: host.t("selectedOrderScore", "Selected-order score"), value: row ? html`${format(host, manualOrderScore(row)!)} ${delta(host, manualOrderScore(row), base ? manualOrderScore(base) : undefined)}` : "—" },
-                            { label: host.t("power", "Power"), value: row ? html`${format(host, row.power)} ${delta(host, row.power, base?.power)}` : "—" },
-                            { label: host.t("scoreRange", "Range"), value: row ? `${format(host, row.score.min)} – ${format(host, row.score.max)}` : "—" },
-                          ], { numeric: true })}</div>
-                          ${swap && variant ? html`<ul class="list tb-swap-changes">
-                            ${(["members", "snaps"] as const).flatMap(kind => visualOrder.map(slot => {
-                              const from = swap[kind][slot];
-                              const to = host.manual[kind][slot];
-                              if (from === to) return nothing;
-                              const label = (id: number | null) => id === null
-                                ? host.common("common.states.none", "None") : catalog.cardOptions(kind, id)?.label ?? String(id);
-                              return html`<li><span>${label(from)}</span>${icon("arrow_forward", 18)}<strong>${label(to)}</strong></li>`;
-                            }))}
-                          </ul>` : nothing}
-                          ${swap && variant && row && !stale ? html`<button class="button button--tonal" type="button" data-tb-save-team
-                            @click=${() => saveFormation(host, host.manual, song,
-                              `${catalog.songTitle(song.songId)}${separator()}${host.t("swappedTeam", "Swapped team")}`
-                            )}>${host.t("saveSwappedTeam", "Save swapped team")}</button>` : nothing}
-                          ${swap && base ? accordion({
-                            id: `tb-original-${song.songId}-${song.difficulty}`,
-                            label: host.t("originalTeam", "Original team"),
-                            metadata: format(host, base.score.mean),
-                            expanded: host.expanded.has(`original:${key}`),
-                            onExpandedChange: open => {
-                              if (open) host.expanded.add(`original:${key}`); else host.expanded.delete(`original:${key}`);
-                              host.requestUpdate();
-                            },
-                            content: html`<div class="stack">
-                              ${formation(host, manualResultHit(base), false)}
-                              <button class="button button--tonal" type="button" @click=${() => saveFormation(host, baseline!.team, song,
-                                `${catalog.songTitle(song.songId)}${separator()}${host.t("originalTeam", "Original team")}`
-                              )}>${host.t("saveTeam", "Save team")}</button>
-                            </div>`,
-                          }) : nothing}
-                          ${stale && hit ? formation(host, hit, false) : nothing}
-                          ${row && hit ? html`
-                            <div class="cluster">
-                              <button class="button button--tonal" type="button" ?disabled=${host.running || stale}
-                                @click=${() => host.teamGrowth.openManual(row)}>${host.t("tg.title", "Team growth comparison")}</button>
-                              <button class="button button--text" type="button" aria-pressed=${compared}
-                                @click=${() => host.comparison.toggle(host, hit)}>${host.t(compared ? "comparisonAdded" : "addComparison", compared ? "Added to comparison" : "Add to comparison")}</button>
-                            </div>
-                            ${accordion({
-                              id: `tb-${key.replaceAll(":", "-")}`,
-                              label: host.t("moreDetail", "Details"),
-                              expanded,
-                              onExpandedChange: (open) => {
-                                if (open) host.expanded.add(key); else host.expanded.delete(key);
-                                host.requestUpdate();
-                              },
-                              content: cache(expanded ? renderResultDetails(host, hit) : nothing),
-                            })}
-                          ` : nothing}
-                        </div>
-                      </article>
-                    `;
+                    return resultCard({
+                      song: resultSong(host, song, (hit ? resultRequest(host, hit)?.songRules : host.songRules(host.manualGoal())) ?? null,
+                        resultSettings(host, hit ?? undefined)),
+                      label: host.t("expectedScore", "Average score"),
+                      value: row ? html`${format(host, row.score.mean)} ${delta(host, row.score.mean, base?.score.mean)}` : "—",
+                      content: html`<div class="tb-manual__metrics">${specList([
+                        { label: host.t("selectedOrderScore", "Selected-order score"), value: row ? html`${format(host, manualOrderScore(row)!)} ${delta(host, manualOrderScore(row), base ? manualOrderScore(base) : undefined)}` : "—" },
+                        { label: host.t("power", "Power"), value: row ? html`${format(host, row.power)} ${delta(host, row.power, base?.power)}` : "—" },
+                        { label: host.t("scoreRange", "Range"), value: row ? `${format(host, row.score.min)} – ${format(host, row.score.max)}` : "—" },
+                      ], { numeric: true })}</div>
+                    ${swap && variant ? html`<ul class="list tb-swap-changes">
+                      ${(["members", "snaps"] as const).flatMap(kind => visualOrder.map(slot => {
+                        const from = swap[kind][slot];
+                        const to = host.manual[kind][slot];
+                        if (from === to) return nothing;
+                        const label = (id: number | null) => id === null
+                          ? host.common("common.states.none", "None") : catalog.cardOptions(kind, id)?.label ?? String(id);
+                        return html`<li><span>${label(from)}</span>${icon("arrow_forward", 18)}<strong>${label(to)}</strong></li>`;
+                      }))}
+                    </ul>` : nothing}
+                    ${swap && variant && row && !stale ? html`<button class="button button--tonal" type="button" data-tb-save-team
+                      @click=${() => saveFormation(host, host.manual, song,
+                        `${catalog.songTitle(song.songId)}${separator()}${host.t("swappedTeam", "Swapped team")}`
+                      )}>${host.t("saveSwappedTeam", "Save swapped team")}</button>` : nothing}
+                    ${swap && base ? accordion({
+                      id: `tb-original-${song.songId}-${song.difficulty}`,
+                      label: host.t("originalTeam", "Original team"),
+                      metadata: format(host, base.score.mean),
+                      expanded: host.expanded.has(`original:${key}`),
+                      onExpandedChange: open => {
+                        if (open) host.expanded.add(`original:${key}`); else host.expanded.delete(`original:${key}`);
+                        host.requestUpdate();
+                      },
+                      content: html`<div class="stack">
+                        ${formation(host, manualResultHit(base), false)}
+                        <button class="button button--tonal" type="button" @click=${() => saveFormation(host, baseline!.team, song,
+                          `${catalog.songTitle(song.songId)}${separator()}${host.t("originalTeam", "Original team")}`
+                        )}>${host.t("saveTeam", "Save team")}</button>
+                      </div>`,
+                    }) : nothing}`,
+                      formation: hit ? formation(host, hit, !stale) : undefined,
+                      actions: row && hit ? html`
+                        <button class="button button--tonal" type="button" ?disabled=${host.running || stale}
+                          @click=${() => host.teamGrowth.openManual(row)}>${host.t("tg.title", "Team growth comparison")}</button>
+                        <button class="button button--text" type="button" aria-pressed=${compared}
+                          @click=${() => host.comparison.toggle(host, hit)}>${host.t(compared ? "comparisonAdded" : "addComparison", compared ? "Added to comparison" : "Add to comparison")}</button>` : undefined,
+                      details: hit ? accordion({
+                        id: `tb-${key.replaceAll(":", "-")}`,
+                        label: host.t("moreDetail", "Details"),
+                        expanded,
+                        onExpandedChange: (open) => {
+                          if (open) host.expanded.add(key); else host.expanded.delete(key);
+                          host.requestUpdate();
+                        },
+                        content: cache(expanded ? renderResultDetails(host, hit) : nothing),
+                      }) : undefined,
+                    });
                   })}
                 </div>
               </section>

@@ -1163,7 +1163,6 @@ export class AccountWorkspace extends LitElement {
                           name="password"
                           type="password"
                           autocomplete="current-password"
-                          minlength="12"
                           maxlength="128"
                           required
                         />
@@ -1889,7 +1888,6 @@ export class AccountWorkspace extends LitElement {
                           name="currentPassword"
                           type="password"
                           autocomplete="current-password"
-                          minlength="12"
                           required
                         />
                       </span>

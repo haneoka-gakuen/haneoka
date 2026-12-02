@@ -15,6 +15,7 @@ import type { OfficialArenaObservation, OfficialArenaPopulationObservation, Offi
 export interface OfficialRankingStoreBindings extends CollectorBindings {
   DB?: D1Database;
   OFFICIAL_RANKING_DATA?: R2Bucket;
+  OFFICIAL_ARENA_HISTORY?: { record(observation: OfficialArenaObservation): void };
   OFFICIAL_EVENT_RANK_BUFFER?: {
     record(identity: EventRankIdentity, point: EventRankPoint, endAt?: number, finalAt?: number): void;
   };
@@ -875,6 +876,7 @@ export async function saveOfficialArenaObservation(env: OfficialRankingStoreBind
         .bind(observation.observedAtMs, observation.region, observation.seasonId, observation.bandId, observation.startRank, observation.observedAtMs),
     ]);
     await retainUnchangedWindow(db, `${board}/${observation.startRank}`, observation, stored);
+    env.OFFICIAL_ARENA_HISTORY?.record(observation);
     return false;
   }
   await arenaFinalAttempt(db, observation).run();
@@ -906,6 +908,7 @@ export async function saveOfficialArenaObservation(env: OfficialRankingStoreBind
         observation.observedAtMs, key, hash).run();
     await saveRankingSearchWindow(db, observation.region, board, observation, observation.players);
     await saveDailyObservation(db, `${board}/${observation.startRank}`, observation, key, hash);
+    env.OFFICIAL_ARENA_HISTORY?.record(observation);
     if (replaced) await dropReplaced(env, "official_arena_ranking_observations", observation, replaced);
   }
   return true;
