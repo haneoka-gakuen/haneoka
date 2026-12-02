@@ -3,10 +3,10 @@
 // Output: Nominal margins, the modeled timing maximum over all orders, and replayed-plan margins.
 // Pos: [Map](../L2-2.md); chart-level comparisons in the manual formation results.
 // Effects/Dependencies: Scores stay in this workspace session. Timing evaluation starts on request.
+import "@material/web/progress/linear-progress.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import { live } from "lit/directives/live.js";
-import "@material/web/progress/linear-progress.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import type { EngineHit, EngineRequest, OrderTiming } from "../../lib/team-builder/engine/api";
 import { resolveBox } from "../../lib/team-builder/engine/box";
@@ -116,24 +116,15 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
   };
   const id = `tb-opponent-${song.songId}-${song.difficulty}`;
   const open = host.expanded.has(id);
-  const state = actual === null ? "" : actual < score.min ? "below" : actual > score.max ? "above" : "within";
-  const position = state === "below" ? host.t("opponent.behind", "Below nominal range")
-    : state === "above" ? host.t("opponent.ahead", "Above nominal range")
-    : state === "within" ? host.t("opponent.within", "Within nominal range") : "—";
+  const position = actual === null ? "—" : actual < score.min ? host.t("opponent.behind", "Below nominal range")
+    : actual > score.max ? host.t("opponent.ahead", "Above nominal range") : host.t("opponent.within", "Within nominal range");
   const format = (value: number) => value.toLocaleString(host.locale);
-  const sign = (gap: number | null) => gap === null ? "" : gap > 0 ? "up" : gap < 0 ? "down" : "same";
-  const gapStat = (label: string, gap: number | null, against: "max" | "min" | "best") => html`
-    <div class="tb-opponent__stat">
-      <dt class="tb-metric__label">${label}</dt>
-      <dd class="tabular"><span class="tb-delta" data-sign=${sign(gap)} data-opponent-gap=${against === "best" ? nothing : against}
-        ?data-opponent-best-gap=${against === "best"}>${gap === null ? "—" : signed(host, gap)}</span></dd>
-    </div>`;
   const play = input.goal.play;
   const best = bestTimings.get(hit);
   const unfilled = [...input.members, ...input.snaps].some(card => Object.values(card).includes(null));
   const accuracy = isAllPerfect(play) ? host.t("playAp", "ALL PERFECT") : [
     `GREAT ${format(play.great * 100)}%`, `GOOD ${format(play.good * 100)}%`, `MISS ${format(play.miss * 100)}%`,
-    ...(play.missEvery ? [`${host.t("missEvery", "Miss every N notes")}: ${play.missEvery}`] : []),
+    ...(play.missEvery ? [`${host.t("missEvery", "Miss every N notes")}${separator()}${play.missEvery}`] : []),
   ].join(separator());
   return accordion({
     id, label: host.t("opponent.title", "Compare with opponent template"), expanded: open,
@@ -142,17 +133,13 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
       if (expanded) host.expanded.add(id); else host.expanded.delete(id);
       host.requestUpdate();
     },
-    content: open && source?.unsupported?.length ? html`<div class="tb-opponent">
-      <section class="tb-opponent__template">
-        <span class="tb-opponent__unsupported">${host.t("parking.unsupportedTeam", "Unsupported skill")}</span>
-        ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
-      </section>
-    </div>` : open ? html`<div class="tb-opponent">
-      <section class="tb-opponent__card tb-opponent__score">
-      <md-outlined-text-field class="tb-opponent__field" id=${`tb-actual-${song.songId}-${song.difficulty}`} inputmode="numeric"
+    content: open && source?.unsupported?.length ? html`<div class="stack">
+      <span>${host.t("parking.unsupportedTeam", "Unsupported skill")}</span>
+      ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
+    </div>` : open ? html`<div class="stack">
+      <md-outlined-text-field id=${`tb-actual-${song.songId}-${song.difficulty}`} inputmode="numeric"
         label=${host.t("opponent.actual", "My score")} .value=${live(raw)}
         .error=${entry?.invalid ?? false}
-        error-text=${host.t("invalidIntegerRange", "Enter an integer from {min} to {max}", { min: 0, max: maxScore })}
         @focusout=${validate}
         @keydown=${(event: KeyboardEvent) => {
           if (event.key === "Enter" && !event.isComposing) validate();
@@ -164,50 +151,41 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
           if (value === "") records.delete(scope); else records.set(scope, { value, invalid: false });
           host.requestUpdate();
         }}></md-outlined-text-field>
-        <dl class="tb-opponent__stats">
-          <div class="tb-opponent__stat tb-opponent__stat--range">
-            <dt class="tb-metric__label">${host.t("opponent.range", "Nominal range ({count} skill orders)", { count: score.orders.length })}</dt>
-            <dd class="tb-metric__value tabular">${format(score.min)} – ${format(score.max)}</dd>
-          </div>
-          <div class="tb-opponent__stat tb-opponent__stat--position">
-            <dt class="tb-metric__label">${host.t("opponent.position", "My result")}</dt>
-            <dd><span class="tb-opponent__position" data-opponent-position data-state=${state}>${position}</span></dd>
-          </div>
-          ${gapStat(host.t("opponent.maxGap", "My score − template maximum"), actual === null ? null : actual - score.max, "max")}
-          ${gapStat(host.t("opponent.minGap", "My score − template minimum"), actual === null ? null : actual - score.min, "min")}
-        </dl>
-      </section>
-      ${timing ? html`<section class="tb-opponent__card tb-opponent__timing" aria-busy=${best === "running"}>
-        <dl class="tb-opponent__stats">
-          <div class="tb-opponent__stat">
-            <dt class="tb-metric__label">${host.t("opponent.best", "Modeled timing maximum ({count} orders)", { count: ORDERS.length })}</dt>
-            <dd class="tabular"><span class="tb-opponent__best" data-opponent-best-score>${typeof best === "object" ? format(best.score) : "—"}</span></dd>
-          </div>
-          ${gapStat(host.t("opponent.bestGap", "My score − modeled timing maximum"),
-            typeof best === "object" && actual !== null ? actual - best.score : null, "best")}
-        </dl>
-        <div class="tb-opponent__progress">
-          ${best === "running" ? html`<md-linear-progress indeterminate
-            aria-label=${host.t("opponent.run", "Calculate the timing maximum")}></md-linear-progress>` : nothing}
+      ${specList([
+        { label: host.t("opponent.range", "Nominal range ({count} skill orders)", { count: score.orders.length }),
+          value: `${format(score.min)} – ${format(score.max)}` },
+        { label: host.t("opponent.position", "My result"), value: html`<span data-opponent-position>${position}</span>` },
+        { label: host.t("opponent.maxGap", "My score − template maximum"),
+          value: html`<span data-opponent-gap="max">${actual === null ? "—" : signed(host, actual - score.max)}</span>` },
+        { label: host.t("opponent.minGap", "My score − template minimum"),
+          value: html`<span data-opponent-gap="min">${actual === null ? "—" : signed(host, actual - score.min)}</span>` },
+      ], { numeric: true, split: true })}
+      ${timing ? html`<div class="stack" aria-busy=${best === "running"}>
+        ${specList([
+          { label: host.t("opponent.best", "Modeled timing maximum ({count} orders)", { count: ORDERS.length }),
+            value: html`<span data-opponent-best-score>${typeof best === "object" ? format(best.score) : "—"}</span>` },
+          { label: host.t("opponent.bestGap", "My score − modeled timing maximum"),
+            value: html`<span data-opponent-best-gap>${typeof best === "object" && actual !== null ? signed(host, actual - best.score) : "—"}</span>` },
+        ], { numeric: true, split: true })}
+        <div class="tb-opponent-progress">
+          ${best === "running" ? html`<md-linear-progress indeterminate aria-label=${host.t("opponent.run", "Calculate the timing maximum")}></md-linear-progress>` : nothing}
         </div>
-        <div class="tb-opponent__actions">
+        <div class="cluster">
           ${typeof best === "object" ? html`<button type="button" class="button button--tonal" data-opponent-best-plan
-            ?disabled=${host.running} @click=${() => timing.open(best.order)}>${host.t("opponent.bestPlan", "View the highest-scoring order’s timing plan")}</button>`
+            ?disabled=${host.running} @click=${() => timing.open(best.order)}>${host.t("opponent.bestPlan", "View the highest-scoring order")}</button>`
             : html`<button type="button" class="button button--tonal" data-opponent-best-run
               ?disabled=${best !== "running" && (host.running || stale)} @click=${() => best === "running" ? host.cancel() : void calculateBestTiming(host, hit, input)}>
               ${best === "running" ? host.common("common.actions.cancel", "Cancel") : host.t("opponent.run", "Calculate the timing maximum")}</button>`}
           <button type="button" class="button button--text" ?disabled=${host.running} @click=${() => timing.open()}>
             ${host.t("opponent.openPlan", "View selected order’s timing plan")}</button>
-          ${best === "error" ? html`<span class="tb-opponent__error" role="status">${host.t("timingFailed", "Timing could not be calculated")}</span>` : nothing}
+          ${best === "error" ? html`<span role="status">${host.t("timingFailed", "Timing could not be calculated")}</span>` : nothing}
         </div>
         ${timing.view()}
-      </section>` : nothing}
-      <section class="tb-opponent__template">
-        <strong class="tb-opponent__heading">${host.t("opponent.skills", "Template skills")}</strong>
-        <span class="tb-opponent__meta">${accuracy}${separator()}${play.frameRate ?? 60} FPS${separator()}${host.t("power", "Power")} ${format(hit.power)}
-          ${unfilled ? html`${separator()}${host.t("unknownPolicy", "Growth not entered")}: ${input.unknownPolicy === "max" ? host.t("unknownMax", "Count as max") : host.t("unknownMin", "Count as minimum")}` : nothing}</span>
-        ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
-      </section>
+      </div>` : nothing}
+      <strong>${host.t("opponent.skills", "Template skills")}</strong>
+      <span>${accuracy}${separator()}${play.frameRate ?? 60} FPS${separator()}${host.t("power", "Power")} ${format(hit.power)}
+        ${unfilled ? html`${separator()}${host.t("unknownPolicy", "Growth not entered")}${separator()}${input.unknownPolicy === "max" ? host.t("unknownMax", "Count as max") : host.t("unknownMin", "Count as minimum")}` : nothing}</span>
+      ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
     </div>` : nothing,
   });
 }
