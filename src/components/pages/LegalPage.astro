@@ -25,54 +25,59 @@ const sections = copy.sections ?? [];
 const summaryKey = copy.summary ? "summary" : "description";
 ---
 
-<article class="page about-page text-page" aria-labelledby="text-page-heading">
-  <header class="about-hero text-page__hero surface surface--outlined">
-    <div class="about-hero__copy">
-      <p class="about-eyebrow">haneoka</p>
-      <h2 id="text-page-heading">
-        <I18nText keyName={`${messageRoot}.title`} fallback={copy.title} locale={locale} />
-      </h2>
-      <p class="about-lede">
+<div class="page text-page">
+  <div class="text-page__layout">
+    <header class="text-page__intro surface">
+      {copy.updated && (
+        <p class="text-page__updated">
+          <I18nText keyName={`${messageRoot}.updated`} fallback={copy.updated} locale={locale} />
+        </p>
+      )}
+      <p class="text-page__summary">
         <I18nText
           keyName={`${messageRoot}.${summaryKey}`}
           fallback={copy.summary ?? copy.description ?? ""}
           locale={locale}
         />
       </p>
-      {copy.updated && (
-        <p class="text-page__updated">
-          <I18nText keyName={`${messageRoot}.updated`} fallback={copy.updated} locale={locale} />
-        </p>
-      )}
-    </div>
-  </header>
+    </header>
 
-  <div class="text-page__sections">
-    {sections.map((section, index) => (
-      <section class="text-page__section" aria-labelledby={`text-section-${index}`}>
-        <div class="text-page__heading">
-          <span class="about-section__eyebrow" aria-hidden="true">
-            {String(index + 1).padStart(2, "0")}
-          </span>
-          <h2 id={`text-section-${index}`}>
+    {sections.length > 1 && (
+      <nav class="text-page__toc" aria-label={copy.title}>
+        <ul>
+          {sections.map((section, index) => (
+            <li>
+              <a href={`#text-section-${index}`}>
+                <I18nText
+                  keyName={`${messageRoot}.sections.${index}.title`}
+                  fallback={section.title}
+                  locale={locale}
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )}
+
+    <article class="text-page__document">
+      {sections.map((section, index) => (
+        <section class="text-page__section" id={`text-section-${index}`} aria-labelledby={`text-section-${index}-title`}>
+          <h2 id={`text-section-${index}-title`}>
             <I18nText
               keyName={`${messageRoot}.sections.${index}.title`}
               fallback={section.title}
               locale={locale}
             />
           </h2>
-        </div>
-        <div class="text-page__body">
           <I18nText
             as="p"
             keyName={`${messageRoot}.sections.${index}.body`}
             fallback={section.body}
             locale={locale}
           />
-        </div>
-      </section>
-    ))}
-  </div>
+        </section>
+      ))}
 
 {/*
   {(copy.contactLabel || copy.sourceLink) && (
@@ -114,9 +119,11 @@ const summaryKey = copy.summary ? "summary" : "description";
   )}
 */}
 
-  {copy.contactLabel && (
-    <footer class="text-page__footer">
-      <ContactEmail class="text-link" />
-    </footer>
-  )}
-</article>
+      {copy.contactLabel && (
+        <footer class="text-page__footer">
+          <ContactEmail class="text-link" />
+        </footer>
+      )}
+    </article>
+  </div>
+</div>
