@@ -87,7 +87,8 @@ function position(view: View, data: Board) {
   const next = data.cuts.filter((cut) => cut.score > goal).at(-1);
   return html`<div class="statistics-position" role="status">
     <span class="statistics-position__rank">${view.place === 101 ? t("outside", "Outside the top 100") : `#${view.place}`}</span>
-    ${next ? html`<span>#${next.rank} / ${t("needed", "Points needed")} ${(next.score - goal).toLocaleString(view.locale)}</span>` : nothing}
+    ${next ? html`<span class="statistics-position__next"><span>#${next.rank}</span><span>${t("needed", "Points needed")}</span>
+      <b>${(next.score - goal).toLocaleString(view.locale)}</b></span>` : nothing}
   </div>`;
 }
 
@@ -137,7 +138,7 @@ function distributionPanel(view: View, data: Board) {
       ${data.histogram.map(bin => {
         const mine = goal !== null && goal >= bin.from && goal <= bin.to;
         return html`<div class="statistics-bin" data-mine=${mine ? "true" : nothing}
-          title=${`${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)} / ${bin.count}`}>
+          title=${`${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)}\n${t("players", "Players")} ${bin.count.toLocaleString(view.locale)}`}>
           <span>${bin.count || ""}</span><i style=${`block-size:${Math.max(2, 100 * bin.count / maxCount)}%`}></i>
         </div>`;
       })}
