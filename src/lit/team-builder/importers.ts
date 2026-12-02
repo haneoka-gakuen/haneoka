@@ -1,4 +1,6 @@
 /** Box file / list import, screenshot recognition and JSON export, bridged to the synced box. */
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/textfield/outlined-text-field.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { clientText } from "../../i18n/client";
 import { beginLoading, type LoadingReporter } from "../../lib/loading-progress";
@@ -369,7 +371,7 @@ export class ImportController {
   private async chooseFolder(event: Event, kind: "folder" | "backup") {
     const generation = this.generation;
     const button = event.currentTarget as HTMLElement;
-    const passwordField = button.closest(".tb-save-sources")?.querySelector<HTMLInputElement>("input[type=password]");
+    const passwordField = button.closest(".tb-save-sources")?.querySelector<MdOutlinedTextField>('md-outlined-text-field[type="password"]');
     const password = passwordField?.value ?? "";
     const picker = (
       window as Window & { showDirectoryPicker?: (options: { mode: "read" }) => Promise<FileSystemDirectoryHandle> }
@@ -403,7 +405,7 @@ export class ImportController {
         multiple
         @change=${(event: Event) => {
           const input = event.target as HTMLInputElement;
-          const passwordField = input.closest(".tb-save-sources")?.querySelector<HTMLInputElement>("input[type=password]");
+          const passwordField = input.closest(".tb-save-sources")?.querySelector<MdOutlinedTextField>('md-outlined-text-field[type="password"]');
           const password = passwordField?.value ?? "";
           if (passwordField) passwordField.value = "";
           this.folder([...(input.files ?? [])], kind, password);
@@ -417,7 +419,7 @@ export class ImportController {
       <div class="import-source__extra tb-save-sources">
         <label class="tb-backup-password">
           <span>${this.text("backupPassword", "Backup password (encrypted backups)")}</span>
-          <input type="password" autocomplete="off" />
+          <md-outlined-text-field aria-label=${this.text("backupPassword", "Backup password (encrypted backups)")} type="password" autocomplete="off"></md-outlined-text-field>
         </label>
         <button class="button button--tonal" type="button" @click=${(e: Event) => this.chooseFolder(e, "backup")}>
           ${icon("folder_open", 20)}${this.text("chooseBackup", "Choose backup folder")}

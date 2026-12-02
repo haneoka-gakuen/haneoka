@@ -1347,26 +1347,14 @@
     height: 48px;
   }
   .tb-stepper__value {
-    width: 3.5em;
-    min-height: 48px;
-    padding: 0;
-    border: 0;
-    color: var(--md-sys-color-on-surface);
-    background: transparent;
-    font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
-      var(--md-sys-typescale-title-small-line-height) var(--app-font);
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    appearance: textfield;
+    width: 4em;
+    min-width: 0;
   }
-  :is(.tb-stepper__value, .tb-level__value)::-webkit-inner-spin-button,
-  :is(.tb-stepper__value, .tb-level__value)::-webkit-outer-spin-button {
-    margin: 0;
-    -webkit-appearance: none;
-  }
-  .tb-stepper__value:focus-visible {
-    outline: 2px solid var(--md-sys-color-primary);
-    border-radius: var(--md-sys-shape-corner-extra-small);
+  :is(.tb-stepper__value, .tb-level__value) {
+    --md-outlined-text-field-leading-space: var(--md-sys-spacing-1);
+    --md-outlined-text-field-trailing-space: var(--md-sys-spacing-1);
+    --md-outlined-text-field-top-space: var(--md-sys-spacing-3);
+    --md-outlined-text-field-bottom-space: var(--md-sys-spacing-3);
   }
   .team-builder [data-tb-field][data-invalid]:not(md-outlined-text-field):not([data-pt-field="minBonus"]),
   .team-builder [data-sc-field][data-invalid] {
@@ -2932,22 +2920,7 @@
   }
   .tb-level__value {
     width: 100%;
-    min-height: 48px;
-    box-sizing: border-box;
-    padding: 0 8px;
-    border: 1px solid var(--md-sys-color-outline);
-    border-radius: var(--md-sys-shape-corner-small);
-    color: var(--md-sys-color-on-surface);
-    background: var(--md-sys-color-surface-container-highest);
-    font: var(--md-sys-typescale-title-medium-weight) var(--md-sys-typescale-title-medium-size) /
-      var(--md-sys-typescale-title-medium-line-height) var(--app-font);
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    appearance: textfield;
-  }
-  .tb-level__value:focus-visible {
-    outline: 2px solid var(--md-sys-color-primary);
-    outline-offset: -1px;
+    min-width: 0;
   }
   .tb-level md-slider {
     width: 100%;
@@ -3297,7 +3270,7 @@
     gap: 8px;
     font-size: var(--md-sys-typescale-body-small-size);
   }
-  .tb-backup-password input {
+  .tb-backup-password md-outlined-text-field {
     width: 100%;
     min-height: 48px;
     padding: 12px;

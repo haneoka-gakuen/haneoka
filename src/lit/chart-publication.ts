@@ -3,6 +3,11 @@
 // Output: 素材管理、云端草稿、私有／公开详情入口和发布／撤回对话框。
 // Pos: [Map](L2-2.md)；谱面编辑器的社区发布入口。
 // Effects/Dependencies: IndexedDB、社区上传／发布 HTTP、服务器素材选择；断开取消在途请求。
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
@@ -387,36 +392,36 @@ export class ChartPublication extends LitElement {
               <label class="stack">
                 <span>${this.t("summary")}</span>
                 <span class="field">
-                  <textarea
+                  <md-outlined-text-field type="textarea" aria-label=${this.t("summary")}
                     rows="3"
                     maxlength="1000"
                     .value=${live(draft.summary)}
-                    @change=${(e: Event) => void this.updateDraft({ summary: (e.target as HTMLTextAreaElement).value })}
-                  ></textarea>
+                    @change=${(e: Event) => void this.updateDraft({ summary: (e.target as MdOutlinedTextField).value })}
+                  ></md-outlined-text-field>
                 </span>
               </label>
               <label class="stack">
                 <span>${this.t("visibility")}</span>
                 <span class="field">
-                  <select
+                  <md-outlined-select aria-label=${this.t("visibility")}
                     .value=${draft.visibility}
-                    @change=${(e: Event) => void this.updateDraft({ visibility: (e.target as HTMLSelectElement).value as ChartCloudDraft["visibility"] })}
+                    @change=${(e: Event) => void this.updateDraft({ visibility: (e.target as MdOutlinedSelect).value as ChartCloudDraft["visibility"] })}
                   >
-                    <option value="public">${this.t("public")}</option>
-                    <option value="unlisted">${this.t("unlisted")}</option>
-                  </select>
+                    <md-select-option value="public"><span slot="headline">${this.t("public")}</span></md-select-option>
+                    <md-select-option value="unlisted"><span slot="headline">${this.t("unlisted")}</span></md-select-option>
+                  </md-outlined-select>
                 </span>
               </label>
               <label class="stack">
                 <span>${this.t("remix")}</span>
                 <span class="field">
-                  <select
+                  <md-outlined-select aria-label=${this.t("remix")}
                     .value=${draft.remix ? "yes" : "no"}
-                    @change=${(e: Event) => void this.updateDraft({ remix: (e.target as HTMLSelectElement).value === "yes" })}
+                    @change=${(e: Event) => void this.updateDraft({ remix: (e.target as MdOutlinedSelect).value === "yes" })}
                   >
-                    <option value="yes">${this.t("remixAllowed")}</option>
-                    <option value="no">${this.t("remixClosed")}</option>
-                  </select>
+                    <md-select-option value="yes"><span slot="headline">${this.t("remixAllowed")}</span></md-select-option>
+                    <md-select-option value="no"><span slot="headline">${this.t("remixClosed")}</span></md-select-option>
+                  </md-outlined-select>
                 </span>
               </label>
             </fieldset>

@@ -3,6 +3,8 @@
 // Output: Same-room rounds, seat submissions and personal team saves from shared results.
 // Pos: [Map](../L2-2.md); GEKISO section of the team builder.
 // Effects/Dependencies: Shares explicit submissions and saves selected results into the local account.
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { resultCard, saveFormation, saveFormationCopyButton, teamFormation } from "./results";
 import { LazyImages } from "../ui/lazy-images";
@@ -553,7 +555,8 @@ class OnlineRoom extends LitElement {
       <label class="field-stack">
         <span class="tb-field__label">${label}</span>
         <span class="field">
-          <input
+          <md-outlined-text-field
+            aria-label=${label}
             type="number"
             name=${name}
             value=${String(value)}
@@ -562,10 +565,9 @@ class OnlineRoom extends LitElement {
             max=${max}
             step="1"
             @input=${(e: Event) => {
-              const input = e.currentTarget as HTMLInputElement;
+              const input = e.currentTarget as MdOutlinedTextField;
               if (input.validity.valid) onChange(input.valueAsNumber);
-            }}
-          />
+            }}></md-outlined-text-field>
         </span>
       </label>
     `;
@@ -1028,8 +1030,8 @@ class OnlineRoom extends LitElement {
         ${this.showInvite ? html`
           <label class="field-stack">
             <span class="tb-field__label">${this.t("invite", "Invitation link")}</span>
-            <span class="field"><input name="room-invite" type="url" readonly .value=${href}
-              @focus=${(e: Event) => (e.currentTarget as HTMLInputElement).select()} /></span>
+            <span class="field"><md-outlined-text-field aria-label=${this.t("invite", "Invitation link")} name="room-invite" type="url" readonly .value=${href}
+              @focus=${(e: Event) => (e.currentTarget as MdOutlinedTextField).select()}></md-outlined-text-field></span>
           </label>
         ` : nothing}
       </header>`;

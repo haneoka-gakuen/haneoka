@@ -1,3 +1,5 @@
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/radio/radio.js";
 import { scrollableTabBar } from "./ui/scrollable-tabs";
 import { clientText } from "../i18n/client";
 import { rememberedReturn } from "../lib/document-url";
@@ -571,7 +573,7 @@ export class AccountWorkspace extends LitElement {
   }
 
   private async resendVerification() {
-    const input = this.querySelector<HTMLInputElement>('input[name="verification-email"]');
+    const input = this.querySelector<MdOutlinedTextField>('md-outlined-text-field[name="verification-email"]');
     const email = input?.value.trim() || "";
     await this.action(
       () =>
@@ -686,7 +688,7 @@ export class AccountWorkspace extends LitElement {
     entityKind: "profile-name" | "attachment" = "profile-name",
     entityId = String(this.user()?.id || ""),
   ) {
-    const statement = this.querySelector<HTMLTextAreaElement>('textarea[name="statement"]')?.value.trim() || "";
+    const statement = this.querySelector<MdOutlinedTextField>('md-outlined-text-field[name="statement"]')?.value.trim() || "";
     const result = await this.action(
       () =>
         this.request("/api/v1/community/appeals", {
@@ -1110,7 +1112,7 @@ export class AccountWorkspace extends LitElement {
               <p>${this.label("forgotPasswordBody", "Enter your email address and we'll send you a reset link.")}</p>
               <label>
                 <span>${this.label("email", "Email")}</span>
-                <span class="field"><input name="email" type="email" autocomplete="email" required /></span>
+                <span class="field"><md-outlined-text-field aria-label=${this.label("email", "Email")} name="email" type="email" autocomplete="email" required></md-outlined-text-field></span>
               </label>
               <button class="button" ?disabled=${this.busy}>${this.label("sendResetLink", "Send reset link")}</button>
               <button class="button button--text" type="button" @click=${() => (this.mode = "signIn")}>
@@ -1129,7 +1131,7 @@ export class AccountWorkspace extends LitElement {
             <p>${this.label("verifyEmailBody", "Open the latest setup email to finish registration.")}</p>
             <label>
               <span>${this.label("email", "Email")}</span>
-              <span class="field"><input name="verification-email" type="email" autocomplete="email" required /></span>
+              <span class="field"><md-outlined-text-field aria-label=${this.label("email", "Email")} name="verification-email" type="email" autocomplete="email" required></md-outlined-text-field></span>
             </label>
             ${this.renderChallenge()}
             <button
@@ -1176,7 +1178,7 @@ export class AccountWorkspace extends LitElement {
             <label>
               <span>${this.label("email", "Email")}</span>
               <span class="field">
-                <input name="email" type="email" autocomplete="email" maxlength="254" required />
+                <md-outlined-text-field aria-label=${this.label("email", "Email")} name="email" type="email" autocomplete="email" maxlength="254" required></md-outlined-text-field>
               </span>
               ${
                 this.mode === "signUp"
@@ -1192,13 +1194,12 @@ export class AccountWorkspace extends LitElement {
                     <label>
                       <span>${this.label("password", "Password")}</span>
                       <span class="field">
-                        <input
+                        <md-outlined-text-field aria-label=${this.label("password", "Password")}
                           name="password"
                           type="password"
                           autocomplete="current-password"
                           maxlength="128"
-                          required
-                        />
+                          required></md-outlined-text-field>
                       </span>
                     </label>
                   `
@@ -1709,21 +1710,20 @@ export class AccountWorkspace extends LitElement {
             <label class="account-setting-row">
               <span class="account-setting-row__label">${this.label("displayName", "Display name")}</span>
               <span class="field">
-                <input
+                <md-outlined-text-field aria-label=${this.label("displayName", "Display name")}
                   name="displayName"
                   .value=${String(p.candidateDisplayName || p.accountName || u.name || "")}
                   maxlength="160"
-                  required
-                />
+                  required></md-outlined-text-field>
               </span>
             </label>
             <label class="account-setting-row">
               <span class="account-setting-row__label">${this.label("handle", "Username")}</span>
-              <span class="field"><input name="handle" .value=${String(p.handle || "")} maxlength="32" /></span>
+              <span class="field"><md-outlined-text-field aria-label=${this.label("handle", "Username")} name="handle" .value=${String(p.handle || "")} maxlength="32"></md-outlined-text-field></span>
             </label>
             <label class="account-setting-row account-setting-row--bio">
               <span class="account-setting-row__label">${this.label("bio", "Bio")}</span>
-              <textarea class="text-area" name="bio" maxlength="500">${String(p.bio || "")}</textarea>
+              <md-outlined-text-field type="textarea" aria-label=${this.label("bio", "Bio")} class="text-area" name="bio" maxlength="500" .value=${String(p.bio || "")} rows="3"></md-outlined-text-field>
             </label>
             ${
               p.displayNameStatus === "pending"
@@ -1775,7 +1775,7 @@ export class AccountWorkspace extends LitElement {
                       p.displayNameStatus === "block"
                         ? html`
                             <label class="check-row">
-                              <input name="target" type="radio" value="profile-name" checked required />
+                              <md-radio name="target" value="profile-name" checked required></md-radio>
                               ${this.label("displayName", "Display name")}
                             </label>
                           `
@@ -1785,25 +1785,23 @@ export class AccountWorkspace extends LitElement {
                       avatarReview?.moderationStatus === "block"
                         ? html`
                             <label class="check-row">
-                              <input
+                              <md-radio
                                 name="target"
-                                type="radio"
                                 value="attachment"
                                 ?checked=${p.displayNameStatus !== "block"}
-                                required
-                              />
+                                required></md-radio>
                               ${this.label("avatar", "Avatar")}
                             </label>
                           `
                         : nothing
                     }
-                    <textarea
+                    <md-outlined-text-field type="textarea" aria-label=${this.label("appealStatement", "Appeal statement")}
                       class="text-area"
                       name="statement"
                       maxlength="2000"
                       required
                       placeholder=${this.label("appealStatement", "Appeal statement")}
-                    ></textarea>
+                    ></md-outlined-text-field>
                     <button class="button" ?disabled=${this.busy}>
                       ${this.label("submitAppeal", "Submit appeal")}
                     </button>
@@ -1978,7 +1976,7 @@ export class AccountWorkspace extends LitElement {
           <form class="account-inline-form" @submit=${this.changeEmail}>
             <label>
               <span>${this.label("newEmail", "New email address")}</span>
-              <span class="field"><input name="newEmail" type="email" autocomplete="email" required /></span>
+              <span class="field"><md-outlined-text-field aria-label=${this.label("newEmail", "New email address")} name="newEmail" type="email" autocomplete="email" required></md-outlined-text-field></span>
             </label>
             <button class="button" ?disabled=${this.busy}>${this.label("changeEmail", "Change email")}</button>
           </form>
@@ -1999,30 +1997,28 @@ export class AccountWorkspace extends LitElement {
                     <label>
                       <span>${this.label("currentPassword", "Current password")}</span>
                       <span class="field">
-                        <input
+                        <md-outlined-text-field aria-label=${this.label("currentPassword", "Current password")}
                           name="currentPassword"
                           type="password"
                           autocomplete="current-password"
-                          required
-                        />
+                          required></md-outlined-text-field>
                       </span>
                     </label>
                     <label>
                       <span>${this.label("newPassword", "New password")}</span>
                       <span class="field">
-                        <input name="newPassword" type="password" autocomplete="new-password" minlength="12" required />
+                        <md-outlined-text-field aria-label=${this.label("newPassword", "New password")} name="newPassword" type="password" autocomplete="new-password" minlength="12" required></md-outlined-text-field>
                       </span>
                     </label>
                     <label>
                       <span>${this.label("confirmPassword", "Confirm new password")}</span>
                       <span class="field">
-                        <input
+                        <md-outlined-text-field aria-label=${this.label("confirmPassword", "Confirm new password")}
                           name="confirmPassword"
                           type="password"
                           autocomplete="new-password"
                           minlength="12"
-                          required
-                        />
+                          required></md-outlined-text-field>
                       </span>
                     </label>
                     <button class="button" ?disabled=${this.busy}>
@@ -2172,12 +2168,11 @@ export class AccountWorkspace extends LitElement {
             <label>
               <span>${this.label("confirmDeleteHint", "Enter your email address to confirm this action.")}</span>
               <span class="field">
-                <input
+                <md-outlined-text-field aria-label=${this.label("confirmDeleteHint", "Enter your email address to confirm this action.")}
                   name="confirmation"
                   autocomplete="off"
                   required
-                  pattern=${String(user.email || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}
-                />
+                  pattern=${String(user.email || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}></md-outlined-text-field>
               </span>
             </label>
             <button class="button button--danger" ?disabled=${this.busy}>
