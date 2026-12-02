@@ -1017,6 +1017,7 @@ export interface TeamSpec {
   leader: string;
 }
 export interface TeamEvaluation {
+  opponent?: { power: number; min: number; max: number; timingMax: number; orderCount: number };
   unsupported?: string[];
   sectionSummary?: SectionSummary;
   song: SongRef;

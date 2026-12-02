@@ -14,7 +14,7 @@ import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
 import { songRulesControl } from "./song-rules";
 import { formation, manualTimingTools, renderResultDetails, resultCard, resultSong, saveTeam, teamFormation } from "./results";
-import { renderOpponentComparison } from "./opponent-score";
+import { displayedPower, renderKnownPowers, renderOpponentComparison } from "./opponent-score";
 import { accordion } from "../ui/accordion";
 import { attachManualResults, clearManualOrders, manualOrderScore, manualResultHit, manualResultRequest, manualResultSettings, snapshotManualResults } from "./manual-results";
 import { resultRequest, resultSettings } from "./score-goal";
@@ -69,13 +69,21 @@ function manualSamplingReady(host: TeamBuilder): boolean {
 export async function evaluate(host: TeamBuilder) {
   if (!manualReady(host) || !host.engine || !host.manualGoal().songs.length || host.running) return;
   if (!manualSamplingReady(host)) return;
+  const goal = host.manualGoal();
+  const opponentPower = goal.kind === "score" && goal.challengeEventId === null && goal.songs.length === 1
+    ? displayedPower(host, goal.songs[0]!, host.songRules(goal)?.musicType) : undefined;
+  if (opponentPower === null) {
+    host.expanded.add("tb-opponent-powers");
+    host.error = host.t("invalidIntegerRange", "Enter an integer from {min} to {max}", { min: 1, max: 2147483647 });
+    host.requestUpdate();
+    return;
+  }
   const task = host.acquireTask("evaluation");
   if (!task) return;
   const context = host.manualContext();
   host.activeManualContext = context;
   host.manualBusy = true;
   host.requestUpdate();
-  const goal = host.manualGoal();
   const conditions = host.manualConditions();
   const settings = manualResultSettings(host, goal);
   const run = async (team: typeof host.manual, previous?: NonNullable<typeof host.manualResults>) => {
@@ -86,6 +94,7 @@ export async function evaluate(host: TeamBuilder) {
       player: input.player,
       unknownPolicy: input.unknownPolicy,
       songRules: input.songRules,
+      opponentPower: team === host.manual ? opponentPower : undefined,
       team: teamSpec(host, team),
       songs: goal.songs,
       play: goal.kind === "score" ? goal.play : { great: 0, good: 0, bad: 0, miss: 0 },
@@ -656,6 +665,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               { challengeEventId: challengeSongIds ? eventId ?? undefined : undefined, poolAction: useChallengeSongsButton(host, challengeSongIds ?? [], (songs) => host.updateSettings({ songs })) },
             )}
               ${songRulesControl(host)}
+              ${showSkipScore && !manualChallengeRules && songs.length === 1 ? renderKnownPowers(host, songs[0]!, manualReady(host)) : nothing}
             </section>
             <section class="surface stack">
               ${sectionHeading({ icon: "piano", label: host.t("farm.conditions", "Play and account conditions") })}
@@ -773,7 +783,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                     }) : nothing}`,
                       formation: hit ? formation(host, hit, !stale) : undefined,
                       actions: row && hit ? html`
-                        ${renderOpponentComparison(host, hit, stale, manualTimingTools(host, hit))}
+                        ${renderOpponentComparison(host, hit, stale, row.opponent, manualTimingTools(host, hit))}
                         <button class="button button--tonal" type="button" ?disabled=${host.running || stale}
                           @click=${() => host.teamGrowth.openManual(row)}>${host.t("tg.title", "Team growth comparison")}</button>
                         <button class="button button--text" type="button" aria-pressed=${compared}
