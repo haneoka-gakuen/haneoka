@@ -26,6 +26,7 @@ import { chartKey, uniqueCharts } from "./workspace-state";
 import type { TeamBuilder } from "../team-builder";
 import { renderResourceSort, sortedCharts, songMetricSort } from "./catalog-sort";
 
+import { separator } from "../../lib/natural-text";
 export interface SongPickerState {
   songs: SongRef[];
   single: boolean;
@@ -122,8 +123,12 @@ export function includeDifficultySelect(host: TeamBuilder, through: number | nul
 export function renderSongPicker(host: TeamBuilder): TemplateResult {
   let state = host.songPicker!;
   const catalog = host.catalog!;
-  const songView = (id: number) =>
-    state.songRules ? arenaSongView(catalog.song(id), state.songRules) : catalog.song(id);
+  // Under challenge rules a song plays with its challenge attribute.
+  const songView = (id: number) => {
+    const song = state.songRules ? arenaSongView(catalog.song(id), state.songRules) : catalog.song(id);
+    const musicType = catalog.challengeMusicType(id, state.challengeEventId);
+    return musicType === undefined ? song : { ...song, musicType };
+  };
   const context = state.context ?? `${host.tab}:${state.single ? "single" : "charts"}`;
   const restricted = state.single ? state.allowedCharts : undefined;
   if (!state.initialized) {
@@ -465,9 +470,9 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     if (values.length)
       applied.push({
         label:
-          [...new Set(values)].map(label).join(" / ") +
+          [...new Set(values)].map(label).join(separator()) +
           (key === "gekisouType"
-            ? ` / ${missionMode === "contains" ? host.common("catalog.songs.gekisou.contains", "Contains a selected type") : host.common("catalog.songs.gekisou.only", "Only selected types")}`
+            ? `${separator()}${missionMode === "contains" ? host.common("catalog.songs.gekisou.contains", "Contains a selected type") : host.common("catalog.songs.gekisou.only", "Only selected types")}`
             : ""),
         clear: () => clearDimension(key === "gekisouType" ? [key, "gekisouMatch"] : [key], patch),
       });
@@ -492,7 +497,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     searchLabel: host.common("common.actions.search", "Search"),
     query: state.query,
     search: (query) => update({ query }),
-    filterLabel: `${host.t("filters", "Filters")}${applied.length ? ` / ${applied.length}` : ""}`,
+    filterLabel: `${host.t("filters", "Filters")}${applied.length ? `${separator()}${applied.length}` : ""}`,
     filtersOpen: state.filtersOpen,
     layout: "grid",
     filterCount: applied.length,
@@ -563,7 +568,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     }),
     kind: "song",
     items: shown.map((song) => {
-      const options = catalog.songOptions(song.songId, song.difficulty);
+      const options = catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, state.challengeEventId));
       const attribute = Number(songView(song.songId).musicType);
       return {
         ...options,

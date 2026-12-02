@@ -24,6 +24,7 @@ import { chooseAppAccount } from "./ui/app-account-chooser";
 import { snackbar } from "../lib/snackbar";
 import { songProgressProfile, type SongProgressProfile } from "../lib/song-progress-profile";
 
+import { separator } from "../lib/natural-text";
 interface Options {
   locale(): string;
   server(): "jp" | "intl";
@@ -202,7 +203,7 @@ export class ProgressCounts {
     return html`
       ${difficulty <= 4 ? this.field(this.t("chartShort", "Clears"), this.t("editChart", "Edit clears: {chart}").replace("{chart}", context), { song, difficulty })
         : specList([{ label: this.t("chartShort", "Clears"), value: this.format(this.chart(song, difficulty)) }], { numeric: true, split: true })}
-      ${specList([{ label: this.t("songShort", "Total"), value: html`<span title=${`${this.t("song", "Song total clears")} / ${context}: ${this.format(this.song(song))}`}>${this.format(this.song(song))}</span>` }], { numeric: true, split: true, className: "song-progress__song-total" })}
+      ${specList([{ label: this.t("songShort", "Total"), value: html`<span title=${`${this.t("song", "Song total clears")}${separator()}${context}: ${this.format(this.song(song))}`}>${this.format(this.song(song))}</span>` }], { numeric: true, split: true, className: "song-progress__song-total" })}
     `;
   }
   renderDialogs() {

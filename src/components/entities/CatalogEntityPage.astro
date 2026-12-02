@@ -1,4 +1,6 @@
 ---
+import { entityComments } from "../../server/entity-comments";
+import { t } from "../../i18n/messages";
 import Base from "../../layouts/Base.astro";
 import AppShell from "../AppShell.astro";
 import { nativeMetaPublicationFor } from "../../server/native-meta-publication";
@@ -15,7 +17,7 @@ import {
   type ResourceKind,
 } from "../../lib/resource-route";
 import type { ReleaseServer } from "../../lib/release-server";
-import type { SearchableCatalogPage } from "../../lib/searchable-catalog";
+import { catalogFactLabel, type SearchableCatalogPage } from "../../lib/searchable-catalog";
 import "../../lit/catalog-screen";
 import "../../styles/catalog.css";
 import { renderCatalogPage } from "../../server/render-catalog";
@@ -54,10 +56,11 @@ const seoTitleValues = Object.fromEntries(
     const subtitle = page.subtitles[target];
     return [
       target,
-      [page.titles[target], subtitle !== page.titles[target] && subtitle, localizedSection].filter(Boolean).join(" / "),
+      [page.titles[target], chartPage && t(target, "navigation.chart", "Chart"), subtitle !== page.titles[target] && subtitle, localizedSection]
+        .filter((part): part is string => Boolean(part)),
     ];
   }),
-) as Record<Locale, string>;
+) as Record<Locale, string[]>;
 const payload = await eventStoryPayload(await eventSongPayload(await catalogPageData(server, page.resource, page.id, locale, "full")));
 const pageDataId=`catalog-page-${page.resource}-${page.id}`;
 const nativeMetaReference = process.env.NATIVE_META_REFERENCE_RECEIPTS_JSON && page.resource === "songs"
@@ -74,6 +77,8 @@ const screenConfig = catalogConfig({
   aspectRatio: page.resource === "cards" ? "224 / 294" : "1",
 });
 const rendered = await renderCatalogPage(screenConfig,payload,locale,section);
+// The discussion as published at build time; the comment section loads the live thread in the browser.
+const comments = (await entityComments()).get(`${page.resource}:${page.id}`) ?? [];
 const body = rendered.body;
 // The title bar shows a song as the reader's default does; search and SEO keep the local title.
 const displayTitle = page.resource === "songs" ? defaultSongTitle(page.titles, locale) : page.titles[locale];
@@ -100,6 +105,7 @@ const entity = canonical
   seoDescriptionValues={page.descriptions}
   searchImage={page.image}
   searchTitle={page.titles[locale]}
+  {...(comments.length ? { comments } : {})}
 >
   <AppShell
     locale={locale}
@@ -114,6 +120,13 @@ const entity = canonical
     <script is:inline type="application/json" id={pageDataId} set:html={serializePageData(payload)}></script>
     {chartPlayback && <script is:inline type="application/json" id={CHART_PLAYBACK_DATA_ELEMENT_ID} set:html={JSON.stringify(chartPlayback)}></script>}
     <catalog-screen config={screenConfig} data-prerendered data-page-data={pageDataId} set:html={body}></catalog-screen>
+    {chartPage && (
+      <section class="sr-only" aria-label={`${page.titles[locale]} ${t(locale, "navigation.chart", "Chart")}`}>
+        <h2>{page.titles[locale]}</h2>
+        <dl>{page.facts[locale].map((fact) => <><dt>{catalogFactLabel(locale, fact.key)}</dt><dd>{fact.value}</dd></>)}</dl>
+        <a href={parentHref}>{page.titles[locale]}</a>
+      </section>
+    )}
   </AppShell>
 </Base>
 <script>

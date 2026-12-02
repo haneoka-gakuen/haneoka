@@ -13,7 +13,6 @@ export interface GekisoRewardOptions {
   minComboBonus?: number;
   minJustWindowMs?: number;
 }
-export const DEFAULT_GEKISO_REWARDS: GekisoRewardOptions = { just: 0.25, luckSamples: 32, rank: 1 };
 
 export interface GekisoSettlement {
   rewardSum: number;
@@ -24,19 +23,6 @@ export interface GekisoSettlement {
   directMax: number;
   mean: number;
   ranks: Map<number, number>;
-}
-
-export function settleGekisoRewards(
-  chart: Pick<CompiledChart, "ranks">,
-  route: EventRoute,
-  measure: "points" | "items",
-  bonus: number,
-  scoreSamples: Iterable<ArrayLike<number>>,
-  exchange?: CpExchange,
-): GekisoSettlement {
-  const result = settleGekisoRewardsProgressive(chart, route, measure, bonus, scoreSamples, exchange);
-  if ("pruned" in result) throw new Error("gekiso-reward-unexpected-cutoff");
-  return result;
 }
 
 export interface RewardCutoff {

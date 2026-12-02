@@ -7,6 +7,7 @@ import type { GameRecordsRegion } from "../src/lib/game-records";
 import type { OfficialRankingCollector } from "./official-ranking-collector";
 import { AccountVaultUnavailable } from "./official-platform-accounts";
 import type { EventRankIdentity, EventRankPoint } from "./event-rank-archive";
+import { publicRankingAccounts, saveProfileRankings } from "./profile-rankings";
 
 type CollectorCalls = Pick<OfficialRankingCollector, "status" | "requestDemand" | "requestArenaWindows" | "requestEventWindows" | "poolView" | "poolAction" |
   "poolAdd" | "platformAccountView" | "requestPlatformLogin" | "guestAccountView" | "adoptConfiguredGuests" | "requestGuestRegistration" | "requestGuestVerification">;
@@ -189,6 +190,16 @@ async function objectOperation(request: Request, env: Env, operation: string): P
 /** `/api/internal/official-host/…`: the collector host's row sync and object access. */
 export async function handleOfficialHost(request: Request, env: Env, path: string): Promise<Response> {
   if (!authorizedHost(request, env)) return json({ error: "unauthorized" }, 401);
+  if (path === "profile-ranking-accounts" && request.method === "GET") {
+    const after = new URL(request.url).searchParams.get("after") ?? "";
+    if (after.length > 80) return json({ error: "invalid_cursor" }, 400);
+    return json(await publicRankingAccounts(env.DB, after));
+  }
+  if (path === "profile-rankings" && request.method === "POST") {
+    const { summaries } = await request.json<{ summaries: unknown }>();
+    if (!await saveProfileRankings(env.RECORDS_DB, summaries)) return json({ error: "invalid_summaries" }, 400);
+    return json({ ok: true });
+  }
   if (path === "sync" && request.method === "POST") {
     const { operations, projection } = await request.json<{ operations: Operation[]; projection?: string }>();
     if (!Array.isArray(operations) || operations.length > 1000) return json({ error: "invalid_operation" }, 400);

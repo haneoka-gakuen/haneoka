@@ -27,6 +27,7 @@ import { prepareScreenshot, FULL_SCREENSHOT, type ScreenshotCrop } from "../../l
 import { appSaveImportHref, inApp, type AppBoxImport } from "../../lib/app-bridge";
 import { navigationDocumentUrl } from "../../lib/document-url";
 
+import { separator } from "../../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   bandItems: "navigation.bandItems",
@@ -726,8 +727,10 @@ export class ImportController {
         if (!raw) throw new BoxImportError("box_no_player");
         const pending = JSON.parse(raw);
         if (pending.id !== saveId || typeof pending.text !== "string") throw new BoxImportError("box_no_player");
-        if (pending.server !== this.box?.server || pending.accountId && pending.accountId !== this.host.gameAccount?.id)
-          throw new BoxImportError("box_incompatible_server");
+        const account = pending.accountId ?? `legacy-${pending.server}`;
+        if (pending.server !== this.box?.server) throw new BoxImportError("box_incompatible_server");
+        if (account !== this.host.gameAccount?.id || (pending.owner ?? null) !== this.host.snapshot?.owner)
+          throw new BoxImportError("box_review_context");
         await this.parse({ text: pending.text });
       } catch (error) {
         if (this.box)
@@ -758,7 +761,7 @@ export class ImportController {
       return renderBoxImportDialog(
         {
           ...state,
-          serverLabel: [serverLabel(state.server!), account?.name || (account?.uid ? `UID …${account.uid.slice(-4)}` : "")].filter(Boolean).join(" / "),
+          serverLabel: [serverLabel(state.server!), account?.name || (account?.uid ? `UID …${account.uid.slice(-4)}` : "")].filter(Boolean).join(separator()),
           sourceServerLabel: sourceServer && sourceServer !== state.server ? serverLabel(sourceServer) : undefined,
           error: state.error ? this.boxError(state.error) : null,
         },
@@ -788,9 +791,9 @@ export class ImportController {
             if (field === "characterTotalRank") return host.t("totalRank", "Total character rank");
             const [map, id] = field.split(".");
             if (map === "characterMemoryPoints")
-              return `${host.t("importFlow.characterMemory", "Character memory bonus")} / ${host.catalog!.characterName(Number(id))}`;
+              return `${host.t("importFlow.characterMemory", "Character memory bonus")}${separator()}${host.catalog!.characterName(Number(id))}`;
             if (map === "musicMemoryPoints")
-              return `${host.t("importFlow.musicMemory", "Song memory bonus")} / ${host.catalog!.songTitle(Number(id))}`;
+              return `${host.t("importFlow.musicMemory", "Song memory bonus")}${separator()}${host.catalog!.songTitle(Number(id))}`;
             return host.t(
               field === "liveSkillLevel" ? "liveSkill" : field === "gekisoSkillLevel" ? "gekisoSkill" : field,
               field,
@@ -815,10 +818,10 @@ export class ImportController {
               const name =
                 host.catalog!.cardOptions(kind, Number(card[2]))?.label ||
                 `${this.text(kind === "members" ? "members" : "snapshots", "Card")} #${card[2]}`;
-              return `${name} / ${fieldLabel}`;
+              return `${name}${separator()}${fieldLabel}`;
             }
             const row = /^cards\[(\d+)\]/u.exec(path);
-            if (row) return `${this.text("listRow", "Row {row}", { row: Number(row[1]) + 1 })} / ${fieldLabel}`;
+            if (row) return `${this.text("listRow", "Row {row}", { row: Number(row[1]) + 1 })}${separator()}${fieldLabel}`;
             const entity = /^player\.(characterRanks|bandItems|bandItemStates)\.(\d+)/u.exec(path);
             if (entity)
               return (

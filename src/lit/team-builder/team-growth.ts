@@ -32,6 +32,7 @@ import { resultRequest, resultSettings, usesPtResults } from "./score-goal";
 import { resultMetric } from "./result-metric";
 import { TeamTrainingPlan } from "./training-plan";
 
+import { separator } from "../../lib/natural-text";
 interface Source {
   input: EngineRequest;
   hit: EngineHit;
@@ -94,7 +95,7 @@ export class TeamGrowthComparison {
   private identity() {
     return JSON.stringify([
       this.host.server,
-      this.host.snapshot?.owner,
+      this.host.checkpointOwner,
       this.host.data?.identity,
       this.host.data?.crossServer?.identities,
     ]);
@@ -123,7 +124,7 @@ export class TeamGrowthComparison {
   }
   openResult(hit: EngineHit, upgrade?: { kind: "members" | "snaps"; key: string }) {
     const source = this.resultSource(hit);
-    if (source) this.show(source, upgrade);
+    if (source) this.show(source, upgrade && { ...upgrade, actions: teamGrowthActions(upgrade.kind), target: "cap" });
   }
   openTraining(hit: EngineHit) {
     const source = this.resultSource(hit);
@@ -139,7 +140,7 @@ export class TeamGrowthComparison {
   private resultSource(hit: EngineHit): Source | undefined {
     const host = this.host;
     const input = resultRequest(host, hit);
-    if (!input || host.running || !host.catalog?.resultDetailsVisible(hit)) return;
+    if (!input || host.running) return;
     const settings = structuredClone(resultSettings(host, hit));
     const request = freshGrowthRequest(input);
     if (request.goal.kind === "plan") return;
@@ -170,7 +171,7 @@ export class TeamGrowthComparison {
   }
   openManual(row: TeamEvaluation) {
     const host = this.host;
-    if (host.running || !host.manualDetailsVisible || host.manualResultsFor !== host.manualContext() || !host.manualResults?.includes(row)) return;
+    if (host.running || host.manualResultsFor !== host.manualContext() || !host.manualResults?.includes(row)) return;
     const goal = host.manualGoal(),
       base = host.request(goal);
     if (!base || !host.view) return;
@@ -212,17 +213,12 @@ export class TeamGrowthComparison {
       identity: this.identity(),
     });
   }
-  private show(source: Source, upgrade?: { kind: "members" | "snaps"; key: string }) {
+  private show(source: Source, choice?: TeamGrowthChoice) {
     this.source = source;
     this.results = {};
     this.error = "";
     this.settingsOpen = true;
-    this.choice = {
-      kind: upgrade?.kind ?? "members",
-      key: upgrade?.key ?? source.hit.members[0]!,
-      actions: upgrade ? teamGrowthActions(upgrade.kind) : ["level"],
-      target: upgrade ? "cap" : "next",
-    };
+    this.choice = choice ?? { kind: "members", key: source.hit.members[0]!, actions: ["level"], target: "next" };
     this.restoreSearch();
     void this.loadMaterials(source);
     this.host.requestUpdate();
@@ -597,7 +593,7 @@ export class TeamGrowthComparison {
     const actions = teamGrowthActions(choice.kind);
     const title = (key: string) => host.t(actionLabels[key as keyof typeof actionLabels], key);
     const stepText = (steps: typeof change.steps) =>
-      steps.map((step) => `${title(step.action)} ${step.from === null ? "—" : stageDisplay(step.action, step.from)} → ${stageDisplay(step.action, step.to)}`).join(" / ");
+      steps.map((step) => `${title(step.action)} ${step.from === null ? "—" : stageDisplay(step.action, step.from)} → ${stageDisplay(step.action, step.to)}`).join(separator());
     const cardHref = (kind: "members" | "snaps", id: number) => {
       const server =
         host.data!.crossServer?.owners[kind === "members" ? "members" : "snapshots"]?.[String(id)] ??
@@ -816,7 +812,7 @@ export class TeamGrowthComparison {
               <dl class="spec-list supporting-text">
                 <div>
                   <dt>${t("pool")}</dt>
-                  <dd>${source.input.members.length} / ${source.input.snaps.length}</dd>
+                  <dd>${source.input.members.length}${separator()}${source.input.snaps.length}</dd>
                 </div>
                 <div>
                   <dt>${host.t("unknownPolicy", "Growth not entered")}</dt>

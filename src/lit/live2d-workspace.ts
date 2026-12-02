@@ -22,7 +22,7 @@ import { EXPANDED, matches, watchMedia } from "./ui/media";
 import { LazyImages } from "./ui/lazy-images";
 import { PaneFocus } from "./ui/pane";
 import { errorState, loadingState } from "./ui/state";
-import { entityHref, parseEntitySelection, returnStateFromLocation } from "../lib/resource-route";
+import { entityHref, parseEntitySelection, resourcePath, returnStateFromLocation } from "../lib/resource-route";
 import { readReleaseServer } from "../lib/release-server";
 import { compareLive2dModelKeys } from "../lib/model-name";
 import { fetchCrossServerCatalogs } from "../lib/cross-server/fetch";
@@ -39,6 +39,7 @@ import type { CubismTextureVariant } from "@haneoka/vega-plugin-cubism";
 import { loadingIndicator } from "./ui/loading-indicator";
 import { StageFullscreen, StageGestures } from "./ui/stage-fullscreen";
 
+import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   band: "catalog.fields.band",
@@ -550,6 +551,12 @@ export class Live2DWorkspace extends LitElement {
   }
   private url(path = "") {
     return catalogUrl("live2d", path);
+  }
+  /** The model's own page, so the collection links every entity it lists. */
+  private modelHref(model: Value) {
+    const entry = this.unionModels?.entries.get(model);
+    const variant = entry?.perServer[entry.displayServer];
+    return resourcePath({ server: variant?.identity.server || readReleaseServer(), locale: preferredLocale(this.locale) as Locale, kind: "live2d", id: variant?.id || this.key(model) });
   }
   private selectModel(model: Value) {
     const entry = this.unionModels?.entries.get(model);
@@ -1468,7 +1475,7 @@ export class Live2DWorkspace extends LitElement {
           ? uiText(this.locale, "media.models.labels.visualAssets")
           : uiText(this.locale, "media.models.labels.downloadModel");
     const count = progress.total == null ? String(progress.completed) : `${progress.completed}/${progress.total}`;
-    const bytes = progress.loadedBytes > 0 ? ` / ${this.formatBytes(progress.loadedBytes)}` : "";
+    const bytes = progress.loadedBytes > 0 ? `${separator()}${this.formatBytes(progress.loadedBytes)}` : "";
     return `${uiText(this.locale, "common.fields.progress")}: ${stage} ${count}${bytes}`;
   }
   private renderCatalogWorkspace() {
@@ -1643,7 +1650,7 @@ export class Live2DWorkspace extends LitElement {
   private renderModelGrid(models: Value[]) {
     return html`
       <div class="collection collection--model">
-        ${models.map((model) => modelTile({ model, character: this.character(Number(model.characterId || 0)), locale: this.locale, serverMark: catalogServerMark(this.unionModels?.entries.get(model), this.locale), onOpen: () => this.selectModel(model) }))}
+        ${models.map((model) => modelTile({ model, character: this.character(Number(model.characterId || 0)), locale: this.locale, href: this.modelHref(model), serverMark: catalogServerMark(this.unionModels?.entries.get(model), this.locale), onOpen: () => this.selectModel(model) }))}
       </div>
     `;
   }
@@ -1651,6 +1658,7 @@ export class Live2DWorkspace extends LitElement {
     return collectionList(
       models.map((model) => ({
         id: this.key(model),
+        href: this.modelHref(model),
         title: this.modelTitle(model),
         subtitle: this.characterName(model),
         image: this.preview(model),

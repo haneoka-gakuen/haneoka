@@ -3,12 +3,12 @@ import { gekisoHelpButton } from "./gekiso-help";
 import { rangeRankControl } from "./gekiso-rank";
 import { farmingMode, justBaseWindow } from "./workspace-state";
 import { enableManualEvent, renderManualEvent } from "./manual-event";
-import { mobilePrerequisite, toolLayout } from "./tool-layout";
+import { toolLayout } from "./tool-layout";
 import { songMissions } from "../../lib/catalog-filters";
 import { multiSongControl, songRulesControl } from "./song-rules";
 import { arenaSongView } from "../../lib/team-builder/arena";
 import { boostControl, challengeCostControl } from "./boost-control";
-import { cardScopeControl, recordedGrowthControl, unknownGrowthControl } from "./card-input-controls";
+import { assumedGrowthControls, cardScopeControl, recordedGrowthControl, unknownGrowthControl } from "./card-input-controls";
 /** Team search: goal, songs, play, candidates and constraints; results beside them. */
 import { html, nothing, type TemplateResult } from "lit";
 import { includeDifficulties, includeDifficultySelect } from "./song-picker";
@@ -23,7 +23,7 @@ import { accordion } from "../ui/accordion";
 import { icon } from "../ui/icon";
 import { tileMedia } from "../ui/tile";
 import { choiceField, sectionHeading } from "./catalog";
-import { renderResults, resultSelection, saveResultTeam } from "./results";
+import { renderResults, searchMobileAction } from "./results";
 import { rankTargetControl, renderScoreGoal, scoreGoal } from "./score-goal";
 import { CUSTOM_ACCURACY, type BuildSettings, type GoalKind, type LuckSamplingMode } from "./types";
 import type { TeamBuilder } from "../team-builder";
@@ -31,6 +31,7 @@ import { farmingConditions, missionSummary, parseOpponents } from "./workspace-s
 import { ptField, ptFieldInvalid } from "./pt-fields";
 import { MAX_GEKISO_COUNT, validGekisoCount } from "../../lib/team-builder/constraint-feasibility";
 
+import { separator } from "../../lib/natural-text";
 const GOALS = [
   { id: "score", icon: "music_note" },
   { id: "gekiso", icon: "local_fire_department" },
@@ -124,7 +125,7 @@ export function missionMembersControl(host: TeamBuilder): TemplateResult {
         <div class="row row--between">
           <span class="tb-field__label">${label}</span>
           <span class="cluster"><span class="tb-results__meta tabular">${host.t("constraintUpperBound", "Upper limit: {value}", { value: limits?.members[index] == null ? "—" : Math.min(limits.members[index]!, 5 - total + s.minMissionMembers[index]) })}</span><button class="button button--text" type="button" data-tb-role-reset ?disabled=${s.minMissionMembers[index] === 0}
-            aria-label=${`${label} / ${host.t("unlimitedCombo", "No minimum")}`} @click=${() => set(index, 0)}>${host.t("unlimitedCombo", "No minimum")}</button>
+            aria-label=${`${label}${separator()}${host.t("unlimitedCombo", "No minimum")}`} @click=${() => set(index, 0)}>${host.t("unlimitedCombo", "No minimum")}</button>
           </span>
         </div>
         ${segmented({
@@ -137,6 +138,26 @@ export function missionMembersControl(host: TeamBuilder): TemplateResult {
       </div>`;
     })}
   </div>`;
+}
+
+/** Optional team requirements for GEKISO searches, folded until opened; the count shows how many apply. */
+export function gekisoRequirements(host: TeamBuilder): TemplateResult {
+  const s = host.searchSettings;
+  const active = s.minMissionMembers.filter((count) => count > 0).length +
+    Number(host.hasComboSongs() && s.minComboBonus > 1) +
+    Number(host.hasMission("JustCount", s.songs) && s.justWindowMode !== "off");
+  return accordion({
+    id: "tb-gekiso-requirements",
+    label: host.t("gekisoRequirements", "Team requirements"),
+    expanded: host.expanded.has("gekiso-requirements"),
+    metadata: active ? String(active) : undefined,
+    onExpandedChange: (open) => {
+      if (open) host.expanded.add("gekiso-requirements");
+      else host.expanded.delete("gekiso-requirements");
+      host.requestUpdate();
+    },
+    content: html`<div class="stack">${missionMembersControl(host)}${comboBonusControl(host)}${justWindowControl(host)}</div>`,
+  });
 }
 
 export function gekisoSamplingAdvanced(host: TeamBuilder): TemplateResult | typeof nothing {
@@ -394,12 +415,12 @@ export function songList(
                   (song, index) => html`
                     <div class="list-item list-item--two-line tb-song">
                       <span class="list-item__leading tb-song__art">
-                        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty), marks: [] })}
+                        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, options?.challengeEventId)), marks: [] })}
                       </span>
                       <span class="list-item__body">
                         <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
                         <span class="list-item__supporting">
-                          ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? ` / ${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? ` / ${host.t("unavailable", "Unavailable")}` : ""}
+                          ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? `${separator()}${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? `${separator()}${host.t("unavailable", "Unavailable")}` : ""}
                         </span>
                       </span>
                       ${options?.removable !== false ? html`<span class="list-item__trailing">
@@ -424,15 +445,24 @@ export function eventSectionHeading(host: TeamBuilder, options: { icon: string; 
   return html`<div class="row row--between row--wrap">${sectionHeading(options)}${manageEventsButton(host)}</div>`;
 }
 
+/** The newest event that has started; upcoming catalogue-only events stay listed above it. */
+export function latestStartedEvent<T extends { event: { startAt: number | null } }>(events: readonly T[], now = Date.now()): T | undefined {
+  return events.find(({ event }) => event.startAt !== null && event.startAt <= now) ?? events[0];
+}
+
 export function eventSection(host: TeamBuilder, s = host.searchSettings, options: { rulesOnly?: boolean; manageInHeading?: boolean } = {}): TemplateResult {
   const catalog = host.catalog!;
   const events = catalog.events();
   const set = (patch: Partial<BuildSettings>) => host.updateSettings(patch);
   const manualAllowed = !options.rulesOnly && host.tab === "pt" && s.goal !== "plan";
   const manual = manualAllowed && s.manualEventEnabled;
-  const eventId = host.settings.eventId ?? events[0]?.id ?? null;
+  const latest = latestStartedEvent(events);
+  const followLatest = latest !== undefined && !manual &&
+    (host.settings.eventId === null || host.settings.eventLatestSeen !== latest.id);
+  const eventId = followLatest ? latest.id : host.settings.eventId ?? null;
   const editable = eventId !== null && !manual && host.planner.events.some(event => event.id === eventId);
-  if (host.settings.eventId === null && eventId !== null && !manual) queueMicrotask(() => set({ eventId }));
+  if (followLatest && (host.settings.eventId !== latest.id || host.settings.eventLatestSeen !== latest.id))
+    queueMicrotask(() => set({ eventId: latest.id, eventLatestSeen: latest.id }));
   return html`
     <md-outlined-select
       id="tb-event"
@@ -442,7 +472,7 @@ export function eventSection(host: TeamBuilder, s = host.searchSettings, options
       @change=${(e: Event) => {
         const value = (e.target as HTMLInputElement).value;
         if (value === "manual") enableManualEvent(host);
-        else set({ eventId: Number(value), manualEventEnabled: false, rewardMode: s.goal === "plan" ? "plan" : farmingMode(host.settings.farming) });
+        else set({ eventId: Number(value), eventLatestSeen: latest?.id ?? null, manualEventEnabled: false, rewardMode: s.goal === "plan" ? "plan" : farmingMode(host.settings.farming) });
       }}
     >
       ${!events.length ? html`<md-select-option value="" disabled><div slot="headline">${host.t("manualEvent.choose", "Choose an event")}</div></md-select-option>` : nothing}
@@ -713,7 +743,7 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
           { value: "auto", label: host.t("leaderAuto", "Best leader (automatic)") },
           ...ownedMembers.map(id => ({
             value: String(id),
-            label: `${catalog.cardName("members", id)} / ${catalog.characterName(catalog.member(id)?.characterId ?? 0)}`,
+            label: `${catalog.cardName("members", id)}${separator()}${catalog.characterName(catalog.member(id)?.characterId ?? 0)}`,
           })),
         ],
         onSelect: value => set({ leader: value === "auto" ? null : Number(value) }),
@@ -800,11 +830,6 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
           : nothing
       }
       ${
-        s.scope === "box" && (!activity || s.rewardMode === "plan")
-          ? unknownGrowthControl(host, s.unknownPolicy, unknownPolicy => set({ unknownPolicy }))
-          : nothing
-      }
-      ${
         activity && s.rewardMode !== "plan" && s.scope === "box"
           ? html`
               ${recordedGrowthControl(host, farmingConditions(s.farming).requireGrowth ? "required" : s.unknownPolicy,
@@ -812,9 +837,11 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
             `
           : nothing
       }
+      ${host.classicLayout && s.scope === "box" && (!activity || s.rewardMode === "plan")
+        ? unknownGrowthControl(host, s.unknownPolicy, unknownPolicy => set({ unknownPolicy })) : nothing}
       <div class="row row--between tb-input-summary">
         <span class="tb-results__meta">
-          ${host.t("candidateSummary", "{members} member cards / {snaps} Snapshots", { members: cards.members.length, snaps: cards.snaps.length })}${required ? ` / ${host.t("requiredCount", "{count} fixed", { count: required })}` : ""}
+          ${host.t("candidateSummary", "{members} member cards / {snaps} Snapshots", { members: cards.members.length, snaps: cards.snaps.length })}${required ? `${separator()}${host.t("requiredCount", "{count} fixed", { count: required })}` : ""}
         </span>
         ${
           !view.members.size
@@ -842,7 +869,9 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
         label: host.t("candidates", "Cards and limits"),
         metadata: s.scope === "theoretical" && (s.theoreticalExcluded.members.length || s.theoreticalExcluded.snaps.length)
           ? host.t("excludedCount", "{count} excluded", { count: s.theoreticalExcluded.members.length + s.theoreticalExcluded.snaps.length }) : undefined,
-        content: activity ? ptField(host, "constraints", content) : content,
+        content: html`${!host.classicLayout && s.scope === "box" && (!activity || s.rewardMode === "plan")
+          ? unknownGrowthControl(host, s.unknownPolicy, unknownPolicy => set({ unknownPolicy })) : nothing}
+          ${activity ? ptField(host, "constraints", content) : content}`,
         expanded: host.expanded.has("candidates"),
         onExpandedChange: (expanded) => {
           if (expanded) host.expanded.add("candidates");
@@ -850,6 +879,20 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
           host.requestUpdate();
         },
       })}
+      ${s.scope === "box" && !(activity && s.rewardMode === "plan") ? accordion({
+        id: "tb-assumed-growth",
+        className: "tb-accordion",
+        leading: icon("upgrade", 20),
+        label: host.t("assume.title", "Assumed upgrades"),
+        metadata: s.assumeGrowth ? host.t("assume.on", "On") : undefined,
+        content: assumedGrowthControls(host, s, set),
+        expanded: host.expanded.has("assumed-growth"),
+        onExpandedChange: (expanded) => {
+          if (expanded) host.expanded.add("assumed-growth");
+          else host.expanded.delete("assumed-growth");
+          host.requestUpdate();
+        },
+      }) : nothing}
     </section>
     ${requiredPicker(host)}
   `;
@@ -953,6 +996,22 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
     s.goal === "plan" ||
     (s.goal === "event" && s.route !== "skip") ||
     (s.goal === "power" && s.powerSong);
+  const songsSection = () => html`${needsSongs
+          ? html`
+              <section class="surface stack">
+                ${sectionHeading({ icon: "library_music", label: challenge ? host.t("planChallengeSongs", "Challenge songs") : s.goal === "plan" ? host.t("planNormalSongs", "Normal-live songs") : host.t("songs", "Songs"), count: s.songs.length || undefined })}
+                ${songList(host, s.goal === "power" ? s.songs : host.settings.songs, (songs) => set({ songs }),
+                  s.goal === "power", allowedSongIds, "tb-songs", undefined, {
+                    challengeEventId: challenge ? s.eventId ?? undefined : undefined,
+                    poolAction: challenge && !s.manualEventEnabled
+                      ? useChallengeSongsButton(host, challengeSongs, (songs) => set({ songs: s.goal === "power" ? songs.slice(0, 1) : songs }), s.goal === "power")
+                      : nothing,
+                  })}
+                ${multiSongControl(host)}
+              ${songRulesControl(host)}
+              </section>
+            `
+          : nothing}`;
   return toolLayout(
     host,
     () => html`
@@ -962,7 +1021,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           ? html`
               <section class="surface stack">
                 ${sectionHeading({ icon: "flag", label: host.t("goal", "Goal") })}
-                ${host.tab === "build" || host.classicLayout ? html`<div
+                ${host.classicLayout ? html`<div
                   class="cluster tb-goals"
                   role="radiogroup"
                   aria-label=${host.t("goal", "Goal")}
@@ -986,7 +1045,13 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                       </button>
                     `,
                   )}
-                </div>` : nothing}
+                </div>` : host.tab === "build" ? segmented({
+                  label: host.t("goal", "Goal"),
+                  value: s.goal === "gekiso" ? "score" : s.goal,
+                  grow: true,
+                  options: goals.map(({ id }) => ({ value: id as GoalKind, label: goalText(host, id) })),
+                  onSelect: (goal) => selectGoal(goal as GoalKind),
+                }) : nothing}
                 ${
                   s.goal === "score" || s.goal === "gekiso"
                     ? html`
@@ -1020,7 +1085,9 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                 ${
                   s.goal === "gekiso"
                     ? html`
-                        ${missionMembersControl(host)} ${skillRoleControls(host)} ${comboBonusControl(host)} ${justWindowControl(host)} ${placementControl(host)}
+                        ${host.classicLayout
+                          ? html`${missionMembersControl(host)} ${skillRoleControls(host)} ${comboBonusControl(host)} ${justWindowControl(host)} ${placementControl(host)}`
+                          : html`${placementControl(host)} ${gekisoRequirements(host)} ${skillRoleControls(host)}`}
                       `
                     : nothing
                 }
@@ -1054,8 +1121,9 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
             `
           : nothing
       }
+      ${host.classicLayout ? nothing : songsSection()}
       ${
-        host.tab === "build" && s.goal !== "plan"
+        host.tab === "build" && host.classicLayout && s.goal !== "plan"
           ? html`
               <section class="surface stack">
                 ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}
@@ -1112,61 +1180,33 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
           : nothing
       }
       ${renderCandidates(host)}
-      ${
-        needsSongs
-          ? html`
-              <section class="surface stack">
-                ${sectionHeading({ icon: "library_music", label: challenge ? host.t("planChallengeSongs", "Challenge songs") : s.goal === "plan" ? host.t("planNormalSongs", "Normal-live songs") : host.t("songs", "Songs"), count: s.songs.length || undefined })}
-                ${songList(host, s.goal === "power" ? s.songs : host.settings.songs, (songs) => set({ songs }),
-                  s.goal === "power", allowedSongIds, "tb-songs", undefined, {
-                    challengeEventId: challenge ? s.eventId ?? undefined : undefined,
-                    poolAction: challenge && !s.manualEventEnabled
-                      ? useChallengeSongsButton(host, challengeSongs, (songs) => set({ songs: s.goal === "power" ? songs.slice(0, 1) : songs }), s.goal === "power")
-                      : nothing,
-                  })}
-                ${multiSongControl(host)}
-              ${songRulesControl(host)}
-              </section>
-            `
-          : nothing
-      }
+      ${host.classicLayout ? songsSection() : nothing}
     `,
     renderBuildRun(host),
     renderResults(host),
-    { mobileAction: host.tab === "build" && !host.classicLayout && host.compactConditions && !host.running ? freeMobileAction(host) : null },
+    { mobileAction: searchMobileAction(host) },
   );
-}
-
-function freeMobileAction(host: TeamBuilder) {
-  const prerequisite = mobilePrerequisite(host);
-  if (prerequisite || !host.results || host.stale) return prerequisite;
-  const { shown } = resultSelection(host, host.results);
-  if (!shown.length) return null;
-  const hit = shown.length === 1 ? shown[0] : null;
-  return html`<button class="button button--full" type="button" @click=${() => {
-    if (hit) saveResultTeam(host, hit);
-    else {
-      const save = host.querySelector<HTMLButtonElement>(".tb-results-column [data-tb-save-team]");
-      save?.scrollIntoView({ block: "center" });
-      save?.focus({ preventScroll: true });
-    }
-  }}>${hit ? host.t("saveTeam", "Save team") : host.t("chooseTeamToSave", "Choose a team to save")}</button>`;
 }
 
 export function renderBuildRun(host: TeamBuilder, showTimeLimit = true): TemplateResult {
   const s = host.searchSettings,
     progress = host.progress;
-  const resumable = !host.stale && !!host.results && host.results.results.some((result) => !result.proven);
+  const total = host.tab === "challenge" && host.challenge.total.selected ? host.challenge.total : null;
+  const resumable = total ? total.resumable : host.resumable;
+  const budget = total ? total.budgetSeconds : host.searchBudgetSeconds;
+  const resumeAction = !resumable ? "start" : s.timeLimit === null ? "verify" : budget === s.timeLimit ? "extend" : "start";
   const proof = progress?.proof;
+  const totalProgress = total?.runningProgress;
   let status = host.computationStatus();
-  if (proof && progress && (progress.done > 0 || proof.checkedTeams !== undefined)) {
+  if (totalProgress) status = host.t("provenChartProgress", "Charts proven {done}/{total}", totalProgress);
+  else if (proof && progress) {
     const counts = { done: progress.done, total: progress.total };
     if (proof.unit === "charts")
       status = host.t("provenChartProgress", "Charts proven {done}/{total}", counts);
     else if (proof.unit === "shards")
       status = host.t("provenShardProgress", "Search parts proven {done}/{total}", counts);
     if (proof.checkedTeams !== undefined)
-      status += " / " + host.t("teamChecks", "{count} team checks", {
+      status += separator() + host.t("teamChecks", "{count} team checks", {
         count: new Intl.NumberFormat(host.locale).format(proof.checkedTeams),
       });
   }
@@ -1198,19 +1238,20 @@ export function renderBuildRun(host: TeamBuilder, showTimeLimit = true): Templat
           : nothing
       }
       ${
-        host.taskKind === "build"
+        host.taskKind === "build" || host.taskKind === "challenge-total"
           ? html`
               <button
                 class="button button--tonal button--full tb-run__button"
                 type="button"
+                data-search-action="cancel"
                 @click=${() => host.cancel()}
               >
                 ${icon("stop", 18)}${host.common("common.actions.cancel", "Cancel")}
               </button>
               <span role="status">${status}</span>
               <md-linear-progress
-                .value=${progress && progress.total ? progress.done / progress.total : 0}
-                ?indeterminate=${!progress || progress.total <= 1 || !!proof && progress.done === 0}
+                .value=${totalProgress?.total ? totalProgress.done / totalProgress.total : progress?.total ? progress.done / progress.total : 0}
+                ?indeterminate=${!totalProgress && !proof && !progress?.done}
                 aria-label=${host.t("searching", "Searching teams")}
               ></md-linear-progress>
             `
@@ -1218,23 +1259,29 @@ export function renderBuildRun(host: TeamBuilder, showTimeLimit = true): Templat
               <button
                 class="button button--full tb-run__button"
                 type="button"
+                data-search-action=${resumeAction}
                 ?disabled=${host.running}
-                @click=${() => void host.run(resumable)}
+                @click=${() => void host.run(resumeAction === "extend" ? "extend" : resumeAction === "verify")}
               >
                 ${
                   host.running
                     ? host.t("sc.busy", "Another calculation is running")
                     : host.submitted && host.inputIssues().length
                       ? host.t("fixConditions", "Adjust {count} conditions", { count: host.inputIssues().length })
-                    : resumable
-                      ? host.t("continueOptimal", "Continue verifying optimality")
-                      : host.stale
+                    : resumable && s.timeLimit !== null
+                      ? host.t("search.extend", "Search another {count} s", { count: s.timeLimit })
+                    : resumeAction === "verify"
+                      ? host.t("search.verify", "Continue until optimal")
+                      : (total ? total.stale : host.stale)
                         ? host.t("rerun", "Search again")
                         : html`
-                            ${icon("search", 20)}${host.tab === "pt" ? (s.goal === "plan" ? host.t("farm.planRun", "Calculate resource plan") : s.route === "skip" ? host.t("farm.skipRun", "Recommend skip team") : host.t("farm.run", "Recommend songs and teams")) : host.t("findTeams", "Find teams")}
+                            ${icon("search", 20)}${total ? host.t("challenge.runTotal", "Calculate song total") : host.tab === "pt" ? (s.goal === "plan" ? host.t("farm.planRun", "Calculate resource plan") : s.route === "skip" ? host.t("farm.skipRun", "Recommend skip team") : host.t("farm.run", "Recommend songs and teams")) : host.t("findTeams", "Find teams")}
                           `
                 }
               </button>
+              ${resumable && resumeAction !== "verify" && !(host.submitted && host.inputIssues().length)
+                ? html`<button type="button" class="button button--text" data-search-action="verify"
+                    ?disabled=${host.running} @click=${() => void host.run(true)}>${host.t("search.verify", "Continue until optimal")}</button>` : nothing}
             `
       }
     </div>

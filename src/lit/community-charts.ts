@@ -46,6 +46,7 @@ import type { ChartSimulator } from "./runtime/chart-simulator";
 import "./ui/image-gallery";
 import "./entity-comments";
 import { formatDate } from "../lib/date-format";
+import { separator } from "../lib/natural-text";
 interface ChartVersion {
   revision: number;
   title: string;
@@ -545,7 +546,7 @@ export class CommunityCharts extends LitElement {
                                   >
                                     <span class="list-item__body">
                                       <strong class="list-item__headline">
-                                        ${version.revision} / ${version.title}
+                                        ${version.revision}${separator()}${version.title}
                                       </strong>
                                       <span class="list-item__supporting">
                                         ${formatDate(this.locale, version.createdAt, { time: true })} /
@@ -710,7 +711,7 @@ export class CommunityCharts extends LitElement {
           : b.updatedAt - a.updatedAt,
     );
     const href = (r: CommunityChartItem) => communityChartPath(this.server, this.locale, r.id);
-    const subtitle = (r: CommunityChartItem) => `${r.artist || r.ownerName} / ${r.charter || r.ownerName}`;
+    const subtitle = (r: CommunityChartItem) => `${r.artist || r.ownerName}${separator()}${r.charter || r.ownerName}`;
     const results =
       this.phase === "loading"
         ? loadingState(c("common.states.loading"))

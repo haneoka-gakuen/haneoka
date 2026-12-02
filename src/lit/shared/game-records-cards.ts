@@ -3,6 +3,7 @@ import { live } from "lit/directives/live.js";
 import { clientText } from "../../i18n/client";
 import { localizedText } from "./catalog";
 import { icon } from "../ui/icon";
+import { rankingPosition } from "../ui/ranking-position";
 import { resourcePath } from "../../lib/resource-route";
 import type { Locale } from "../../i18n/locales";
 import type {
@@ -15,6 +16,7 @@ import { loadingIndicator } from "../ui/loading-indicator";
 import { cardGrowth } from "./card-growth";
 import { cardGrowthIcons } from "../../lib/ui-marks";
 import { defaultProfileCardUrl } from "../../lib/profile-card-default";
+import { separator } from "../../lib/natural-text";
 type RankingEntry = SongRankingRowDto;
 let deckObserver: IntersectionObserver | undefined;
 
@@ -261,7 +263,7 @@ export abstract class GameRecordsCardsElement extends LitElement {
       profileCard?.slot != null ? this.label("profileCardSlot", "Slot {slot}").replace("{slot}", String(profileCard.slot)) : "",
     ]
       .filter(Boolean)
-      .join(" / ");
+      .join(separator());
     const identity = html`
       <strong>${name}</strong>
       <small class="song-ranking__player-stats">
@@ -272,7 +274,7 @@ export abstract class GameRecordsCardsElement extends LitElement {
     return html`
       <li class="song-ranking__entry" data-rank=${row.rank} data-profile=${row.profileId ?? nothing} data-target=${row.target ? "true" : nothing}>
         <div class=${`song-ranking__row${row.cards ? "" : " song-ranking__row--points"}${row.bare ? " song-ranking__row--bare" : ""}`}>
-          <span class="song-ranking__rank" aria-label=${`${this.label("rank", "Rank")} ${row.rank}`}>${row.rank}</span>
+          <span class="song-ranking__rank" aria-label=${`${this.label("rank", "Rank")} ${row.rank}`}>${rankingPosition(row.rank)}</span>
           ${
             row.bare
               ? nothing

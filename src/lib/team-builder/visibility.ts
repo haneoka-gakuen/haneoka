@@ -4,7 +4,7 @@
 // Pos: [Map](L2-2.md); workspace projection shared by selection, calculations and saved formations.
 // Effects/Dependencies: Reads the current presentation policy. Source data and stored account entries are preserved.
 import { isContentListed, isContentVisible } from "../content-release";
-import type { DataRow, MemberCatalog, SnapshotCatalog, TeamBuilderData } from "./data";
+import type { MemberCatalog, SnapshotCatalog, TeamBuilderData } from "./data";
 import { plannerMetadata } from "./planner-data";
 import type { BoxView, SavedTeam } from "./sync/box-view";
 
@@ -14,10 +14,6 @@ const resource = (kind: TeamCardKind) => kind === "members" ? "cards" : "support
 
 export function teamCardDetailsVisible(kind: TeamCardKind, card: Card): boolean {
   return typeof plannerMetadata(card).active === "boolean" || isContentVisible(resource(kind), card, String(card.id));
-}
-
-export function teamEventDetailsVisible(event: DataRow): boolean {
-  return event.kind === "planner-event" || isContentVisible("events", event, String(event.id));
 }
 
 function listed<T>(rows: Record<string, T>, visible: (row: T, id: string) => boolean): Record<string, T> {

@@ -6,6 +6,7 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 import "../../styles/components/skill-timeline.css";
 
+import { separator } from "../../lib/natural-text";
 export interface SkillTimelineWindow {
   startMs: number;
   endMs: number;
@@ -70,7 +71,7 @@ export function skillTimeline(options: SkillTimelineOptions): TemplateResult {
               <span
                 class="skill-timeline__window"
                 style=${`inset-inline-start:${at(window.startMs)};width:max(14px, calc(${at(window.endMs)} - ${at(window.startMs)}));--lane:${lane};${tone(window)}`}
-                title=${`${index + 1} / ${skillSeconds(window.startMs)}–${skillSeconds(window.endMs)}`}
+                title=${`${index + 1}${separator()}${skillSeconds(window.startMs)}–${skillSeconds(window.endMs)}`}
               >${index + 1}</span>
             `,
           )}

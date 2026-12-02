@@ -1,8 +1,9 @@
 // L3 — GEB
-// Input: Selected event and region, catalogue snapshots and the current time.
+// Input: Selected event and region, catalogue snapshots, challenge music types and the current time.
 // Output: Event navigation and the selected leaderboard, timeline, statistics or pace planner.
 // Pos: [Map](L2-2.md); activity tracking workspace.
 // Effects/Dependencies: Polls saved tracking metadata and refreshes the active leaderboard only.
+import { coverRail } from "./ui/cover-rail";
 import { scrollableTabBar } from "./ui/scrollable-tabs";
 import { LitElement, html, nothing } from "lit";
 import { AsyncDirective, directive } from "lit/async-directive.js";
@@ -13,14 +14,13 @@ import { setAppBarActions } from "../lib/app-bar";
 import { RequestScope } from "../lib/request-scope";
 import { readPageData } from "../lib/page-data";
 import { adoptPrerenderedWorkspace } from "../lib/workspace-page-data";
-import type { TrackerPageData, TrackerRailEvent } from "../lib/event-tracker-page-data";
+import { eventChallengeMusicKey, type TrackerPageData, type TrackerRailEvent } from "../lib/event-tracker-page-data";
 import { navigationDocumentUrl } from "../lib/document-url";
 import { resourcePath } from "../lib/resource-route";
 import { eventChallengeHref } from "../lib/event-challenge-route";
 import { resolveLocalizedText, resolveRelationshipText } from "../lib/localized-text";
 import { createPerformerRegistry, resolveSongPerformer, type PerformerRegistry } from "../lib/song-performer";
 import { loadPlaylistCatalogSource } from "../lib/playlist-tracks";
-import { songPerformerAdornment } from "./shared/song-performer-adornment";
 import type { Locale } from "../i18n/locales";
 import { isPublicReleaseServer, type ReleaseServer } from "../lib/release-server";
 import type { EventTrackerDto, EventChallengeDto, GameRecordsRegion, RankingCardCatalog, TrackedEventDto } from "../lib/game-records";
@@ -28,7 +28,6 @@ import { formatDateRange } from "../lib/date-format";
 import {
   catalogUrl,
   fetchJson,
-  formatList,
   gameDateTimeRange,
   preferredLocale,
   type JsonRecord,
@@ -40,7 +39,6 @@ import {
 } from "./shared/game-records";
 import { renderDetailSectionHeading } from "./shared/detail-section-heading";
 import { iconButton, rovingKeydown } from "./ui/controls";
-import { tile } from "./ui/tile";
 import { browseRail, browseResultsId, type BrowseRailItem } from "./ui/browse";
 import { liveMusicTypeMark, songTile } from "./shared/song-tile";
 import { LazyImages, localeTaggedCandidates, localizedAssetUrl, nextImageCandidate } from "./ui/lazy-images";
@@ -56,6 +54,7 @@ import "../styles/settings.css";
 import "../styles/song-ranking.css";
 import { snackbar } from "../lib/snackbar";
 
+import { separator } from "../lib/natural-text";
 type Region = GameRecordsRegion;
 type RankingView = "total" | "challenge" | "points" | "history" | "stats" | "pace";
 let trackerSequence = 0;
@@ -119,6 +118,7 @@ export class EventTracker extends LitElement {
   private paceSeed?: { region: Region; eventId: string; perPlay: string };
   private railEvents: Partial<Record<"jp" | "intl", TrackerRailEvent[]>> = {};
   private songTitles: NonNullable<TrackerPageData["songTitles"]> = {};
+  private challengeMusicTypes: NonNullable<TrackerPageData["challengeMusicTypes"]> = {};
   private lazyImages = new LazyImages({ candidates: (source) => localeTaggedCandidates(source, this.locale) });
   private lifetime?: AbortController;
   private clock = 0;
@@ -176,6 +176,7 @@ export class EventTracker extends LitElement {
     this.cards = { intl: pageData.intl, jp: pageData.jp };
     this.railEvents = pageData.events ?? {};
     this.songTitles = pageData.songTitles ?? {};
+    this.challengeMusicTypes = pageData.challengeMusicTypes ?? {};
     this.musicTypeMarks = Object.fromEntries(Object.entries(pageData.musicTypeMarks || {}).map(([source, marks]) => [source, new Map(Object.entries(marks))]));
     for (const [server, source] of Object.entries(pageData.songPerformers ?? {}))
       this.songPerformers.set(server, createPerformerRegistry({ game: "our-notes", server, ...source }));
@@ -663,7 +664,7 @@ export class EventTracker extends LitElement {
                     <a
                       class="browse__heading-art-link"
                       href=${eventHref}
-                      aria-label=${`${this.label("event", "Event")} / ${this.eventTitle()}`}
+                      aria-label=${`${this.label("event", "Event")}${separator()}${this.eventTitle()}`}
                     >
                       ${eventArt}
                     </a>
@@ -692,36 +693,34 @@ export class EventTracker extends LitElement {
         `)}
         <section class="detail-section" role="tabpanel" id="event-ranking-challenge"
           aria-labelledby="event-board-challenge" ?hidden=${activeBoard !== "challenge"}>
-          ${renderDetailSectionHeading(this.label("challengeRanking", "Challenge song ranking"), "works")}
+          <div class="row row--between row--wrap">
+            ${renderDetailSectionHeading(this.label("challengeRanking", "Challenge song ranking"), "works")}
+            ${challenge ? html`<a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, challenge, this.region)}>
+              ${clientText(this.locale, "tools.teamBuilder.challenge.title", "Challenge song ranking")}
+            </a>` : nothing}
+          </div>
           ${
             event.challenges.length
               ? html`
-                  ${scrollableTabBar(this.locale, html`<nav
-                    class="collection collection--song collection--tab-rail"
-                    role="tablist"
-                    aria-label=${this.label("song", "Challenge song")}
-                    aria-orientation="horizontal"
-                    @keydown=${rovingKeydown(
-                      event.challenges.map((row) => row.id),
-                      this.challengeId,
-                      (id) => this.selectChallenge(id),
-                    )}
-                  >
-                    ${event.challenges.map((row) => {
+                  ${coverRail({
+                    locale: this.locale,
+                    label: this.label("song", "Challenge song"),
+                    idPrefix: "event-challenge",
+                    controls: "event-challenge-ranking",
+                    selected: this.challengeId,
+                    onSelect: (id) => this.selectChallenge(id),
+                    items: event.challenges.map((row) => {
                       const song = this.songs[row.musicId] || {
                         musicId: row.musicId,
                         musicTitle: [this.challengeTitle(row)],
                       };
                       const registry = this.songPerformers.get(String(song.catalogSourceServer ?? this.infoServer));
                       const performer = registry ? resolveSongPerformer(song, registry) : undefined;
-                      const categories = formatList(
-                        (Array.isArray(song.musicCategories) ? song.musicCategories : [])
-                          .map((id) => ["", "original", "virtual", "jpop", "anime", "game"][Number(id)])
-                          .filter(Boolean)
-                          .map((name) => clientText(this.locale, `catalog.songs.types.${name}`, name)),
-                        this.locale,
-                        "unit",
-                      );
+                      const band = String((song.bandDetails as JsonRecord | undefined)?.icon || performer?.logos[0]?.image || "");
+                      const challengeEvents = Array.isArray(song.challengeEvents) ? song.challengeEvents as JsonRecord[] : [];
+                      const challengeKey = eventChallengeMusicKey(event.id, row.id, row.musicId);
+                      const catalogType = Number(challengeEvents.find((entry) => String(entry.id) === event.id)?.musicType);
+                      const musicType = this.challengeMusicTypes[this.sourceServer()]?.[challengeKey] ?? (catalogType || Number(song.musicType));
                       const options = songTile(
                         song,
                         {
@@ -729,38 +728,26 @@ export class EventTracker extends LitElement {
                           title: (entry) => songTitle(entry, this.locale),
                           image: (entry) => String(entry.jacketThumbUrl || entry.jacketUrl || entry.image || ""),
                           artist: (entry) => performer ? resolveRelationshipText(performer.names, this.locale).text : resolveLocalizedText(entry.artistName || entry.bandName || entry.secondary, this.locale).text,
-                          bandIcon: (entry) => String((entry.bandDetails as JsonRecord | undefined)?.icon || ""),
-                          performerAdornment: performer ? () => songPerformerAdornment(performer, (source) => localizedAssetUrl(source, this.locale)) : undefined,
+                          bandIcon: () => band,
                           imageForLocale: (source) => localizedAssetUrl(source, this.locale),
-                          attributeMark: (entry) => liveMusicTypeMark(marks, entry.musicType),
-                          attributeLabel: (entry) => {
+                          attributeMark: () => liveMusicTypeMark(marks, musicType),
+                          attributeLabel: () => {
+                            if (musicType === 99) return clientText(this.locale, "common.states.all", "ALL");
                             const name =
-                              ["", "red", "blue", "green", "yellow", "purple"][Number(entry.musicType)] || "";
+                              ["", "red", "blue", "green", "yellow", "purple"][musicType] || "";
                             return name ? clientText(this.locale, `catalog.songs.liveTypes.${name}`, name) : "";
                           },
                         },
                         "",
-                        [categories ? { at: "bottom-start", text: categories } : null],
                       );
-                      return tile({
-                        ...options,
-                        id: `event-challenge-${row.id}`,
-                        role: "tab",
-                        selected: row.id === this.challengeId,
-                        controls: "event-challenge-ranking",
-                        tabIndex: row.id === this.challengeId ? 0 : -1,
-                        onOpen: () => this.selectChallenge(row.id),
-                      });
-                    })}
-                  </nav>`)}
+                      return { id: row.id, options, band: band ? localizedAssetUrl(band, this.locale) : undefined };
+                    }),
+                  })}
                   <div
                     id="event-challenge-ranking"
                     role="tabpanel"
                     aria-labelledby=${`event-challenge-${this.challengeId}`}
                   >
-                    ${challenge ? html`<a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, challenge, this.region)}>
-                      ${clientText(this.locale, "tools.teamBuilder.challenge.title", "Challenge song ranking")}
-                    </a>` : nothing}
                     ${
                       readable
                         ? html`
@@ -795,7 +782,12 @@ export class EventTracker extends LitElement {
         ${event.totalRankingEnabled ? html`
           <section class="detail-section" role="tabpanel" id="event-ranking-total"
             aria-labelledby="event-board-total" ?hidden=${activeBoard !== "total"}>
-            ${renderDetailSectionHeading(this.label("totalRanking", "Total song ranking"), "works")}
+            <div class="row row--between row--wrap">
+              ${renderDetailSectionHeading(this.label("totalRanking", "Total song ranking"), "works")}
+              <a class="button button--tonal" href=${eventChallengeHref(this.locale, this.sourceServer(), event.id, undefined, this.region, true)}>
+                ${clientText(this.locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
+              </a>
+            </div>
             ${totalReadable ? html`
               <song-ranking
                 .active=${activeBoard === "total"}

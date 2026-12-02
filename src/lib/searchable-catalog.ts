@@ -21,6 +21,7 @@ import { cardRarityName } from "./card-rarity";
 import { contentPublished } from "./content-publication";
 import { formatMissionBandRank } from "./mission-description";
 
+import { labelled, separator } from "./natural-text";
 export interface SearchableCatalogFact {
   key: string;
   value: string;
@@ -377,6 +378,12 @@ const FACT_MESSAGE_PATHS = new Map<string, string>([
   ["system.starts", "catalog.systems.common.starts"],
   ["system.ends", "catalog.systems.common.ends"],
 ]);
+/** A catalogue fact's label in the reader's language; difficulty names label themselves. */
+export function catalogFactLabel(locale: Locale, key: string): string {
+  const path = FACT_MESSAGE_PATHS.get(key);
+  return path ? t(locale, path, key) : key;
+}
+
 
 /** Localises a system entity's kind/category slug the way the screen does. */
 function systemLabel(value: string, locale: Locale): string {
@@ -403,7 +410,7 @@ function factsFor(
 
   if (definition.kind === "song") {
     const performer=resolveSongPerformer(value,{game:"our-notes",server,bands,characters});
-    push("band",performer.names.map(name=>text(name,locale)).filter(Boolean).join(" / "));
+    push("band",performer.names.map(name=>text(name,locale)).filter(Boolean).join(separator(locale)));
     push("characters",nameList(performer.participantCharacterIds.map(id=>text(characters.get(id)?.characterName,locale)).filter(Boolean),locale));
     push("characters",nameList(performer.unresolvedNames,locale));
     push("composer", value.composer);
@@ -417,8 +424,8 @@ function factsFor(
       const name = rawName.toLocaleUpperCase(locale);
       const level = row.displayLevel ?? row.playLevel ?? row.sortLevel;
       const notes = row.noteCount;
-      const parts = [level == null ? "" : String(level), notes == null ? "" : String(notes)].filter(Boolean);
-      if (name && parts.length) facts.push({ key: name, value: parts.join(" / ") });
+      const parts = [level == null ? "" : `Lv.${level}`, notes == null ? "" : `${t(locale, "editors.chart.labels.notes", "Notes")} ${notes}`].filter(Boolean);
+      if (name && parts.length) facts.push({ key: name, value: parts.join(separator(locale)) });
     });
     return facts;
   }
@@ -611,7 +618,7 @@ async function buildSearchableCatalogPages(server: ReleaseServer): Promise<Searc
             return [
               locale,
               definition.kind === "song"
-                ? resolveSongPerformer(value,{game:"our-notes",server,bands,characters}).names.map(name=>text(name,locale)).filter(Boolean).join(" / ") || text(value.artistName || value.bandName, locale)
+                ? resolveSongPerformer(value,{game:"our-notes",server,bands,characters}).names.map(name=>text(name,locale)).filter(Boolean).join(separator(locale)) || text(value.artistName || value.bandName, locale)
                 : bandNameForId(Number(value.bandId || 0), bands, locale),
             ];
           if (definition.subtitle === "characters")
@@ -639,10 +646,10 @@ async function buildSearchableCatalogPages(server: ReleaseServer): Promise<Searc
             .filter(({ value: fact }) => fact && fact !== titles[locale] && fact !== subtitles[locale])
             .map((fact) => {
               const messagePath = FACT_MESSAGE_PATHS.get(fact.key);
-              return `${messagePath ? t(locale, messagePath, fact.key) : fact.key}: ${fact.value}`;
+              return labelled(messagePath ? t(locale, messagePath, fact.key) : fact.key, fact.value, locale);
             });
           const description =
-            bodies[locale] || [titles[locale], subtitles[locale], ...uniqueFacts].filter(Boolean).join(" / ");
+            bodies[locale] || [titles[locale], subtitles[locale], ...uniqueFacts].filter(Boolean).join(separator(locale));
           return [locale, description];
         }),
       ) as Record<Locale, string>;

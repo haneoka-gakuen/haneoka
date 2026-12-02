@@ -10,7 +10,6 @@ import type { InventoryV1 } from "./inventory.ts";
 import type { NativeGekisoPlans, NativeGekisoSongPlan } from "./solver/native-gekiso-evaluation.ts";
 import type { ResourcePlannerPreparationInput, ResourcePlannerProgress, ResourcePlannerResult } from "./resource-plan-contract.ts";
 import type { ResourceStagePreparationProgress } from "./solver/native-challenge-stage-adapter.ts";
-import type { NativePracticalPreparationInput, NativePracticalProgress, NativePracticalResult } from "./solver/native-practical-search.ts";
 import type { NativeGekisoRankingScenario } from "./solver/native-gekiso-ranking-scenario.ts";
 export type Objective = "score" | "ss-ratio" | "ss-surplus" | "event-points" | "event-items" | "base-score";
 export type PlayMode = "normal" | "gekiso" | "multi" | "battle";
@@ -341,7 +340,6 @@ export interface NativeEventScene {
   };
 }
 export type SolverRequest =
-  | { type: "practical-prepare"; runId: string; request: NativePracticalPreparationInput }
   | { type: "manual-prepare"; runId: string; request: ManualTeamPreparationInput }
   | { type: "resource-prepare"; runId: string; request: ResourcePlannerPreparationInput }
   | { type: "prepare"; runId: string; request: WorkerPreparationInput; checkpoint?: SearchCheckpoint;
@@ -352,8 +350,6 @@ export type SolverRequest =
       action: "continue" | "pause" | "persistence-failed" }
   | { type: "cancel"; runId: string };
 export type SolverResponse =
-  | { type: "practical-progress"; runId: string; progress: NativePracticalProgress }
-  | { type: "practical-result"; runId: string; result: NativePracticalResult }
   | { type: "manual-progress"; runId: string; progress: ManualTeamProgress }
   | { type: "manual-result"; runId: string; result: ManualTeamEvaluationResult }
   | { type: "resource-progress"; runId: string; progress:

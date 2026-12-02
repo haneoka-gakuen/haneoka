@@ -125,6 +125,14 @@ const publicAccess = `s.published_revision IS NOT NULL AND r.published_at IS NOT
  JOIN community_story_blob b ON b.hash=a.blob_hash WHERE ra.story_id=s.id AND ra.revision=r.revision AND ra.is_public=1
  AND (a.state<>'ready' OR b.state<>'active' OR b.moderation_status<>'allow'
  OR (a.attachment_id IS NOT NULL AND EXISTS(SELECT 1 FROM community_attachment att WHERE att.id=a.attachment_id AND att.deleted_at IS NULL AND att.moderation_status<>'allow'))))`;
+/** Every story a guest can read, newest publication first. */
+export async function publicStoryUpdates(env: Env, limit: number) {
+  const rows = await env.DB.prepare(
+    `SELECT s.id AS id, r.published_at AS updated ${joined} WHERE r.revision=s.published_revision AND ${publicAccess} AND r.visibility='public'
+     ORDER BY r.published_at DESC, s.id LIMIT ?1`,
+  ).bind(limit).all<{ id: string; updated: number }>();
+  return rows.results;
+}
 const response = (request: Request, value: unknown, status = 200) =>
   new Response(request.method === "HEAD" ? null : JSON.stringify(value), {
     status,

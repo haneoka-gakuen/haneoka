@@ -21,7 +21,7 @@ export function canonicalPath(route: string): string {
   return `${clean === "/" ? "/" : `${clean}/`}${suffix}`;
 }
 
-export function pageTitle(locale: Locale, route: string, title: string): string {
+export function pageTitle(locale: Locale, route: string, title: string | readonly string[]): string {
   const site = serverText(locale, "common.seo.siteTitle", undefined, "BanG Dream! Our Notes Database");
   return formatDocumentTitle(route === "/" ? "" : title, site);
 }
@@ -74,6 +74,44 @@ export function resourceIntroduction(locale: Locale, canonicalRoute: string, tit
   };
 }
 
+/** The schema.org type of each entity kind's main subject. */
+const ENTITY_TYPES: Partial<Record<string, string>> = {
+  songs: "MusicRecording",
+  characters: "Person",
+  bands: "MusicGroup",
+  "member-cards": "VisualArtwork",
+  "support-cards": "VisualArtwork",
+  stickers: "VisualArtwork",
+  stamps: "VisualArtwork",
+  backgrounds: "VisualArtwork",
+  comics: "VisualArtwork",
+  "chat-customizations": "VisualArtwork",
+  live2d: "VisualArtwork",
+  spine: "VisualArtwork",
+  stories: "CreativeWork",
+  help: "Article",
+  announcements: "Article",
+};
+
+/** What the rendered page shows, beyond its name and summary. */
+export interface StructuredContent {
+  entityName?: string;
+  alternateNames?: string[];
+  items?: { href: string; name: string }[];
+  images?: { url: string; label: string }[];
+  video?: { url: string; label: string; thumbnailUrl: string; uploadDate: string; width?: number; height?: number };
+  published?: string;
+  comments?: { author: string; text: string; createdAt: number; likes: number }[];
+}
+
+const GAME = {
+  "@type": "VideoGame",
+  name: "BanG Dream! Our Notes",
+  alternateName: ["バンドリ！ アワーノーツ", "Our Notes"],
+  gamePlatform: ["Android", "iOS"],
+  applicationCategory: "Game",
+};
+
 export function pageStructuredData(
   origin: string,
   route: string,
@@ -84,6 +122,7 @@ export function pageStructuredData(
   canonicalRoute = route,
   image?: string,
   keywords = pageKeywords(locale, route, name),
+  content: StructuredContent = {},
 ) {
   const serverPrefix = canonicalRoute.split("/")[1];
   const server = isReleaseServer(serverPrefix) ? serverPrefix : undefined;
@@ -96,6 +135,7 @@ export function pageStructuredData(
     )}`;
   const home = address("/");
   const url = `${origin}${canonicalPath(canonicalRoute)}`;
+  const game = { ...GAME, "@id": `${origin}/#game` };
   const website = {
     "@type": "WebSite",
     "@id": `${origin}/#website`,
@@ -105,27 +145,104 @@ export function pageStructuredData(
     inLanguage: LOCALES.map(localeTag),
     ...(route === "/" ? { description, keywords } : {}),
   };
+  const resource = parseResourceRoute(canonicalRoute);
+  const language = localeTag(locale);
+  const absolute = (value: string) => new URL(value, origin).href;
+  const images = (content.images ?? []).slice(0, 12).map((entry, index) => ({
+    "@type": "ImageObject",
+    "@id": `${url}#image-${index + 1}`,
+    contentUrl: absolute(entry.url),
+    url: absolute(entry.url),
+    caption: entry.label,
+    name: entry.label,
+  }));
+  const video = content.video
+    ? {
+        "@type": "VideoObject",
+        "@id": `${url}#video`,
+        name: content.video.label,
+        description,
+        contentUrl: absolute(content.video.url),
+        thumbnailUrl: absolute(content.video.thumbnailUrl),
+        uploadDate: content.video.uploadDate,
+        ...(content.video.width && content.video.height ? { width: content.video.width, height: content.video.height } : {}),
+        inLanguage: language,
+      }
+    : undefined;
+  const entityType = resource?.id ? ENTITY_TYPES[resource.kind] ?? "Thing" : undefined;
+  const entityName = content.entityName || withoutSiteSuffix(name).split(" - ")[0]!;
+  const entity = entityType
+    ? {
+        "@type": entityType,
+        "@id": `${url}#subject`,
+        name: entityName,
+        ...(content.alternateNames?.length ? { alternateName: content.alternateNames } : {}),
+        description,
+        url,
+        ...(image || images[0] ? { image: image ?? images[0]!.contentUrl } : {}),
+        ...(content.published && entityType !== "Person" && entityType !== "MusicGroup" && entityType !== "Thing"
+          ? { datePublished: content.published }
+          : {}),
+        ...(entityType === "Article" || entityType === "CreativeWork"
+          ? { headline: entityName.slice(0, 110), inLanguage: language }
+          : {}),
+        ...(entityType === "VisualArtwork" || entityType === "CreativeWork" || entityType === "Article"
+          ? { about: { "@id": game["@id"] }, isPartOf: { "@id": game["@id"] } }
+          : {}),
+        ...(video ? { video: { "@id": video["@id"] } } : {}),
+        ...(content.comments?.length
+          ? {
+              commentCount: content.comments.length,
+              comment: content.comments.slice(0, 50).map((comment) => ({
+                "@type": "Comment",
+                text: comment.text.slice(0, 2000),
+                ...(comment.author ? { author: { "@type": "Person", name: comment.author } } : {}),
+                ...(comment.createdAt > 0 ? { datePublished: new Date(comment.createdAt).toISOString() } : {}),
+                upvoteCount: comment.likes,
+              })),
+            }
+          : {}),
+      }
+    : undefined;
+  const items = !resource?.id && content.items?.length
+    ? {
+        "@type": "ItemList",
+        "@id": `${url}#items`,
+        numberOfItems: content.items.length,
+        itemListElement: content.items.slice(0, 200).map((item, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          url: absolute(item.href),
+          name: item.name,
+        })),
+      }
+    : undefined;
   const page = {
-    "@type": "WebPage",
+    "@type": entity ? "ItemPage" : items ? "CollectionPage" : "WebPage",
     "@id": `${url}#page`,
     url,
     name,
     description,
     keywords,
-    inLanguage: localeTag(locale),
+    inLanguage: language,
     isPartOf: { "@id": website["@id"] },
+    about: entity ? [{ "@id": entity["@id"] }, { "@id": game["@id"] }] : { "@id": game["@id"] },
+    ...(video ? { mainEntity: { "@id": video["@id"] } }
+      : entity ? { mainEntity: { "@id": entity["@id"] } } : items ? { mainEntity: { "@id": items["@id"] } } : {}),
     ...(image ? { primaryImageOfPage: { "@type": "ImageObject", url: image } } : {}),
+    ...(images.length ? { image: images.map((entry) => ({ "@id": entry["@id"] })) } : {}),
+    ...(video ? { video: { "@id": video["@id"] } } : {}),
   };
-  if (route === "/") return { "@context": "https://schema.org", "@graph": [website, page] };
+  const nodes = [game, ...(entity ? [entity] : []), ...(items ? [items] : []), ...images, ...(video ? [video] : [])];
+  if (route === "/") return { "@context": "https://schema.org", "@graph": [website, page, ...nodes] };
   const parent = PRIMARY_DESTINATIONS.find((destination) => isDestinationActive(destination, route));
   const canonicalResource = parseResourceRoute(canonicalRoute);
-  const collectionUrl = canonicalResource?.id
-    ? `${origin}${
-        canonicalResource.kind === "stories" && route.startsWith("/catalog/stories/")
-          ? resourceCollectionHref(route, canonicalResource.server, locale)
-          : resourcePath({ ...canonicalResource, id: undefined })
-      }`
+  const collectionPath = canonicalResource?.id
+    ? (canonicalResource.kind === "stories" && route.startsWith("/catalog/stories/")
+        ? resourceCollectionHref(route, canonicalResource.server, locale)
+        : undefined) ?? resourcePath({ ...canonicalResource, id: undefined })
     : undefined;
+  const collectionUrl = collectionPath ? absolute(collectionPath) : undefined;
   const collection = canonicalResource
     ? CATALOG_HUB.find((entry) => resourceKindForCollection(entry.resource || "") === canonicalResource.kind)
     : undefined;
@@ -145,6 +262,7 @@ export function pageStructuredData(
     "@context": "https://schema.org",
     "@graph": [
       page,
+      ...nodes,
       {
         "@type": "BreadcrumbList",
         "@id": `${url}#breadcrumb`,
@@ -156,6 +274,10 @@ export function pageStructuredData(
 
 export function pageDescriptionKey(locale: Locale, route: string): string {
   if (route === "/tools") return "common.seo.descriptions.tools";
+  // Pages without content of their own carry a sentence written for them, keyed by route.
+  const pageKey = route.replace(/^\/(?:catalog\/)?/u, "").split(/[/-]/u).filter(Boolean)
+    .map((part, index) => (index ? part[0]!.toUpperCase() + part.slice(1) : part)).join("");
+  if (pageKey && serverText(locale, `common.seo.pages.${pageKey}`, undefined, "")) return `common.seo.pages.${pageKey}`;
   const kind =
     parseResourceRoute(route)?.kind ?? (route.startsWith("/catalog/") ? route.slice(9).split("/")[0] : undefined);
   const resource = kind ? `common.seo.resources.${kind}` : "";

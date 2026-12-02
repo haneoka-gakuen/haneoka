@@ -71,41 +71,12 @@ export function prepareSong(song: SongOption, rules: NoteRules): PreparedSong {
   return { song, convertedNoteCount, justableCount, nodes, segments, gaps };
 }
 
-export interface WeightedOutcome {
-  value: number;
-  weight: number;
-}
-/** The linear mean of a Master lottery; threshold/rush expectations need its state machine. */
-export function weightedMean(outcomes: readonly WeightedOutcome[]): number {
-  let total = 0;
-  let weighted = 0;
-  for (const outcome of outcomes) {
-    if (!Number.isFinite(outcome.value) || !Number.isFinite(outcome.weight) || outcome.weight < 0)
-      throw new RangeError("lottery-outcome");
-    total += outcome.weight;
-    weighted += outcome.value * outcome.weight;
-  }
-  if (!(total > 0)) throw new RangeError("empty-lottery");
-  return weighted / total;
-}
-
 /** LuckGekisouLotteryMachine.GetBasePoint / IsSubNote, Intl 1.0.1.
  * Classification uses operation, independently of JUST timing eligibility.
  */
 export function luckCategory(operateType: number): 0 | 1 | null {
   if ([0, 80, 82, 100, 101, 102, 103, 104, 105, 121, 122].includes(operateType)) return null;
   return [21, 60, 61, 62, 63, 120].includes(operateType) ? 1 : 0;
-}
-export function expectedLuckCharge(
-  events: readonly ChartEvent[],
-  distributions: Record<0 | 1, WeightedOutcome[]>,
-): number {
-  const normal = weightedMean(distributions[0]);
-  const sub = weightedMean(distributions[1]);
-  return events.reduce((sum, event) => {
-    const category = luckCategory(event.operateType);
-    return sum + (category === null ? 0 : category === 1 ? sub : normal);
-  }, 0);
 }
 
 export function tickToTimeMs(changes: readonly { bpm: number; tick: number; timeMs: number }[], tick: number): number {

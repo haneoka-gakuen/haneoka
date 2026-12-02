@@ -1,8 +1,8 @@
 // L3 — GEB
 // Input: Published stage transforms, monitor geometry, song video and optional release-owned Cubism models.
-// Output: The chart background render target sampled against the chart transport.
+// Output: The chart background render target sampled against the chart transport and the stage camera cadence.
 // Pos: [Map](L2-2.md); non-lightweight chart presentation.
-// Effects/Dependencies: Owns GPU resources and muted media for the selected stage only.
+// Effects/Dependencies: Owns GPU resources and muted media for the selected stage only. Captures updated model poses and alternates stage targets for monitor feedback.
 import {
   AdditiveBlending,
   AlwaysStencilFunc,
@@ -10,10 +10,8 @@ import {
   CanvasTexture,
   DoubleSide,
   EqualStencilFunc,
-  FramebufferTexture,
   Float32BufferAttribute,
   Group,
-  LinearFilter,
   Mesh,
   MeshBasicMaterial,
   NoColorSpace,
@@ -78,6 +76,7 @@ interface MemberMonitor {
   uvs: readonly number[];
   aspect: number;
   pending: Vec4;
+  applied?: Vec4;
 }
 type BlendKey = [number, number, number, number, number, number, number];
 type CameraBlend = { duration: number; keys: BlendKey[] };
@@ -132,6 +131,7 @@ interface StageInput {
   performingBand: number;
   tempos: readonly { timeMs: number; bpm: number }[];
   quality: StageTime["quality"];
+  softwareRendering: boolean;
   jacketUrl?: string;
   resolveMedia(path: string): string;
   requestFrame(): void;
@@ -185,6 +185,20 @@ function shapeGeometry(shape: BufferedShape): BufferGeometry {
     geometry.setAttribute("uv", new Float32BufferAttribute(shape.uvs, 2));
   geometry.setIndex(shape.indices);
   return geometry;
+}
+
+function isSingleSidedPlane({ positions, indices }: BufferedShape): boolean {
+  if (positions.some((value, index) => index % 3 === 2 && value !== positions[2])) return false;
+  let winding = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i]! * 3, b = indices[i + 1]! * 3, c = indices[i + 2]! * 3;
+    const abX = positions[b]! - positions[a]!, abY = positions[b + 1]! - positions[a + 1]!;
+    const acX = positions[c]! - positions[a]!, acY = positions[c + 1]! - positions[a + 1]!;
+    const face = Math.sign(abX * acY - abY * acX);
+    if (face && winding && face !== winding) return false;
+    winding ||= face;
+  }
+  return winding !== 0;
 }
 
 function blendCurve(keys: readonly BlendKey[], at: number, incoming: boolean): number {
@@ -242,14 +256,19 @@ function stageNodes(source: readonly StageNode[], parent: Group | Scene): Group[
 
 class ChartPerformanceVideo {
   readonly video = document.createElement("video");
-  readonly texture = new VideoTexture(this.video);
+  readonly texture: Texture;
+  private readonly capture?: CanvasRenderingContext2D;
+  private capturedFrame = -1;
   private readonly controller = new AbortController();
   private pendingPlay?: Promise<void>;
 
-  constructor(url: string, loop: boolean, signal: AbortSignal, requestFrame: () => void) {
+  constructor(url: string, loop: boolean, signal: AbortSignal, requestFrame: () => void, scaleCapture: boolean) {
     signal.throwIfAborted();
     const { video } = this;
     const events = { signal: this.controller.signal };
+    this.capture = scaleCapture ? document.createElement("canvas").getContext("2d") ?? undefined : undefined;
+    this.texture = this.capture ? new CanvasTexture(this.capture.canvas) : new VideoTexture(video);
+    this.texture.generateMipmaps = false;
     this.texture.colorSpace = NoColorSpace;
     video.crossOrigin = "anonymous";
     video.muted = true;
@@ -257,7 +276,8 @@ class ChartPerformanceVideo {
     video.loop = loop;
     video.preload = "auto";
     const updateFrame = () => {
-      this.texture.needsUpdate = true;
+      if (this.capture) this.capturedFrame = -1;
+      else this.texture.needsUpdate = true;
       requestFrame();
     };
     video.addEventListener("loadeddata", updateFrame, events);
@@ -275,8 +295,9 @@ class ChartPerformanceVideo {
     const running = values.playing && values.introSeconds === undefined && (video.loop || desired < video.duration);
     if (video.playbackRate !== values.playbackRate) video.playbackRate = values.playbackRate;
     if (!video.seeking && Math.abs(video.currentTime - desired) > (running ? 0.14 : 0.02)) video.currentTime = desired;
-    if (!running) this.pause();
-    else if (video.paused && !this.pendingPlay) {
+    if (!running) {
+      if (!video.paused) this.pause();
+    } else if (video.paused && !this.pendingPlay) {
       this.pendingPlay = video
         .play()
         .catch(() => undefined)
@@ -284,6 +305,27 @@ class ChartPerformanceVideo {
           this.pendingPlay = undefined;
         });
     }
+  }
+
+  uploadFrame(width: number, height: number): boolean {
+    const { capture, video } = this;
+    if (!capture || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return false;
+    const scale = Math.min(1, Math.max(width / video.videoWidth, height / video.videoHeight));
+    const targetWidth = Math.max(1, Math.round(video.videoWidth * scale));
+    const targetHeight = Math.max(1, Math.round(video.videoHeight * scale));
+    const { canvas } = capture;
+    const resized = canvas.width !== targetWidth || canvas.height !== targetHeight;
+    const frame = video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.currentTime;
+    if (!resized && frame === this.capturedFrame) return false;
+    if (resized) {
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+    }
+    capture.globalCompositeOperation = "copy";
+    capture.drawImage(video, 0, 0, targetWidth, targetHeight);
+    this.capturedFrame = frame;
+    this.texture.needsUpdate = true;
+    return resized;
   }
 
   pause(): void {
@@ -297,6 +339,7 @@ class ChartPerformanceVideo {
     this.video.removeAttribute("src");
     this.video.load();
     this.texture.dispose();
+    if (this.capture) this.capture.canvas.width = this.capture.canvas.height = 0;
   }
 }
 
@@ -304,8 +347,9 @@ export async function createChartMovie(
   url: string,
   signal: AbortSignal,
   requestFrame: () => void,
+  scaleCapture: boolean,
 ): Promise<ChartPerformanceLayer> {
-  const movie = new ChartPerformanceVideo(url, false, signal, requestFrame);
+  const movie = new ChartPerformanceVideo(url, false, signal, requestFrame, scaleCapture);
   try {
     if (movie.video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
       const listeners = new AbortController();
@@ -331,7 +375,8 @@ export async function createChartMovie(
     texture: movie.texture,
     render(_renderer, values) {
       movie.sync(values);
-      const changed = width !== movie.video.videoWidth || height !== movie.video.videoHeight;
+      const resized = movie.uploadFrame(values.width, values.height);
+      const changed = resized || width !== movie.video.videoWidth || height !== movie.video.videoHeight;
       width = movie.video.videoWidth;
       height = movie.video.videoHeight;
       return changed;
@@ -343,8 +388,8 @@ export async function createChartMovie(
 
 export class ChartLiveStage implements ChartPerformanceLayer {
   private readonly scene = new Scene();
-  private readonly target = new WebGLRenderTarget(1, 1, { stencilBuffer: true });
-  private readonly monitorFrame = new FramebufferTexture(1, 1);
+  private target = new WebGLRenderTarget(1, 1, { stencilBuffer: true });
+  private nextTarget = new WebGLRenderTarget(1, 1, { stencilBuffer: true });
   private readonly monitors: MemberMonitor[] = [];
   private readonly monitorLower = new Vector3();
   private readonly monitorUpper = new Vector3();
@@ -365,6 +410,7 @@ export class ChartLiveStage implements ChartPerformanceLayer {
   private readonly baseNear: number;
   private readonly baseFar: number;
   private readonly maxCameraAspect: number;
+  private readonly captureScale: number;
   private readonly motionRates: { seconds: number; position: number; rate: number }[];
   private cameraTrack?: {
     clips: (CameraFrame & { position: Vector3; rotation: Quaternion })[];
@@ -407,6 +453,8 @@ export class ChartLiveStage implements ChartPerformanceLayer {
         stage.loadCamera(input.cameraUrl(["low", "mid", "high"][song?.camera ?? 0]!)),
       ]);
       signal.throwIfAborted();
+      stage.scene.updateMatrixWorld(true);
+      stage.scene.matrixWorldAutoUpdate = false;
       return stage;
     } catch (error) {
       stage.dispose();
@@ -425,6 +473,7 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     this.baseNear = near;
     this.baseFar = far;
     this.maxCameraAspect = common.camera.maxAspect || Infinity;
+    this.captureScale = input.softwareRendering && input.quality !== 0 ? 0.75 : 1;
     // Live motion clock follows the original BPM response independently of stage FPS.
     this.motionRates = [];
     for (const { timeMs, bpm } of input.tempos) {
@@ -435,14 +484,19 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     }
     this.scene.background = null;
     this.target.texture.colorSpace = NoColorSpace;
-    this.monitorFrame.minFilter = LinearFilter;
-    this.monitorFrame.magFilter = LinearFilter;
+    this.nextTarget.texture.colorSpace = NoColorSpace;
     input.signal.addEventListener("abort", () => this.dispose(), { signal: this.controller.signal, once: true });
     if (videoUrl) {
-      this.video = new ChartPerformanceVideo(input.resolveMedia(videoUrl), true, this.controller.signal, () => {
-        this.dirty = true;
-        input.requestFrame();
-      });
+      this.video = new ChartPerformanceVideo(
+        input.resolveMedia(videoUrl),
+        true,
+        this.controller.signal,
+        () => {
+          this.dirty = true;
+          input.requestFrame();
+        },
+        this.captureScale < 1,
+      );
     }
   }
 
@@ -480,13 +534,15 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     const path = isLogo ? bandLogo?.texture : jacket ? this.input.jacketUrl : pass.texture;
     const map = video ? this.video?.texture : path ? await this.loadTexture(path) : undefined;
     this.controller.signal.throwIfAborted();
-    const geometry = shapeGeometry(isLogo && bandLogo ? bandLogo : pass);
+    const shape = isLogo && bandLogo ? bandLogo : pass;
+    const geometry = shapeGeometry(shape);
     const material = new MeshBasicMaterial({
       map: map ?? null,
       side: DoubleSide,
       depthTest: false,
       depthWrite: false,
       transparent: true,
+      forceSinglePass: isSingleSidedPlane(shape),
       toneMapped: false,
     });
     const [red, green, blue, alpha] = pass.tint ?? [1, 1, 1, 1];
@@ -563,6 +619,7 @@ export class ChartLiveStage implements ChartPerformanceLayer {
       camera.far = far;
       camera.updateProjectionMatrix();
     }
+    camera.updateMatrixWorld(true);
   }
 
   private async loadMembers(common: CommonStage, groups: Group[], lineup: MemberModel[] | undefined) {
@@ -572,7 +629,9 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     const adapter = runtime.createCubismWebRuntimeAdapter({ runtime: CUBISM_CORE_URLS });
     if (!adapter.prepare) throw new Error("The Cubism runtime cannot prepare stage models");
     await adapter.prepare(3, signal);
-    for (const [index, slot] of common.slots.entries()) {
+    const quality = qualityProfiles[this.input.quality];
+    const capturePixels = Math.round(quality.capturePixels * this.captureScale);
+    await Promise.all(common.slots.map(async (slot, index) => {
       signal.throwIfAborted();
       const entry = lineup[index]!;
       const canvas = document.createElement("canvas");
@@ -580,12 +639,14 @@ export class ChartLiveStage implements ChartPerformanceLayer {
       const viewer = new runtime.CubismModelViewer({
         canvas,
         frameControl: "manual",
+        targetFrameRate: quality.fps,
         orthographicCapture: {
           ...capture,
           modelPosition: entry.offset ? [entry.offset[0], entry.offset[1], slot.position[2]] : slot.position,
           modelScale: entry.scale ?? slot.scale,
         },
       } satisfies CubismModelViewerOptions);
+      viewer.setSize(capturePixels, capturePixels);
       const texture = new CanvasTexture(canvas);
       texture.generateMipmaps = false;
       const material = new MeshBasicMaterial({
@@ -594,6 +655,7 @@ export class ChartLiveStage implements ChartPerformanceLayer {
         depthTest: false,
         depthWrite: false,
         transparent: true,
+        forceSinglePass: isSingleSidedPlane(slot.geometry),
         toneMapped: false,
       });
       const mesh = new Mesh(shapeGeometry(slot.geometry), material);
@@ -609,7 +671,8 @@ export class ChartLiveStage implements ChartPerformanceLayer {
         if (!face || !body) throw new Error("The stage package is missing the member monitor anchors");
         const [width, height] = common.nodes[pass.node]!.scale;
         const monitorMaterial = material.clone();
-        monitorMaterial.map = this.monitorFrame;
+        monitorMaterial.map = this.target.texture;
+        monitorMaterial.forceSinglePass = isSingleSidedPlane(pass);
         if (pass.stencil != null) {
           monitorMaterial.stencilWrite = true;
           monitorMaterial.stencilRef = pass.stencil;
@@ -638,7 +701,8 @@ export class ChartLiveStage implements ChartPerformanceLayer {
       if (!prepared.every(Boolean)) throw new Error(`Incomplete stage motions for ${entry.standard}`);
       // Character display quads start disabled in the prefab and need their bound texture.
       display.visible = true;
-    }
+    }));
+    this.captureSize = capturePixels;
   }
 
   private async pinModel(path: string): Promise<string> {
@@ -703,6 +767,9 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     const height = ratio > 1 ? h / ratio : h;
     const left = x + (w - width) * 0.5;
     const bottom = y + (h - height) * 0.5;
+    const previous = monitor.applied;
+    if (previous && previous[0] === left && previous[1] === bottom && previous[2] === width && previous[3] === height) return;
+    monitor.applied = [left, bottom, width, height];
     const uvs = monitor.mesh.geometry.getAttribute("uv");
     for (let i = 0; i < uvs.count; i++) {
       uvs.setXY(i, left + monitor.uvs[i * 2]! * width, bottom + monitor.uvs[i * 2 + 1]! * height);
@@ -718,18 +785,16 @@ export class ChartLiveStage implements ChartPerformanceLayer {
   render(renderer: WebGLRenderer, values: StageTime): boolean {
     if (this.disposed || renderer.getContext().isContextLost()) return false;
     const quality = qualityProfiles[values.quality];
-    const scale = Math.min(quality.stageScale, 1280 / Math.max(values.width, values.height));
+    const scale = Math.min(quality.stageScale * this.captureScale, 1280 / Math.max(values.width, values.height));
     const width = Math.max(1, Math.round(values.width * scale));
     const height = Math.max(1, Math.round(values.height * scale));
     const resized = width !== this.target.width || height !== this.target.height;
     if (resized) {
-      this.target.setSize(width, height);
-      this.monitorFrame.dispose();
-      this.monitorFrame.image.width = width;
-      this.monitorFrame.image.height = height;
-      this.monitorFrame.needsUpdate = true;
       const innerWidth = Math.min(width, Math.round(height * this.maxCameraAspect));
-      this.target.viewport.set(Math.floor((width - innerWidth) / 2), 0, innerWidth, height);
+      for (const target of [this.target, this.nextTarget]) {
+        target.setSize(width, height);
+        target.viewport.set(Math.floor((width - innerWidth) / 2), 0, innerWidth, height);
+      }
       this.camera.aspect = innerWidth / height;
       this.camera.updateProjectionMatrix();
     }
@@ -737,7 +802,8 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     const introSeconds = values.introSeconds;
     const intro = introSeconds !== undefined;
     const frame = Math.floor((intro ? -1 - introSeconds : values.seconds) * quality.fps);
-    if (!resized && !this.dirty && frame === this.lastFrame && this.lastPlaying === values.playing) return false;
+    if (!resized && frame === this.lastFrame && this.lastPlaying === values.playing && (values.playing || !this.dirty)) return false;
+    this.video?.uploadFrame(width, height);
     const motion =
       intro || values.seconds === 0
         ? stageMotions.idle
@@ -747,25 +813,28 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     const motionTime = introSeconds ?? values.seconds;
     const tempo = intro ? undefined : this.motionRates.findLast(({ seconds }) => seconds <= motionTime);
     const motionPosition = tempo ? tempo.position + (motionTime - tempo.seconds) * tempo.rate : motionTime;
+    const capturePixels = Math.round(quality.capturePixels * this.captureScale);
+    const captureResized = this.captureSize !== capturePixels;
     for (const member of this.members) {
-      if (this.captureSize !== quality.capturePixels) {
+      if (captureResized) {
         member.viewer.setTargetFrameRate(quality.fps);
-        member.viewer.setSize(quality.capturePixels, quality.capturePixels);
+        member.viewer.setSize(capturePixels, capturePixels);
       }
       const delta = motionTime - member.seconds;
       member.viewer.setPlaybackSpeed(tempo?.rate ?? 1);
       const seek = !Number.isFinite(delta) || delta < 0 || delta > 0.25 || (!values.playing && delta !== 0);
-      if (motion !== member.motion || seek) {
+      const repositioned = motion !== member.motion || seek;
+      if (repositioned) {
         member.viewer.playMotionAt(motion, motion === stageMotions.finish ? 0 : motionPosition, 0, {
           loop: motion !== stageMotions.finish,
         });
         member.motion = motion;
       }
-      member.viewer.advanceFrame(seek ? 1 / quality.fps : Math.max(0, delta));
-      if (member.viewer.captureFrame(false)) member.texture.needsUpdate = true;
+      const advanced = member.viewer.advanceFrame(seek ? 1 / quality.fps : Math.max(0, delta));
+      if ((advanced || captureResized || repositioned) && member.viewer.captureFrame(false)) member.texture.needsUpdate = true;
       member.seconds = motionTime;
     }
-    this.captureSize = quality.capturePixels;
+    this.captureSize = capturePixels;
     this.sampleCamera(values.seconds, intro, values.introCamera);
     const seedMonitors =
       resized ||
@@ -780,13 +849,12 @@ export class ChartLiveStage implements ChartPerformanceLayer {
     this.dirty = false;
 
     const previousTarget = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.target);
     try {
       if (seedMonitors && this.monitors.length) {
+        renderer.setRenderTarget(this.target);
         for (const monitor of this.monitors) monitor.mesh.visible = false;
         try {
           this.drawStage(renderer);
-          renderer.copyFramebufferToTexture(this.monitorFrame);
         } finally {
           for (const monitor of this.monitors) monitor.mesh.visible = true;
         }
@@ -795,13 +863,17 @@ export class ChartLiveStage implements ChartPerformanceLayer {
           this.applyMonitorCrop(monitor, monitor.pending);
         }
       }
+      for (const monitor of this.monitors) monitor.mesh.material.map = this.target.texture;
+      renderer.setRenderTarget(this.nextTarget);
       this.drawStage(renderer);
-      if (this.monitors.length) renderer.copyFramebufferToTexture(this.monitorFrame);
       // The stage camera draws first. Monitor rectangles are applied from the previous stage update.
       for (const monitor of this.monitors) {
         this.applyMonitorCrop(monitor, monitor.pending);
         monitor.pending = this.monitorCrop(monitor);
       }
+      const completed = this.nextTarget;
+      this.nextTarget = this.target;
+      this.target = completed;
     } finally {
       renderer.setRenderTarget(previousTarget);
     }
@@ -827,7 +899,7 @@ export class ChartLiveStage implements ChartPerformanceLayer {
       mesh.material.dispose();
     }
     this.scene.clear();
-    this.monitorFrame.dispose();
     this.target.dispose();
+    this.nextTarget.dispose();
   }
 }

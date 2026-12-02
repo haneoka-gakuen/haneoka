@@ -9,6 +9,7 @@ import { formatDate } from "../../lib/date-format";
 import type { DeviceSave } from "../../lib/app-bridge";
 import { modal } from "./modal";
 
+import { separator } from "../../lib/natural-text";
 export function chooseAppAccount(locale: string, accounts: DeviceSave[], title?: string): Promise<string | null> {
   const text = (key: string, fallback: string) => clientText(locale, `common.appAccounts.${key}`, fallback);
   const host = document.createElement("div");
@@ -39,7 +40,7 @@ export function chooseAppAccount(locale: string, accounts: DeviceSave[], title?:
                               account.savedAt === null ? "" : formatDate(locale, account.savedAt),
                             ]
                               .filter(Boolean)
-                              .join(" / ")}
+                              .join(separator())}
                           </small>
                         </span>
                       </button>

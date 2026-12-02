@@ -1,0 +1,395 @@
+---
+import Icon from "./Icon.astro";
+import I18nText from "./I18nText.astro";
+import SettingsOption from "./SettingsOption.astro";
+import type { Locale } from "../i18n/locales";
+import { t } from "../i18n/messages";
+import { languageFlags } from "../i18n/language-flags";
+import { DATE_CHOICES, formatDate, formatTime, type DateChoiceKey, type DatePreferences } from "../lib/date-format";
+import { BIRTHDAY, SEASONS, birthdaySeed, characterSeed, seasonSeed } from "../lib/themes";
+import { themeCharacters } from "../server/theme-characters";
+import "../styles/components/accordion.css";
+import "../styles/settings.css";
+import bushimo from "../assets/icons/bushimo-circle.svg?url";
+import { svg as bilibiliSvg } from "@thesvg/icons/bilibili";
+
+const { locale } = Astro.props as { locale: Locale };
+const characters = await themeCharacters(locale);
+const bandIcon = (id: number) => `/assets/jp/Assets/AddressableResources/Band/${id}/band_small_Icon.png`;
+const bilibiliBody = bilibiliSvg
+  .replace(/^<svg[^>]*>/, "")
+  .replace(/<title>.*?<\/title>/, "")
+  .replace(/<\/svg>$/, "");
+const bilibili = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><circle cx="256" cy="256" r="256" fill="#00a1d6"/><g fill="#fff" transform="translate(76 76) scale(15)">${bilibiliBody}</g></svg>`)}`;
+interface Option {
+  value: string;
+  label: string;
+  keyName?: string;
+  icon?: string;
+  image?: string;
+  swatch?: string;
+  sample?: string;
+  beta?: boolean;
+  ring?: string;
+  badge?: string;
+  hidden?: boolean;
+  data?: Record<string, string>;
+  /** Starts a new row of options (each band's row of members). */
+  row?: boolean;
+}
+interface Group {
+  name: string;
+  key: string;
+  label: string;
+  icon: string;
+  initial: string;
+  options: Option[];
+}
+// Thursday 5 March, 21:07:09 UTC: single-digit month and day show padding, the hour shows the cycle.
+const sample = Date.UTC(2026, 2, 5, 21, 7, 9);
+const morning = Date.UTC(2026, 2, 5, 9, 7, 9);
+const dateSample = (preferences: Partial<DatePreferences>, year: "always" | "never" = "never") =>
+  formatDate(locale, sample, { timeZone: "UTC", year, preferences: { weekday: "none", ...preferences } });
+const timeSample = (preferences: Partial<DatePreferences>, at = sample) =>
+  formatTime(locale, at, { timeZone: "UTC", preferences: { seconds: "off", ...preferences } });
+const named = (key: string, label: string) => ({ keyName: `settings.labels.${key}`, label, sample: t(locale, `settings.labels.${key}`, label) });
+const dateSamples: { [K in DateChoiceKey]: (value: DatePreferences[K]) => Partial<Option> } = {
+  order: (order) => (order === "auto" ? named("dateAuto", "Auto") : { sample: dateSample({ order }, "always") }),
+  month: (month) => ({ sample: dateSample({ month }) }),
+  day: (day) => ({ sample: dateSample({ day }) }),
+  separator: (separator) => ({ sample: dateSample({ month: "numeric", separator }, "always") }),
+  year: (year) =>
+    ({ auto: named("yearAuto", "Other years"), always: named("yearAlways", "Always"), never: named("yearNever", "Never") })[year],
+  yearDigits: (yearDigits) => ({ sample: dateSample({ yearDigits }, "always") }),
+  weekday: (weekday) => ({ sample: dateSample({ weekday }) }),
+  cycle: (cycle) => ({ sample: timeSample({ cycle }) }),
+  hour: (hour) => ({ sample: timeSample({ hour, cycle: "h23" }, morning) }),
+  seconds: (seconds) => ({ sample: timeSample({ seconds }) }),
+  zoneName: (zoneName) =>
+    zoneName === "none"
+      ? { sample: formatTime(locale, sample, { timeZone: "Asia/Tokyo", preferences: { seconds: "off" } }) }
+      : { sample: formatTime(locale, sample, { preferences: { seconds: "off", zone: "Asia/Tokyo", zoneName } }) },
+};
+const dateTitles: Record<DateChoiceKey, [string, string, string]> = {
+  order: ["dateOrder", "Date order", "swap_horiz"],
+  month: ["dateMonth", "Month", "calendar_month"],
+  day: ["dateDay", "Day", "event"],
+  separator: ["dateSeparator", "Separator", "more_horiz"],
+  year: ["dateYear", "Year", "calendar_month"],
+  yearDigits: ["dateYearDigits", "Year digits", "pin"],
+  weekday: ["dateWeekday", "Weekday", "event"],
+  cycle: ["timeFormat", "Time format", "schedule"],
+  hour: ["timeHour", "Hour", "schedule"],
+  seconds: ["timeSeconds", "Seconds", "schedule"],
+  zoneName: ["timeZoneName", "Time zone label", "public"],
+};
+const dateGroups: Group[] = (Object.keys(DATE_CHOICES) as DateChoiceKey[]).map((key) => {
+  const [title, label, icon] = dateTitles[key];
+  const values = (DATE_CHOICES[key] as readonly string[]).filter((value) => key !== "day" || value !== "ordinal" || locale === "en");
+  return {
+    name: `date-${key}`,
+    key: `settings.labels.${title}`,
+    label,
+    icon,
+    initial: values[0],
+    options: values.map((value) => {
+      const option = (dateSamples[key] as (value: string) => Partial<Option>)(value);
+      return { value, label: option.sample ?? value, ...option } as Option;
+    }),
+  };
+});
+const timeZones = (Intl as typeof Intl & { supportedValuesOf(kind: "timeZone"): string[] }).supportedValuesOf("timeZone");
+const preview = formatDate(locale, sample, { time: true, timeZone: "UTC" });
+
+const groups: Group[] = [
+  {
+    name: "theme",
+    key: "settings.labels.appearance",
+    label: "Appearance",
+    icon: "palette",
+    initial: "system",
+    options: [
+      { value: "light", icon: "light_mode", keyName: "settings.labels.themeLight", label: "Light" },
+      { value: "system", icon: "brightness_auto", keyName: "settings.labels.themeSystem", label: "Follow system" },
+      { value: "dark", icon: "dark_mode", keyName: "settings.labels.themeDark", label: "Dark" },
+    ],
+  },
+  {
+    name: "seed",
+    key: "settings.labels.themeColor",
+    label: "Theme color",
+    icon: "format_paint",
+    initial: "haneoka",
+    options: [
+      { value: "haneoka", swatch: "haneoka", keyName: "settings.labels.tuneDefault", label: "Original key" },
+      ...SEASONS.map((season) => ({
+        value: seasonSeed(season.id),
+        icon: season.ornament,
+        keyName: `settings.seasons.${season.key}`,
+        label: season.label,
+        hidden: true,
+        data: { season: season.id },
+      })),
+      ...characters
+        .filter((character) => character.birthday)
+        .map((character) => ({
+          value: birthdaySeed(character.id),
+          image: character.face,
+          ring: character.color,
+          badge: BIRTHDAY.ornament,
+          label: character.name,
+          hidden: true,
+          data: { birthday: character.birthday!.join("-"), color: character.color },
+        })),
+      ...[1, 2, 3, 4, 5].flatMap((id) => [
+        { value: `band-${id}`, image: bandIcon(id), keyName: `catalog.bands.names.${id}`, label: `Band ${id}`, row: true },
+        ...characters
+          .filter((character) => character.bandId === id)
+          .map((character) => ({
+            value: characterSeed(character.id),
+            image: character.face,
+            ring: character.color,
+            label: character.name,
+            data: { color: character.color },
+          })),
+      ]),
+    ],
+  },
+  {
+    name: "density",
+    key: "common.layout.density",
+    label: "Spacing",
+    icon: "density_medium",
+    initial: "comfortable",
+    options: [
+      { value: "comfortable", icon: "density_medium", keyName: "common.layout.comfortable", label: "Comfortable" },
+      { value: "compact", icon: "density_small", keyName: "common.layout.compact", label: "Compact" },
+    ],
+  },
+  ...dateGroups,
+  {
+    name: "locale",
+    key: "settings.labels.language",
+    label: "Language",
+    icon: "language",
+    initial: locale,
+    options: [...languageFlags],
+  },
+  {
+    name: "release",
+    key: "settings.labels.releaseServer",
+    label: "Release server",
+    icon: "dns",
+    initial: "intl",
+    options: [
+      { value: "jp", image: bushimo, keyName: "settings.labels.settingsJapan", label: "JP" },
+      { value: "intl", image: bilibili, keyName: "settings.labels.settingsGlobal", label: "Global" },
+    ],
+  },
+];
+const japaneseLabel = "settings.labels.forceJapaneseTitles";
+const estimatedDifficultyLabel = "settings.labels.showDifficultyEstimates";
+const spoilerLabel = "settings.labels.showSpoilerContent";
+---
+<section class="page">
+  <div class="settings-content">
+    <div class="settings-card" data-app-updates hidden>
+      <div class="settings-card__body">
+        <section class="settings-group" aria-labelledby="app-updates-title">
+          <div class="settings-row">
+            <header class="settings-row__header">
+              <span class="settings-row__icon"><Icon name="download" /></span>
+              <div>
+                <h2 id="app-updates-title"><I18nText keyName="settings.labels.appUpdates" fallback="App updates" locale={locale} /></h2>
+                <p class="settings-current" data-app-version></p>
+              </div>
+            </header>
+            <button class="button button--tonal" type="button" data-app-check-update>
+              <I18nText keyName="settings.labels.checkAppUpdate" fallback="Check for updates" locale={locale} />
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="settings-card" data-app-offline hidden>
+      <div class="settings-card__body">
+        <section class="settings-group" aria-labelledby="app-offline-title">
+          <div class="settings-row">
+            <header class="settings-row__header">
+              <span class="settings-row__icon"><Icon name="storage" /></span>
+              <h2 id="app-offline-title"><I18nText keyName="settings.labels.offlineStorage" fallback="Offline storage" locale={locale} /></h2>
+            </header>
+            <button class="button button--tonal" type="button" data-open-offline-stories>
+              <I18nText keyName="app.offline.title" fallback="Offline stories" locale={locale} />
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+    {[[...groups.slice(4 + dateGroups.length), ...groups.slice(3 + dateGroups.length, 4 + dateGroups.length)], groups.slice(0, 3), dateGroups].map((card) => (
+      <div class:list={["settings-card", { "md-accordion settings-dates": card === dateGroups }]}>
+        {card === dateGroups && (
+          <div class="md-accordion__heading" role="heading" aria-level="2">
+            <button
+              class="button md-accordion__trigger"
+              type="button"
+              id="settings-dates-trigger"
+              aria-expanded="false"
+              aria-controls="settings-dates-panel"
+              data-settings-dates
+            >
+              <span class="md-accordion__leading" aria-hidden="true"><Icon name="schedule" /></span>
+              <span class="md-accordion__identity">
+                <span class="md-accordion__label">
+                  <I18nText keyName="settings.labels.dateTime" fallback="Date and time" locale={locale} />
+                </span>
+                <span class="md-accordion__supporting" data-date-preview>{preview}</span>
+              </span>
+              <span class="md-accordion__chevron" aria-hidden="true"><Icon name="expand_more" /></span>
+            </button>
+          </div>
+        )}
+        <div
+          class={card === dateGroups ? "md-accordion__panel" : "settings-card__body"}
+          id={card === dateGroups ? "settings-dates-panel" : undefined}
+          role={card === dateGroups ? "region" : undefined}
+          aria-labelledby={card === dateGroups ? "settings-dates-trigger" : undefined}
+          hidden={card === dateGroups}
+        >
+        {card === dateGroups && (
+          <section class="settings-group" aria-labelledby="date-zone-title">
+            <div class="settings-row">
+              <header class="settings-row__header">
+                <span class="settings-row__icon">
+                  <Icon name="public" />
+                </span>
+                <div>
+                  <h2 id="date-zone-title">
+                    <I18nText keyName="settings.labels.timeZone" fallback="Time zone" locale={locale} />
+                  </h2>
+                  <p class="settings-current" data-date-zone-current aria-live="polite"></p>
+                </div>
+              </header>
+              <md-outlined-select
+                class="settings-zone"
+                data-date-zone
+                menu-positioning="popover"
+                aria-label={t(locale, "settings.labels.timeZone", "Time zone")}
+                data-i18n-aria-label="settings.labels.timeZone"
+                data-i18n-aria-label-fallback="Time zone"
+              >
+                <md-select-option value="local" selected>
+                  <div slot="headline" data-i18n="settings.labels.zoneLocal" data-i18n-fallback="Local time">
+                    {t(locale, "settings.labels.zoneLocal", "Local time")}
+                  </div>
+                </md-select-option>
+                <md-select-option value="UTC"><div slot="headline">UTC</div></md-select-option>
+                {timeZones.map((zone) => (
+                  <md-select-option value={zone}>
+                    <div slot="headline">{zone.replaceAll("_", " ")}</div>
+                  </md-select-option>
+                ))}
+              </md-outlined-select>
+            </div>
+          </section>
+        )}
+        {card.map((group) => (
+          <section class="settings-group" aria-labelledby={`${group.name}-title`}>
+            <div class="settings-row">
+              <header class="settings-row__header">
+                <span class="settings-row__icon">
+                  <Icon name={group.icon} />
+                </span>
+                <div>
+                  <h2 id={`${group.name}-title`}>
+                    <I18nText keyName={group.key} fallback={group.label} locale={locale} />
+                  </h2>
+                  <p class="settings-current" data-current={group.name} aria-live="polite"></p>
+                </div>
+              </header>
+              <div
+                class:list={["settings-options", `settings-options--${group.name}`]}
+                role="radiogroup"
+                aria-labelledby={`${group.name}-title`}
+                data-settings-group={group.name}
+              >
+                {group.options.map((option) => (
+                  <>
+                    {option.row && <span class="settings-options__row" aria-hidden="true"></span>}
+                    <SettingsOption
+                      {...option}
+                      name={group.name}
+                      locale={locale}
+                      selected={option.value === group.initial}
+                    />
+                  </>
+                ))}
+              </div>
+            </div>
+            {group.name === "seed" && (
+              <div class="settings-toggle" data-season-effects-row hidden>
+                <label for="season-effects">
+                  <Icon name="auto_awesome" size={20} />
+                  <I18nText keyName="settings.labels.seasonEffects" fallback="Seasonal effects" locale={locale} />
+                </label>
+                <md-switch
+                  id="season-effects"
+                  data-season-effects
+                  icons
+                  aria-label={t(locale, "settings.labels.seasonEffects", "Seasonal effects")}
+                  data-i18n-aria-label="settings.labels.seasonEffects"
+                  data-i18n-aria-label-fallback="Seasonal effects"
+                ></md-switch>
+              </div>
+            )}
+            {group.name === "locale" && (
+              <div class="settings-toggle">
+                <label for="japanese-titles">
+                  <Icon name="music_note" size={20} />
+                  <I18nText keyName={japaneseLabel} fallback="Show Japanese song titles" locale={locale} />
+                </label>
+                <md-switch
+                  id="japanese-titles"
+                  data-japanese-titles
+                  icons
+                  aria-label={t(locale, japaneseLabel, "Show Japanese song titles")}
+                  data-i18n-aria-label={japaneseLabel}
+                  data-i18n-aria-label-fallback="Show Japanese song titles"
+                ></md-switch>
+              </div>
+            )}
+            {group.name === "locale" && (
+              <div class="settings-toggle">
+                <label for="spoiler-content"><Icon name="visibility" size={20} /><I18nText keyName={spoilerLabel} fallback="Show spoiler content" locale={locale} /></label>
+                <md-switch id="spoiler-content" data-spoiler-content selected icons
+                  aria-label={t(locale, spoilerLabel, "Show spoiler content")}
+                  data-i18n-aria-label={spoilerLabel} data-i18n-aria-label-fallback="Show spoiler content"></md-switch>
+              </div>
+            )}
+            {group.name === "locale" && (
+              <div class="settings-toggle">
+                <label for="difficulty-estimates">
+                  <Icon name="bar_chart" size={20} />
+                  <span>
+                    <I18nText keyName={estimatedDifficultyLabel} fallback="Show estimated difficulty" locale={locale} />
+                    <small id="difficulty-estimates-beta" class="md-label-small"> Beta</small>
+                  </span>
+                </label>
+                <md-switch
+                  id="difficulty-estimates"
+                  data-difficulty-estimates
+                  aria-describedby="difficulty-estimates-beta"
+                  icons
+                  aria-label={t(locale, estimatedDifficultyLabel, "Show estimated difficulty")}
+                  data-i18n-aria-label={estimatedDifficultyLabel}
+                  data-i18n-aria-label-fallback="Show estimated difficulty"
+                ></md-switch>
+              </div>
+            )}
+          </section>
+        ))}
+        </div>
+      </div>
+    ))}
+  </div>
+</section>

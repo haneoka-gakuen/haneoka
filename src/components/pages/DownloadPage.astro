@@ -26,28 +26,28 @@ const platforms = [
     id: "ios", name: "iOS / iPadOS", system: "iOS / iPadOS 14+",
     groups: [{ label: "", packages: [
       download("-ios-unsigned.ipa", "IPA"),
-      download("-ios-trollstore.tipa", "TrollStore / TIPA"),
+      download("-ios-trollstore.tipa", "TrollStore (TIPA)"),
     ] }],
   },
   {
-    id: "windows", name: "Windows", system: "Windows 10+ / x64",
+    id: "windows", name: "Windows", system: "Windows 10+ (x64)",
     groups: [{ label: "", packages: [
-      download("-windows-x64-setup.exe", `EXE / ${text("installer")}`),
+      download("-windows-x64-setup.exe", `EXE ${text("installer")}`),
       download("-windows-x64.msi", "MSI"),
     ] }],
   },
   {
     id: "macos", name: "macOS", system: "macOS 11+",
     groups: [
-      { arch: "arm64", label: "Apple Silicon / ARM64" },
-      { arch: "x64", label: "Intel / x64" },
+      { arch: "arm64", label: "Apple Silicon (ARM64)" },
+      { arch: "x64", label: "Intel (x64)" },
     ].map(({ arch, label }) => ({ label, packages: [
       download(`-macos-${arch}.dmg`, "DMG"),
       download(`-macos-${arch}.zip`, "ZIP"),
     ] })),
   },
   {
-    id: "linux", name: "Linux", system: "Linux / WebKitGTK 4.1",
+    id: "linux", name: "Linux", system: "Linux (WebKitGTK 4.1)",
     groups: [
       { arch: "x64", label: "x64" },
       { arch: "arm64", label: "ARM64" },

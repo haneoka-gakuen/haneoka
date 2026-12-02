@@ -247,6 +247,19 @@ function mayReadAsset(
   );
   return { allowed: allowed || Boolean(preview) || Boolean(listedArtwork), public: publicAsset };
 }
+
+export async function renditionMediaAccess(
+  request: Request,
+  env: Env,
+  path: string,
+  readIndex: () => Promise<ContentResourceIndex | null>,
+): Promise<{ allowed: boolean; public: boolean } | null> {
+  if (publicInterfaceAsset(path)) return { allowed: true, public: true };
+  if (await isContentBuildRequest(request, env)) return { allowed: true, public: false };
+  const index = await readIndex();
+  return index ? mayReadAsset(index, path, await requestContentView(request, env)) : null;
+}
+
 export async function contentResourceBoundary(
   request: Request,
   env: Env,
@@ -292,7 +305,7 @@ export async function contentResourceBoundary(
   );
   if (functional || (imageEntity && url.searchParams.get("asset") === "1")) return serveFunctional();
   if (api && (
-    /^\/api\/v1\/(?:team-builder|meta-reference)\//u.test(url.pathname) ||
+    /^\/api\/v1\/meta-reference\//u.test(url.pathname) ||
     (!visibilityType(tail.split("/")[0]!) && !/^(?:catalog|release)(?:\/|$)/u.test(tail))
   )) return serve(request);
   if (media && publicInterfaceAsset(`${media[1]}/${decodeURIComponent(media[3]!)}`)) return serve(request);

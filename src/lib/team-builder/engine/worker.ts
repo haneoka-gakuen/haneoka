@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 // L3 — GEB
-// Input: EngineCall、UTF-8 或字符串序列化的 release、谱面固定来源索引／JSON 对象或 UTF-8 载荷及编译后的 WASM 模块。
+// Input: EngineCall、联机房各席条件和步进预算、UTF-8 或字符串序列化的 release、谱面固定来源索引／JSON 对象或 UTF-8 载荷及编译后的 WASM 模块。
 // Output: EngineReply（含执行应答及实例故障）、评级资格检查计数、候选快照、活动养成分页更新、区间任务点数频数、计算结果或错误；固定顺序样例沿用本地原生计分；时间线以请求队长为首映射成员与留影槽位；私有补分请求保留最终待评分候选，公开候选只含完整评分。
 // Pos: [Map](L2-2.md)；当前 Rust/WASM 配队引擎的浏览器 Worker 适配。
 // Effects/Dependencies: 补取未提供的固定谱面、实例化独立 WASM 内存；普通计时沿用同步导入，协作分片通过零指针进度回调按需让出；准备期间保留当前调用的排序下界，JSPI 暂停期间实时接收下界；活动养成复用句柄按八毫秒原生步进，每页就绪后保留搜索前沿，任务队列让出并支持可见性暂停，不读取谱面。
@@ -20,6 +20,7 @@ interface Exports {
   haneoka_context_json(input: number): number;
   haneoka_context_stream_wasm(input: number): number;
   haneoka_cooperative_clock?: (enabled: number) => void;
+  haneoka_cancel: () => void;
   haneoka_search_floor?: (value: number) => void;
   haneoka_search_reward?: (primary: number, other: number, mean: number) => void;
 }
@@ -50,6 +51,7 @@ let pendingReward: RewardFloor | null = null;
 let nextYield = 0;
 const eventGrowthPaused = new Map<number, boolean>();
 const eventGrowthResumes = new Map<number, () => void>();
+const sectionPauses = new Map<number, boolean>();
 const milliseconds = () => performance.timeOrigin + performance.now();
 const continuation = new MessageChannel();
 let resume: ((time: number) => void) | null = null;
@@ -207,7 +209,13 @@ async function execute(call: EngineCall) {
       pendingFloor = call.initialFloor ?? -Infinity;
       pendingReward = call.initialReward ?? request.rewardIncumbent ?? null;
       const songs = requestChartSongs(request).filter((song): song is SongRef => song !== null);
-      const rows = await charts(songs, loaded);
+      const rows = sectionPauses.get(call.id) ? [] : await charts(songs, loaded);
+      if (sectionPauses.get(call.id)) {
+        pendingFloor = null;
+        pendingReward = null;
+        post({ type: "result", id: call.id, result: { ...emptyResponse(request), stopReason: "cancelled" }, cachedCharts: cached });
+        return;
+      }
       if (pendingFloor !== null && Number.isFinite(pendingFloor)) {
         request = request.rewardPhase && request.rewardPhase.kind !== "primary"
           ? { ...request, rewardPhase: { ...request.rewardPhase, floor: Math.max(request.rewardPhase.floor ?? -Infinity, pendingFloor) } }
@@ -228,11 +236,11 @@ async function execute(call: EngineCall) {
         post({ type: "snapshot", id: call.id, snapshot: { requestId: request.requestId!, contextKey: request.contextKey!, response, coverage: { completed: 0, total: response.results.length } } });
       };
       try {
-        cooperativeRun = call.cooperativeFloor === true && !!promiseWasm.Suspending && !!promiseWasm.promising && !!engine?.haneoka_search_floor;
+        cooperativeRun = (sectionPauses.has(call.id) || call.cooperativeFloor === true) && !!promiseWasm.Suspending && !!promiseWasm.promising && !!engine?.haneoka_search_floor;
         nextYield = milliseconds() + 16;
         post({ type: "phase", id: call.id, phase: "computation" });
         const output = await invoke(requestWithCharts({
-          op: "run", handle, request: { ...request, ...(call.deferScores ? { deferScores: true } : {}), ...(pendingReward ? { rewardIncumbent: pendingReward } : {}), cooperativeFloor: cooperativeRun },
+          op: "run", handle, request: { ...request, ...(call.deferScores ? { deferScores: true } : {}), ...(pendingReward ? { rewardIncumbent: pendingReward } : {}), cooperativeFloor: call.cooperativeFloor === true && cooperativeRun },
           scoredSeeds: call.scoredSeeds, reportRankChecks: call.reportRankChecks,
           exportScores: request.goal.kind === "gekiso" || (request.goal.kind === "event" && !!request.goal.gekiso),
         }, rows), true);
@@ -261,6 +269,12 @@ async function execute(call: EngineCall) {
       } finally {
         onProgress = null;
       }
+    } else if (call.type === "roomStart" || call.type === "roomStep") {
+      const budget = { maxWork: call.maxWork, budgetMs: call.budgetMs };
+      const result = call.type === "roomStart"
+        ? await invoke(requestWithCharts({ op: "roomSearchStart", handle, ...call.request, ...budget }, await charts(call.songs, loaded)))
+        : await invoke({ op: "roomSearchStep", handle, searchId: call.searchId, ...budget });
+      post({ type: "result", id: call.id, result, cachedCharts: cached });
     } else if (call.type === "eventGrowth" || call.type === "eventGrowthPage") {
       try {
         await waitEventGrowth(call.id);
@@ -320,6 +334,8 @@ async function execute(call: EngineCall) {
     eventGrowthPaused.delete(call.id);
     eventGrowthResumes.delete(call.id);
     post({ type: "error", id: call.id, message: error instanceof Error ? error.message : String(error) });
+  } finally {
+    sectionPauses.delete(call.id);
   }
 }
 let operations = Promise.resolve();
@@ -331,6 +347,11 @@ self.onmessage = (event: MessageEvent<EngineCall>) => {
       eventGrowthPaused.set(call.id, call.paused);
       if (!call.paused) { eventGrowthResumes.get(call.id)?.(); eventGrowthResumes.delete(call.id); }
     }
+  } else if (call.type === "pauseSectionSearch") {
+    if (sectionPauses.has(call.id)) {
+      sectionPauses.set(call.id, true);
+      if (call.id === activeId && cooperativeRun) engine?.haneoka_cancel();
+    }
   } else if (call.type === "floor") {
     if (call.id === activeId && pendingFloor !== null && Number.isFinite(call.value)) {
       pendingFloor = Math.max(pendingFloor, call.value);
@@ -340,6 +361,8 @@ self.onmessage = (event: MessageEvent<EngineCall>) => {
     }
   } else {
     if (call.type === "eventGrowth" || call.type === "eventGrowthPage") eventGrowthPaused.set(call.id, call.paused ?? false);
+    if (call.type === "run" && call.request.goal.kind === "gekiso" && call.request.goal.arena?.objective === "sections")
+      sectionPauses.set(call.id, false);
     operations = operations.then(() => execute(call));
   }
 };

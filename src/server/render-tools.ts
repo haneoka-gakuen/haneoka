@@ -9,6 +9,7 @@ import type {
   StampMakerPageData,
   PublicSongsPageData,
 } from "./tool-page-data";
+import type { GameRankingDto } from "../lib/game-records";
 export async function renderTeamBuilderPage(
   payload: TeamBuilderPageData,
   locale: Locale,
@@ -78,6 +79,7 @@ export async function renderSongRankingPage(
   locale: Locale,
   server: ReleaseServer,
   songId: string,
+  snapshot?: GameRankingDto | null,
 ): Promise<StaticWorkspacePage> {
   const { SongRanking } = await import("../lit/song-ranking");
   useStaticLocale(locale, "/catalog/songs");
@@ -86,6 +88,7 @@ export async function renderSongRankingPage(
   workspace.server = server;
   workspace.songId = songId;
   workspace.preparePage(cards);
+  if (snapshot) workspace.seedSnapshot(snapshot);
   return renderWorkspacePage(workspace, locale, "/catalog/songs");
 }
 export async function renderPlayerProfilePage(

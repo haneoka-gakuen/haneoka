@@ -5,7 +5,7 @@
 // Effects/Dependencies: Lit light DOM；事件回调交由控制器处理。
 import { rangeRankControl } from "./gekiso-rank";
 import { songRulesControl } from "./song-rules";
-import { toolLayout } from "./tool-layout";
+import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
@@ -18,6 +18,7 @@ import { memberEventPercent, snapEventPercent } from "../../lib/team-builder/eng
 import { resultSong } from "./results";
 import { playerState } from "../../lib/team-builder/engine/api";
 
+import { separator } from "../../lib/natural-text";
 export const COMPARISON_TEXT = {
   title: "GEKISO song comparison",
   tab: "GEKISO songs",
@@ -139,24 +140,24 @@ function conditions(host: TeamBuilder) {
     { label: t("rankTotal"), value: resolved.totalRank, recorded: team.player.characterTotalRank !== null },
     { label: t("vip"), value: resolved.vipRank, recorded: team.player.vipRank !== null },
     ...[...master.characters.keys()].map((id) => ({
-      label: `${host.catalog!.characterName(id)} / ${t("characterRank")}`,
+      label: `${host.catalog!.characterName(id)}${separator()}${t("characterRank")}`,
       value: resolved.characterRanks.get(id) ?? 1,
       recorded: team.player.characterRanks[String(id)] != null,
     })),
     ...[...master.characters.keys()].map((id) => ({
-      label: `${host.catalog!.characterName(id)} / ${t("characterMemory")}`,
+      label: `${host.catalog!.characterName(id)}${separator()}${t("characterMemory")}`,
       value: resolved.characterMemory.get(id) ?? 0,
       recorded: team.player.characterMemory[String(id)] != null,
     })),
     ...s.songs
       .filter((song, index, all) => all.findIndex((row) => row.songId === song.songId) === index)
       .map((song) => ({
-        label: html`<span lang=${host.catalog!.songTitleLanguage(song.songId)}>${host.catalog!.songTitle(song.songId)}</span> / ${t("songMemory")}`,
+        label: html`<span lang=${host.catalog!.songTitleLanguage(song.songId)}>${host.catalog!.songTitle(song.songId)}</span>${separator()}${t("songMemory")}`,
         value: resolved.musicMemory.get(song.songId) ?? 0,
         recorded: team.player.musicMemory[String(song.songId)] != null,
       })),
     ...[...master.bandItems.keys()].map((id) => ({
-      label: `${host.catalog!.text(host.data!.bandItems[String(id)]?.name) || "#" + id} / ${t("facilities")}`,
+      label: `${host.catalog!.text(host.data!.bandItems[String(id)]?.name) || "#" + id}${separator()}${t("facilities")}`,
       value: resolved.bandItems.get(id) ?? 0,
       recorded: team.player.bandItems[String(id)] != null,
     })),
@@ -242,6 +243,13 @@ function conditions(host: TeamBuilder) {
   `;
 }
 
+function openRewards(host: TeamBuilder, event?: { id: number; challenge: boolean }) {
+  const { effectiveSettings, settings } = host.songComparison;
+  host.pt.openRewards(host.comparisonFormation, effectiveSettings.songs, {
+    event, just: effectiveSettings.just, players: settings.players, songRules: settings.songRules,
+  });
+}
+
 function eventBonus(host: TeamBuilder) {
   const c = host.songComparison,
     team = c.team(),
@@ -257,12 +265,13 @@ function eventBonus(host: TeamBuilder) {
         now < event.endAt &&
         event.livePoints.size,
     );
-  if (!current.length) return nothing;
+  const origin = c.settings.farmingEvent;
+  const events = origin ? host.catalog!.events().filter(row => row.id === origin.id) : current;
   const t = (key: keyof typeof COMPARISON_TEXT) => scText(host, key);
   return html`
     <section class="surface stack">
       ${sectionHeading({ icon: "emoji_events", label: t("event") })}
-      ${current.map(({ event, name }) => {
+      ${events.map(({ event, name }) => {
         const bonus = (type: number) =>
           Math.floor(
             (team.box.members.reduce((sum, member) => sum + memberEventPercent(event.effects, member, type), 0) +
@@ -279,6 +288,10 @@ function eventBonus(host: TeamBuilder) {
           </dl>
         `;
       })}
+      ${!origin?.challenge && (c.settings.mode === "custom" || c.settings.ranks.some(rank => rank !== null && rank !== 1))
+        ? html`<span class="tb-results__meta">${host.t("farm.rewardConditions", "Event rewards: All Perfect / 1st in each section")}</span>` : nothing}
+      <button type="button" class="button button--tonal" ?disabled=${!c.effectiveSettings.songs.length || team.issues.length > 0 || host.running}
+        @click=${() => openRewards(host, origin ?? (current.length === 1 ? { id: current[0]!.id, challenge: false } : undefined))}>${host.t("farm.teamRewards", "Check event rewards with this team")}</button>
     </section>
   `;
 }
@@ -365,7 +378,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
               }}
             >
               ${t("coverage", { done: group.charts.filter((chart) => chart.status === "complete").length, total: group.charts.length })}
-              / ${t("details")}
+              ${separator()}${t("details")}
             </button>
             <div id=${`sc-mobile-${group.id}`} class="stack" ?hidden=${!open}>
               ${group.charts.map((chart) => {
@@ -421,6 +434,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
     <th>${t("remaining")}</th>
   `;
   const done = rows.filter((row) => row.status === "complete").length;
+  const origin = s.farmingEvent;
   return toolLayout(
     host,
     html`
@@ -433,7 +447,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
           type="button"
           @click=${() => c.choose()}
         >
-          ${t("choose")} / ${c.rows.length}
+          ${t("choose")}${separator()}${c.rows.length}
         </button>
         ${songRulesControl(host, s.songRules, songRules => c.update({songRules}), true)}
         ${select(
@@ -512,7 +526,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                               void host.focusInput(issue.field);
                             }}
                           >
-                            ${issue.slot === undefined ? "" : t("slot", { slot: issue.slot + 1 }) + " / "}${t(issue.reason as keyof typeof COMPARISON_TEXT)}
+                            ${issue.slot === undefined ? "" : t("slot", { slot: issue.slot + 1 }) + separator()}${t(issue.reason as keyof typeof COMPARISON_TEXT)}
                           </a>
                         </li>
                       `,
@@ -643,7 +657,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                                         ?.gekisoMissions.map(
                                           (id) => ({ 1: "COMBO", 2: "LUCK", 3: "JUST" })[id as 1 | 2 | 3] ?? "—",
                                         )
-                                        .join(" / ");
+                                        .join(separator());
                                       return html`
                                         <tr>
                                           <th>${catalog.difficultyLabel(group.id, chart.song.difficulty)}</th>
@@ -660,7 +674,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
                                               <dt>${t("score")}</dt>
                                               <dd>${chart.hit?.score ? format(chart.hit.score.mean) : "—"}</dd>
                                               <dt>${t("rank")}</dt>
-                                              <dd>${missions} / ${result.rank ?? "—"}</dd>
+                                              <dd>${missions}${separator()}${result.rank ?? "—"}</dd>
                                             </dl>
                                             ${
                                               chart.status === "failed" || chart.status === "cancelled"
@@ -708,5 +722,10 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
         </section>
       </div>
     `,
+    { mobileAction: !host.classicLayout && !host.running && rows.length && done === rows.length && !c.stale
+      ? origin ? html`<button type="button" class="button button--full tb-run__button"
+          @click=${() => openRewards(host, origin)}>${host.t("farm.teamRewards", "Check event rewards with this team")}</button>`
+        : mobileSaveAction(host, 1)
+      : null },
   );
 }

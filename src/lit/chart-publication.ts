@@ -27,6 +27,7 @@ import { sha256Blob, type CreationAudio } from "../lib/chart-creation/audio";
 import type { ChartCreationLibrary, CreationLibraryProvider, CreationMediaSelection } from "./chart-creation-library";
 import { readReleaseServer } from "../lib/release-server";
 
+import { separator } from "../lib/natural-text";
 export class ChartPublication extends LitElement {
   static properties = {
     locale: {},
@@ -311,7 +312,7 @@ export class ChartPublication extends LitElement {
   }
   private sourceLabel(ref: ChartMediaRef | null, local = "") {
     return ref?.kind === "server"
-      ? `${ref.provider === "our-notes" ? "Our Notes" : "Bestdori"} / ${ref.server} / ${ref.songId}`
+      ? `${ref.provider === "our-notes" ? "Our Notes" : "Bestdori"}${separator()}${ref.server}${separator()}${ref.songId}`
       : local || this.t("localUpload");
   }
   render() {

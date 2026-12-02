@@ -39,6 +39,7 @@ import { iconButton } from "./ui/controls";
 import { setGameToolAccountAction } from "./game-tool-account-picker";
 import { chooseAppAccount } from "./ui/app-account-chooser";
 
+import { separator } from "../lib/natural-text";
 class GachaHistoryWorkspace extends HTMLElement {
   private records: StoredHistory[] = [];
   private localKeys = new Set<string>();
@@ -272,7 +273,7 @@ class GachaHistoryWorkspace extends HTMLElement {
       const at = record.snapshot.batches.reduce((latest, batch) => Math.max(latest, batch.executedAt ?? 0), 0);
       return { key: record.key, profileId: record.key.slice(0, 8), name: null, region: record.snapshot.source.server,
         rank: null, savedAt: at ? at * 1000 : null };
-    }), `${title} / ${account.name || account.uid || account.server}`);
+    }), `${title}${separator()}${account.name || account.uid || account.server}`);
     if (!key || !this.isConnected || owner !== gameToolOwner() || !this.unassignedHistory(account).some(record => record.key === key)) return;
     try {
       await associateGameToolHistory(account, key, owner);

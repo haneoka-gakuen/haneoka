@@ -5,12 +5,11 @@
 // Effects/Dependencies: Reads D1/R2 and queues Durable Object demand; never contacts the game itself.
 import type { GameProfileCardDto, GameRecordsRegion, PlayerProfileDto, SongRankingDto } from "../src/lib/game-records";
 // import { PLAYER_PROFILE_FRESH_MS } from "../src/lib/game-records";
-import { /* moenotesPlayer, */ moenotesSongRanking, type MoenotesBindings } from "./moenotes-fallback";
 import { officialEventRanking } from "./official-ranking-api";
 import { officialCardUrl, readOfficialCardImage, /* readOfficialPlayer, */ readOfficialSongRanking, type OfficialPlayerRecord, type OfficialRankingStoreBindings } from "./official-ranking-store";
 import { collectorFor } from "./official-host";
 
-export interface OfficialPlayerBindings extends OfficialRankingStoreBindings, MoenotesBindings {
+export interface OfficialPlayerBindings extends OfficialRankingStoreBindings {
   OFFICIAL_HOST_ORIGIN?: string;
   OFFICIAL_COLLECTOR_REMOTE_TOKEN?: string;
 }
@@ -121,10 +120,7 @@ export async function handleOfficialPlayerApi(request: Request, ctx: ExecutionCo
     const refresh = url.searchParams.get("refresh") === "1";
     const expired = !record || now - record.observedAtMs >= (refresh ? PLAYER_PROFILE_FRESH_MS : PLAYER_TTL_MS);
     if (expired) queue(ctx, env, region, "player", profileId);
-    if (!record) {
-      const fallback = await moenotesPlayer(env, region, profileId);
-      return fallback ? json(request, fallback) : pending(request);
-    }
+    if (!record) return pending(request);
     if (refresh && expired) return pending(request);
     if (!record.found) return now - record.observedAtMs < MISSING_TTL_MS ? json(request, { error: { kind: "not_found" } }, 404) : pending(request);
     return json(request, playerProfile(region, profileId, record, now));
@@ -133,10 +129,7 @@ export async function handleOfficialPlayerApi(request: Request, ctx: ExecutionCo
   const musicId = match[3]!;
   const ranking = await readOfficialSongRanking(env, region, musicId);
   if (!ranking || now - ranking.observedAtMs > SONG_TTL_MS) queue(ctx, env, region, "song", musicId);
-  if (!ranking) {
-    const fallback = await moenotesSongRanking(region, musicId);
-    return fallback ? json(request, fallback) : pending(request);
-  }
+  if (!ranking) return pending(request);
   const { eventId: _eventId, ...rows } = officialEventRanking(
     { region, eventId: "", kind: "total", challengeId: "", snapshotId: `song-${musicId}-${ranking.observedAtMs}`,
       observedAtMs: ranking.observedAtMs, players: ranking.players as never },

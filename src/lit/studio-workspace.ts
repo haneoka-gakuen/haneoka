@@ -17,6 +17,7 @@ import type { Locale } from "@haneoka/i18n";
 import type { ReleaseServer } from "../lib/release-server";
 import "../styles/studio.css";
 
+import { separator } from "../lib/natural-text";
 interface Reward {
   resourceType: number;
   resourceId: number;
@@ -314,7 +315,7 @@ export class StudioWorkspace extends LitElement {
         <span class="studio-metric__label">${label}</span>
         <strong class="studio-metric__value tabular">${this.number(value)}</strong>
         <span class="studio-metric__session tabular">
-          ${this.hours(level.efficiencyTime)} / ${this.number(Math.round(value * session))}
+          ${this.hours(level.efficiencyTime)}${separator()}${this.number(Math.round(value * session))}
         </span>
       </div>
     `;

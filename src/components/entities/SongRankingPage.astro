@@ -1,4 +1,7 @@
 ---
+import { songRankingSnapshot } from "../../server/ranking-snapshot";
+import { defaultGameRecordsRegion } from "../../lit/shared/game-records";
+import { joinNatural, labelled, separator } from "../../lib/natural-text";
 import Base from "../../layouts/Base.astro";
 import AppShell from "../AppShell.astro";
 import { LOCALES, type Locale } from "../../i18n/locales";
@@ -20,8 +23,11 @@ interface Props {
 
 const { page, locale, server, returnTo } = Astro.props;
 const cards = await rankingCardsPageData();
-const workspacePage = await renderSongRankingPage(cards, locale, server, page.id);
+
 const pageDataId = `ranking-cards-${page.id}`;
+const snapshot = await songRankingSnapshot(defaultGameRecordsRegion(server, locale), page.id);
+const snapshotId = `${pageDataId}-snapshot`;
+const workspacePage = await renderSongRankingPage(cards, locale, server, page.id, snapshot);
 const rankingTitles = Object.fromEntries(
   LOCALES.map((target) => [target, t(target, "catalog.rankings.songs.title", "Song ranking")]),
 ) as Record<Locale, string>;
@@ -30,10 +36,13 @@ const canonicalHref = rankingPath({ server, locale, id: page.id });
 const songHref = resourcePath({ server, locale, kind: "songs", id: page.id });
 const backHref = returnTo || songHref;
 const seoTitleValues = Object.fromEntries(
-  LOCALES.map((target) => [target, `${rankingTitles[target]} / ${page.titles[target]}`]),
+  LOCALES.map((target) => [target, joinNatural([rankingTitles[target], page.titles[target]], target)]),
 ) as Record<Locale, string>;
+// The ranking itself describes the page: its leading players and their scores.
+const leaders = (target: Locale) => (snapshot?.rows ?? []).slice(0, 5)
+  .map((row) => `#${row.rank} ${row.name} ${Number((row as { score?: number }).score ?? 0).toLocaleString(target)}`);
 const seoDescriptionValues = Object.fromEntries(
-  LOCALES.map((target) => [target, `${rankingTitles[target]} / ${page.titles[target]}`]),
+  LOCALES.map((target) => [target, leaders(target).length ? labelled(seoTitleValues[target], leaders(target).join(separator(target)), target) : seoTitleValues[target]]),
 ) as Record<Locale, string>;
 ---
 
@@ -63,10 +72,12 @@ const seoDescriptionValues = Object.fromEntries(
       server={server}
       song-id={page.id}
       data-static-initial data-prerendered
+      data-ranking-snapshot={snapshot ? snapshotId : undefined}
       set:html={workspacePage.body}
     ></song-ranking>
     <entity-discussion class="detail-layout__comments" id="entity-comments" entity-type="songs" entity-id={page.id} server={server} locale={locale} target-title={title}></entity-discussion>
     <script is:inline type="application/json" id={pageDataId} set:html={serializePageData(cards)}></script>
+    {snapshot && <script is:inline type="application/json" id={snapshotId} set:html={JSON.stringify(snapshot).replaceAll("<", "\\u003c")}></script>}
   </AppShell>
 </Base>
 

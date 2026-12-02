@@ -3,18 +3,19 @@
 // Output: 静态／API 响应、后台任务及队列处理。
 // Pos: [Map](L2.md)；Cloudflare 生产请求和任务组合根。
 // Effects/Dependencies: HTML 更新基准与 ASSETS 发布绑定；连接 D1、R2、缓存、认证、外部服务与队列／容器。
-import { handleImageRendition } from "./image-derivatives";
+import { handleImageRendition, renditionTarget } from "./image-derivatives";
 import { handleReleaseHistory } from "./release-history";
+import { describeCommunityDocument, serveCommunitySitemap } from "./community-seo";
 import { rejectedResourceClient } from "./resource-clients";
 import { stripDocumentVersion } from "../src/lib/document-address.ts";
 import { serveMarkdownEntity } from "./markdown-documents";
 import { CHART_ASSETS_PROJECTION, chartAssets } from "./chart-assets";
 import { contentPublished } from "../src/lib/content-publication";
-import { contentCacheEpoch, nextContentPublication, contentResourceBoundary,
+import { contentCacheEpoch, nextContentPublication, contentResourceBoundary, renditionMediaAccess,
   type ContentResourceIndex,
 } from "./content-resources";
 import { visibilityType } from "../src/lib/content-visibility-policy";
-import { requestContentView, privateContentResponse } from "./content-view";
+import { requestContentView, privateContentResponse, isContentBuildRequest } from "./content-view";
 import { expandStoryDialogueQuery } from "./story-dialogue-expansion";
 import { isPlayerProfilePagePath, isRemovedCatalogPagePath } from "../src/lib/temporary-public-routing";
 import { contentVisible, filterContentData, type ContentView } from "../src/lib/content-view";
@@ -49,6 +50,8 @@ import { handleCommunityBootstrap } from "./community-bootstrap";
 import { retainRequestRead, withRequestWork } from "./request-work";
 import { handleCommunityMediaQueue, reconcileCommunityMedia } from "./community-media";
 export { CommunityMediaContainer } from "./community-media-container";
+import { handleGekisoRoom } from "./gekiso-room";
+export { GekisoRoom } from "./gekiso-room";
 import { sonolusShareRedirectTarget } from "./sonolus-share";
 import { handleOfficialPlayerApi } from "./official-player-api";
 import { cleanupUnverifiedAccounts } from "./account-lifecycle";
@@ -2952,7 +2955,15 @@ async function handleTeamBuilderDataApi(env: Env, ctx: ExecutionContext, request
   let pinnedServer: ResourceServerRoute | null = null;
   return handleTeamBuilderData(
     request,
-    async (catalogRequest) => {
+    async (viewerRequest) => {
+      // The shared DTO is built from the whole release; each reader's rules apply when it is served.
+      const catalogRequest = env.CONTENT_BUILD_TOKEN
+        ? new Request(viewerRequest.url, {
+            method: viewerRequest.method,
+            signal: viewerRequest.signal,
+            headers: { accept: "application/json", "x-haneoka-build-token": env.CONTENT_BUILD_TOKEN },
+          })
+        : viewerRequest;
       const catalogUrl = new URL(catalogRequest.url);
       const response = await handleCatalogApi(env, ctx, catalogRequest, catalogUrl.pathname);
       const pin = /^\/api\/v1\/servers\/([^/]+)\/release$/u.exec(catalogUrl.pathname);
@@ -3003,6 +3014,7 @@ async function handleTeamBuilderDataApi(env: Env, ctx: ExecutionContext, request
       return readR2Json(env, `${pinnedServer.resourcePrefix}/sources/${pinned.sourceId}/native-rule-evidence.json`, IMMUTABLE_R2_TTL);
     },
     (promise) => ctx.waitUntil(promise),
+    async () => (await isContentBuildRequest(request, env) ? null : requestContentView(request, env)),
   );
 }
 
@@ -3131,6 +3143,7 @@ async function handleReleaseMedia(
   ctx: ExecutionContext,
   request: Request,
   pathname: string,
+  rendition?: (entry: ReleaseEntry, release: Release, path: string) => Promise<Response>,
 ): Promise<Response | null> {
   const match = /^\/(assets|runtime|objects)\/([^/]+)\/(.+)$/.exec(pathname);
   if (!match) return null;
@@ -3158,7 +3171,7 @@ async function handleReleaseMedia(
   const gzip = moc && !request.headers.has("Range") &&
     acceptsGzip(typeof clientEncoding === "string" ? clientEncoding : request.headers.get("Accept-Encoding"));
   let pinnedCacheKey: Request | null = null;
-  if (requested && !stampDiagnostics) {
+  if (requested && !stampDiagnostics && !rendition) {
     const releaseKey = releaseCacheRequest(request, requested);
     const key = new URL(releaseKey.url);
     key.searchParams.set("__media", gzip ? "gzip-v1" : "identity-v2");
@@ -3232,8 +3245,14 @@ async function handleReleaseMedia(
       const response = await read(candidate);
       if (response && response.status !== 404) return response;
     }
-    return new Response("not found", { status: 404, headers: CORS });
+    return new Response("not found", { status: 404, headers: rendition ? { ...CORS, "Cache-Control": "private, no-store" } : CORS });
   };
+  if (rendition) {
+    return locate(async (path) => {
+      const entry = await releaseEntry(env, release, path);
+      return entry ? rendition(entry, release, path) : null;
+    });
+  }
   if (pinnedCacheKey) {
     return edgeCached(pinnedCacheKey, ctx, MEDIA_CACHE_TTL, async () => releaseResponseHeaders(await locate((path, encoded) =>
       serveReleaseObject(env, request, release, path, encoded ? "application/octet-stream" : undefined, {
@@ -4767,6 +4786,7 @@ async function serveCanonicalResourceDocument(
 
   const direct = await env.ASSETS.fetch(request);
   if (direct.status !== 404) return direct;
+  if (route.view === "mv") return direct;
 
   const availability: DocumentEntityAvailability | null = pageReady
     ? { entity: {} }
@@ -4831,8 +4851,13 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   const currentPath = canonicalUrl.pathname;
   canonicalUrl.pathname = decodedPath.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/")
     .split("/").map((part) => encodeURIComponent(part)).join("/");
-  if (canonicalUrl.pathname !== currentPath)
-    return new Response(null, { status: 307, headers: { Location: canonicalUrl.pathname + canonicalUrl.search, "Cache-Control": "no-store" } });
+  if (canonicalUrl.pathname !== currentPath) {
+    const readOnly = request.method === "GET" || request.method === "HEAD";
+    return new Response(null, {
+      status: readOnly ? 308 : 307,
+      headers: { Location: canonicalUrl.pathname + canonicalUrl.search, "Cache-Control": readOnly ? "public, max-age=86400" : "no-store" },
+    });
+  }
   if (isRemovedCatalogPagePath(canonicalUrl.pathname) || isPlayerProfilePagePath(canonicalUrl.pathname))
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (rejectedResourceClient(request)) return new Response("Forbidden", { status: 403, headers: { "Cache-Control": "no-store", Vary: "User-Agent" } });
@@ -4906,37 +4931,73 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
       } })
       .transform(response);
   }
-  if (isSiteHostname(url.hostname) && origin !== CANONICAL_ORIGIN && response.headers.get("Content-Type")?.includes("text/html")) {
-    const metadata: HTMLRewriterElementContentHandlers = { element(element) {
-      const attribute = element.tagName === "link" ? "href" : "content";
-      element.setAttribute(attribute, siteAssetUrl(element.getAttribute(attribute)!, origin));
-    } };
-    const media: HTMLRewriterElementContentHandlers = { element(element) {
-      element.setAttribute("src", siteLink(element.getAttribute("src")!, origin));
-    } };
-    let hostnameWritten = false;
+  // Community shells describe the item a guest would see.
+  const shell = response;
+  response = await describeCommunityDocument(request, response, env, (path, viewer) => {
+    const headers = new Headers({ accept: "application/json" });
+    if (viewer) for (const name of ["cookie", "authorization"]) {
+      const value = request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    return handleRequest(new Request(new URL(path, url.origin), { headers }), env, ctx);
+  }, async (locale) => (await notFoundDocument(request, env, locale))
+    ?? new Response(request.method === "HEAD" ? null : "Not found", { status: 404, headers: { "Cache-Control": "no-store" } }),
+  ).catch(() => shell);
+  if (isSiteHostname(url.hostname) && response.body && response.headers.get("Content-Type")?.includes("text/html")) {
     let structuredData = "";
-    response = new HTMLRewriter()
-      .on('link[rel="canonical"][href], link[rel="alternate"][hreflang][href], meta[property="og:url"][content]', metadata)
-      .on('script[type="application/ld+json"]', { text(text) {
-        structuredData += text.text;
-        text.replace(text.lastInTextNode ? structuredData.replaceAll(`${CANONICAL_ORIGIN}/`, `${origin}/`) : "", { html: true });
-        if (text.lastInTextNode) structuredData = "";
-      } })
-      .on("a[href]", { element(element) {
-        element.setAttribute("href", siteLink(element.getAttribute("href")!, origin));
-      } })
-      .on("img[src]", media)
-      .on("audio[src]", media)
-      .on("video[src]", media)
-      .on("source[src]", media)
-      .on(".sonolus-hub__server", {
-        element() { hostnameWritten = false; },
-        text(text) { text.replace(hostnameWritten ? "" : url.hostname); hostnameWritten = true; },
-      })
-      .transform(response);
+    const rewriter = new HTMLRewriter().on('script[type="application/ld+json"]', { text(text) {
+      structuredData += text.text;
+      if (text.lastInTextNode) {
+        text.replace(structuredDataForOrigin(structuredData, origin), { html: true });
+        structuredData = "";
+      } else text.remove();
+    } });
+    if (origin !== CANONICAL_ORIGIN) {
+      const metadata: HTMLRewriterElementContentHandlers = { element(element) {
+        const attribute = element.tagName === "link" ? "href" : "content";
+        element.setAttribute(attribute, siteAssetUrl(element.getAttribute(attribute)!, origin));
+      } };
+      const media: HTMLRewriterElementContentHandlers = { element(element) {
+        element.setAttribute("src", siteLink(element.getAttribute("src")!, origin));
+      } };
+      let hostnameWritten = false;
+      rewriter
+        .on('link[rel="canonical"][href], link[rel="alternate"][hreflang][href], meta[property="og:url"][content]', metadata)
+        .on("a[href]", { element(element) {
+          element.setAttribute("href", siteLink(element.getAttribute("href")!, origin));
+        } })
+        .on("img[src]", media)
+        .on("audio[src]", media)
+        .on("video[src]", media)
+        .on("video[poster]", { element(element) {
+          element.setAttribute("poster", siteLink(element.getAttribute("poster")!, origin));
+        } })
+        .on("source[src]", media)
+        .on(".sonolus-hub__server", {
+          element() { hostnameWritten = false; },
+          text(text) { text.replace(hostnameWritten ? "" : url.hostname); hostnameWritten = true; },
+        });
+    }
+    response = rewriter.transform(response);
   }
   return response;
+}
+
+function structuredDataForOrigin(body: string, origin: string): string {
+  let changed = false;
+  try {
+    const value = JSON.parse(body, (key, item) => {
+      if (typeof item !== "string" || !/^(?:@id|item|url|(?:content|embed|thumbnail)Url|image|logo)$/u.test(key))
+        return item;
+      if (!item.startsWith("/") && !/^https:\/\/haneoka\.(?:org|com)(?:\/|$)/u.test(item)) return item;
+      const target = siteAssetUrl(item, origin);
+      if (target !== item) changed = true;
+      return target;
+    });
+    return changed ? JSON.stringify(value).replaceAll("<", "\\u003c") : body;
+  } catch {
+    return body;
+  }
 }
 
 async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionContext, preferAssets = false): Promise<Response> {
@@ -4959,9 +5020,33 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   const legacyChart = legacyCommunityStoryRedirectTarget(url.pathname, url.search) ?? legacyCommunityChartRedirectTarget(url.pathname, url.search);
   if (legacyChart && (request.method === "GET" || request.method === "HEAD"))
     return new Response(null, { status: 308, headers: { Location: legacyChart, "Cache-Control": "public, max-age=86400" } });
-  const rendition = await handleImageRendition(request, env, ctx, (source, path) =>
-    path.startsWith("/public-media/") ? env.ASSETS.fetch(source) : handleReleaseMedia(env, ctx, source, path));
-  if (rendition) return rendition;
+  const rendition = renditionTarget(url.pathname);
+  if (rendition && (request.method === "GET" || request.method === "HEAD")) {
+    const originalUrl = new URL(rendition.path, url);
+    if (rendition.digest) {
+      return handleImageRendition(request, env, ctx, rendition.width, {
+        digest: rendition.digest.toLowerCase(), public: true, immutable: true,
+        load: (method) => env.ASSETS.fetch(new Request(originalUrl, { method })),
+      });
+    }
+    for (const release of url.searchParams.getAll("release")) originalUrl.searchParams.append("release", release);
+    const originalRequest = new Request(originalUrl, request);
+    const response = await handleReleaseMedia(env, ctx, originalRequest, rendition.path, async (entry, release, path) => {
+      const access = await renditionMediaAccess(originalRequest, env, path, () =>
+        resourceContentIndex(env, ctx, release.server, release.releaseId, path));
+      if (!access) return new Response(null, { status: 307, headers: {
+        Location: originalUrl.pathname + originalUrl.search,
+        "Cache-Control": "private, no-store",
+      } });
+      if (!access.allowed) return new Response("not found", { status: 404, headers: { "Cache-Control": "private, no-store" } });
+      return handleImageRendition(request, env, ctx, rendition.width, {
+        digest: entry.key.slice(-64), bytes: entry.bytes, mediaType: entry.mediaType,
+        public: access.public, immutable: originalUrl.searchParams.get("release") === release.releaseId,
+        load: (method) => serveR2Object(env, new Request(originalUrl, { method }), entry.key, entry.mediaType, { expectedBytes: entry.bytes }),
+      });
+    });
+    if (response) return response;
+  }
   const resourceImage = await handleResourceImage(request, env);
   if (resourceImage) return resourceImage;
   if ((request.method === "GET" || request.method === "HEAD") && /^\/(?:assets|runtime|objects)\//u.test(url.pathname)) {
@@ -5047,6 +5132,8 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   if (isSiteHostname(url.hostname) && url.protocol !== "https:") return redirectToHttps(url);
   const dynamicHost = isSiteHostname(url.hostname) || isLocalHostname(url.hostname);
   if (dynamicHost) {
+    const communitySitemap = await serveCommunitySitemap(request, env, siteOrigin(url));
+    if (communitySitemap) return communitySitemap;
     const discovery = await serveSiteDiscovery(request, env);
     if (discovery) return discovery;
     const registration = await handleAccountRegistrationRequest(request, env);
@@ -5117,7 +5204,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
       async (readRequest) =>
         (await handleCommunityEntityRequest(readRequest, env, resolveCommunityEntity)) ??
         (await handleCommunityForumsRequest(readRequest, env)) ??
-        (await handlePublicProfileRequest(readRequest, env)) ??
+        (await handlePublicProfileRequest(readRequest, env, ctx)) ??
         (await handleCommunityRequest(readRequest, env)),
     );
     if (bootstrap) return bootstrap;
@@ -5153,7 +5240,7 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
     if (gachaHistory) return gachaHistory;
     const screenshotRecognition = await handleScreenshotRecognitionRequest(request, env, recognitionReferenceProvider);
     if (screenshotRecognition) return screenshotRecognition;
-    const publicProfile = await handlePublicProfileRequest(request, env);
+    const publicProfile = await handlePublicProfileRequest(request, env, ctx);
     if (publicProfile) return publicProfile;
     const avatar = await handleAvatarRequest(request, env);
     if (avatar) return avatar;
@@ -5474,7 +5561,7 @@ function guestDocumentKey(request: Request, webBuildId: string, publicationId: s
   const cookie = request.headers.get("Cookie") || "";
   if ((request.headers.has("Authorization") || SESSION_COOKIE.test(cookie)) && !/^\/(jp|intl)\/(ja|en|ko|zh-CN|zh-TW)\//u.test(new URL(request.url).pathname)) return null;
   const key = new URL(request.url);
-  key.searchParams.set("__guest-document", `v2:${webBuildId}:${publicationId ?? ""}:${contentKey}`);
+  key.searchParams.set("__guest-document", `v3:${webBuildId}:${publicationId ?? ""}:${contentKey}`);
   return new Request(key, { method: "GET" });
 }
 function guestDocument(request: Request, cached: Response): Response {
@@ -5557,6 +5644,7 @@ async function cleanupDatabase(env: Env): Promise<void> {
 const worker: ExportedHandler<Env> = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
+      if (new URL(request.url).pathname.startsWith("/api/gekiso-rooms/")) return await handleGekisoRoom(request, env);
       return await withRequestWork(ctx, () =>
         withD1Session(request, env, async (routedEnv) => {
           let communityVisibility = "";

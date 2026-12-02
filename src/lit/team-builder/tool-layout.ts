@@ -11,6 +11,7 @@ import type { TeamBuilder } from "../team-builder";
 import { cardScopeLabel } from "./card-input-controls";
 import { SCORE_GOALS, scoreGoal, scoreRankName, scoreText } from "./score-goal";
 
+import { separator } from "../../lib/natural-text";
 export function conditionSummary(host: TeamBuilder) {
   const s = host.searchSettings;
   const manual = host.tab === "teams" || host.tab === "build" && host.buildMode === "manual";
@@ -27,7 +28,7 @@ export function conditionSummary(host: TeamBuilder) {
   if (host.tab === "build" && !host.classicLayout) {
     const chart = goal?.kind === "power" ? goal.song : !count ? null : songs[0];
     const chartLabel = chart && host.catalog
-      ? `${host.catalog.songTitle(chart.songId)} · ${host.catalog.difficultyLabel(chart.songId, chart.difficulty)}`
+      ? `${host.catalog.songTitle(chart.songId)}${separator()}${host.catalog.difficultyLabel(chart.songId, chart.difficulty)}`
       : null;
     const target = s.scoreTarget === "at-least" && s.targetRank
       ? scoreRankName(s.targetRank) : s.scoreTarget !== "none" && s.targetScore ? String(s.targetScore) : null;
@@ -35,7 +36,7 @@ export function conditionSummary(host: TeamBuilder) {
       : s.goal === "potential" ? host.t("goalPotential", "Songless potential")
       : s.goal === "power" ? host.t("goalPower", "Highest power")
       : [scoreText(host, SCORE_GOALS[scoreGoal(s)].label), target].filter(Boolean).join(" ");
-    return [chartLabel, chartLabel && count > 1 ? `+${count - 1}` : null, goalLabel].filter(Boolean).join(" / ");
+    return [chartLabel, chartLabel && count > 1 ? `+${count - 1}` : null, goalLabel].filter(Boolean).join(separator());
   }
   const gekiso = host.tab === "song-comparison" || s.goal === "gekiso" || (s.goal === "event" && s.ptMode === "gekiso");
   const requirements = host.tab !== "song-comparison" && !manual ? [
@@ -43,10 +44,10 @@ export function conditionSummary(host: TeamBuilder) {
       .filter(([index]) => s.minMissionMembers[index] > 0)
       .map(([index, role]) => `${host.t("missionMemberMinimum", "{role} members (minimum)", { role })} ${s.minMissionMembers[index]}`) : []),
     ...(gekiso && host.hasComboSongs() && s.minComboBonus > 1 ? [`COMBO BONUS ≥ ×${s.minComboBonus}`] : []),
-    ...(gekiso && s.justWindowMs > 0 ? [`${host.t(s.justWindowMode === "partial" ? "justCoverage.title" : "justWindowTarget", "JUST window")} ${s.justWindowUnit === "percent" ? `+${s.justWindowPercent}%` : `±${s.justWindowMs} ms`}${s.justWindowMode === "partial" ? ` / ${s.justCoveragePercent ? `${s.justCoveragePercent}%` : host.t("justCoverage.oneNote", "At least one note")}` : ""}`] : []),
+    ...(gekiso && s.justWindowMs > 0 ? [`${host.t(s.justWindowMode === "partial" ? "justCoverage.title" : "justWindowTarget", "JUST window")} ${s.justWindowUnit === "percent" ? `+${s.justWindowPercent}%` : `±${s.justWindowMs} ms`}${s.justWindowMode === "partial" ? `${separator()}${s.justCoveragePercent ? `${s.justCoveragePercent}%` : host.t("justCoverage.oneNote", "At least one note")}` : ""}`] : []),
   ] : [];
   if (host.tab === "arena")
-    return [`${host.catalog!.bandName(host.arena.bandId)} ${host.t("chartCount", "{count} charts", { count })}`, ...requirements].join(" / ");
+    return [`${host.catalog!.bandName(host.arena.bandId)} ${host.t("chartCount", "{count} charts", { count })}`, ...requirements].join(separator());
   return [
     host.tab === "song-comparison" || manual
       ? host.t("manualTeam", "Build a team by hand")
@@ -55,18 +56,18 @@ export function conditionSummary(host: TeamBuilder) {
     ...(gekiso
       ? [
           host.tab === "song-comparison"
-            ? `${host.t("placementRank", "Specified placement")} ${host.songComparison.settings.ranks.map(rank => rank ?? "—").join(" / ")}`
+            ? `${host.t("placementRank", "Specified placement")} ${host.songComparison.settings.ranks.map(rank => rank ?? "—").join(separator())}`
             : manual
-              ? `${host.t("placementRank", "Specified placement")} ${s.gekisoRanks.join(" / ")}`
+              ? `${host.t("placementRank", "Specified placement")} ${s.gekisoRanks.join(separator())}`
             : s.goal === "gekiso"
               ? s.gekisoPlacementMode === "opponents"
                 ? host.t("placementOpponents", "Opponent scores")
-                : `${host.t("placementRank", "Specified placement")} ${s.gekisoRanks.join(" / ")}`
+                : `${host.t("placementRank", "Specified placement")} ${s.gekisoRanks.join(separator())}`
               : `${host.t("placementRank", "Specified placement")} 1`,
           ...requirements,
         ]
       : []),
-  ].join(" / ");
+  ].join(separator());
 }
 type InputIssue = ReturnType<TeamBuilder["inputIssues"]>[number];
 interface StepAction {
@@ -94,6 +95,8 @@ function fixAction(host: TeamBuilder, issue: InputIssue): StepAction {
 
 /** Each prerequisite links to the control that can satisfy it. */
 export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) {
+  if (host.tab === "pt" && host.running && !issues.length)
+    return html`<div class="state" role="status"><p class="state__title">${host.t("searching", "Finding candidates")}</p></div>`;
   if (!host.submitted) issues = issues.filter(issue => !issue.validation);
   const cardIssue = issues.find(issue => issue.field === "tb-cards");
   const rest = issues.filter(issue => issue !== cardIssue);
@@ -154,12 +157,25 @@ export function mobilePrerequisite(host: TeamBuilder) {
   return html`<button class="button button--full" type="button" @click=${action.run}>${action.label}</button>`;
 }
 
+export function mobileSaveAction(host: TeamBuilder, count: number) {
+  if (!host.compactConditions || host.classicLayout || host.running || !count) return null;
+  return html`<button class="button button--full tb-run__button" type="button" @click=${() => {
+    const save = host.querySelector<HTMLButtonElement>(".tb-results-column [data-tb-save-team]:enabled");
+    if (count === 1) save?.click();
+    else {
+      save?.scrollIntoView({ block: "center" });
+      save?.focus({ preventScroll: true });
+    }
+  }}>${count === 1 ? host.t("saveTeam", "Save team") : host.t("chooseTeamToSave", "Choose a team to save")}</button>`;
+}
+
 export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, results: unknown, options?: { summary?: string; validate?: boolean; mobileAction?: unknown }) {
   const settings = () => typeof body === "function" ? body() : body;
   const summary = options?.summary ?? conditionSummary(host);
   const issues = options?.validate !== false && host.submitted && (["arena", "pt", "live", "challenge"].includes(host.tab) || host.tab === "build" && host.buildMode !== "manual")
     ? host.inputIssues(host.tab === "pt" && host.searchSettings.rewardMode === "recommendation") : [];
-  const mode = host.tab === "build" || (host.classicLayout && host.tab === "live")
+  // The modern layout switches modes beside the section tabs.
+  const mode = host.classicLayout && (host.tab === "build" || host.tab === "live")
     ? html`<div class="tb-mode">${host.renderBuildMode()}</div>` : nothing;
   const footer = (mobile = false) => html`
     <div class="tb-operation">${mobile && options?.mobileAction ? options.mobileAction : actions}${host.renderCompareTray()}</div>

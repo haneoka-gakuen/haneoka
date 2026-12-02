@@ -60,6 +60,7 @@ import { LazyImages } from "./ui/lazy-images";
 import { tile, tileMedia } from "./ui/tile";
 import { modelTileOptions, spineTileOptions } from "./ui/model-tile";
 import { assetItem, assetKindText, assetKindIcon } from "./ui/asset-item";
+import { separator } from "../lib/natural-text";
 let workspaceId = 0;
 export class StoryCreationWorkspace extends LitElement {
   static properties = {
@@ -329,9 +330,9 @@ export class StoryCreationWorkspace extends LitElement {
           title=${[
             this.state?.storagePath || storage,
             localStatus,
-            cloudSaved ? `${this.t("saved")} · ${this.t("version")} ${draft!.revision}` : "",
+            cloudSaved ? `${this.t("saved")}${separator()}${this.t("version")} ${draft!.revision}` : "",
             this.cloud?.publishedRevision
-              ? `${this.t("published")} · ${this.t("version")} ${this.cloud.publishedRevision}`
+              ? `${this.t("published")}${separator()}${this.t("version")} ${this.cloud.publishedRevision}`
               : "",
             this.state?.activePath,
             this.state?.fileCount !== undefined
@@ -341,7 +342,7 @@ export class StoryCreationWorkspace extends LitElement {
             this.state?.error,
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(separator())}
         >
           ${cloudSaved ? icon("cloud_done", 18) : this.state?.storage === "folder" ? icon("folder", 18) : icon("save", 18)}
           <span class="story-creation__status-label">${status}</span>
@@ -541,7 +542,7 @@ export class StoryCreationWorkspace extends LitElement {
         : code.includes(":")
           ? code.slice(code.indexOf(":") + 1)
           : undefined;
-    snackbar(typeof resource === "string" && resource ? `${label} · ${resource}` : label);
+    snackbar(typeof resource === "string" && resource ? `${label}${separator()}${resource}` : label);
   }
   private async run(task: () => Promise<void>) {
     if (this.busy) return false;
@@ -707,7 +708,7 @@ export class StoryCreationWorkspace extends LitElement {
     };
     return selectionPane({
       id: "story-server-assets",
-      title: `${this.t("assets")} · ${this.t(`assetKinds.${this.assetCategory}`)}`,
+      title: `${this.t("assets")}${separator()}${this.t(`assetKinds.${this.assetCategory}`)}`,
       closeLabel: this.t("close"),
       close: () => this.closeAssetLibrary(),
       searchLabel: this.t("searchAssets"),

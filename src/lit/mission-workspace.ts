@@ -51,6 +51,7 @@ import type { Locale } from "@haneoka/i18n";
 import "../styles/mission.css";
 import { formatDate } from "../lib/date-format";
 
+import { separator } from "../lib/natural-text";
 type Mode = "all" | "regular" | "limited";
 const CATEGORY_LABELS: Record<number, [string, string]> = {
   0: ["categoryOther", "Other missions"],
@@ -545,7 +546,7 @@ export class MissionWorkspace extends LitElement {
         groups: groups.filter((group) => group.category === 1 && !group.timed),
       },
       ...(["ongoing", "upcoming", "ended"] as const).map((status) => ({
-        label: `${this.text("limitedMission", "Limited missions")} / ${this.text(status, "")}`,
+        label: `${this.text("limitedMission", "Limited missions")}${separator()}${this.text(status, "")}`,
         groups: groups
           .filter((group) => group.timed && missionGroupStatus(group, this.now) === status)
           .sort((a, b) => (status === "upcoming" ? a.window.start - b.window.start : b.window.start - a.window.start)),

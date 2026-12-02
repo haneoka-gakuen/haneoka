@@ -1,4 +1,4 @@
-"""L3: server/L2.md; five-day event windows and live/final Arena windows with rolling 300-second reuse, transient population probes and resumable counts."""
+"""L3: server/L2.md; five-day event and Arena final windows, rolling 300-second reuse, transient population probes and resumable counts."""
 from datetime import datetime
 import hashlib
 import json
@@ -8,7 +8,7 @@ import time
 import uuid
 
 from google.protobuf import json_format
-from lifecycle import event_query_open
+from lifecycle import EVENT_QUERY_GRACE_MS, event_query_open
 
 
 # A count witnessed this recently stands in a published snapshot without another read.
@@ -113,6 +113,9 @@ class ArenaCollector:
         self.job, self.catalog, self.sampler, self.updates = job, catalog, sampler, updates
         self.deadline = deadline
         self.arena = catalog['arena']
+        if job.get('finalArena') is not None:
+            self.deadline = min(deadline, (self.arena['rankingEndAtMs'] + EVENT_QUERY_GRACE_MS) / 1000)
+            self.sampler.args.deadline = self.deadline
         self.capabilities = set(job.get('capabilities', []))
         self.failure_status, self.failure_info, self.retry_delay = failure_status, failure_info, retry_delay
         self.windows = {}

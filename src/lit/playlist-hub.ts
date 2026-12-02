@@ -57,6 +57,7 @@ import { snackbar } from "../lib/snackbar";
 import { navigationDocumentUrl, returnLink } from "../lib/document-url";
 import { formatDate } from "../lib/date-format";
 
+import { separator } from "../lib/natural-text";
 type RecordValue = Record<string, unknown>;
 type View = "hub" | "detail" | "edit";
 
@@ -156,7 +157,7 @@ export class PlaylistHub extends LitElement {
   }
   private reportLibraryStatus(library: SongLibrary, lists: RecordValue[]) {
     if (library.partial.length) snackbar(this.t("partial", "Some songs could not be loaded; the lists show what is available."));
-    else if (this.gameError && !lists.length) snackbar(`${this.t("gameUnavailable", "In-game playlists are unavailable")} / ${this.gameError}`);
+    else if (this.gameError && !lists.length) snackbar(`${this.t("gameUnavailable", "In-game playlists are unavailable")}${separator()}${this.gameError}`);
   }
   renderStaticChrome() { if (this.view === "hub") this.syncHubBar(); else this.renderBarActions(); }
 
@@ -227,7 +228,7 @@ export class PlaylistHub extends LitElement {
       ? names
           .map((name) => localizedText(name, this.locale))
           .filter(Boolean)
-          .join(" / ")
+          .join(separator())
       : localizedText(song.bandName, this.locale);
   }
 
@@ -950,7 +951,7 @@ export class PlaylistHub extends LitElement {
           <button
             class="playlist-tile__play"
             type="button"
-            aria-label=${`${this.t("playAll", "Play all")} / ${this.titleOf(playlist)}`}
+            aria-label=${`${this.t("playAll", "Play all")}${separator()}${this.titleOf(playlist)}`}
             ?disabled=${!playlist.trackCount}
             @click=${async () => {
               let target = playlist;
@@ -1293,7 +1294,7 @@ export class PlaylistHub extends LitElement {
                     >
                       ${playlist.viewerLiked ? iconFilled("favorite", 20) : icon("favorite", 20)}
                       <span>
-                        ${playlist.viewerLiked ? this.t("collected", "Saved") : this.t("collect", "Save")}${playlist.likeCount ? ` / ${playlist.likeCount}` : ""}
+                        ${playlist.viewerLiked ? this.t("collected", "Saved") : this.t("collect", "Save")}${playlist.likeCount ? `${separator()}${playlist.likeCount}` : ""}
                       </span>
                     </button>
                   `
@@ -1388,7 +1389,7 @@ export class PlaylistHub extends LitElement {
           class="playlist-song__main"
           type="button"
           ?disabled=${!song.audio}
-          aria-label=${`${this.t("play", "Play")} / ${this.songName(song)}`}
+          aria-label=${`${this.t("play", "Play")}${separator()}${this.songName(song)}`}
           @click=${() => void this.play(playlist, song)}
         >
           <span class="playlist-song__index">${playing ? icon("graphic_eq", 18) : index + 1}</span>

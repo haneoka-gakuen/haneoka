@@ -1,8 +1,8 @@
 // L3 — GEB
 // Input: 冻结的自动／手动配队请求、结果、设置、已存编队槽位与目录。
-// Output: 排名卡片、共用编队、评分及区间目标详情、卡面技能顺序和按谱面时间合并的技能／COMBO 凹分操作、逐步收益及贡献成员。
+// Output: 排名卡片、按玩法选择的队伍操作、共用编队、评分及区间目标详情、卡面技能顺序和按谱面时间合并的技能／COMBO 凹分操作、逐步收益及贡献成员。
 // Pos: [Map](../L2-2.md)；配队结果视图与网页／API 图片共同的展示逻辑。
-// Effects/Dependencies: 按冻结请求隔离时间线与展开时计算的联合教程；谱面片段按操作懒加载；导出沿用原结果。
+// Effects/Dependencies: 按冻结请求隔离时间线与展开时计算的联合教程；谱面片段按操作懒加载；导出沿用原结果。结果卡面在当前页打开卡牌编辑器。
 import { evaluateResult, rankRisk } from "./result-analysis";
 import { cardScopeLabel } from "./card-input-controls";
 import { sectionResults } from "./section-results";
@@ -17,7 +17,8 @@ import { improvementPercent } from "../../lib/team-builder/engine/execution";
 /** Search results: ranked team cards, per-song rankings, plan summary, comparison. */
 import { html, nothing, render, type TemplateResult } from "lit";
 import type { EngineHit, OrderTiming, SongRef, SongResult, Timeline, TimingGuide, TimingGuideAction, TimingWindow } from "../../lib/team-builder/engine/api";
-import { cardIdOf } from "../../lib/team-builder/sync/box-view";
+import { cardIdOf, engineInputs } from "../../lib/team-builder/sync/box-view";
+import { neededUpgrades } from "../../lib/team-builder/assumed-growth";
 import { downloadBlob } from "../../lib/canvas-capture";
 import { accordion } from "../ui/accordion";
 import { collectionList } from "../ui/collection-view";
@@ -28,7 +29,7 @@ import { tileMedia } from "../ui/tile";
 import type { CardGrowth } from "../shared/card-growth";
 import { songPerformerAdornment } from "../shared/song-performer-adornment";
 import { sectionHeading } from "./catalog";
-import { renderChecklist } from "./tool-layout";
+import { mobilePrerequisite, mobileSaveAction, renderChecklist } from "./tool-layout";
 import { chartKey } from "./workspace-state";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
@@ -46,6 +47,8 @@ import { defaultGameRecordsRegion } from "../shared/game-records";
 import { isPublicReleaseServer } from "../../lib/temporary-public-routing";
 import "../runtime/timing-chart-preview";
 
+import { separator } from "../../lib/natural-text";
+import { collectionTable } from "../ui/collection-view";
 const RANK_NAMES: Record<string, string> = { "1": "E", "2": "D", "3": "C", "4": "B", "5": "A", "6": "S", "7": "SS" };
 export function justWindowValue(host: TeamBuilder, window: NonNullable<EngineHit["justWindow"]>): TemplateResult {
   const before = format(host, window.beforeMs, 2), after = format(host, window.afterMs, 2);
@@ -53,8 +56,8 @@ export function justWindowValue(host: TeamBuilder, window: NonNullable<EngineHit
     ${window.meetsTarget ? nothing : html`<span class="chip">${host.t("justWindowUnmet", "Below the desired window")}</span>`}</span>`;
 }
 const resultInputs = resultRequest;
-function growthPolicyLabel(host: TeamBuilder, settings: BuildSettings): string {
-  const input = resultInputs(host);
+function growthPolicyLabel(host: TeamBuilder, settings: BuildSettings, hit: EngineHit): string {
+  const input = resultInputs(host, hit);
   if (!input) return "—";
   if (settings.goal === "event" && (settings.rewardMode === "recommendation" || settings.farming.requireGrowth))
     return host.t("farm.requireGrowth", "Complete growth first");
@@ -68,12 +71,13 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
   const source = hit.song ? host.catalog!.songIdentity(hit.song.songId) : host.catalog!.data.identity;
   return [
     source.server.toUpperCase(),
-    ...((usesPtResults(host) ? host.pt.stale : host.stale) ? [host.t("stale", "Conditions changed")] : []),
-    `${host.t("unknownPolicy", "Growth")}: ${growthPolicyLabel(host, s)}`,
+    ...((host.challenge.total.resultSource(hit) ? host.challenge.total.stale : usesPtResults(host) ? host.pt.stale : host.stale)
+      ? [host.t("stale", "Conditions changed")] : []),
+    `${host.t("unknownPolicy", "Growth")}: ${growthPolicyLabel(host, s, hit)}`,
     `${host.t("scope", "Cards")}: ${cardScopeLabel(host, s)}`,
     `${host.t("goal", "Goal")}: ${primary(host, hit).label}`,
     ...(input?.goal.kind === "score" && input.goal.challengeEventId !== null
-      ? [host.t("challengeRules", "Challenge live rules (event parameter bonus)") + " / " +
+      ? [host.t("challengeRules", "Challenge live rules (event parameter bonus)") + separator() +
           (host.catalog!.events().find(event => event.id === s.eventId)?.name ?? `#${input.goal.challengeEventId}`)]
       : []),
     ...(s.goal === "event" || s.goal === "plan"
@@ -88,12 +92,12 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
     ] : []),
     ...(input?.goal.kind === "event" && input.goal.weights
       ? [
-          `${host.t("weightPoints", "Weight per event point")}: ${input.goal.weights.points} / ${host.t("weightItems", "Weight per shop item")}: ${input.goal.weights.items} / ${host.t("weightCp", "Weight per challenge point")}: ${input.goal.weights.challengePoints}`,
+          `${host.t("weightPoints", "Weight per event point")}: ${input.goal.weights.points}${separator()}${host.t("weightItems", "Weight per shop item")}: ${input.goal.weights.items}${separator()}${host.t("weightCp", "Weight per challenge point")}: ${input.goal.weights.challengePoints}`,
         ]
       : []),
     ...(input?.goal.kind === "event" && input.goal.gekiso && input.goal.rewardRoom ? [
       input.goal.rewardRoom.mode === "solo" ? host.t("rewardPlan.solo", "Solo Mission")
-        : `${host.t("rewardPlan.battle", "Multiplayer")} / ${host.t("rewardPlan.players", "Players")}: ${input.goal.rewardRoom.players} / ${host.t("rewardPlan.otherScore", "Other players’ average score")}: ${input.goal.rewardRoom.otherAverageScore === undefined ? host.t("rewardPlan.equalScore", "Same score as you") : format(host, input.goal.rewardRoom.otherAverageScore)}`,
+        : `${host.t("rewardPlan.battle", "Multiplayer")}${separator()}${host.t("rewardPlan.players", "Players")}: ${input.goal.rewardRoom.players}${separator()}${host.t("rewardPlan.otherScore", "Other players’ average score")}: ${input.goal.rewardRoom.otherAverageScore === undefined ? host.t("rewardPlan.equalScore", "Same score as you") : format(host, input.goal.rewardRoom.otherAverageScore)}`,
     ] : []),
     ...(input?.goal.kind === "score" && input.goal.target
       ? ["rank" in input.goal.target
@@ -105,26 +109,26 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
           Object.entries(input.goal.play)
             .map(([key, value]) =>
               key === "cumulativeTiming"
-                ? host.t(value === "best" ? "criterionMaxBestTiming" : "criterionMaxWorstTiming", value === "best" ? "Maximum score · best timing" : "Maximum score · worst timing")
+                ? host.t(value === "best" ? "criterionMaxBestTiming" : "criterionMaxWorstTiming", value === "best" ? "Maximum score, best timing" : "Maximum score, worst timing")
                 : key === "frameRate"
                 ? `${host.t("frameRate", "Game frame rate (FPS)")}: ${value}`
                 : key === "missEvery"
                 ? `${host.t("missEvery", "Miss every N notes")}: ${value}`
                 : `${key.toUpperCase()} ${format(host, value * 100, 2)}%`,
             )
-            .join(" / "),
+            .join(separator()),
         ]
       : []),
     ...(input?.goal.kind === "gekiso"
       ? [
-          `GREAT ${format(host, input.goal.accuracy.great * 100, 2)}% / JUST ${format(host, input.goal.accuracy.just * 100, 2)}% / ${host.t("missEvery", "Miss every N notes")}: ${input.goal.accuracy.missEvery ?? 0}`,
+          `GREAT ${format(host, input.goal.accuracy.great * 100, 2)}%${separator()}JUST ${format(host, input.goal.accuracy.just * 100, 2)}%${separator()}${host.t("missEvery", "Miss every N notes")}: ${input.goal.accuracy.missEvery ?? 0}`,
           input.goal.seeds === 0 ? `${host.t("pt.luckSampling", "LUCK calculation")}: ${host.t("luckExpectation", "Probability expectation")}`
             : `${host.t("luckSimulationCount", "Simulation runs")}: ${input.goal.seeds}`,
-          `${host.t("gekisoPlacements", "Scoring placements")}: ${input.goal.opponents ? (host.results?.results.find((result) => result.hits.includes(hit))?.placements?.join(" / ") ?? "—") : input.goal.ranks?.join(" / ") ?? input.goal.rank}`,
+          `${host.t("gekisoPlacements", "Scoring placements")}: ${input.goal.opponents ? (host.results?.results.find((result) => result.hits.includes(hit))?.placements?.join(separator()) ?? "—") : input.goal.ranks?.join(separator()) ?? input.goal.rank}`,
         ]
       : input?.goal.kind === "event" && input.goal.gekiso && s.route !== "challenge"
         ? [
-            `JUST ${format(host, input.goal.gekiso.just * 100, 2)}% / ${host.t("gekisoPlacements", "Scoring placements")}: 1`,
+            `JUST ${format(host, input.goal.gekiso.just * 100, 2)}%${separator()}${host.t("gekisoPlacements", "Scoring placements")}: 1`,
             `${host.t("pt.luckSamples", "Luck samples")}: ${input.goal.gekiso.luckSamples}`,
           ]
         : []),
@@ -140,15 +144,15 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
       : []),
     ...(s.goal === "event" && s.manualEventEnabled
       ? [
-          host.t("manualEvent.attribute", "Bonus attribute") + ": " + (s.manualEvent.attributes?.length ? s.manualEvent.attributes.map(id => host.catalog!.attributeName(id)).join(" / ") : host.t("manualEvent.none", "None")),
-          host.t("manualEvent.targets", "Bonus targets") + ": " + (s.manualEvent.targetKind === "none" ? host.t("manualEvent.none", "None") : s.manualEvent.targets.map(id => s.manualEvent.targetKind === "band" ? host.catalog!.bandName(id) : host.catalog!.characterName(id)).join(" / ")),
+          host.t("manualEvent.attribute", "Bonus attribute") + ": " + (s.manualEvent.attributes?.length ? s.manualEvent.attributes.map(id => host.catalog!.attributeName(id)).join(separator()) : host.t("manualEvent.none", "None")),
+          host.t("manualEvent.targets", "Bonus targets") + ": " + (s.manualEvent.targetKind === "none" ? host.t("manualEvent.none", "None") : s.manualEvent.targets.map(id => s.manualEvent.targetKind === "band" ? host.catalog!.bandName(id) : host.catalog!.characterName(id)).join(separator())),
           ...(["members", "snaps"] as const).flatMap(kind => s.manualEvent[kind].map(row =>
-            host.catalog!.cardName(kind, row.cardId) + " / " + JSON.parse(row.tier).filter((effect: [number, number[]]) => effect[0] !== 2).map((effect: [number, number[]]) =>
-              host.t(effect[0] === 0 ? "measurePoints" : "measureItems", effect[0] === 0 ? "Event points" : "Shop items") + " +" + effect[1].map(value => value / 100).join("/") + "%").join(" / "))),
+            host.catalog!.cardName(kind, row.cardId) + separator() + JSON.parse(row.tier).filter((effect: [number, number[]]) => effect[0] !== 2).map((effect: [number, number[]]) =>
+              host.t(effect[0] === 0 ? "measurePoints" : "measureItems", effect[0] === 0 ? "Event points" : "Shop items") + " +" + effect[1].map(value => value / 100).join("/") + "%").join(separator()))),
         ] : []),
     ...(s.goal === "plan"
       ? [
-          `${host.t("planBudget", "Boosts to spend")}: ${s.planBudget} / ${host.t("planStartCp", "Challenge points now")}: ${s.planStartingCp}`,
+          `${host.t("planBudget", "Boosts to spend")}: ${s.planBudget}${separator()}${host.t("planStartCp", "Challenge points now")}: ${s.planStartingCp}`,
         ]
       : []),
     ...(s.goal === "event" || s.goal === "plan"
@@ -157,9 +161,12 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
   ];
 }
 
-export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?: number } | null = resultSettings(host).arena ?? resultInputs(host)?.songRules ?? null): TemplateResult {
+export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?: number } | null = resultSettings(host).arena ?? resultInputs(host)?.songRules ?? null,
+  s = resultSettings(host)): TemplateResult {
   const catalog = host.catalog!;
-  const attribute = rule?.musicType || Number(catalog.song(song.songId).musicType);
+  const challenge = s.goal === "event" ? s.route === "challenge" : (s.goal === "score" || s.goal === "power") && s.challengeRules;
+  const challengeType = challenge ? catalog.challengeMusicType(song.songId, s.eventId) : undefined;
+  const attribute = rule?.musicType || challengeType || Number(catalog.song(song.songId).musicType);
   const attributeIcon = catalog.attributeIcon(attribute);
   const title = catalog.songTitle(song.songId);
   const href = entityHref({
@@ -171,7 +178,7 @@ export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?:
   return html`
     <div class="tb-result-song">
       <a class="tb-result-song__cover" href=${href} aria-label=${title}>
-        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty), marks: [], serverMark: undefined })}
+        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, rule?.musicType || challengeType), marks: [], serverMark: undefined })}
       </a>
       <div class="stack stack--tight">
         <div class="row tb-result-song__heading">
@@ -204,8 +211,8 @@ export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?:
   `;
 }
 
-function resultGrowth(host: TeamBuilder, kind: "members" | "snaps", key: string) {
-  const source = resultInputs(host);
+function resultGrowth(host: TeamBuilder, hit: EngineHit, kind: "members" | "snaps", key: string) {
+  const source = resultInputs(host, hit);
   const input =
     kind === "members" ? source?.members.find((row) => row.key === key) : source?.snaps.find((row) => row.key === key);
   return input && source ? host.catalog!.resolvedGrowth(kind, input, source.unknownPolicy) : null;
@@ -251,7 +258,7 @@ function eventBonusDetails(host: TeamBuilder, hit: EngineHit): TemplateResult | 
   `;
 }
 
-const hitKey = (hit: EngineHit) =>
+export const hitKey = (hit: EngineHit) =>
   `${hit.song ? `${hit.song.songId}:${hit.song.difficulty}` : "-"}|${hit.members.join(",")}|${hit.snaps.join(",")}`;
 
 /** Points and items per play of a weighted-reward hit: the measure is points unless only items carry weight. */
@@ -340,7 +347,24 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false): TemplateResu
   if (hit.comboBonus != null)
     out.push(chip(host.t("comboBonus", "Base COMBO BONUS"), `×${format(host, hit.comboBonus)}`));
   if (hit.event?.rewardValues) {
-    for (const [name, reward] of Object.entries(hit.event.rewardValues)) out.push(chip(rewardLabel(host, name as "points" | "items" | "challenge-points"), format(host, reward.value, 4)));
+    // A best or worst single play is not what a play earns on average; say which, and give the average beside it.
+    const criterion = hit.event.rewardPlan?.criterion ?? "mean";
+    const restart = hit.event.restart;
+    const qualifier = criterion === "mean" ? ""
+      : criterion === "restart" ? (restart ? `${host.t("analysis.restartTo", "Restart until")} ${RANK_NAMES[String(restart.rank)] ?? restart.rank}` : "")
+      : host.t(`rewardCriterion.${criterion}`, criterion === "max" ? "Best play" : "Worst play");
+    for (const [name, reward] of Object.entries(hit.event.rewardValues)) {
+      const label = rewardLabel(host, name as "points" | "items" | "challenge-points");
+      out.push(chip(qualifier ? `${qualifier} ${label}` : label, format(host, reward.value, 4)));
+    }
+    if (restart) out.push(chip(host.t("rewardPlan.restartChance", "Chance per try"), `${format(host, restart.chance * 100, 1)}%${separator()}×${format(host, 1 / restart.chance, 1)}`));
+    if (criterion !== "mean") {
+      const { points, items } = eventRewards(s, hit.event);
+      const expected = host.t("rewardCriterion.expected", "Average per play");
+      out.push(chip(`${expected} ${rewardLabel(host, "points")}`, format(host, points, 1)));
+      out.push(chip(`${expected} ${rewardLabel(host, "items")}`, format(host, items, 1)));
+      if (hit.event.challengePoints) out.push(chip(`${expected} ${rewardLabel(host, "challenge-points")}`, format(host, hit.event.challengePoints, 1)));
+    }
   } else if (hit.event) {
     if (!(
       s.goal === "event" &&
@@ -378,7 +402,13 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false): TemplateResu
         )?.placements
       : undefined;
   if (placements)
-    out.push(chip(host.t("gekisoPlacements", "Placements"), placements.join(" / "), icon("leaderboard", 16)));
+    out.push(chip(host.t("gekisoPlacements", "Placements"), placements.join(separator()), icon("leaderboard", 16)));
+  const restarted = hit.event && !hit.event.restart ? host.analysis.restartFor(hit) : null;
+  if (restarted) out.push(chip(
+    `${host.t("analysis.restartTo", "Restart below")} ${RANK_NAMES[String(restarted.rank)] ?? restarted.rank}`,
+    `${format(host, restarted.value, Number.isInteger(restarted.value) ? 0 : 1)}${separator()}${format(host, restarted.chance * 100, 1)}%${separator()}×${format(host, restarted.tries, 1)}`,
+    icon("replay", 16),
+  ));
   if (hit.skipScore !== null)
     out.push(chip(host.t("skipScore", "Skip score"), format(host, hit.skipScore), icon("fast_forward", 16)));
   if (hit.potential)
@@ -416,7 +446,17 @@ interface FormationSlot {
   flag?: TemplateResult;
 }
 
-export function teamFormation(host: TeamBuilder, slots: readonly FormationSlot[], leader = 0, interactive = true): TemplateResult {
+export function teamFormation(host: TeamBuilder, slots: readonly FormationSlot[], leader = 0, action: boolean | ((kind: "members" | "snaps", id: number) => void) = true): TemplateResult {
+  const interactive = !!action;
+  const actionLabel = host.t("editGrowth", "Edit growth");
+  const open = (kind: "members" | "snaps", cardId: number) => {
+    if (typeof action === "function") action(kind, cardId);
+    else if (action) {
+      host.setTab("box");
+      host.editing = { kind, cardId };
+      host.requestUpdate();
+    }
+  };
   const catalog = host.catalog!;
   const order = slots.map((_, index) => index).filter((index) => index !== leader);
   if (leader >= 0) order.splice(Math.min(2, order.length), 0, leader);
@@ -436,11 +476,8 @@ export function teamFormation(host: TeamBuilder, slots: readonly FormationSlot[]
               class="tb-slot__member"
               type="button"
               ?disabled=${!interactive}
-              aria-label=${interactive ? `${host.t("editGrowth", "Edit growth")}: ${memberOptions?.label ?? member}` : memberOptions?.label ?? String(member)}
-              @click=${() => {
-                host.editing = { kind: "members", cardId: member };
-                host.requestUpdate();
-              }}
+              aria-label=${interactive ? `${actionLabel}: ${memberOptions?.label ?? member}` : memberOptions?.label ?? String(member)}
+              @click=${() => open("members", member)}
             >
               ${memberOptions ? tileMedia(memberOptions) : nothing}
             </button>
@@ -448,13 +485,8 @@ export function teamFormation(host: TeamBuilder, slots: readonly FormationSlot[]
               class="tb-slot__snap"
               type="button"
               ?disabled=${!interactive || snap === null}
-              aria-label=${snapOptions ? interactive ? `${host.t("editGrowth", "Edit growth")}: ${snapOptions.label}` : snapOptions.label : host.t("noSnap", "No snap")}
-              @click=${() => {
-                if (snap !== null) {
-                  host.editing = { kind: "snaps", cardId: snap };
-                  host.requestUpdate();
-                }
-              }}
+              aria-label=${snapOptions ? interactive ? `${actionLabel}: ${snapOptions.label}` : snapOptions.label : host.t("noSnap", "No snap")}
+              @click=${() => { if (snap !== null) open("snaps", snap); }}
             >
               ${
                 snapOptions
@@ -472,23 +504,25 @@ export function teamFormation(host: TeamBuilder, slots: readonly FormationSlot[]
   `;
 }
 
-export function formation(host: TeamBuilder, hit: EngineHit): TemplateResult {
+export function formation(host: TeamBuilder, hit: EngineHit, allowEdit = true): TemplateResult {
   const catalog = host.catalog!;
+  const settings = resultSettings(host, hit);
   return teamFormation(host, hit.members.map((key, index) => {
     const member = cardIdOf(key);
     const snapKey = hit.snaps[index];
     const name = catalog.characterName(catalog.member(member)?.characterId ?? 0);
-    const showPower = catalog.cardDetailsVisible("members", member) &&
-      (!snapKey || catalog.cardDetailsVisible("snaps", cardIdOf(snapKey)));
     return {
       member,
       snap: snapKey ? cardIdOf(snapKey) : null,
-      memberGrowth: resultGrowth(host, "members", key),
-      snapGrowth: snapKey ? resultGrowth(host, "snaps", snapKey) : null,
-      title: showPower ? `${name} / ${host.t("slotPower", "Slot power")} ${format(host, hit.slotPowers[index] ?? 0)}` : name,
-      flag: !host.view?.members.has(member) && resultSettings(host).scope === "theoretical"
+      memberGrowth: resultGrowth(host, hit, "members", key),
+      snapGrowth: snapKey ? resultGrowth(host, hit, "snaps", snapKey) : null,
+      title: `${name}${separator()}${host.t("slotPower", "Slot power")} ${format(host, hit.slotPowers[index] ?? 0)}`,
+      flag: !host.view?.members.has(member) && settings.scope === "theoretical"
         ? html`<span class="tb-slot__flag">${host.t("notOwned", "Not owned")}</span>` : undefined,
     };
+  }), 0, allowEdit && !host.running && ((kind, cardId) => {
+    host.editing = { kind, cardId };
+    host.requestUpdate();
   }));
 }
 
@@ -673,7 +707,7 @@ interface DetailState {
 const detailStates = new WeakMap<object, DetailState>();
 let timelineEpoch = 0;
 function detailState(host: TeamBuilder, hit: EngineHit): DetailState {
-  const source = manualResultSource(hit)?.input ?? resultInputs(host) ?? host;
+  const source = manualResultSource(hit)?.input ?? host.challenge.total.resultSource(hit)?.input ?? resultInputs(host) ?? host;
   let state = detailStates.get(source);
   if (!state) {
     state = { id: ++timelineEpoch, swapPick: new Map(), firingOrder: new Map(), shownTimeline: new Map(), timelines: new Map() };
@@ -751,7 +785,7 @@ function orderFaces(host: TeamBuilder, hit: EngineHit, index: number, firing: re
       ${firing.map((event, position) => {
         const member = memberFace(host, hit, ORDERS[index]![event]!);
         return html`
-          <li title=${`${position + 1} / ${member.name}`} style=${`--member-color:${member.color}`}>
+          <li title=${`${position + 1}${separator()}${member.name}`} style=${`--member-color:${member.color}`}>
             <img class="tb-order-card" src=${member.card} alt="" width="28" height="28" loading="lazy" decoding="async" />
             <span aria-hidden="true">${position + 1}</span>
           </li>
@@ -983,7 +1017,7 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
                 class="tb-order-slot"
                 aria-pressed=${String(picked === position)}
                 ?data-swap=${picked !== undefined && picked !== position}
-                aria-label=${`${position + 1} / ${member.name}`}
+                aria-label=${`${position + 1}${separator()}${member.name}`}
                 title=${member.name}
                 style=${`--member-color:${member.color}`}
                 @click=${() => pick(position)}
@@ -1053,7 +1087,7 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
                   const extension = window.extensionMs ? `+${(window.extensionMs / 1000).toFixed(1)}s` : "";
                   const value = branches
                     ? html`${branches.map((label, index) => html`${index ? html`<br>` : nothing}${label}`)}${extension ? html`<br>${extension}` : nothing}`
-                    : `${boost(window.percent + window.perfectPercent)}${extension ? ` / ${extension}` : ""}`;
+                    : `${boost(window.percent + window.perfectPercent)}${extension ? `${separator()}${extension}` : ""}`;
                   return {
                     startMs: window.startMs,
                     endMs: window.endMs,
@@ -1113,7 +1147,7 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
             id: String(entry.index),
             title: orderFaces(host, hit, entry.index, firing),
             subtitle: html`
-              <span class="tabular">${format(host, entry.value)} / ${gap(entry.value)}</span>
+              <span class="tabular">${format(host, entry.value)}${separator()}${gap(entry.value)}</span>
             `,
             media: html`
               <span class="tb-order-rank tabular">${rankOf(entry.value)}</span>
@@ -1126,18 +1160,98 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
   `;
 }
 
+/**
+ * One team over several charts: how each chart's thresholds sit against the
+ * team's scores, easiest first, so the chart that reaches the target rank most
+ * reliably is the obvious pick.
+ */
+function songRanks(host: TeamBuilder, hit: EngineHit) {
+  const parts = hit.aggregate?.songs.filter((part) => part.song && part.score) ?? [];
+  const master = host.master;
+  if (parts.length < 2 || !master) return nothing;
+  const target = host.analysis.targetRank;
+  const room = resultRoom(host, hit);
+  const rows = parts.map((part) => {
+    const score = part.score!;
+    const thresholds = (master.scoreRanks.get(master.songs.get(part.song!.songId)?.rankGroup ?? 0) ?? [])
+      .filter((row) => !room || row.battleRequired !== 0)
+      .map((row) => ({ rank: row.rank, required: personalRankTarget(row, room) }));
+    const reached = (value: number) => Math.max(0, ...thresholds.filter((row) => row.required <= value).map((row) => row.rank));
+    const line = thresholds.find((row) => row.rank === target)?.required ?? null;
+    const counts = Object.entries(score.ranks);
+    const total = counts.reduce((sum, [, count]) => sum + count, 0);
+    const chance = total ? counts.reduce((sum, [rank, count]) => sum + (Number(rank) >= target ? count : 0), 0) / total : null;
+    return { part, score, safe: reached(score.min), typical: reached(score.mean), chance, margin: line ? (score.min - line) / line : null };
+  }).sort((a, b) => (b.margin ?? -Infinity) - (a.margin ?? -Infinity));
+  const rankName = RANK_NAMES[String(target)] ?? String(target);
+  const safe = rows.filter((row) => row.safe >= target).length;
+  const percent = (value: number | null, signed = false) =>
+    value === null ? "—" : `${signed && value > 0 ? "+" : ""}${format(host, value * 100, 1)}%`;
+  return html`<div class="stack">
+    <h4 class="detail-section-title">${host.t("bestSong.title", "Ranks by chart")}</h4>
+    <span class="tb-results__meta">${host.t("bestSong.safe", "{rank} on every order: {count} of {total} charts", { rank: rankName, count: safe, total: rows.length })}</span>
+    ${collectionTable(host.t("bestSong.title", "Ranks by chart"), [
+      host.t("bestSong.chart", "Chart"),
+      host.t("mean", "mean"),
+      host.t("bestSong.safeRank", "Safe rank"),
+      host.t("bestSong.chance", "{rank} per play", { rank: rankName }),
+      host.t("bestSong.margin", "Worst vs {rank}", { rank: rankName }),
+    ], rows.map((row) => [
+      html`<span lang=${host.catalog!.songTitleLanguage(row.part.song!.songId)}>${host.catalog!.songTitle(row.part.song!.songId)}</span> ${host.catalog!.difficultyLabel(row.part.song!.songId, row.part.song!.difficulty)}`,
+      format(host, row.score.mean),
+      RANK_NAMES[String(row.safe)] ?? "—",
+      percent(row.chance),
+      percent(row.margin, true),
+    ]), { numeric: true })}
+  </div>`;
+}
+
+/** With assumed upgrades on, what this team asks of the recorded Box, card by card. */
+function upgradesNeeded(host: TeamBuilder, hit: EngineHit) {
+  if (host.challenge.total.resultSource(hit) && host.challenge.total.stale) return nothing;
+  const settings = resultSettings(host, hit);
+  if (!settings.assumeGrowth || settings.scope !== "box" || !host.view || !host.catalog || manualResultSource(hit)) return nothing;
+  const recorded = engineInputs(host.view, true);
+  const members = new Set(hit.members.map(cardIdOf));
+  const snaps = new Set(hit.snaps.flatMap((key) => (key ? [cardIdOf(key)] : [])));
+  const team = {
+    members: recorded.members.filter((row) => members.has(row.cardId)),
+    snaps: recorded.snaps.filter((row) => snaps.has(row.cardId)),
+  };
+  const needed = neededUpgrades(team, host.assumedInputs(team, settings));
+  const label = host.t("assume.needed", "Upgrades needed");
+  if (!needed.length) return specList([{ label, value: host.t("assume.none", "None") }]);
+  const names: Record<string, string> = {
+    level: host.t("editorPreview.terms.level", "Level"),
+    rank: host.t("editorPreview.terms.training", "Training"),
+    liveSkillLevel: host.t("editorPreview.terms.liveSkill", "LIVE Skill"),
+    gekisoSkillLevel: host.t("editorPreview.terms.gekisouSkill", "GEKISO Skill"),
+  };
+  const cards = [...new Set(needed.map((row) => `${row.kind}:${row.cardId}`))];
+  return html`<div class="stack">
+    <h4 class="detail-section-title">${label}</h4>
+    ${specList(cards.map((key) => {
+      const [kind, id] = key.split(":") as ["members" | "snaps", string];
+      return {
+        label: host.catalog!.cardName(kind, Number(id)),
+        value: needed.filter((row) => row.kind === kind && row.cardId === Number(id))
+          .map((row) => `${row.kind === "snaps" && row.field === "rank" ? host.t("editorPreview.terms.limitBreak", "Limit Break") : names[row.field]} ${row.from} → ${row.to}`).join(separator()),
+      };
+    }))}
+  </div>`;
+}
+
 export function renderResultDetails(host: TeamBuilder, hit: EngineHit): TemplateResult {
-  const detailed = host.catalog?.resultDetailsVisible(hit);
   return html`
     <div class="tb-hit__detail stack stack--flex">
-      ${host.results && !usesPtResults(host) && !manualResultSource(hit)
+      ${host.results && !usesPtResults(host) && !manualResultSource(hit) && !host.challenge.total.resultSource(hit)
         ? html`<span class="tb-results__meta">
             ${host.results.results.some((result) => result.stats.exact > 0)
               ? host.t("resultMeta", "{ms} ms / {exact} teams simulated exactly", { ms: format(host, host.results.elapsedMs), exact: host.results.results.reduce((total, result) => total + result.stats.exact, 0) })
               : host.t("resultElapsed", "{ms} ms", { ms: format(host, host.results.elapsedMs) })}
           </span>` : nothing}
       <div class="cluster">${chips(host, hit)}</div>
-      ${hit.sectionPerformance ? sectionResults(host, hit, formation(host, hit.sectionPerformance.reference)) : nothing}
+      ${hit.sectionPerformance ? sectionResults(host, hit, formation(host, hit.sectionPerformance.reference, false)) : nothing}
       ${eventBonusDetails(host, hit)}
       ${hit.justWindow ? specList([{ label: host.t("justWindowActual", "JUST tap window"), value: justWindowValue(host, hit.justWindow) }]) : nothing}
       ${hit.justWindow?.coverage ? justWindowResults(host, hit.justWindow) : nothing}
@@ -1146,11 +1260,11 @@ export function renderResultDetails(host: TeamBuilder, hit: EngineHit): Template
         const target = rows.find(row => row.rank === rank), risk = rankRisk(hit,rank);
         const threshold = target ? personalRankTarget(target,room) : null;
         const next = rows.filter(row => personalRankTarget(row,room) > hit.score!.min).sort((a,b) => a.rank-b.rank)[0];
-        return specList([{ label: `${RANK_NAMES[String(rank)]} · ${host.t("analysis.margin", "Score margin")}`, value: threshold === null ? "—" : format(host,hit.score!.min-threshold) },
+        return specList([{ label: `${RANK_NAMES[String(rank)]}${separator()}${host.t("analysis.margin", "Score margin")}`, value: threshold === null ? "—" : format(host,hit.score!.min-threshold) },
           { label: host.t("analysis.dropRisk", "Orders below target"), value: risk === null ? "—" : `${format(host,risk*100,1)}%` },
           { label: host.t("analysis.nextRank", "Next grade gap"), value: next ? format(host,personalRankTarget(next,room)-hit.score!.min) : "—" }]);
       })() : nothing}
-      ${distribution(host, hit, hit.song)} ${powerNeeded(host, hit, hit.song)} ${detailed ? skillOrderView(host, hit) : nothing}
+      ${distribution(host, hit, hit.song)} ${powerNeeded(host, hit, hit.song)} ${songRanks(host, hit)} ${upgradesNeeded(host, hit)} ${skillOrderView(host, hit)}
     </div>
   `;
 }
@@ -1158,7 +1272,7 @@ export function renderResultDetails(host: TeamBuilder, hit: EngineHit): Template
 export function resultImageDecorator(host: TeamBuilder, hit: EngineHit, assetsBase = location.href) {
   const input = resultInputs(host, hit);
   const selectedSong = hit.song ?? (input?.goal.kind === "power" ? input.goal.song : input && "songs" in input.goal && input.goal.songs.length === 1 ? input.goal.songs[0]! : null);
-  const song = selectedSong ? resultSong(host, selectedSong) : nothing;
+  const song = selectedSong ? resultSong(host, selectedSong, resultSettings(host, hit).arena ?? input?.songRules ?? null, resultSettings(host, hit)) : nothing;
   const metrics = chips(host, hit);
   const catalog = host.catalog!;
   const identities = { ...catalog.data.crossServer?.identities, [catalog.data.identity.server]: catalog.data.identity };
@@ -1201,7 +1315,7 @@ function copyText(host: TeamBuilder, hit: EngineHit) {
     hit.song
       ? `${catalog.songTitle(hit.song.songId)} ${catalog.difficultyLabel(hit.song.songId, hit.song.difficulty)}`
       : "",
-    `${main.label}: ${main.value} / ${host.t("power", "Power")}: ${format(host, hit.power)}`,
+    `${main.label}: ${main.value}${separator()}${host.t("power", "Power")}: ${format(host, hit.power)}`,
     ...conditionLines(host, hit),
     ...hit.members.map((key, index) => {
       const snap = hit.snaps[index];
@@ -1225,7 +1339,7 @@ export function saveTeam(
   const catalog = host.catalog!;
   const label =
     name ??
-    `${catalog.characterName(catalog.member(members[0]!)?.characterId ?? 0)} / ${song ? catalog.songTitle(song.songId) : host.t("noSong", "No song")}`;
+    `${catalog.characterName(catalog.member(members[0]!)?.characterId ?? 0)}${separator()}${song ? catalog.songTitle(song.songId) : host.t("noSong", "No song")}`;
   host.write([
     {
       key: `team.${id}`,
@@ -1285,6 +1399,33 @@ function songMetaHref(host: TeamBuilder, hit: EngineHit): string | null {
   );
 }
 
+export function resultCard(options: {
+  label: string | TemplateResult; value: string | TemplateResult; rank?: string | TemplateResult;
+  key?: string; best?: boolean; ariaLabel?: string; song?: TemplateResult;
+  chips?: TemplateResult[]; formation?: TemplateResult; content?: TemplateResult;
+  songs?: TemplateResult; actions?: TemplateResult; details?: TemplateResult;
+}): TemplateResult {
+  return html`<article data-result-key=${options.key ?? nothing}
+    class=${`card card--outlined tb-hit${options.best ? " is-best" : ""}`} aria-label=${options.ariaLabel ?? nothing}>
+    ${options.song ?? nothing}
+    <header class="tb-hit__header">
+      <div class="tb-hit__main">
+        <span class="tb-hit__label">
+          ${options.rank !== undefined ? html`<span class="tb-hit__rank">${options.rank}</span>` : nothing}
+          ${options.label}
+        </span>
+        <strong class="tb-hit__value tabular">${options.value}</strong>
+      </div>
+    </header>
+    ${options.chips?.length ? html`<div class="cluster tb-hit__chips">${options.chips}</div>` : nothing}
+    ${options.content ?? nothing}
+    ${options.formation ?? nothing}
+    ${options.songs ?? nothing}
+    ${options.actions ? html`<div class="tb-hit__actions">${options.actions}</div>` : nothing}
+    ${options.details ?? nothing}
+  </article>`;
+}
+
 export function renderHit(
   host: TeamBuilder,
   hit: EngineHit,
@@ -1311,33 +1452,63 @@ export function renderHit(
       })}`, host.server, host.locale as Locale)
     : undefined;
   const main = primary(host, hit);
-  const detailed = host.catalog?.resultDetailsVisible(hit);
-  return html`
-    <article
-      data-result-key=${key}
-      class=${`card card--outlined tb-hit${index === 0 ? " is-best" : ""}`}
-      aria-label=${`${options.subtitle ?? `#${index + 1}`} / ${main.label} ${main.value}`}
-    >
-      ${hit.song ? resultSong(host, hit.song) : nothing}
-      <header class="tb-hit__header">
-        <div class="tb-hit__main">
-          <span class="tb-hit__label">
-            <span class="tb-hit__rank">${options.rank ?? `#${index + 1}`}</span>
-            ${main.label}${
-              options.subtitle
-                ? html`
-                    / ${options.subtitle}
-                  `
-                : nothing
-            }
-          </span>
-          <strong class="tb-hit__value tabular">${main.value}</strong>
-        </div>
-      </header>
-      <div class="cluster tb-hit__chips">${chips(host, hit, true)}</div>
-      ${options.content ?? nothing} ${formation(host, hit)}
-      ${
-        hit.aggregate
+  const source = resultRequest(host, hit);
+  const settings = resultSettings(host, hit);
+  const songs = hit.aggregate?.songs.flatMap(part => part.song ? [part.song] : []) ?? (hit.song ? [hit.song] : []);
+  const team = { members: hit.members.map(cardIdOf), snaps: hit.snaps.map(key => key ? cardIdOf(key) : null), leader: 0 };
+  const fromEvent = host.tab === "pt" && source?.goal.kind === "event" && !source.goal.eventEffects && settings.route !== "skip";
+  const fromLive = host.tab === "live" && source?.goal.kind === "gekiso" && settings.scope !== "theoretical";
+  const hasPresentation = !usesPtResults(host) || !!host.pt.job?.presentation;
+  const edit = !settings.arena && hit.song && !hit.aggregate && hasPresentation ? {
+    label: host.t("editCompare", "Edit and compare"), disabled: stale || host.running, run: () => host.compareTeam(hit),
+  } : null;
+  const mistakes = hit.song && hit.score && settings.route !== "skip" ? {
+    label: host.t("analysis.mistakes", "Mistake positions"), disabled: stale || host.running, run: () => host.analysis.openMistakes(hit),
+  } : null;
+  const pressure = source?.goal.kind === "gekiso" ? {
+    label: host.t("analysis.pressure", "Opponent scenarios"), disabled: stale || host.running, run: () => host.analysis.openPressure(hit),
+  } : null;
+  const selectSong = !settings.arena && settings.scope !== "theoretical" && hasPresentation ? {
+    label: fromEvent ? host.t("farm.tuneTeam", "Adjust this team in GEKISO") : host.t("sc.useTeam", "Compare songs with this team"),
+    disabled: stale || host.running,
+    run: () => host.openSongComparison(fromEvent ? host.pt.fixedTeam ?? team : team, source,
+      fromEvent && source.goal.kind === "event" ? {
+        farmingEvent: { id: source.goal.eventId, challenge: settings.route === "challenge" },
+        songs, mode: "ap", just: settings.ptJust, ranks: [1, 1, 1],
+        players: source.goal.rewardRoom?.mode === "battle" ? Math.max(2, source.goal.rewardRoom.players) : 5,
+        songRules: settings.route === "challenge" ? undefined : source.songRules,
+      } : undefined),
+  } : null;
+  const compare = reference ? {
+    label: host.t(compared ? "comparisonAdded" : "addComparison", compared ? "Added to comparison" : "Add to comparison"),
+    run: () => host.comparison.toggle(host, hit),
+  } : null;
+  const actions = [
+    selectSong, edit, compare, mistakes, pressure,
+    fromLive && source.goal.kind === "gekiso" && songs.length ? {
+      label: host.t("farm.teamRewards", "Check event rewards with this team"), disabled: stale || host.running,
+      run: () => host.pt.openRewards(team, songs, { just: source.goal.kind === "gekiso" ? source.goal.accuracy.just * 100 : null, songRules: source.songRules }),
+    } : null,
+    source && host.analysis.canShowLuckScore({ hit, input: source }) ? {
+      label: host.t("analysis.luckDistribution", "LUCK score distribution"), disabled: stale || host.running, run: () => host.analysis.openLuckScore(hit),
+    } : null,
+    settings.scope !== "theoretical" && settings.goal !== "plan" && source ? {
+      label: host.t("tg.title", "Team growth comparison"), disabled: host.running, run: () => host.teamGrowth.openResult(hit),
+    } : null,
+  ].filter(action => action !== null);
+  const next = fromEvent || fromLive ? selectSong : host.tab === "challenge" ? mistakes : settings.arena ? pressure : edit;
+  const onCard = host.classicLayout ? actions : next ? [next] : [];
+  return resultCard({
+    key, best: index === 0,
+    ariaLabel: `${options.subtitle ?? `#${index + 1}`}${separator()}${main.label} ${main.value}`,
+    song: hit.song ? resultSong(host, hit.song, settings.arena ?? source?.songRules ?? null, settings) : undefined,
+    label: options.subtitle ? `${main.label}${separator()}${options.subtitle}` : main.label,
+    rank: options.rank ?? `#${index + 1}`,
+    value: main.value,
+    chips: chips(host, hit, true),
+    content: options.content,
+    formation: formation(host, hit),
+    songs: hit.aggregate
           ? accordion({
               id: `tb-songs-${key.replace(/[^a-z0-9]/giu, "-")}`,
               label: host.t("arena.scoreDetails", "Scores by song"),
@@ -1364,71 +1535,34 @@ export function renderHit(
                 })}
               </div>` : nothing),
             })
-          : nothing
-      }
-      <div class="tb-hit__actions">
+          : undefined,
+    details: hit.aggregate ? undefined : accordion({
+        id: `tb-detail-${key.replace(/[^a-z0-9]/giu, "-")}`,
+        label: host.t("moreDetail", "Details"),
+        expanded,
+        onExpandedChange: (open) => {
+          if (open) host.expanded.add(key);
+          else host.expanded.delete(key);
+          host.requestUpdate();
+        },
+        content: cache(expanded ? renderResultDetails(host, hit) : nothing),
+      }),
+    actions: html`
         <button class="button button--tonal" type="button" data-tb-save-team ?disabled=${stale}
           @click=${() => saveResultTeam(host, hit)}>${host.t("saveTeam", "Save team")}</button>
         ${paceHref ? html`<a class="button button--text" href=${paceHref}>${host.t("openPacePlanner", "Plan with these points")}</a>` : nothing}
-        ${detailed && hit.song && hit.score && resultSettings(host,hit).route !== "skip" ? html`<button class="button button--text" ?disabled=${host.running || stale} @click=${() => host.analysis.openMistakes(hit)}>${host.t("analysis.mistakes", "Mistake positions")}</button>` : nothing}
-        ${(() => {
-          const input = resultRequest(host, hit);
-          return input && host.analysis.canShowLuckScore({ hit, input }) ? html`
-            <button class="button button--text" type="button" ?disabled=${host.running || stale}
-              @click=${() => host.analysis.openLuckScore(hit)}>${host.t("analysis.luckDistribution", "LUCK score distribution")}</button>`
-            : nothing;
-        })()}
-        ${resultRequest(host,hit)?.goal.kind === "gekiso" ? html`<button class="button button--text" ?disabled=${host.running || stale} @click=${() => host.analysis.openPressure(hit)}>${host.t("analysis.pressure", "Opponent scenarios")}</button>` : nothing}
-        ${detailed && resultSettings(host, hit).scope !== "theoretical" && resultSettings(host, hit).goal !== "plan" ? html`
-          <button class="button button--tonal" type="button" ?disabled=${host.running}
-            @click=${() => host.teamGrowth.openResult(hit)}>${host.t("tg.title", "Team growth comparison")}</button>` : nothing}
-        ${
-          resultSettings(host).arena ||
-          resultSettings(host).scope === "theoretical" || (usesPtResults(host) && !host.pt.job?.presentation)
-            ? nothing
-            : html`
-                <button
-                  class="button button--text"
-                  type="button"
-                  ?disabled=${stale}
-                  @click=${() => {
-                    host.openSongComparison({
-                      members: hit.members.map(cardIdOf),
-                      snaps: hit.snaps.map((snap) => (snap ? cardIdOf(snap) : null)),
-                      leader: 0,
-                    }, resultInputs(host, hit));
-                  }}
-                >
-                  ${host.t("sc.useTeam", "Compare songs with this team")}
-                </button>
-              `
-        }
-        ${
-          resultSettings(host).arena || !hit.song || hit.aggregate || (usesPtResults(host) && !host.pt.job?.presentation)
-            ? nothing
-            : html`
-                <button class="button button--text" type="button" ?disabled=${stale || host.running} @click=${() => host.compareTeam(hit)}>
-                  ${host.t("editCompare", "Edit and compare")}
-                </button>
-              `
-        }
-        ${
-          reference
-            ? html`
-                <button
-                  class="button button--text"
-                  aria-pressed=${compared}
-                  @click=${() => host.comparison.toggle(host, hit)}
-                >
-                  ${host.t(compared ? "comparisonAdded" : "addComparison", compared ? "Added to comparison" : "Add to comparison")}
-                </button>
-              `
-            : nothing
-        }
+        ${onCard.map(action => html`<button class="button button--text" type="button"
+          ?disabled=${"disabled" in action && action.disabled}
+          aria-pressed=${action === compare ? String(compared) : nothing}
+          @click=${action.run}>${action.label}</button>`)}
         ${actionMenu({
           id: `tb-result-actions-${index}`,
-          label: host.common("common.actions.moreActions", "More"),
+          label: host.compactConditions && !host.classicLayout
+            ? html`${icon("more_horiz", 20)}<span class="sr-only">${host.common("common.actions.moreActions", "More")}</span>`
+            : host.common("common.actions.moreActions", "More"),
           items: [
+            ...actions.filter(action => !onCard.includes(action)),
+            ...(host.compactConditions && host.comparison.items.length >= 2 ? [host.comparison.compareAction(host)] : []),
             { label: host.t("copyTeam", "Copy as text"), icon: "content_copy", run: () => copyText(host, hit) },
             { label: host.t("saveImage", "Save image"), icon: "image", run: () => void exportImage(host, key, hit) },
             ...(() => {
@@ -1450,34 +1584,12 @@ export function renderHit(
               : []),
           ],
         })}
-      </div>
-      ${
-        hit.aggregate
-          ? nothing
-          : accordion({
-        id: `tb-detail-${key.replace(/[^a-z0-9]/giu, "-")}`,
-        label: host.t("moreDetail", "Details"),
-        expanded,
-        onExpandedChange: (open) => {
-          if (open) host.expanded.add(key);
-          else host.expanded.delete(key);
-          host.requestUpdate();
-        },
-        content: cache(
-          expanded
-            ? html`
-                ${renderResultDetails(host, hit)}
-              `
-            : nothing,
-        ),
-      })}
-    </article>
-  `;
+    `,
+  });
 }
 
 function growthSection(host: TeamBuilder, hit: EngineHit): TemplateResult | typeof nothing {
   const catalog = host.catalog!;
-  if (!catalog.resultDetailsVisible(hit)) return nothing;
   const growth = host.growth?.context === host.calculationContext() ? host.growth : null;
   const upgrades = growth?.result?.upgrades.filter((row) => row.gain > 1e-9).slice(0, 8) ?? [];
   const base = growth?.result?.base ?? 0;
@@ -1564,36 +1676,60 @@ export function resultSelection(host: TeamBuilder, results: NonNullable<TeamBuil
         ? results.overall
         : (results.results[0]?.hits ?? [])
       : (selectedChart?.hits ?? []);
-  const shown = settings.goal === "event" && settings.route !== "skip" ? host.analysis.filter(unfiltered) : unfiltered;
+  const candidates = unfiltered.filter(hit => !hit.sectionReference);
+  const shown = settings.goal === "event" && settings.route !== "skip" ? host.analysis.filter(candidates) : candidates;
   const groups =
     selectedChart ? [selectedChart] : results.results;
-  return { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups };
+  return {
+    multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups,
+    hadCandidates: candidates.length > 0,
+    findingReference: candidates.length < unfiltered.length,
+  };
 }
 
-export function renderResults(host: TeamBuilder, cpFollowUp?: TemplateResult): TemplateResult {
+function taskResults(host: TeamBuilder) {
   const results = host.results;
   if (
     !results ||
     ["event", "plan"].includes(host.resultSettings?.goal ?? "score") !== (host.tab === "pt") ||
     (host.tab === "pt" && (host.resultSettings?.goal === "plan") !== (host.settings.rewardMode === "plan"))
   ) {
-    return renderChecklist(host);
+    return null;
   }
+  return results;
+}
+
+export function searchMobileAction(host: TeamBuilder) {
+  if (!host.compactConditions || host.classicLayout || host.running) return null;
+  const prerequisite = mobilePrerequisite(host);
+  const results = taskResults(host);
+  if (prerequisite || !results || host.stale || !results.results.length || !results.results.every(row => row.proven))
+    return prerequisite;
+  return mobileSaveAction(host, resultSelection(host, results).shown.length + Number(!!results.cpChallenge));
+}
+
+export function renderResults(host: TeamBuilder, cpFollowUp?: TemplateResult): TemplateResult {
+  const results = taskResults(host);
+  if (!results) return renderChecklist(host);
   const catalog = host.catalog!;
   const stale = host.stale;
-  const { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups } = resultSelection(host, results);
+  const { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups, hadCandidates, findingReference } = resultSelection(host, results);
   const proven = groups.length > 0 && groups.every((result) => result.proven);
+  const sampled = proven && groups.some(group => group.hits.some(hit => sampledLuck(host, hit)));
   const gap = proven ? null : improvementPercent(groups);
   const goal = resultRequest(host)?.goal;
+  const preparing = host.running && findingReference && !hadCandidates;
+  const status = preparing ? host.t("arena.sections.findingReference", "Calculating the score reference")
+    : scoreProof(host, proven, sampled, hadCandidates);
   return html`
     <section class="tb-results stack stack--flex">
       <div class="row row--wrap row--between tb-results__summary">
         ${resultSettings(host).goal === "event" && resultSettings(host).route !== "skip" ? host.analysis.filters() : nothing}
-        <span class=${`tb-proof${proven ? " is-proven" : ""}`}>
-          ${icon(proven ? "verified" : "hourglass_bottom", 18)}${scoreProof(host, proven, groups.some(group => group.hits.some(hit => hit.gekiso?.sampled)))}
+        <span class=${`tb-proof${proven && !stale ? " is-proven" : ""}`} role="status">
+          ${stale ? host.t("recomputeNeeded", "Recalculation needed") : html`${icon(proven ? "verified" : "hourglass_bottom", 18)}${status}`}
         </span>
         ${goal?.kind === "score" ? html`
-          <span class="tb-results__meta">${host.t("calculationChartCount", "{count} charts in this search", { count: goal.songs.length })}</span>
+          <span class="tb-results__meta">${host.t("calculationChartCount", "Charts in this search, {count}", { count: goal.songs.length })}</span>
         ` : nothing}
         ${
           gap === null
@@ -1717,10 +1853,10 @@ export function renderResults(host: TeamBuilder, cpFollowUp?: TemplateResult): T
                   : { stale },
               ),
             )
-          : html`
+          : preparing ? nothing : html`
               <div class="state">
                 <p class="state__title">
-                  ${proven ? host.t("noTeams", "No team meets these conditions") : host.t("noCandidate", "No recommendation yet")}
+                  ${host.analysis.emptyRewards(hadCandidates, proven, host.running)}
                 </p>
               </div>
             `

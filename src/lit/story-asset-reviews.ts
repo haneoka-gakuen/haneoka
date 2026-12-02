@@ -18,6 +18,7 @@ import { modal } from "./ui/modal";
 import { snackbar } from "../lib/snackbar";
 import "./ui/image-gallery";
 
+import { separator } from "../lib/natural-text";
 interface Review {
   automatic: number;
   id: string;
@@ -257,7 +258,7 @@ export class StoryAssetReviews extends LitElement {
       this.size(row),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(separator());
   }
   private actions(row: Review) {
     if (row.automatic)

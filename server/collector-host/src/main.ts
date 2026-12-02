@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { OfficialRankingCollector } from "../../../worker/official-ranking-collector";
 import { maintainOfficialStorage } from "../../../worker/official-ranking-maintenance";
-import { readLegacyOfficialRankSeries, readOfficialDailyArchives, type OfficialRankingStoreBindings } from "../../../worker/official-ranking-store";
+import { readLegacyOfficialRankSeries, readOfficialDailyArchives, readOfficialPayload, type OfficialRankingStoreBindings } from "../../../worker/official-ranking-store";
 import type { EventRankIdentity } from "../../../worker/event-rank-archive";
 import { newerOfficialClientVersion, officialClientVersionPattern } from "../../../src/lib/official-ranking";
 import * as platform from "../../../worker/official-platform-accounts";
@@ -19,6 +19,9 @@ import { LocalStorage } from "./storage";
 import { LocalD1, clearOutbox, installOutbox, takeOutbox, type ReplicatedTable } from "./d1";
 import { RemoteBucket } from "./r2";
 import { EventRankBuffer } from "./event-rank-buffer";
+import { ProfileRankings } from "./profile-rankings.ts";
+import { ArenaHistory } from "./arena-history";
+import type { ArenaHistoryBoard } from "../../../src/lib/arena-history";
 import type { HostContext } from "./containers";
 
 const REGIONS = ["jp", "tw", "en", "kr"] as const;
@@ -73,6 +76,15 @@ const env: Record<string, unknown> = {
   OFFICIAL_COLLECTOR_REMOTE_TOKEN: collectorToken,
   OFFICIAL_RANKING_CLIENT_VERSIONS: clientVersions,
   OFFICIAL_CALLBACK_ORIGIN: `http://127.0.0.1:${port}`,
+};
+const arenaHistory = new ArenaHistory(d1.handle,
+  (key, hash, batches) => readOfficialPayload(env as OfficialRankingStoreBindings, key, hash, batches),
+  ([region, season, band], at, scores) => rankBuffer.record([region, season, "arena", band, 1], [at, scores]));
+env.OFFICIAL_ARENA_HISTORY = {
+  record: (observation: Parameters<ArenaHistory["record"]>[0]) => {
+    try { arenaHistory.record(observation); }
+    catch (error) { log("arena_history_capture_failed", { region: observation.region, error: message(error) }); }
+  },
 };
 for (const name of ["OFFICIAL_RANKING_ENABLED_REGIONS", "OFFICIAL_RANKING_READ_REGIONS", "OFFICIAL_RANKING_JP_CONFIG", "OFFICIAL_RANKING_TW_CONFIG",
   "OFFICIAL_RANKING_EN_CONFIG", "OFFICIAL_RANKING_KR_CONFIG", "OFFICIAL_GLOBAL_LOGIN_CONFIG", "OFFICIAL_JP_GUEST_CONFIG", "OFFICIAL_ACCOUNT_ENCRYPTION_KEY"]) {
@@ -140,11 +152,16 @@ const MODULES: Record<string, Record<string, unknown>> = {
   history: {
     eventRankBuffer: (bindings: OfficialRankingStoreBindings, identity: EventRankIdentity, before: number, importLegacy: boolean) => {
       const [region, event, kind, challenge] = identity;
-      if (importLegacy) void rankBuffer.importLegacy(bucket as never, identity, (ranks, cursor) =>
+      if (importLegacy && kind !== "arena") void rankBuffer.importLegacy(bucket as never, identity, (ranks, cursor) =>
         readLegacyOfficialRankSeries(bindings, region, event, kind, challenge, ranks, cursor, true))
         .catch((error: unknown) => log("event_rank_import_failed", { region, error: message(error) }));
       return rankBuffer.read(identity, before);
     },
+    arenaHistory: (_bindings: OfficialRankingStoreBindings, board: ArenaHistoryBoard, profileId?: string) =>
+      profileId ? arenaHistory.read(board, profileId) : {
+        players: arenaHistory.read(board),
+        cutoffs: rankBuffer.read([board[0], board[1], "arena", board[2], 1], Date.now()),
+      },
     dailyArchives: readOfficialDailyArchives,
   },
   platform: Object.fromEntries(["createPlatformAccount", "updatePlatformAccount", "removePlatformAccount", "savePlatformDeviceId", "adoptPlatformSessions",
@@ -334,6 +351,8 @@ async function maintenance(): Promise<void> {
   }
   try { await rankBuffer.flush(bucket as never); }
   catch (error) { log("event_rank_archive_failed", { error: message(error) }); }
+  try { await arenaHistory.maintain(bucket); }
+  catch (error) { log("arena_history_archive_failed", { error: message(error) }); }
 }
 
 let stopping = false;
@@ -353,3 +372,9 @@ setInterval(() => void maintenance(), 120_000);
 void maintenance();
 setInterval(verifyClientCandidates, 60_000);
 verifyClientCandidates();
+const profileRankings = new ProfileRankings(d1.handle, siteOrigin, hostToken,
+  (key, hash, batches) => readOfficialPayload(env as OfficialRankingStoreBindings, key, hash, batches));
+const updateProfileRankings = () => void profileRankings.update().catch((error: unknown) =>
+  log("profile_rankings_failed", { error: message(error) }));
+setInterval(updateProfileRankings, 60_000);
+updateProfileRankings();

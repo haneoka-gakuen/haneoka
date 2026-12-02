@@ -8,6 +8,7 @@ import "@lit-labs/ssr-client/lit-element-hydrate-support.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { modal } from "./ui/modal";
+import { rankingPosition } from "./ui/ranking-position";
 import { contentPublished } from "../lib/content-publication";
 import { skillRating, type SkillBest } from "../lib/song-progress-rating";
 import type { SongProgressRoster, RosterRatings } from "../lib/song-progress-roster";
@@ -59,6 +60,7 @@ import type { Locale } from "@haneoka/i18n";
 import type { ReleaseServer } from "../lib/release-server";
 import "../styles/song-progress.css";
 
+import { separator } from "../lib/natural-text";
 type Row = Record<string, unknown>;
 interface Chart {
   key: string;
@@ -589,7 +591,7 @@ export class SongProgress extends LitElement {
   }
   private bestResult(row: SkillBest<Chart>) {
     const difficulty = DIFFICULTY_TAGS[row.chart.difficulty === 5 ? 4 : row.chart.difficulty];
-    return `${difficulty} ${row.chart.levelText} / ${row.status === 3 ? "AP" : "FC"} ${this.number(row.value)}`;
+    return `${difficulty} ${row.chart.levelText}${separator()}${row.status === 3 ? "AP" : "FC"} ${this.number(row.value)}`;
   }
   private ratings() {
     const skill = skillRating(this.eligibleCharts(), (chart) => this.status(chart));
@@ -627,7 +629,7 @@ export class SongProgress extends LitElement {
               ${skill.best.map(
                 (row, index) => html`
                   <li class="song-progress__best-row">
-                    <span class="song-progress__best-rank">${index + 1}</span>
+                    <span class="song-progress__best-rank">${rankingPosition(index + 1)}</span>
                     <a
                       class="song-progress__best-title song-progress__copy"
                       href=${resourcePath({ server: this.server, locale: this.locale as Locale, kind: "songs", id: String(row.chart.songId) })}
@@ -775,7 +777,7 @@ export class SongProgress extends LitElement {
               "catalog.cards.fields.liveSkill",
             ]
               .map((key) => uiText(this.locale, key))
-              .join(" / "),
+              .join(separator()),
           },
           {
             label: uiText(this.locale, "catalog.resources.types.SupportCard"),
@@ -1117,7 +1119,7 @@ export class SongProgress extends LitElement {
           ${chart.levelText}
         </span>
         <div class="song-progress__controls">
-          <span class="song-progress__status" role="radiogroup" aria-label=${`${chart.title} / ${chart.levelText}`}>
+          <span class="song-progress__status" role="radiogroup" aria-label=${`${chart.title}${separator()}${chart.levelText}`}>
             ${[1, 2, 3].map(
             (value) => html`
               <button
@@ -1134,7 +1136,7 @@ export class SongProgress extends LitElement {
             `,
           )}
           </span>
-          ${this.counts.renderRow(chart.songId, chart.difficulty, `${chart.title} / ${DIFFICULTY_TAGS[chart.difficulty === 5 ? 4 : chart.difficulty]}`)}
+          ${this.counts.renderRow(chart.songId, chart.difficulty, `${chart.title}${separator()}${DIFFICULTY_TAGS[chart.difficulty === 5 ? 4 : chart.difficulty]}`)}
         </div>
       </li>
     `;

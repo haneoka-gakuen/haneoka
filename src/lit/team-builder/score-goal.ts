@@ -17,7 +17,7 @@ const selectedOrders = new WeakMap<object, Map<string, number>>();
 export const manualResultSource = (hit: EngineHit) => manualSources.get(hit);
 export const registerManualResult = (hit: EngineHit, source: ManualResultSource) => manualSources.set(hit, source);
 function orderContext(host: TeamBuilder, hit: EngineHit) {
-  const source = manualResultSource(hit)?.input ?? resultRequest(host) ?? host;
+  const source = manualResultSource(hit)?.input ?? host.challenge.total.resultSource(hit)?.input ?? resultRequest(host) ?? host;
   const key = JSON.stringify([hit.song, hit.members, hit.snaps, resultSettings(host, hit).route]);
   let choices = selectedOrders.get(source);
   if (!choices) selectedOrders.set(source, choices = new Map());
@@ -54,15 +54,15 @@ export const SCORE_GOALS = {
     unproven: ["unprovenMax", "Single-run maximum: best found so far"],
   },
   "max-best-timing": {
-    label: ["criterionMaxBestTiming", "Maximum score · best timing"],
-    help: ["criterionMaxBestTiming", "Maximum score · best timing"],
+    label: ["criterionMaxBestTiming", "Maximum score, best timing"],
+    help: ["criterionMaxBestTiming", "Maximum score, best timing"],
     metric: ["bestTimingScore", "Best-timing score"],
     proven: ["provenMax", "Single-run maximum proven optimal within this search"],
     unproven: ["unprovenMax", "Single-run maximum: best found so far"],
   },
   "max-worst-timing": {
-    label: ["criterionMaxWorstTiming", "Maximum score · worst timing"],
-    help: ["criterionMaxWorstTiming", "Maximum score · worst timing"],
+    label: ["criterionMaxWorstTiming", "Maximum score, worst timing"],
+    help: ["criterionMaxWorstTiming", "Maximum score, worst timing"],
     metric: ["worstTimingScore", "Worst-timing score"],
     proven: ["provenMax", "Single-run maximum proven optimal within this search"],
     unproven: ["unprovenMax", "Single-run maximum: best found so far"],
@@ -132,8 +132,8 @@ export const usesPtResults = (host: TeamBuilder) =>
 export const isCpChallenge = (host: TeamBuilder, hit: EngineHit) =>
   hit === host.results?.cpChallenge || host.results?.cpChallengeAlternatives?.includes(hit) === true;
 export const resultRequest = (host: TeamBuilder, hit?: EngineHit): EngineRequest | null => {
-  const manual = hit && manualResultSource(hit);
-  if (manual) return manual.input;
+  const source = hit && (manualResultSource(hit) ?? host.challenge.total.resultSource(hit));
+  if (source) return source.input;
   const input = usesPtResults(host) ? (host.pt.job?.request ?? null) : host.resultInputs;
   if (!input || !hit || !isCpChallenge(host, hit) || input.goal.kind !== "event") return input;
   const auto = input.goal.rewardPlan?.autoCp;
@@ -151,8 +151,8 @@ export const resultSettings = (
   hit?: EngineHit,
   source?: Pick<BuildSettings, "route" | "measure">,
 ): BuildSettings => {
-  const manual = hit && manualResultSource(hit);
-  if (manual) return manual.settings;
+  const frozen = hit && (manualResultSource(hit) ?? host.challenge.total.resultSource(hit));
+  if (frozen) return frozen.settings;
   if (usesPtResults(host)) {
     const job = host.pt.job,
       request = job?.request,
@@ -202,7 +202,28 @@ export function scoreText(host: TeamBuilder, message: readonly [string, string])
   return host.t(message[0], message[1]);
 }
 
-export function scoreProof(host: TeamBuilder, proven: boolean, sampled = false): string {
-  if (proven && sampled) return host.t("sampledProven", "Optimal within samples");
-  return proven ? host.t("proven", "Proven optimal") : host.t("recommendation", "Recommendation");
+export function stoppedSearchLabel(host: TeamBuilder, reason: "budget" | "cancelled", hasCandidate: boolean): string {
+  if (reason === "budget") return hasCandidate
+    ? host.t("search.timedCandidate", "Time limit reached, candidate found")
+    : host.t("search.timedEmpty", "Time limit reached, no candidate yet");
+  return hasCandidate
+    ? host.t("search.stoppedCandidate", "Stopped, candidate retained")
+    : host.t("search.stoppedEmpty", "Stopped, no candidate yet");
+}
+
+export function scoreProof(host: TeamBuilder, proven: boolean, sampled: boolean, hasCandidate: boolean): string {
+  if (proven && hasCandidate) return sampled ? host.t("sampledProven", "Optimal within samples")
+    : host.t("search.optimal", "Optimal within the selected search");
+  if (proven) return host.t("noTeams", "No team meets these conditions");
+  switch (host.results?.stopReason) {
+    case "budget":
+      if (host.resultInputs?.timeLimitMs != null) return stoppedSearchLabel(host, "budget", hasCandidate);
+      break;
+    case "cancelled":
+      return stoppedSearchLabel(host, "cancelled", hasCandidate);
+    case "error":
+      return host.t("search.failed", "Search interrupted by an error");
+  }
+  return hasCandidate ? host.t("search.candidate", "Candidate found") : host.running
+    ? host.t("searching", "Searching teams") : host.t("noCandidate", "No recommendation yet");
 }

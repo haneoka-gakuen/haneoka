@@ -42,6 +42,7 @@ import { OFFICIAL_CATALOG_SERVERS, type OfficialCatalogServer } from "../lib/cro
 import { isCrossCatalogResource } from "../lib/cross-server/definitions";
 import { catalogServerMark } from "./shared/server-availability";
 
+import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   "band": "catalog.fields.band",
@@ -537,7 +538,7 @@ export class AnonTokyoWorkspace extends LitElement {
     if (this.mode === "staff" && item.nameKey && clientText(this.locale, `catalog.anonTokyo.${String(item.nameKey)}`, ""))
       return this.label(String(item.nameKey));
     if (this.mode === "fever" && item.bandId)
-      return `${this.anonBandName(Number(item.bandId))} / ${this.label(String(item.entityGroup || "stages"))}`;
+      return `${this.anonBandName(Number(item.bandId))}${separator()}${this.label(String(item.entityGroup || "stages"))}`;
     if (item.level != null) return `${this.label(String(item.entityGroup || "level"))} / Lv.${item.level}`;
     return this.label(String(item.entityGroup || this.mode));
   }
@@ -577,14 +578,14 @@ export class AnonTokyoWorkspace extends LitElement {
         ? `${this.label("unlockLevel")} / Lv.${item.levelLimit}`
         : this.label("noLevelRequirement");
     if (this.mode === "goods")
-      return `${this.label("unitCost")} ${Number(read(item, "purchase.cost") || 0).toLocaleString(this.locale)} / ${this.label("quantity")} ${Number(read(item, "purchase.count") || 0).toLocaleString(this.locale)}`;
+      return `${this.label("unitCost")} ${Number(read(item, "purchase.cost") || 0).toLocaleString(this.locale)}${separator()}${this.label("quantity")} ${Number(read(item, "purchase.count") || 0).toLocaleString(this.locale)}`;
     if (this.mode === "decorations")
-      return `${(item.size as number[] | undefined)?.join(" × ") || "—"} / ${this.label("popularity")} +${Number(read(item, "popularity.count") || 0)}`;
+      return `${(item.size as number[] | undefined)?.join(" × ") || "—"}${separator()}${this.label("popularity")} +${Number(read(item, "popularity.count") || 0)}`;
     if (this.mode === "shop")
-      return `${this.label("customerCapacity")} ${item.customerCount ?? "—"} / ${item.exp != null ? `EXP ${item.exp}` : `${this.label("roomSize")} ${(item.size as number[] | undefined)?.join(" × ") || "—"}`}`;
+      return `${this.label("customerCapacity")} ${item.customerCount ?? "—"}${separator()}${item.exp != null ? `EXP ${item.exp}` : `${this.label("roomSize")} ${(item.size as number[] | undefined)?.join(" × ") || "—"}`}`;
     if (this.mode === "tasks") return this.rewardText(item.reward) || this.label(String(item.entityGroup || "tasks"));
     if (this.mode === "staff")
-      return `${this.label(String(item.entityGroup || "staff"))}${item.point != null ? ` / ${item.point} ${this.label("point")}` : ""}`;
+      return `${this.label(String(item.entityGroup || "staff"))}${item.point != null ? `${separator()}${item.point} ${this.label("point")}` : ""}`;
     if (this.mode === "customers")
       return `${this.label(String(item.customerKind || "customers"))} / Lv.${read(item, "values.customerLv") || item.level || 1}`;
     if (this.mode === "guide")
@@ -596,7 +597,7 @@ export class AnonTokyoWorkspace extends LitElement {
         item.durationSeconds != null ? `${item.durationSeconds}s` : "",
       ]
         .filter(Boolean)
-        .join(" / ");
+        .join(separator());
     return this.text(item.description) || `#${item.rawId}`;
   }
   render() {
@@ -926,7 +927,7 @@ export class AnonTokyoWorkspace extends LitElement {
               tile({
                 title: this.entityTitle(item),
                 titleLanguage: this.titleValue(item).locale,
-                subtitle: `${this.label("rarity")} ${item.rarity || "—"} / ${this.label("popularity")} ${item.popularity || 0}`,
+                subtitle: `${this.label("rarity")} ${item.rarity || "—"}${separator()}${this.label("popularity")} ${item.popularity || 0}`,
                 label: this.entityTitle(item),
                 image: this.media(item),
                 fit: "contain",

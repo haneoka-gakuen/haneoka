@@ -132,15 +132,6 @@ export interface ResourcePlannerProgress {
   /** Counts are actual evaluated complete cycles, never proof percent. */
   proofStatus: "candidate" | "proven" | "unavailable";
 }
-
-/** Captured account/revision/pin for stale-result rejection by the owning UI. */
-export interface ResourcePlannerRunContext {
-  ownerId: string | null;
-  inventoryRevision: number;
-  server: string;
-  releaseId: string;
-  sourceId: string;
-}
 /** Structural match for the established solver Worker protocol. */
 export type ResourcePlanningProgress = ResourcePlannerProgress | { phase: "loading" } | {
   phase: "stage";
@@ -150,8 +141,3 @@ export type ResourcePlanningProgress = ResourcePlannerProgress | { phase: "loadi
   evaluated: number;
   retainedLaws: number;
 };
-export type ResourcePlannerRequest = { type: "resource-prepare"; runId: string; request: ResourcePlannerPreparationInput }
-  | { type: "cancel"; runId: string };
-export type ResourcePlannerResponse = { type: "resource-progress"; runId: string; progress: ResourcePlanningProgress }
-  | { type: "resource-result"; runId: string; result: ResourcePlannerResult }
-  | { type: "error"; runId: string; code: string };

@@ -115,7 +115,7 @@ import type { Locale } from "@haneoka/i18n";
 import { readPageData } from "../lib/page-data";
 import { SPOILER_CONTENT_EVENT } from "../lib/spoiler-content";
 import { isListedContent, isReleasedContent } from "../lib/content-release";
-import { eventStoryStarts, withEventStart } from "../lib/content-publication";
+import { contentPublished, eventStoryStarts, withEventStart } from "../lib/content-publication";
 import type { StoryPayload } from "../lib/entity-graph";
 import type { WorkspaceCollectionPayload } from "../lib/workspace-page-data";
 import { loadingIndicator } from "./ui/loading-indicator";
@@ -126,6 +126,7 @@ import type { VegaProject } from "@haneoka/vega-protocol";
 
 import type { VegaStoryStage } from "./runtime/vega-story-stage";
 
+import { separator } from "../lib/natural-text";
 export interface StoryReaderInput {
   story: JsonRecord;
   project?: VegaProject;
@@ -1640,7 +1641,12 @@ export class StoryWorkspace extends LitElement {
     const items = this.railItems();
     if (!items.length) return;
     if (items.some((item) => item.value === this.railValue())) return;
-    this.facets = { ...this.facets, [axis]: [items[0].value] };
+    // The first group whose stories are already public, so published pages never open on an empty upcoming one.
+    const published = items.find((item) => {
+      const chapter = this.relevantChapters().find((candidate) => String(candidate.chapterId) === item.value);
+      return !chapter || this.visibleChapterEpisodes(chapter).some((episode) => contentPublished(episode));
+    });
+    this.facets = { ...this.facets, [axis]: [(published ?? items[0]).value] };
   }
   private selectRail(value: string) {
     this.facets = { ...this.facets, [this.railAxis()]: [value], ...(this.mode === "link" ? { second: [] } : {}) };
@@ -1670,7 +1676,8 @@ export class StoryWorkspace extends LitElement {
     // A section with a single chapter (after-live, tutorial) or an unnamed one
     // (friendship, home) has nothing to head: the page title already says where you are.
     if (!chapter || !title || this.relevantChapters().length < 2) return undefined;
-    const description = this.text(chapter.description) || this.text(chapter.caption) || "";
+    // Chapter captions carry the game's own size and colour tags.
+    const description = (this.text(chapter.description) || this.text(chapter.caption) || "").replace(/<\/?(?:size|color|b|i)(?:=[^>]*)?>/giu, "");
     return {
       title,
       titleLanguage: resolveLocalizedText(event ? event.name : chapter.chapterName, this.locale).locale,
@@ -2163,7 +2170,7 @@ export class StoryWorkspace extends LitElement {
       if (value)
         chips.push(
           inputChip(
-            `${uiText(this.locale, "catalog.fields.release")} / ${uiText(this.locale, key.endsWith("From") ? "common.fields.minimum" : "common.fields.maximum")}: ${value}`,
+            `${uiText(this.locale, "catalog.fields.release")}${separator()}${uiText(this.locale, key.endsWith("From") ? "common.fields.minimum" : "common.fields.maximum")}: ${value}`,
             remove,
             () => {
               this.facets = { ...this.facets, [key]: [] };
@@ -2845,8 +2852,8 @@ export class StoryWorkspace extends LitElement {
       const number = Number(condition.episodeNumber || 0);
       const label =
         kind === "episode"
-          ? `${uiText(this.locale, "common.fields.required")} / ${uiText(this.locale, "story.labels.episode")}`
-          : `${uiText(this.locale, kind === "playerRank" ? "navigation.player" : kind === "bandRank" ? "catalog.fields.band" : "catalog.fields.character")} / ${uiText(this.locale, "catalog.cards.fields.rank")}`;
+          ? `${uiText(this.locale, "common.fields.required")}${separator()}${uiText(this.locale, "story.labels.episode")}`
+          : `${uiText(this.locale, kind === "playerRank" ? "navigation.player" : kind === "bandRank" ? "catalog.fields.band" : "catalog.fields.character")}${separator()}${uiText(this.locale, "catalog.cards.fields.rank")}`;
       if (kind !== "episode" && (!["playerRank", "bandRank", "characterRank"].includes(kind) || rank <= 0)) return [];
       if (kind === "episode" && number <= 0) return [];
       const band = condition.band as JsonRecord | undefined;
@@ -2856,7 +2863,7 @@ export class StoryWorkspace extends LitElement {
         ((kind === "characterRank" && reference.resource === "characters") ||
           (kind === "episode" && condition.status === "resolved" && reference.resource === "stories"));
       const identity = html`
-        ${name ? localizedContent(name, this.locale) : nothing}${name ? " / " : ""}${kind === "episode" ? `${uiText(this.locale, "story.labels.episode")} ${number}` : `${uiText(this.locale, "catalog.cards.fields.rank")} ${rank}`}
+        ${name ? localizedContent(name, this.locale) : nothing}${name ? separator() : ""}${kind === "episode" ? `${uiText(this.locale, "story.labels.episode")} ${number}` : `${uiText(this.locale, "catalog.cards.fields.rank")} ${rank}`}
       `;
       // A restricted edition's references have no pages of their own.
       const server = this.detailServer();
@@ -3029,7 +3036,7 @@ export class StoryWorkspace extends LitElement {
                               <md-outlined-text-field
                                 class="is-search"
                                 type="search"
-                                label=${`${uiText(this.locale, "common.actions.search")} / ${uiText(this.locale, "navigation.storyText")}`}
+                                label=${`${uiText(this.locale, "common.actions.search")}${separator()}${uiText(this.locale, "navigation.storyText")}`}
                                 supporting-text=${`${dialogueCount(visibleCommands)} / ${dialogueCount(commands)}`}
                                 .value=${this.transcriptQuery}
                                 @input=${(event: Event) => {
@@ -3298,7 +3305,7 @@ export class StoryWorkspace extends LitElement {
           <summary>
             ${mediaIcon}
             <span>
-              ${uiText(this.locale, uiLabelPaths[kind] ?? kind)}${media.length > 1 ? ` / ${media.length}` : ""}
+              ${uiText(this.locale, uiLabelPaths[kind] ?? kind)}${media.length > 1 ? `${separator()}${media.length}` : ""}
             </span>
             ${icon("expand_more", 20)}
           </summary>
@@ -3503,7 +3510,7 @@ export class StoryWorkspace extends LitElement {
                         type="button"
                         @click=${() => this.playStoryAudio(url)}
                         aria-pressed=${String(playing)}
-                        aria-label=${`${uiText(this.locale, playing ? "common.actions.pause" : "story.labels.playVoice")}${names ? ` / ${names}` : ""}${entry.voices.length > 1 ? ` / ${index + 1}` : ""}`}
+                        aria-label=${`${uiText(this.locale, playing ? "common.actions.pause" : "story.labels.playVoice")}${names ? `${separator()}${names}` : ""}${entry.voices.length > 1 ? `${separator()}${index + 1}` : ""}`}
                       >
                         ${icon(playing ? "pause" : "play_arrow", 24)}
                       </button>

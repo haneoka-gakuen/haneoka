@@ -16,6 +16,7 @@
 @import "./components/state.css" layer(components);
 @import "./components/action.css" layer(components);
 @import "./components/chip.css" layer(components);
+@import "./components/ranking-position.css" layer(components);
 @import "./components/container.css" layer(components);
 @import "./components/list.css" layer(components);
 @import "./components/table.css" layer(components);

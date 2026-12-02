@@ -47,6 +47,7 @@ import {
   type HaneokaThemeHostSnapshot,
 } from "@haneoka/vega-theme-haneoka";
 
+import { separator } from "../../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   collapse: "common.actions.collapse",
@@ -623,7 +624,7 @@ export class VegaStoryStage extends LitElement {
   }
 
   private bootLoadingLabel() {
-    return [uiText(this.locale, "common.states.loading"), this.bootStageLabel()].filter(Boolean).join(" / ");
+    return [uiText(this.locale, "common.states.loading"), this.bootStageLabel()].filter(Boolean).join(separator());
   }
 
   private bootProgress() {
@@ -638,7 +639,7 @@ export class VegaStoryStage extends LitElement {
       done,
       total,
       determinate: total > 0 && done <= total,
-      stageLabel: [this.ui("preparing"), stageLabel].filter(Boolean).join(" / "),
+      stageLabel: [this.ui("preparing"), stageLabel].filter(Boolean).join(separator()),
     };
   }
 
@@ -650,7 +651,7 @@ export class VegaStoryStage extends LitElement {
         : done > 0
           ? `${done} ${this.ui("preparationTasks")}`
           : "";
-    return [stageLabel, count].filter(Boolean).join(" / ");
+    return [stageLabel, count].filter(Boolean).join(separator());
   }
 
   /**

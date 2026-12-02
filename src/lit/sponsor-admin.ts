@@ -32,6 +32,7 @@ import {
 } from "../config/sponsor";
 import type { Locale } from "../i18n/locales";
 
+import { separator } from "../lib/natural-text";
 const API = "/api/v1/admin/sponsors";
 const FIELDS = ["name", "avatar", "message", "channel", "tier", "status", "firstAt", "lastAt"] as const;
 type Field = (typeof FIELDS)[number];
@@ -689,7 +690,7 @@ export class SponsorAdmin extends LitElement {
       </div>
       <ul class="list admin-sponsor-tier-list">
         ${tiers.map((tier) => {
-          const amounts = [tier.cny ? `¥${tier.cny}` : "", tier.usd ? `$${tier.usd}` : ""].filter(Boolean).join(" / ");
+          const amounts = [tier.cny ? `¥${tier.cny}` : "", tier.usd ? `$${tier.usd}` : ""].filter(Boolean).join(separator());
           return html`<li class="list-item">
             <span class="list-item__leading admin-sponsor-card">${tier.card
               ? html`<img src=${sponsorCardImage(tier.card)} alt="" width="48" height="22" loading="lazy" decoding="async" />`

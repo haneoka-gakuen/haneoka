@@ -8,12 +8,17 @@ import type { ThemeCharacter } from "../lib/themes";
 type Row = Record<string, unknown>;
 
 async function rows(): Promise<Row[]> {
-  const release = await staticCatalogRelease("jp");
-  return staticBuildJson(`theme-characters:${release.releaseId}`, "theme-characters", async () => {
-    const { value } = await fetchOptionalStaticCatalog("characters", "jp", release);
+  const [release, global] = await Promise.all([staticCatalogRelease("jp"), staticCatalogRelease("intl")]);
+  return staticBuildJson(`theme-characters:${release.releaseId}:${global.releaseId}`, "theme-characters", async () => {
+    const [{ value }, { value: translated }] = await Promise.all([
+      fetchOptionalStaticCatalog("characters", "jp", release),
+      fetchOptionalStaticCatalog("characters", "intl", global),
+    ]);
+    // The Japanese release names characters only in Japanese; the global release carries the official translations.
+    const names = new Map(Object.values((translated || {}) as Record<string, Row>).map((row) => [Number(row.characterId), row.characterName]));
     return Object.values((value || {}) as Record<string, Row>).map((row) => ({
       characterId: row.characterId,
-      characterName: row.characterName,
+      characterName: names.get(Number(row.characterId)) ?? row.characterName,
       bandId: row.bandId,
       displayOrder: row.displayOrder,
       colorCode: row.colorCode,

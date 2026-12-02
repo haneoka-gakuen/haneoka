@@ -87,7 +87,7 @@ export async function translateInterfaceDocument(document: InterfaceDocument, so
     : undefined;
   const dictionary = sourceTag || source.body ? await interfaceDictionary(language.value) : null;
   if (sourceTag && dictionary) {
-    const etag = `"interface-v2-${url.host}-${language.value}-${dictionary.revision}-${sourceTag}"`;
+    const etag = `"interface-v3-${url.host}-${language.value}-${dictionary.revision}-${sourceTag}"`;
     headers.set("ETag", "W/" + etag);
     const validator = document.ifNoneMatch;
     if (validator?.trim() === "*" || validator?.split(",").some((value) => value.trim().replace(/^W\//u, "") === etag)) {

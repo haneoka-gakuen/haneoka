@@ -16,7 +16,9 @@ import { renderDetailSectionHeading as heading } from "../shared/detail-section-
 import { historySelect } from "../ui/history-select";
 import { emptyState, errorState, loadingState } from "../ui/state";
 import { renderEventRankingTrend } from "./event-ranking-trend";
+import { renderAnalysisCards } from "./ranking-analysis-cards";
 
+import { separator } from "../../lib/natural-text";
 type Board = EventBoardStatistics;
 type Phase = "loading" | "ready" | "error";
 export type EventRankingStatisticsView = {
@@ -37,8 +39,6 @@ export type EventRankingStatisticsView = {
   expanded: ReadonlySet<string>;
   onExpand: (id: string, open: boolean) => void;
   changes: { rank: number; delta: bigint | null }[];
-  trendPhase: Phase | "idle";
-  trendAtMs?: number;
   onTrend: () => void;
   trend?: EventRankingTrend;
   surges: EventSongSurge[];
@@ -52,8 +52,6 @@ export type EventRankingStatisticsView = {
   onHistory: () => void;
 };
 type View = EventRankingStatisticsView;
-const timestamp = (value: number, view: View) =>
-  new Intl.DateTimeFormat(view.locale, { dateStyle: "short", timeStyle: "short" }).format(value);
 const signed = (value: bigint, view: View) =>
   new Intl.NumberFormat(view.locale, { signDisplay: "exceptZero" }).format(value);
 
@@ -87,8 +85,7 @@ function position(view: View, data: Board) {
   const next = data.cuts.filter((cut) => cut.score > goal).at(-1);
   return html`<div class="statistics-position" role="status">
     <span class="statistics-position__rank">${view.place === 101 ? t("outside", "Outside the top 100") : `#${view.place}`}</span>
-    ${next ? html`<span class="statistics-position__next"><span>#${next.rank}</span><span>${t("needed", "Points needed")}</span>
-      <b>${(next.score - goal).toLocaleString(view.locale)}</b></span>` : nothing}
+    ${next ? html`<span>#${next.rank}${separator()}${t("needed", "Points needed")} ${(next.score - goal).toLocaleString(view.locale)}</span>` : nothing}
   </div>`;
 }
 
@@ -96,32 +93,24 @@ function cutoffPanel(view: View, data: Board) {
   const { t } = view;
   const goal = parseStatsScore(view.goal);
   const changes = new Map(view.changes.map(change => [change.rank, change.delta]));
-  const trend = view.trendPhase === "ready";
   return html`<section class="surface statistics-card">
     <header class="statistics-card__header">
       ${heading(t("cutoffs", "Rank cutoffs"), "stats")}
       <button class="button button--text" type="button" @click=${view.onHistory}>${icon("show_chart", 18)}${t("history", "Rank history")}</button>
     </header>
-    <div class="table-scroll"><table class="data-table data-table--numeric statistics-cutoffs">
-      <thead><tr>
-        <th scope="col">${t("rank", "Rank")}</th><th scope="col" class="is-numeric">${t("score", "Score")}</th>
-        ${trend ? html`<th scope="col" class="is-numeric">${t("trend", "Cutoff change")}</th>` : nothing}
-        ${goal !== null ? html`<th scope="col" class="is-numeric">${t("needed", "Points needed")}</th>` : nothing}
-      </tr></thead>
-      <tbody>${data.cuts.map(cut => {
-        const delta = changes.get(cut.rank);
-        const reached = goal !== null && goal >= cut.score;
-        return html`<tr data-reached=${reached ? "true" : nothing}>
-          <th scope="row">#${cut.rank}</th><td class="is-numeric">${cut.score.toLocaleString(view.locale)}</td>
-          ${trend ? html`<td class="is-numeric statistics-delta">${delta == null ? "—" : signed(delta, view)}</td>` : nothing}
-          ${goal !== null ? html`<td class="is-numeric">${reached ? icon("check", 18) : (cut.score - goal).toLocaleString(view.locale)}</td>` : nothing}
-        </tr>`;
-      })}</tbody>
-    </table></div>
-    ${trend ? html`<small class="statistics-caption">${view.trendAtMs
-      ? html`${t("baseline", "Compared with")} <time datetime=${new Date(view.trendAtMs).toISOString()}>${timestamp(view.trendAtMs, view)}</time>`
-      : t("noBaseline", "No earlier cutoff observation")}</small>` : nothing}
-    ${view.trendPhase === "error" ? html`<small class="statistics-caption">${t("trendError", "Trend unavailable")}</small>` : nothing}
+    ${renderAnalysisCards("cutoffs", data.cuts.map((cut) => {
+      const delta = changes.get(cut.rank);
+      const reached = goal !== null && goal >= cut.score;
+      return {
+        title: `#${cut.rank}`, reached,
+        metrics: [
+          { label: t("score", "Score"), value: cut.score.toLocaleString(view.locale) },
+          ...(delta == null ? [] : [{ label: t("trend", "Cutoff change"), value: signed(delta, view) }]),
+          ...(goal !== null ? [{ label: t("needed", "Points needed"),
+            value: reached ? html`<span aria-label="0">${icon("check", 18)}</span>` : (cut.score - goal).toLocaleString(view.locale) }] : []),
+        ],
+      };
+    }))}
   </section>`;
 }
 
@@ -138,7 +127,7 @@ function distributionPanel(view: View, data: Board) {
       ${data.histogram.map(bin => {
         const mine = goal !== null && goal >= bin.from && goal <= bin.to;
         return html`<div class="statistics-bin" data-mine=${mine ? "true" : nothing}
-          title=${`${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)}\n${t("players", "Players")} ${bin.count.toLocaleString(view.locale)}`}>
+          title=${`${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)}${separator()}${bin.count}`}>
           <span>${bin.count || ""}</span><i style=${`block-size:${Math.max(2, 100 * bin.count / maxCount)}%`}></i>
         </div>`;
       })}
@@ -149,12 +138,10 @@ function distributionPanel(view: View, data: Board) {
       <span>${compact.format(values.max)}</span>
     </div>
     ${accordion({ id: "statistics-intervals", label: t("intervals", "Score ranges"), expanded: view.expanded.has("intervals"),
-      onExpandedChange: open => view.onExpand("intervals", open), content: html`<div class="table-scroll"><table class="data-table data-table--numeric"><thead><tr>
-        <th scope="col">${t("interval", "Score range")}</th><th scope="col" class="is-numeric">${t("players", "Players")}</th>
-      </tr></thead><tbody>${data.histogram.map(bin => html`<tr>
-        <td>${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)}</td><td class="is-numeric">${bin.count}</td>
-      </tr>`)}</tbody></table></div>
-    `})}
+      onExpandedChange: open => view.onExpand("intervals", open), content: renderAnalysisCards("ranges", data.histogram.map(bin => ({
+        title: `${bin.from.toLocaleString(view.locale)} – ${bin.to.toLocaleString(view.locale)}`,
+        metrics: [{ label: t("players", "Players"), value: bin.count.toLocaleString(view.locale) }],
+      }))) })}
   </section>`;
 }
 
@@ -175,26 +162,22 @@ function comparison(view: View, data: Board) {
     content: view.comparePhase === "loading" ? loadingState(t("loading", "Loading"), { local: true })
       : view.comparePhase === "error" ? errorState(t("error", "Statistics unavailable"), t("retry", "Retry"), view.onCompare)
       : view.comparePhase === "ready" && !view.comparison.length ? emptyState({ title: t("noComparison", "No comparable songs") })
-      : view.comparison.length ? html`<div class="table-scroll"><table class="data-table data-table--numeric">
-        <thead><tr><th scope="col">${t("board", "Board")}</th>
-          ${boards.map(board => html`<th scope="col" class="is-numeric">${board.label}</th>`)}
-        </tr></thead>
-        <tbody>${([
-          ["#10", b => format(b.cuts.find(c => c.rank === 10)?.score)],
-          ["#50", b => format(b.cuts.find(c => c.rank === 50)?.score)],
-          ["#100", b => format(rank100(b))],
-          [t("cutGap", "Top 100 vs selected song"), b => {
-            const cutoff = rank100(b);
-            return cutoff != null && own != null ? signed(cutoff - own, view) : "—";
-          }],
-          [t("median", "Median"), b => format(b.scores?.median)],
-          ["P25", b => format(b.scores?.p25)],
-          ["P75", b => format(b.scores?.p75)],
-          ["P90", b => format(b.scores?.p90)],
-          [t("observed", "Observed"), b => b.observedAtMs ? timestamp(b.observedAtMs, view) : "—"],
-        ] satisfies [string, (board: EventBoardComparison) => string | number][]).map(([label, value]) => html`<tr>
-          <th scope="row">${label}</th>${boards.map(board => html`<td class="is-numeric">${value(board)}</td>`)}
-        </tr>`)}</tbody></table></div>` : nothing });
+      : view.comparison.length ? renderAnalysisCards("comparison", boards.map((board) => {
+        const cutoff = rank100(board);
+        return {
+          title: board.label,
+          metrics: [
+            { label: "#10", value: format(board.cuts.find(c => c.rank === 10)?.score) },
+            { label: "#50", value: format(board.cuts.find(c => c.rank === 50)?.score) },
+            { label: "#100", value: format(cutoff) },
+            { label: t("cutGap", "Top 100 vs selected song"), value: cutoff != null && own != null ? signed(cutoff - own, view) : "—" },
+            { label: t("median", "Median"), value: format(board.scores?.median) },
+            { label: "P25", value: format(board.scores?.p25) },
+            { label: "P75", value: format(board.scores?.p75) },
+            { label: "P90", value: format(board.scores?.p90) },
+          ],
+        };
+      })) : nothing });
 }
 
 export function renderEventRankingStatistics(view: View) {
@@ -205,7 +188,6 @@ export function renderEventRankingStatistics(view: View) {
       <md-outlined-text-field class="statistics-score" label=${t("myScore", "My score")} inputmode="numeric"
         .value=${view.goal} @input=${(event: Event) => view.onGoal((event.currentTarget as MdOutlinedTextField).value)}>
       </md-outlined-text-field>
-      ${data?.observedAtMs && view.phase === "ready" ? html`<time class="statistics-caption" datetime=${new Date(data.observedAtMs).toISOString()}>${timestamp(data.observedAtMs, view)}</time>` : nothing}
     </div>
     ${view.phase === "loading" ? loadingState(t("loading", "Loading"), { local: true })
       : view.phase === "error" ? errorState(t("error", "Statistics unavailable"), t("retry", "Retry"), view.onRetry)

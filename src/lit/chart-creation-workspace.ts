@@ -1,8 +1,8 @@
 // L3 — GEB
 // Input: 本地谱面和音乐、本地／云端工程、曲库和导入地址、原生素材 release 身份。
-// Output: 与来源无关的谱面及滑条编辑、可后补音频的保存／备份、可编辑坐标／对象顺序／节点属性、全局及分组可逆变速、入门与工具、图案／键位、原生统计和社区发布；编辑视图可切换时间轴方向；预览复用 chart-simulator。
+// Output: 与来源无关的谱面及滑条编辑、可后补音频的保存／备份、可编辑坐标／对象顺序／节点属性及可关闭的长条尾端判定、全局及分组可逆变速、入门与工具、图案／键位、原生统计和社区发布；编辑视图可切换时间轴方向；预览复用 chart-simulator。
 // Pos: [Map](L2-2.md)；谱面创作工作区。
-// Effects/Dependencies: 进入页共享加载原生音符图集供工具图像和画布使用，滑条几何与路径采样索引随原生谱面及节奏映射缓存；静态谱面与指针分层绘制，命中投影随视口缓存，工程／视口／选区／主题／字体变化重绘底层，断开释放画布；IndexedDB、localStorage、媒体、Web Audio 与应用栏；消费导入地址并保存原工程，预览退出和断开时销毁查看器并释放素材 URL。
+// Effects/Dependencies: 复用页面发布身份加载原生音符图集供工具图像和画布使用，滑条几何与路径采样索引随原生谱面及节奏映射缓存；静态谱面与指针分层绘制，命中投影随视口缓存，工程／视口／选区／主题／字体变化重绘底层，断开释放画布；IndexedDB、localStorage、媒体、Web Audio 与应用栏；消费导入地址并保存原工程，预览退出和断开时销毁查看器并释放素材 URL。
 import "@lit-labs/ssr-client/lit-element-hydrate-support.js";
 import { snackbar } from "../lib/snackbar";
 import { editorDocumentAddress, editorDocumentParams } from "../lib/editor-document-route";
@@ -117,6 +117,7 @@ import {
 } from "../../packages/chart-editor/src/creation/selection";
 import { formatDate } from "../lib/date-format";
 
+import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   "cancel": "common.actions.cancel",
@@ -238,6 +239,7 @@ interface CreationPlacement {
   headId: string;
   tailId: string;
   critical: boolean;
+  holdTailJudged: boolean;
   direction: "left" | "up" | "right";
 }
 interface PlacementResult {
@@ -246,6 +248,7 @@ interface PlacementResult {
   lineId?: string;
   ids: string[];
   width?: number;
+  provisionalTailId?: string;
 }
 interface TouchViewport {
   ids: [number, number];
@@ -306,6 +309,7 @@ export class ChartCreationWorkspace extends LitElement {
     selectedPattern: { state: true },
     patternError: { state: true },
     nodeMode: { state: true },
+    holdTailJudged: { state: true },
   };
   declare locale: string;
   declare private collectionScope: ChartCollectionScope;
@@ -468,6 +472,7 @@ export class ChartCreationWorkspace extends LitElement {
   private gesture?: SelectionGesture;
   private continuingLine = "";
   private continuingProject = "";
+  private provisionalHoldTail?: { project: Project; id: string };
   private continuationPreview?: { base: Project; key: string; project?: Project };
   private inspectorTab = "tool";
   private collectionsExpanded = false;
@@ -479,6 +484,7 @@ export class ChartCreationWorkspace extends LitElement {
   private direction: "left" | "up" | "right" = "up";
   private insertLane = 0;
   declare private defaultWidth: number;
+  declare private holdTailJudged: boolean;
   private widthSession?: { base: Project; ids: Set<string>; candidate?: Project };
   private widthCancelled = false;
   private brushPreset: NoteBrush = { type: "tap", direction: "none", critical: false, visible: true };
@@ -516,6 +522,7 @@ export class ChartCreationWorkspace extends LitElement {
     this.nodeMode = "visible";
     this.collectionScope = {}; this.deletingProject = false;
     this.defaultWidth = 4;
+    this.holdTailJudged = true;
     this.projectReady = false;
     this.fullscreen = false;
     this.zoomX = 1;
@@ -750,7 +757,7 @@ export class ChartCreationWorkspace extends LitElement {
       selected: this.selected, selectedIds: this.selectedIds, clipboard: this.clipboard,
       seconds: this.seconds, preciseSeekSeconds: this.preciseSeekSeconds, windowStart: this.windowStart, laneStart: this.laneStart,
       zoomX: this.zoomX, secondsPerScreen: this.secondsPerScreen,
-      tool: this.tool, nodeMode: this.nodeMode, defaultWidth: this.defaultWidth, critical: this.critical,
+      tool: this.tool, nodeMode: this.nodeMode, defaultWidth: this.defaultWidth, critical: this.critical, holdTailJudged: this.holdTailJudged,
       direction: this.direction, snap: this.snap, relativeSnap: this.relativeSnap,
       insertLane: this.insertLane, multiPick: this.multiPick, brushPreset: this.brushPreset,
       followPlayback: this.followPlayback, exportFormat: this.exportFormat,
@@ -988,15 +995,17 @@ export class ChartCreationWorkspace extends LitElement {
   }
   private async ensureCanvasSkin(force = false) {
     if (!this.isConnected) return;
-    const identity = this.resourceIdentity(), skin = this.canvasSkin;
-    const requested=JSON.stringify([identity??readReleaseServer(),skin]);
+    const server = readReleaseServer();
+    const identity = this.resourceIdentity() ?? this.pageData?.variants[server]?.identity;
+    const skin = this.canvasSkin;
+    const requested=JSON.stringify([identity??server,skin]);
     if(!force&&this.canvasThemeKey===requested&&(this.canvasTheme||this.canvasLoading))return;
     this.canvasController?.abort();
     const retired=this.canvasTheme;this.canvasTheme=undefined;void retired?.dispose();
     const controller=this.canvasController=new AbortController();this.canvasThemeKey=requested;this.canvasLoading=true;this.canvasFailed=false;
     const report=beginLoading(this.c("loading"),{signal:controller.signal,scope:"owner"});
     try {
-      const pin=identity??(await listPublicCreationSongs({server:readReleaseServer(),locale:this.apiLocale(),limit:1,signal:controller.signal})).release;
+      const pin=identity??(await listPublicCreationSongs({server,locale:this.apiLocale(),limit:1,signal:controller.signal})).release;
       const theme=await loadOurNotesCreationCanvasSkin(pin,{skin,locale:this.locale,signal:controller.signal});
       if(controller!==this.canvasController||!this.isConnected){await theme.dispose();return;}
       this.canvasTheme=theme;this.previewIdentity=pin;this.canvasThemeKey=JSON.stringify([pin,skin]);
@@ -1359,11 +1368,11 @@ export class ChartCreationWorkspace extends LitElement {
       if (audioFiles.length > 1 || chartFiles.length > 1) errors.push(this.t("loadOnePerType"));
       const addError = (file: File, reason: unknown, fallback: string) => {
         const id = reason instanceof Error ? reason.message : "failed";
-        errors.push(`${file.name} · ${clientText(this.locale, `editors.chart.creation.${id}`, fallback)}`);
+        errors.push(`${file.name}${separator()}${clientText(this.locale, `editors.chart.creation.${id}`, fallback)}`);
       };
       if (audioFile && audioResult.status === "rejected") addError(audioFile, audioResult.reason, this.t("creation.audio_decode"));
       if (chartFile && chartResult.status === "rejected") addError(chartFile, chartResult.reason, this.t("loadFailed"));
-      this.error = errors.join(" · ");
+      this.error = errors.join(separator());
     });
   }
   private selectionNodes(project = this.chart) {
@@ -1622,7 +1631,7 @@ export class ChartCreationWorkspace extends LitElement {
   }
   private renderAudioSettings() {
     const volume = (key: "bgmVolume" | "noteVolume" | "metronomeVolume", label: string) => html`<label class="stack stack--tight">
-      <span>${label} / ${Math.round(this.audioSettings[key] * 100)}%</span>
+      <span>${label}${separator()}${Math.round(this.audioSettings[key] * 100)}%</span>
       <md-slider class="md3-slider" min="0" max="100" step="1" .value=${this.audioSettings[key] * 100} aria-label=${label} .ariaLabel=${label}
         @input=${(event: Event) => this.setAudioSetting(key, Number((event.target as HTMLInputElement).value) / 100)}></md-slider>
     </label>`;
@@ -1954,6 +1963,7 @@ export class ChartCreationWorkspace extends LitElement {
         if (!this.selectedIds.has(nearby.id)) return;
         const line = chart.lines.find(item => item.points.at(-1)?.id === nearby.id
           && item.kind === (this.tool === "guide" ? "guide" : "long"));
+        this.provisionalHoldTail = undefined;
         this.continuingLine = ["hold", "guide"].includes(this.tool) ? line?.id ?? "" : "";
         this.continuingProject = this.projectId;
       } else if (!additive) { this.setSelection([]); this.continuingLine = ""; }
@@ -2146,7 +2156,7 @@ export class ChartCreationWorkspace extends LitElement {
       lineId: extending ? line!.id : undefined,
       target: matching ? target : undefined,
       id: createProjectId("line"), headId: createProjectId("note"), tailId: createProjectId("note"),
-      critical: this.critical, direction: this.direction,
+      critical: this.critical, direction: this.direction, holdTailJudged: this.holdTailJudged,
     };
   }
   private placementResult(base: Project, placement: CreationPlacement, tick: number, lane: number, dragged: boolean): PlacementResult {
@@ -2167,18 +2177,23 @@ export class ChartCreationWorkspace extends LitElement {
     if (["hold", "guide"].includes(placement.tool)) {
       const end = { tick, lane, size: placement.start.size };
       const line = project.lines.find(item => item.id === placement.lineId);
+      const tailVisible = placement.tool !== "hold" || placement.holdTailJudged;
       if (line) {
-        if (tick <= line.points.at(-1)!.tick) throw new Error("line_order");
-        line.points.push({ ...note(end, placement.tailId), ease: { left: "linear", right: "linear" } });
-        return { project, ids: [placement.tailId], lineId: line.id };
+        const tail = line.points.at(-1)!;
+        if (tick <= tail.tick) throw new Error("line_order");
+        if (this.provisionalHoldTail?.project === base && this.provisionalHoldTail.id === tail.id) tail.visible = true;
+        line.points.push({ ...note(end, placement.tailId), visible: tailVisible, ease: { left: "linear", right: "linear" } });
+        return { project, ids: [placement.tailId], lineId: line.id, provisionalTailId: tailVisible ? undefined : placement.tailId };
       }
       if (!placement.anchor && !dragged) return { pending: placement.start, ids: [] };
       const start = placement.anchor ?? placement.start;
       if (tick === start.tick || placement.anchor && tick < start.tick) throw new Error("line_order");
       const points = [note(start, placement.headId), note(end, placement.tailId)]
         .sort((a, b) => a.tick - b.tick).map(item => ({ ...item, ease: { left: "linear" as const, right: "linear" as const } }));
+      const tail = points.at(-1)!;
+      tail.visible = tailVisible;
       project.lines.push({ id: placement.id, kind: placement.tool === "guide" ? "guide" : "long", critical: placement.critical, points });
-      return { project, ids: [points.at(-1)!.id], lineId: placement.id };
+      return { project, ids: [tail.id], lineId: placement.id, provisionalTailId: tailVisible ? undefined : tail.id };
     }
     const width = dragged ? Math.abs(lane - placement.start.lane) + 1 : placement.start.size;
     const left = dragged ? Math.min(lane, placement.start.lane) : lane;
@@ -2195,8 +2210,10 @@ export class ChartCreationWorkspace extends LitElement {
       this.pending = undefined;
       this.continuingLine = result.lineId ?? "";
       this.continuingProject = this.projectId;
+      this.provisionalHoldTail = result.provisionalTailId ? { project: this.chart, id: result.provisionalTailId } : undefined;
       if (result.width !== undefined) this.setDefaultWidth(result.width);
     } else {
+      this.provisionalHoldTail = undefined;
       this.pending = result.pending;
       this.continuingLine = "";
       this.setSelection([]);
@@ -2217,7 +2234,7 @@ export class ChartCreationWorkspace extends LitElement {
     const tick = Math.max(0, this.gridTick(this.map().secondsToTick(seconds)));
     if (tick <= anchor.tick) return;
     const lane = Math.round(viewportXToAuthoredLane(point.clientX - rect.left, rect.width, this.laneView()));
-    const key = JSON.stringify([tick, lane, this.pending, this.continuingLine, this.defaultWidth, this.critical, this.tool, this.collectionScope]);
+    const key = JSON.stringify([tick, lane, this.pending, this.continuingLine, this.defaultWidth, this.critical, this.holdTailJudged, this.tool, this.collectionScope]);
     if (this.continuationPreview?.base !== this.chart || this.continuationPreview.key !== key) {
       let project: Project | undefined;
       try {
@@ -2322,8 +2339,8 @@ export class ChartCreationWorkspace extends LitElement {
       ...(chart.waypoints ?? []),
       ...chart.markers.skill.map((tick, index) => ({ tick, name: `${this.t("markers.skill")} ${index + 1}` })),
       ...chart.markers.fever.flatMap(([start, end]) => [
-        { tick: start, name: `${this.t("markers.fever")} / ${this.t("markers.start")}` },
-        { tick: end, name: `${this.t("markers.fever")} / ${this.t("markers.end")}` },
+        { tick: start, name: `${this.t("markers.fever")}${separator()}${this.t("markers.start")}` },
+        { tick: end, name: `${this.t("markers.fever")}${separator()}${this.t("markers.end")}` },
       ]),
       ...chart.markers.call.map(call => ({ tick: call.tick, name: this.t("markers.call") })),
     ];
@@ -2347,7 +2364,7 @@ export class ChartCreationWorkspace extends LitElement {
     for (const { at, names } of annotationGroups) {
       ctx.save();
       ctx.font = `${style.getPropertyValue("--md-sys-typescale-label-small-size").trim()} ${style.getPropertyValue("--app-font").trim()}`;
-      let label = names.join(" / ");
+      let label = names.join(separator());
       const available = Math.max(0, width - 24);
       if (ctx.measureText(label).width > available) {
         let low = 0, high = label.length;
@@ -2530,7 +2547,7 @@ export class ChartCreationWorkspace extends LitElement {
       ctx.setLineDash([4, 4]);
       ctx.beginPath();ctx.moveTo(0, at);ctx.lineTo(width, at);ctx.moveTo(x(cursorLane), 0);ctx.lineTo(x(cursorLane), height);ctx.stroke();
       ctx.restore();
-      if (cursorOutput) cursorOutput.textContent = `${map.tickToSeconds(tick).toFixed(3)} s / ${this.t("beat")} ${tick / chart.resolution} / ${this.t("lane")} ${Number(lane.toFixed(2))}${edited ? ` / ${this.t("width")} ${Number(edited.size.toFixed(2))}` : ""}${lane < 0 || lane > chart.laneBasis ? ` / ${this.t("creation.outside_stage")}` : ""}${action?.error ? ` / ${action.error}` : ""}`;
+      if (cursorOutput) cursorOutput.textContent = `${map.tickToSeconds(tick).toFixed(3)} s${separator()}${this.t("beat")} ${tick / chart.resolution}${separator()}${this.t("lane")} ${Number(lane.toFixed(2))}${edited ? `${separator()}${this.t("width")} ${Number(edited.size.toFixed(2))}` : ""}${lane < 0 || lane > chart.laneBasis ? `${separator()}${this.t("creation.outside_stage")}` : ""}${action?.error ? `${separator()}${action.error}` : ""}`;
       const nearby = hits.find(item => this.selectedIds.has(item.id) && Math.abs(item.y - cursorY) <= 12 &&
         Math.min(Math.abs(item.left - cursorX), Math.abs(item.right - cursorX)) <= 8);
       const editing = ["select", "tap", "flick", "trace", "hold", "guide"].includes(this.tool);
@@ -2551,7 +2568,7 @@ export class ChartCreationWorkspace extends LitElement {
       ctx.setLineDash([]);
       if (cursorOutput) {
         cursorOutput.hidden = false;
-        cursorOutput.textContent = placement.error || `${this.t("beat")} ${placement.tick / chart.resolution} / ${this.t("tick")} ${placement.tick}`;
+        cursorOutput.textContent = placement.error || `${this.t("beat")} ${placement.tick / chart.resolution}${separator()}${this.t("tick")} ${placement.tick}`;
       }
     }
     if (this.pending) {
@@ -2857,7 +2874,7 @@ export class ChartCreationWorkspace extends LitElement {
     const conflict = chartShortcutCommands.find(command => command.id !== id
       && chartShortcutBindings(this.shortcutOverrides, command.id).includes(binding));
     if (conflict) {
-      this.shortcutError = `${this.t("shortcuts.conflict")} / ${this.shortcutCommandLabel(conflict)}`;
+      this.shortcutError = `${this.t("shortcuts.conflict")}${separator()}${this.shortcutCommandLabel(conflict)}`;
       this.requestUpdate();
       return;
     }
@@ -2935,10 +2952,12 @@ export class ChartCreationWorkspace extends LitElement {
   private selectTool(tool: string) {
     if (this.busy) return;
     this.cancelGesture(); this.cancelWidth();
+    this.provisionalHoldTail = undefined;
     this.tool = tool; this.pending = undefined; this.continuingLine = ""; this.inspectorTab = "tool";
     this.requestUpdate();
   }
   private finishLine() {
+    this.provisionalHoldTail = undefined;
     this.pending = undefined; this.continuingLine = ""; this.setSelection([]);
     this.requestUpdate(); this.paint();
   }
@@ -2959,7 +2978,7 @@ export class ChartCreationWorkspace extends LitElement {
         <h3 class="detail-section-title">${this.t("currentTool")}</h3>
         <dl class="spec-list">
           ${creationTools.map(tool => html`<div>
-            <dt>${this.toolLabel(tool)} <kbd>${chartShortcutBindings(this.shortcutOverrides, `tool:${tool}`).map(displayChartShortcut).join(" / ")}</kbd></dt>
+            <dt>${this.toolLabel(tool)} <kbd>${chartShortcutBindings(this.shortcutOverrides, `tool:${tool}`).map(displayChartShortcut).join(separator())}</kbd></dt>
             <dd>${this.t(`help.tool_${tool}`)}</dd>
           </div>`)}
         </dl>
@@ -2996,13 +3015,13 @@ export class ChartCreationWorkspace extends LitElement {
             .toLocaleLowerCase(this.locale).includes(this.shortcutSearch.trim().toLocaleLowerCase(this.locale))).map(command => {
             const bindings = chartShortcutBindings(this.shortcutOverrides, command.id), label = this.shortcutCommandLabel(command);
             const bindingButton = (binding: string | undefined, index: number) => html`<button class="button button--tonal" type="button"
-              aria-label=${`${label} / ${binding ? displayChartShortcut(binding) : this.t("shortcuts.add")}`}
+              aria-label=${`${label}${separator()}${binding ? displayChartShortcut(binding) : this.t("shortcuts.add")}`}
               @click=${() => recording(command.id, index)} @keydown=${(event: KeyboardEvent) => this.recordShortcut(event, command.id, index)}>
               ${this.recordingShortcut?.id === command.id && this.recordingShortcut.index === index ? this.t("shortcuts.recording") : binding ? displayChartShortcut(binding) : this.t("shortcuts.add")}
             </button>`;
             return html`<div class="stack stack--tight" role="group" aria-label=${label}><span>${label}</span><div class="cluster">
               ${bindings.map((binding, index) => html`<div class="cluster">
-                ${bindingButton(binding, index)}${iconButton({ label: `${this.t("shortcuts.clear")} / ${label} / ${displayChartShortcut(binding)}`, icon: "close",
+                ${bindingButton(binding, index)}${iconButton({ label: `${this.t("shortcuts.clear")}${separator()}${label}${separator()}${displayChartShortcut(binding)}`, icon: "close",
                   onClick: () => this.saveShortcut(command.id, bindings.filter((_, i) => i !== index)) })}
               </div>`)}
               ${bindings.length < 4 ? bindingButton(undefined, bindings.length) : nothing}
@@ -3182,8 +3201,8 @@ export class ChartCreationWorkspace extends LitElement {
         }))}
         <div class="chart-creation__actions">
           <button class="button button--text" type="button" ?disabled=${this.busy || !this.hasProject}
-            aria-label=${`${this.t("creation.jump_waypoint")} / ${point.name}`} @click=${() => this.jumpToWaypoint(point.tick)}>${this.t("creation.jump_waypoint")}</button>
-          ${iconButton({ label: `${this.t("creation.delete_waypoint")} / ${point.name}`, icon: "delete", disabled: this.busy,
+            aria-label=${`${this.t("creation.jump_waypoint")}${separator()}${point.name}`} @click=${() => this.jumpToWaypoint(point.tick)}>${this.t("creation.jump_waypoint")}</button>
+          ${iconButton({ label: `${this.t("creation.delete_waypoint")}${separator()}${point.name}`, icon: "delete", disabled: this.busy,
             onClick: () => this.edit(project => { project.waypoints = project.waypoints!.filter(item => item.id !== point.id); }) })}
         </div>
       </div>`)}
@@ -3589,7 +3608,7 @@ export class ChartCreationWorkspace extends LitElement {
       </button>
       <fieldset class="chart-studio__mode-toggle" data-app-bar-keep ?disabled=${this.busy || !this.audio}>
         ${segmented({
-          label: `${this.t("edit")} / ${this.t("preview")}`,
+          label: `${this.t("edit")}${separator()}${this.t("preview")}`,
           value: this.stageMode,
           options: [{ value: "edit", label: this.t("edit") }, { value: "preview", label: this.t("preview") }],
           grow: false,
@@ -3636,11 +3655,26 @@ export class ChartCreationWorkspace extends LitElement {
       selection = [...chart.singles, ...chart.lines.flatMap((l) => l.points)].find((n) => n.id === this.selected);
     const selectedShape = this.selectionNodes(chart).find(item => item.note.id === this.selected);
     const linePoint = selection && "ease" in selection;
+    const holdTail = linePoint && chart.lines.some(line => line.kind === "long" && line.points.at(-1)?.id === selection.id);
+    const visibilityLabel = this.t(holdTail ? "creation.hold_tail_judgement" : "visible");
     const selectedUpdate = (updater: (note: SingleNote | LinePoint) => void) =>
       this.edit((p) => {
         const ids = new Set([this.selected]);
         for (const note of [...p.singles, ...p.lines.flatMap((l) => l.points)]) if (ids.has(note.id)) updater(note);
       });
+    const selectionVisibility = selection ? html`
+      <label>
+        <md-checkbox
+          aria-label=${visibilityLabel}
+          .checked=${selection.visible}
+          ?disabled=${this.busy}
+          @change=${(event: Event) => selectedUpdate(note => {
+            note.visible = (event.target as HTMLInputElement).checked;
+          })}
+        ></md-checkbox>
+        ${visibilityLabel}
+      </label>
+    ` : nothing;
     const speedGroups = readAuthorCollections(chart).groups,
       speedGroup = speedGroups.find(group => group.id === this.scrollScope),
       timeScales = speedGroup?.timeScales ?? chart.timeScales;
@@ -3692,7 +3726,7 @@ export class ChartCreationWorkspace extends LitElement {
           ? html`
               <div class="chart-creation__audio">
                 <button class="button button--text" ?disabled=${this.busy} @click=${() => void this.removeAudio()}>${this.t("creation.remove_audio")}</button>
-                <span>${this.audio.file.name} / ${this.audio.analysis.duration.toFixed(2)} s</span>
+                <span>${this.audio.file.name}${separator()}${this.audio.analysis.duration.toFixed(2)} s</span>
                 ${this.audio.analysis.candidates.map(
                   (candidate) => html`
                     <button
@@ -3773,6 +3807,7 @@ export class ChartCreationWorkspace extends LitElement {
                   ${this.t("deleteSelection")}
                 </button>
 
+                ${holdTail ? selectionVisibility : nothing}
                 ${this.beatField(selection.tick, tick => selectedUpdate(note => { note.tick = tick; }))}
                 ${this.field("tick", selection.tick, value => {
                   const tick = Number(value);
@@ -3934,18 +3969,7 @@ export class ChartCreationWorkspace extends LitElement {
                   ></md-checkbox>
                   ${this.t("critical")}
                 </label>
-                <label>
-                  <md-checkbox
-                    aria-label=${this.t("visible")}
-                    .checked=${selection.visible}
-                    ?disabled=${this.busy}
-                    @change=${(e: Event) =>
-                      selectedUpdate((n) => {
-                        n.visible = (e.target as HTMLInputElement).checked;
-                      })}
-                  ></md-checkbox>
-                  ${this.t("visible")}
-                </label>
+                ${holdTail ? nothing : selectionVisibility}
               </section>
             `
           : nothing
@@ -4033,6 +4057,17 @@ export class ChartCreationWorkspace extends LitElement {
               ></md-checkbox>
               ${this.t("defaultCritical")}
             </label>
+            ${this.tool === "hold" ? html`
+              <label>
+                <md-checkbox
+                  aria-label=${this.t("creation.hold_tail_judgement")}
+                  .checked=${this.holdTailJudged}
+                  ?disabled=${this.busy}
+                  @change=${(event: Event) => { this.holdTailJudged = (event.target as HTMLInputElement).checked; }}
+                ></md-checkbox>
+                ${this.t("creation.hold_tail_judgement")}
+              </label>
+            ` : nothing}
             ${accordion({ id: "chart-tool-precise", label: this.t("interaction.precise"), expanded: this.preciseOpen,
               onExpandedChange: expanded => { this.preciseOpen = expanded; this.requestUpdate(); },
               content: html`<div class="chart-creation__form">
@@ -4146,7 +4181,7 @@ export class ChartCreationWorkspace extends LitElement {
                     if ((event.target as HTMLInputElement).checked) this.selectedSpeeds.add(scale.id);
                     else this.selectedSpeeds.delete(scale.id);
                     this.requestUpdate();
-                  }}></md-checkbox>${this.t("selection")} / ${scale.tick / chart.resolution}
+                  }}></md-checkbox>${this.t("selection")}${separator()}${scale.tick / chart.resolution}
               </label>
               ${this.beatField(scale.tick, tick => this.editSpeedEvents(events => { events.find(event => event.id === scale.id)!.tick = tick; }))}
               ${this.field(
@@ -4185,7 +4220,7 @@ export class ChartCreationWorkspace extends LitElement {
           ${this.documents.map(
             (document) => html`
               <md-select-option value=${document.id}>
-                <div slot="headline">${document.title || this.t("project")} / ${formatDate(this.locale, document.updatedAt, { time: true })}</div>
+                <div slot="headline">${document.title || this.t("project")}${separator()}${formatDate(this.locale, document.updatedAt, { time: true })}</div>
               </md-select-option>
             `,
           )}
@@ -4204,7 +4239,7 @@ export class ChartCreationWorkspace extends LitElement {
                 .selected=${revision.revision === this.activeRevision}
               >
                 <div slot="headline">
-                  ${revision.revision} / ${formatDate(this.locale, revision.savedAt, { time: true })}
+                  ${revision.revision}${separator()}${formatDate(this.locale, revision.savedAt, { time: true })}
                 </div>
               </md-select-option>
             `,

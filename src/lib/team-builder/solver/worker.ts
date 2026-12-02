@@ -14,7 +14,6 @@ import { createSearchResumeCheckpoint, restoreSearchResumeCheckpoint, type Searc
 import { prepareAndOptimizeResourcePlan } from "../resource-plan-runner.ts";
 import { evaluateManualTeam, type PinnedManualTeamSong } from "../manual-team.ts";
 import { resolveNativeChallengeContext } from "./native-challenge-context.ts";
-import { prepareNativePracticalSearch } from "./native-practical-search.ts";
 import { runCompleteSearch } from "../complete-search.ts";
 const scope = globalThis as unknown as {
   onmessage: ((event: MessageEvent<SolverRequest>) => void) | null;
@@ -50,7 +49,7 @@ scope.onmessage = (event) => {
     return;
   }
   if (message.type !== "start" && message.type !== "prepare" && message.type !== "resource-prepare" &&
-      message.type !== "manual-prepare" && message.type !== "practical-prepare") return;
+      message.type !== "manual-prepare") return;
   if (active) {
     active.cancelled = true;
     active.controller.abort();
@@ -60,17 +59,6 @@ scope.onmessage = (event) => {
   const run: SolverRun = { runId: message.runId, cancelled: false, controller: new AbortController() };
   active = run;
   const execute = async () => {
-    if (message.type === "practical-prepare") {
-      const result = await prepareNativePracticalSearch(message.request, {
-        cancelled: () => run.cancelled || active !== run,
-        progress: progress => { if (active === run) scope.postMessage({ type: "practical-progress", runId: run.runId, progress }); },
-      });
-      if (active === run) {
-        scope.postMessage({ type: "practical-result", runId: run.runId, result });
-        active = null;
-      }
-      return;
-    }
     if (message.type === "manual-prepare") {
       const parsedSongs: PinnedManualTeamSong[] = [];
       const manualControls = {
@@ -254,18 +242,7 @@ scope.onmessage = (event) => {
   };
   void execute().catch(async (error: unknown) => {
     if (active === run) {
-      if (run.cancelled && message.type === "practical-prepare") {
-        const contextFingerprint = await searchFingerprint({ kind: "native-practical-cancelled", request: message.request });
-        if (active !== run) return;
-        scope.postMessage({ type: "practical-result", runId: run.runId, result: {
-          ...message.request.data.identity, sourceId: message.request.data.identity.sourceId ?? "",
-          schema: "haneoka-native-practical-result-v1", method: "multidirection-one-neighbour-round-native-refinement",
-          optimality: "heuristic-selected-candidates", contextFingerprint, status: "cancelled",
-          plan: { localRounds: 1, screenOrders: null, finalOrders: 120, finalistLimit: message.request.finalistLimit ?? 6 },
-          tasks: [], generated: 0, neighbourChecks: 0, screened: 0, fullyEvaluated: 0, elapsedMs: 0,
-        } });
-      }
-      else if (run.cancelled && message.type === "manual-prepare")
+      if (run.cancelled && message.type === "manual-prepare")
         scope.postMessage({ type: "manual-result", runId: run.runId, result: {
           ...message.request.data.identity, sourceId: message.request.data.identity.sourceId ?? "",
           schema: "haneoka-manual-team-result-v1", assignment: structuredClone(message.request.assignment),

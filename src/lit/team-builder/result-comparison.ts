@@ -14,9 +14,10 @@ import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
 import { isCpChallenge, resultRequest, resultSettings, usesPtResults, manualResultSource, resultOrderIndex } from "./score-goal";
 import { manualResultHit } from "./manual-results";
-import { resultMetric, type ResultMetric } from "./result-metric";
+import { resultMetric, sampledLuck, type ResultMetric } from "./result-metric";
 import { cardScopeLabel } from "./card-input-controls";
 
+import { separator } from "../../lib/natural-text";
 export interface ComparisonEntry {
   id: string;
   source: string;
@@ -27,6 +28,7 @@ export interface ComparisonEntry {
   metric: ResultMetric;
   listed: boolean;
   proven: boolean;
+  sampled: boolean;
   placements?: number[];
   selectedOrder?: number;
 }
@@ -111,6 +113,7 @@ function entry(
     metric: resultMetric(host, hit, settings),
     listed: true,
     proven: result.proven,
+    sampled: sampledLuck(host, hit),
     placements: result.placements?.slice(),
     selectedOrder,
   };
@@ -124,7 +127,7 @@ export class ResultComparison {
   open = false;
   sync(host: TeamBuilder) {
     const pt = usesPtResults(host),
-      session = pt ? (host.pt.job?.id ?? "") : host.resultSession;
+      session = pt ? (host.pt.job?.id ?? "") : host.challenge.total.result ? host.challenge.total.session : host.resultSession;
     const scope = canonical([host.snapshot?.owner, host.data?.identity, host.data?.crossServer?.identities]);
     if (scope !== this.scope) {
       this.items = [];
@@ -184,7 +187,12 @@ export class ResultComparison {
         const source = manualResultSource(hit)!;
         return entry(host, hit, "manual", { proven: false }, source.input, source.session, source.settings);
       }) : [];
-    return [...manual, ...converted, ...(host.resultInputs ? (host.results?.results.flatMap((result) =>
+    const challenge = host.challenge.total.visibleHits().filter(hit => selected.has(identity("challenge-total", hit)))
+      .flatMap(hit => {
+        const source = host.challenge.total.resultSource(hit);
+        return source ? [entry(host, hit, "challenge-total", source.chart, source.input, host.challenge.total.session, source.settings)] : [];
+      });
+    return [...manual, ...challenge, ...converted, ...(host.resultInputs ? (host.results?.results.flatMap((result) =>
           result.hits
             .filter((hit) => selected.has(identity("build", hit)))
             .map((hit) => entry(host, hit, "build", result, host.resultInputs!, host.resultSession)),
@@ -198,6 +206,11 @@ export class ResultComparison {
     if (manual) return host.manualResultsFor === host.manualContext() && host.manualResults?.some((row) => manualResultHit(row) === hit)
       ? { input: manual.input, settings: manual.settings, session: manual.session, source: "manual", result: { proven: false } }
       : null;
+    const challenge = host.challenge.total.resultSource(hit);
+    if (challenge) return {
+      input: challenge.input, settings: challenge.settings, session: host.challenge.total.session,
+      source: "challenge-total", result: challenge.chart,
+    };
     if (isCpChallenge(host, hit)) {
       const input = resultRequest(host, hit);
       return input ? { result: { proven: true }, input, source: "cp-challenge", settings: resultSettings(host, hit) } : null;
@@ -243,39 +256,39 @@ export class ResultComparison {
   }
   title(host: TeamBuilder, item: ComparisonEntry) {
     return item.hit.song
-      ? `${host.catalog!.songTitle(item.hit.song.songId)} / ${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}`
+      ? `${host.catalog!.songTitle(item.hit.song.songId)}${separator()}${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}`
       : item.metric.label;
   }
   private titleView(host: TeamBuilder, item: ComparisonEntry) {
-    return item.hit.song ? html`<span lang=${host.catalog!.songTitleLanguage(item.hit.song.songId)}>${host.catalog!.songTitle(item.hit.song.songId)}</span> / ${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}` : item.metric.label;
+    return item.hit.song ? html`<span lang=${host.catalog!.songTitleLanguage(item.hit.song.songId)}>${host.catalog!.songTitle(item.hit.song.songId)}</span>${separator()}${host.catalog!.difficultyLabel(item.hit.song.songId, item.hit.song.difficulty)}` : item.metric.label;
+  }
+  compareAction(host: TeamBuilder) {
+    return {
+      label: `${host.t("compareTeams", "Compare teams")}${separator()}${this.items.length}/3`,
+      disabled: this.items.length < 2,
+      run: () => { this.open = true; host.requestUpdate(); },
+    };
   }
   tray(host: TeamBuilder) {
+    const compare = this.compareAction(host);
     return this.items.length
       ? html`
           <div class="tb-compare-tray" aria-label=${host.t("comparison", "Comparison")}>
             <div class="cluster">
               ${this.items.map((item) =>
                 inputChip(
-                  `#${this.items.indexOf(item) + 1} / ${this.title(host, item)}`,
+                  `#${this.items.indexOf(item) + 1}${separator()}${this.title(host, item)}`,
                   host.common("common.actions.remove", "Remove"),
                   () => {
                     this.remove(item.id);
                     host.requestUpdate();
                   },
-                  html`#${this.items.indexOf(item) + 1} / ${this.titleView(host, item)}`,
+                  html`#${this.items.indexOf(item) + 1}${separator()}${this.titleView(host, item)}`,
                 ),
               )}
             </div>
-            <button
-              class="button button--tonal"
-              ?disabled=${this.items.length < 2}
-              @click=${() => {
-                this.open = true;
-                host.requestUpdate();
-              }}
-            >
-              ${host.t("compareTeams", "Compare teams")} / ${this.items.length}/3
-            </button>
+            <button class="button button--tonal" ?disabled=${compare.disabled}
+              @click=${compare.run}>${compare.label}</button>
           </div>
         `
       : nothing;
@@ -368,7 +381,7 @@ export class ResultComparison {
                 .filter((item) => item.id !== base.id)
                 .map(
                   (item) => html`
-                    <md-select-option value=${item.id}><div slot="headline">#${this.items.indexOf(item) + 1} / ${this.titleView(host, item)} / ${host.catalog!.cardName("members", cardIdOf(item.hit.members[0]!))}</div></md-select-option>
+                    <md-select-option value=${item.id}><div slot="headline">#${this.items.indexOf(item) + 1}${separator()}${this.titleView(host, item)}${separator()}${host.catalog!.cardName("members", cardIdOf(item.hit.members[0]!))}</div></md-select-option>
                   `,
                 )}
             </md-outlined-select>
@@ -381,7 +394,7 @@ export class ResultComparison {
                   (item) => html`
                     <th scope="col" class=${side(item)}>
                       <span class="tb-comparison-title">
-                        #${this.items.indexOf(item) + 1} / ${this.titleView(host, item)}
+                        #${this.items.indexOf(item) + 1}${separator()}${this.titleView(host, item)}
                       </span>
                       <button
                         class="button button--text"
@@ -405,7 +418,7 @@ export class ResultComparison {
                   <span>${item.metric.label}</span>
                   <small>
                     ${item.source === "manual" ? host.t("manualTeam", "Build a team by hand")
-                      : item.proven && item.hit.gekiso?.sampled ? host.t("sampledProven", "Optimal within samples") : host.t(item.proven ? "proven" : "recommendation", item.proven ? "Proven optimal" : "Recommendation")}
+                      : item.proven && item.sampled ? host.t("sampledProven", "Optimal within samples") : host.t(item.proven ? "proven" : "recommendation", item.proven ? "Proven optimal" : "Recommendation")}
                   </small>
                 `,
               )}
@@ -471,7 +484,7 @@ export class ResultComparison {
                       ? html`
                           <span>
                             ${host.t("gekisoPlacements", "Scoring placements")}:
-                            ${item.input.goal.opponents ? (item.placements?.join(" / ") ?? "—") : item.input.goal.ranks?.join(" / ") ?? item.input.goal.rank}
+                            ${item.input.goal.opponents ? (item.placements?.join(separator()) ?? "—") : item.input.goal.ranks?.join(separator()) ?? item.input.goal.rank}
                           </span>
                           <span>
                             GREAT ${format(item.input.goal.accuracy.great * 100, 2)}% / JUST

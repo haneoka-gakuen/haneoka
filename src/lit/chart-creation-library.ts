@@ -40,6 +40,7 @@ import { listSekaiCreatorSongs, loadSekaiCreatorSong, loadSekaiCreationSongCardD
 import "../styles/team-builder.css";
 import type { ChartMediaRef } from "../lib/chart-creation/community-types";
 
+import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   "release": "catalog.fields.release"
@@ -630,7 +631,7 @@ export class ChartCreationLibrary extends LitElement {
       clear: () => { this.characterFilter = ""; },
     });
     if (gekisouTypes.length) applied.push({
-      label: gekisouTypes.map(value => value === "Mix" ? this.common("catalog.songs.gekisou.mixed", "Mixed") : value === "JustCount" ? "JUST" : value.toUpperCase()).join(" / "),
+      label: gekisouTypes.map(value => value === "Mix" ? this.common("catalog.songs.gekisou.mixed", "Mixed") : value === "JustCount" ? "JUST" : value.toUpperCase()).join(separator()),
       clear: () => this.changeFilters({ gekisouTypes: [], gekisouMatch: "only" }),
     });
     if (minLevel !== null || maxLevel !== null) applied.push({

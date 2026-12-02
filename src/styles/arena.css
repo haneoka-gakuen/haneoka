@@ -645,3 +645,203 @@
     }
   }
 }
+
+@layer pages {
+  .arena-page arena-analysis .arena-insights {
+    container-type: inline-size;
+    display: grid;
+    gap: var(--md-sys-spacing-3);
+    padding: var(--md-sys-spacing-4);
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container-low);
+    color: var(--md-sys-color-on-surface);
+    min-inline-size: 0;
+  }
+
+  .arena-insights__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--md-sys-spacing-1) var(--md-sys-spacing-3);
+  }
+  .arena-insights__total {
+    color: var(--md-sys-color-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Score finder: stacked on phones, side by side when there is room */
+  .arena-insights__score {
+    display: grid;
+    gap: var(--md-sys-spacing-2);
+    align-items: center;
+  }
+  .arena-insights__score md-outlined-text-field { inline-size: 100%; }
+  .arena-insights__score output {
+    min-block-size: calc(var(--md-sys-typescale-body-medium-line-height) + 2 * var(--md-sys-spacing-2));
+    padding: var(--md-sys-spacing-2) var(--md-sys-spacing-3);
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .arena-insights__score output[data-empty] { visibility: hidden; }
+  @container (min-width: 32rem) {
+    .arena-insights__score { grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); }
+  }
+
+  /* Histogram: equal columns, count over bar */
+  .arena-insights__histogram {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--md-sys-spacing-1);
+    block-size: 9rem;
+    align-items: end;
+  }
+  .arena-insights__bin {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--md-sys-spacing-1);
+    block-size: 100%;
+    text-align: center;
+  }
+  .arena-insights__bin b {
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .arena-insights__bin i,
+  .arena-insights__track i {
+    display: block;
+    background: var(--md-sys-color-secondary-container);
+    transition: transform 240ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .arena-insights__bin i {
+    block-size: 100%;
+    border-radius: var(--md-sys-shape-corner-small) var(--md-sys-shape-corner-small) 0 0;
+    transform: scaleY(var(--fill, 0));
+    transform-origin: bottom;
+  }
+  .arena-insights__bin[data-selected] i { background: var(--md-sys-color-primary); }
+  .arena-insights__bin[data-selected] b { color: var(--md-sys-color-primary); }
+
+  .arena-insights__axis {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--md-sys-spacing-2);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  /* Shared list reset */
+  .arena-insights__lineups,
+  .arena-insights__tiers {
+    display: grid;
+    gap: var(--md-sys-spacing-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Lineup concentration: rank | five faces | share */
+  .arena-insights__lineups li {
+    display: grid;
+    grid-template-columns: 2ch minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+    padding: var(--md-sys-spacing-2);
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container);
+  }
+  .arena-insights__lineups li > span,
+  .arena-insights__lineups li > strong { font-variant-numeric: tabular-nums; }
+  .arena-insights__lineups li > span { color: var(--md-sys-color-on-surface-variant); }
+  .arena-insights__lineups li > strong { color: var(--md-sys-color-primary); }
+  .arena-insights__faces {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--md-sys-spacing-1);
+    max-inline-size: 18rem;
+  }
+
+  .arena-insights__faces .song-ranking__card {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    border-radius: var(--md-sys-shape-corner-small);
+  }
+
+  .arena-insights__faces .song-ranking__card:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+  }
+
+  /* Tier population: icon | name | count, bar below name */
+  .arena-insights__tiers li {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    grid-template-areas: "icon name count" "icon track track";
+    align-items: center;
+    gap: var(--md-sys-spacing-1) var(--md-sys-spacing-3);
+  }
+  .arena-insights__tier-icon { grid-area: icon; display: grid; place-items: center; min-block-size: 32px; }
+  .arena-insights__tiers span {
+    grid-area: name;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    line-break: strict;
+  }
+  .arena-insights__tiers strong {
+    grid-area: count;
+    font-variant-numeric: tabular-nums;
+  }
+  .arena-insights__track {
+    grid-area: track;
+    block-size: var(--md-sys-spacing-2);
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-highest);
+    overflow: hidden;
+  }
+  .arena-insights__track i {
+    block-size: 100%;
+    background: var(--md-sys-color-primary);
+    transform: scaleX(var(--fill, 0));
+    transform-origin: left;
+  }
+  .arena-insights__track i:dir(rtl) { transform-origin: right; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arena-insights__bin i,
+    .arena-insights__track i { transition: none; }
+  }
+  @media (prefers-contrast: more) {
+    .arena-insights__bin i,
+    .arena-insights__track { outline: 1px solid var(--md-sys-color-outline); }
+    .arena-insights__total,
+    .arena-insights__axis { color: var(--md-sys-color-on-surface); }
+  }
+  @media (forced-colors: active) {
+    .arena-insights__bin i,
+    .arena-insights__track i { background: CanvasText; }
+    .arena-insights__bin[data-selected] i { background: Highlight; }
+    .arena-insights__track { outline: 1px solid CanvasText; }
+  }
+
+  .arena-page .arena-cutoff-comparison > * { min-inline-size: 0; }
+
+  .arena-page .arena-cutoff-comparison__boards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--md-sys-spacing-2);
+  }
+
+
+  .arena-page .arena-cutoff-comparison__boards md-outlined-select {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+}

@@ -388,8 +388,3 @@ export function createNativeEventSubjectResolver(data: TeamBuilderData, inventor
     },
   };
 }
-
-/** Convenience for a single assignment. The solver uses the prepared resolver. */
-export function nativeEventSubjects(data: TeamBuilderData, inventory: Inventory, assignment: TeamAssignment) {
-  return createNativeEventSubjectResolver(data, inventory).resolve(assignment);
-}

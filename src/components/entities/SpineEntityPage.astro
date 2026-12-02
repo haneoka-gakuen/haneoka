@@ -36,11 +36,10 @@ const seoTitleValues = Object.fromEntries(
     return [
       target,
       [page.titles[target], subtitle && subtitle !== page.titles[target] ? subtitle : "", sectionTitle]
-        .filter(Boolean)
-        .join(" / "),
+        .filter(Boolean),
     ];
   }),
-) as Record<Locale, string>;
+) as Record<Locale, string[]>;
 ---
 
 <Base

@@ -10,6 +10,7 @@ import { snackbar } from "../../lib/snackbar";
 import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
 
+import { separator } from "../../lib/natural-text";
 const identity = (item?: OfflineStoryItem) => (item ? [item.server, item.chapter, item.episode].join("/") : "");
 
 export function storyDownload(locale: string, items: OfflineStoryItem[], batch = false) {
@@ -112,7 +113,7 @@ class StoryDownload extends LitElement {
         counts
           .filter(([count]) => count > 0)
           .map(([count, label]) => this.label(label, count))
-          .join(" · "),
+          .join(separator()),
       );
       if (!this.batch && key === identity(this.items[0])) {
         ++this.generation;

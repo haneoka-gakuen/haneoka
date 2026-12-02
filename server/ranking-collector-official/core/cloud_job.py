@@ -18,7 +18,7 @@ from urllib.error import HTTPError
 from urllib.parse import unquote, urlsplit
 import uuid
 
-from lifecycle import event_query_open, authentication_failed, board_call, board_players, read_credentials, targets, retry_delay
+from lifecycle import EVENT_QUERY_GRACE_MS, event_query_open, authentication_failed, board_call, board_players, read_credentials, targets, retry_delay
 from official_catalog import OfficialCatalog, CatalogRequestError, NoRedirect
 from regions import region_config
 from transport import Sampler, VersionError
@@ -335,6 +335,7 @@ def run_job(job, origin):
             if final_event is not None:
                 catalog['event'] = final_event
                 catalog.pop('arena', None)
+                deadline = min(deadline, (final_event['endAtMs'] + EVENT_QUERY_GRACE_MS) / 1000)
             if job.get('finalArena') is not None:
                 catalog['event'] = None
                 catalog['arena'] = job['finalArena']

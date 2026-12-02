@@ -120,10 +120,12 @@
     border-radius: var(--md-sys-shape-corner-extra-large);
     background: var(--md-sys-color-surface);
     color: var(--md-sys-color-on-surface-variant);
+    /* Expressive springs: the shape morphs and the press squashes with a little overshoot. */
     transition:
-      border-radius 180ms var(--ease-emphasized),
-      background-color 180ms linear,
-      color 180ms linear;
+      border-radius var(--motion-spring-spatial-fast-duration) var(--motion-spring-spatial-fast),
+      scale var(--motion-spring-spatial-fast-duration) var(--motion-spring-spatial-fast),
+      background-color var(--motion-spring-effects-default-duration) var(--motion-spring-effects-default),
+      color var(--motion-spring-effects-default-duration) var(--motion-spring-effects-default);
   }
   .settings-option input:checked + .settings-option__face {
     border-color: var(--md-sys-color-primary);
@@ -137,6 +139,12 @@
   }
   .settings-option input:active + .settings-option__face {
     border-radius: var(--md-sys-shape-corner-medium);
+    scale: 0.9;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .settings-option__face {
+      transition: none;
+    }
   }
   .settings-content:not([data-ready]) .settings-option__face {
     transition: none;
@@ -350,6 +358,54 @@
     .settings-option input:checked + .settings-option__face {
       outline: 3px solid Highlight;
       outline-offset: -3px;
+    }
+  }
+
+  /* The settings dialog: wider than a standard dialog, still a dialog on a phone, with 48 px options. */
+  .settings-dialog {
+    width: min(760px, calc(100vw - 32px));
+    max-height: min(88dvh, 880px);
+  }
+  .settings-dialog__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .settings-dialog__body {
+    min-height: 0;
+    overflow: auto;
+  }
+  .settings-dialog .settings-content {
+    width: 100%;
+    gap: 8px;
+  }
+  .settings-dialog .settings-card {
+    padding: 4px 8px;
+  }
+  .settings-dialog .settings-option {
+    width: 48px;
+    height: 48px;
+    flex-basis: 48px;
+  }
+  .settings-dialog .settings-option--sample {
+    width: auto;
+    min-width: 48px;
+    flex-basis: auto;
+  }
+  .settings-dialog .settings-options--locale {
+    grid-template-columns: repeat(5, 48px);
+  }
+  @media (max-width: 599px) {
+    .settings-dialog {
+      width: calc(100vw - 24px);
+      max-height: calc(100dvh - 48px);
+    }
+    .settings-dialog__body {
+      padding-inline: 12px;
+    }
+    .settings-dialog .settings-card {
+      padding: 4px 16px;
     }
   }
 }

@@ -20,6 +20,7 @@ import { parkingPlays, parkingPlan, type ParkingPlan, type ParkingPlay, type Par
 import { plannerMaster } from "../../lib/team-builder/planner-data";
 import type { SongRef, TeamEvaluation } from "../../lib/team-builder/engine/api";
 
+import { separator } from "../../lib/natural-text";
 interface Candidate {
   key: string;
   name: string;
@@ -45,7 +46,8 @@ class ParkingDraft {
   includeManual = false;
   teamIds = new Set<string>();
   submitted = false;
-  running = false;
+  task: symbol | null = null;
+  get running() { return this.task !== null; }
   error = "";
   revision = 0;
   prefetched = "";
@@ -57,9 +59,17 @@ class ParkingDraft {
   resultSignature = "";
 }
 const drafts = new WeakMap<TeamBuilder, ParkingDraft>();
+export function stopParking(host: TeamBuilder) {
+  const draft = drafts.get(host);
+  if (!draft?.task || !host.ownsTask(draft.task)) return;
+  const task = draft.task;
+  draft.task = null;
+  host.engine?.cancel();
+  host.releaseTask(task);
+}
 const ranks = ["", "E", "D", "C", "B", "A", "S", "SS"];
 function draftFor(host: TeamBuilder) {
-  const owner = JSON.stringify([host.snapshot?.owner ?? "local", host.data!.identity]);
+  const owner = JSON.stringify([host.checkpointOwner, host.data!.identity]);
   let d = drafts.get(host);
   if (!d || owner !== d.owner) {
     d = new ParkingDraft(); d.owner = owner; d.includeManual = manualReady(host);
@@ -79,7 +89,7 @@ function selectedTeams(host: TeamBuilder, d: ParkingDraft): Candidate[] {
   return selected.map(row => ({ ...row, inputs: host.manualInputs(row.team) }));
 }
 function inputKey(host: TeamBuilder, d: ParkingDraft, withTarget = true) {
-  return JSON.stringify([host.snapshot?.owner, host.data!.identity, host.settings.eventId, host.settings.scope,
+  return JSON.stringify([host.checkpointOwner, host.data!.identity, host.settings.eventId, host.settings.scope,
     host.settings.frameRate, withTarget ? d.current : null, withTarget ? d.target : null, d.challenge, d.consumption, d.songId, d.difficulty,
     host.view!.player, selectedTeams(host, d)]);
 }
@@ -190,7 +200,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     const task = host.acquireTask("parking");
     if (!task) return;
     const engine = host.engine, revision = d.revision, jobs = structuredClone(candidates), rows: TeamRow[] = [];
-    d.running = true; host.requestUpdate();
+    d.task = task; host.requestUpdate();
     try {
       for (const job of jobs) {
         const cacheKey = JSON.stringify([d.owner, eventId, d.songId, d.difficulty, d.challenge, d.consumption, host.settings.frameRate, host.view!.player, job]);
@@ -205,7 +215,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         const bonus = row.event!.bonusPercent;
         const choices = parkingPlays(master, eventId!, d.songId, d.challenge, d.consumption, Math.round(bonus * 100), Math.floor(row.score.min), Math.floor(row.score.max))
           .filter(play => row.score.orders.some(score => play.scoreMin <= score && score <= play.scoreMax));
-        const values = [...new Set(choices.map(play => play.points))], label = [...new Set(choices.map(play => ranks[play.rank]))].join(" / ");
+        const values = [...new Set(choices.map(play => play.points))], label = [...new Set(choices.map(play => ranks[play.rank]))].join(separator());
         const stable = !row.unsupported?.length && values.length === 1 && row.event!.points === values[0];
         const option = stable ? { ...choices[0]!, scoreMin: row.score.min, scoreMax: row.score.max, teamKey: job.key, teamName: job.name, rankLabel: label,
           cpGain: Math.min(...choices.map(play => play.cpGain)), cpGainMax: Math.max(...choices.map(play => play.cpGain)) } : null;
@@ -222,9 +232,11 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
       if (!options.length) d.error = t("noStableTeams", "No selected team has stable PT per play");
       host.closeConditions();
     } catch (error) {
-      if (host.ownsTask(task) && revision === d.revision && !(error instanceof DOMException && error.name === "AbortError")) d.error = host.errorReason(error);
+      if (host.ownsTask(task) && revision === d.revision && signature === inputKey(host, d) &&
+        !(error instanceof DOMException && error.name === "AbortError")) d.error = host.errorReason(error);
     } finally {
-      d.running = false; host.releaseTask(task); host.requestUpdate();
+      if (d.task === task) d.task = null;
+      host.releaseTask(task); host.requestUpdate();
     }
   };
   const result = (plan: ParkingPlan, title: string) => {
@@ -236,7 +248,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         { label: t("current", "Current PT"), value: format(input.current) }, { label: t("target", "Target PT"), value: format(input.target) },
         { label: t("finish", "Final PT"), value: format(total + plan.points) }, { label: t("difference", "Difference from target"), value: format(total + plan.points - input.target) },
         { label: t("conditions", "Conditions"), value: t(d.resultSignature === signature ? "currentConditions" : "changedConditions", d.resultSignature === signature ? "Current conditions" : "Conditions changed") },
-        { label: t("song", "Song"), value: `${host.catalog!.songTitle(input.songId)} / ${host.catalog!.difficultyLabel(input.songId, input.difficulty)}` },
+        { label: t("song", "Song"), value: `${host.catalog!.songTitle(input.songId)}${separator()}${host.catalog!.difficultyLabel(input.songId, input.difficulty)}` },
         { label: t("route", "Live type"), value: input.challenge ? host.t("routeChallenge", "Challenge live") : t("solo", "Normal live (solo)") },
         { label: t("plays", "Plays"), value: format(plan.plays) }, { label: t("boostsTotal", "LIVE BOOST required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.boosts, 0)) },
         { label: t("cpCost", "CP required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.cpCost, 0)) }, { label: t("cpGain", "CP gained"), value: gainMin === gainMax ? format(gainMin) : `${format(gainMin)} – ${format(gainMax)}` },

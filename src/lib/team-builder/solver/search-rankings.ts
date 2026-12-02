@@ -1,4 +1,4 @@
-import type { Candidate, Objective, OptimizationInput, SongSearchRanking } from "../contracts.ts";
+import type { Candidate, OptimizationInput, SongSearchRanking } from "../contracts.ts";
 
 const assignmentKey = (candidate: Candidate) => JSON.stringify(candidate.assignment);
 /** Per-chart rankings survive global dominance. Equal values use stable IDs;

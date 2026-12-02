@@ -188,6 +188,19 @@ export async function searchRankingWindows<T extends SearchWindow>(
         ),
       ),
     );
+  const page = await readIndexedRankingPlayers(db, region, board, maximum, query, after, exact);
+  return {
+    ...page,
+    complete: pending.length === 0,
+    observedAtMs: page.observedAtMs || (indexed.length
+      ? indexed.reduce((time, row) => Math.min(time, row.observedAtMs), Date.now()) : 0),
+  };
+}
+
+/** Query saved index rows alone, without scheduling a window refresh or a backfill. */
+export async function readIndexedRankingPlayers(
+  db: D1Database, region: string, board: string, maximum: number, query: string, after: number, exact: boolean, limit = 100,
+) {
   // The stored projection uses JSON.stringify. A coarse fragment match skips
   // decoding unrelated windows; the per-player conditions still decide matches.
   const normalized = normalizeRankingQuery(query);
@@ -201,13 +214,13 @@ export async function searchRankingWindows<T extends SearchWindow>(
     WHERE w.region=? AND w.board_key=? AND w.start_rank<=?
       AND (instr(w.players_json,?)>0 OR (?=0 AND LOWER(w.players_json) GLOB ?))
       AND w.start_rank+CAST(p.key AS INTEGER)<=? AND w.start_rank+CAST(p.key AS INTEGER)>? AND (json_extract(p.value,'$.profileId')=?
-      OR (?=0 AND LOWER(json_extract(p.value,'$.search')) GLOB ?)) ORDER BY w.start_rank,CAST(p.key AS INTEGER) LIMIT 101`,
+      OR (?=0 AND LOWER(json_extract(p.value,'$.search')) GLOB ?)) ORDER BY w.start_rank,CAST(p.key AS INTEGER) LIMIT ?`,
     )
-    .bind(region, board, maximum, idFragment, exact ? 1 : 0, searchGlob(nameFragment), maximum, after, query, exact ? 1 : 0, searchGlob(normalized))
+    .bind(region, board, maximum, idFragment, exact ? 1 : 0, searchGlob(nameFragment), maximum, after, query, exact ? 1 : 0, searchGlob(normalized), limit + 1)
     .all<RankingPlayerMatchDto & { position: number; sourceObservedAt: number }>();
   // A player can move between independently collected windows; keep their best observed rank.
   const seen = new Set<string>();
-  const page = results.slice(0, 100);
+  const page = results.slice(0, limit);
   const matches = page
     .filter((row) => {
       if (!row.profileId) return true;
@@ -218,12 +231,7 @@ export async function searchRankingWindows<T extends SearchWindow>(
     .map(({ position: _position, sourceObservedAt: _observedAt, ...row }) => row);
   return {
     matches,
-    nextCursor: results.length > 100 ? page.at(-1)!.position : null,
-    complete: pending.length === 0,
-    observedAtMs: results.length
-      ? results.reduce((time, row) => Math.min(time, row.sourceObservedAt), Date.now())
-      : indexed.length
-        ? indexed.reduce((time, row) => Math.min(time, row.observedAtMs), Date.now())
-        : 0,
+    nextCursor: results.length > limit ? page.at(-1)!.position : null,
+    observedAtMs: results.length ? results.reduce((time, row) => Math.min(time, row.sourceObservedAt), Date.now()) : 0,
   };
 }

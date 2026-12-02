@@ -1,8 +1,8 @@
 // L3 — GEB
 // Input: Locked page sources, original getStaticPaths producers and captured build inputs.
-// Output: Complete original route-plan records without an Astro/Vite render build.
+// Output: Shared page inputs and complete original route-plan records before rendering.
 // Pos: [Map](L2-2.md); prepare-only route collection with real compiler frontmatter parsing.
-// Effects/Dependencies: Bundles one Node producer graph, runs original readers and writes route plans; failures preserve captures for a fresh producer + Astro fallback.
+// Effects/Dependencies: Bundles one Node producer graph, captures shared readers and writes route plans; failures preserve captured inputs.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -159,10 +159,12 @@ export async function prepareStaticRoutes({ root = process.cwd() } = {}) {
     const entry = [
       `import { resetStaticBuildInputErrors, finishStaticBuildInputs } from ${JSON.stringify(path.join(root, "src/server/static-input-store.ts"))};`,
       `import { beginStaticDocumentsBuild } from ${JSON.stringify(path.join(root, "src/server/static-documents.ts"))};`,
+      `import { prepareStaticInputs } from ${JSON.stringify(path.join(root, "src/server/prepare-static-inputs.ts"))};`,
       `import { themeCharacters } from ${JSON.stringify(path.join(root, "src/server/theme-characters.ts"))};`,
       `import { staticCatalogJsonMetrics, staticCatalogBlobMetrics } from ${JSON.stringify(path.join(root, "src/lib/static-catalog-source.ts"))};`,
       ...imports,
-      "export async function collect() { resetStaticBuildInputErrors(); beginStaticDocumentsBuild(); await themeCharacters('en');",
+      "export async function collect() { resetStaticBuildInputErrors(); beginStaticDocumentsBuild();",
+      "if (process.env.STATIC_BUILD_INPUT_MODE === 'capture') await prepareStaticInputs(); else await themeCharacters('en');",
       ...calls,
       "return { capture: await finishStaticBuildInputs(), nativeJson: staticCatalogJsonMetrics(), nativeBlobs: staticCatalogBlobMetrics() }; }",
     ].join("\n");

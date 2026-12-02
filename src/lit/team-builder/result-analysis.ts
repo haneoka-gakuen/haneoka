@@ -21,6 +21,10 @@ import { icon } from "../ui/icon";
 import type { ComparisonEntry } from "./result-comparison";
 import "../runtime/timing-chart-preview";
 
+import { separator } from "../../lib/natural-text";
+import { automaticRestartRank, DEFAULT_RESTART_CHANCE, restartValue, type RestartValue } from "../../lib/team-builder/restart";
+
+const RESTART_RANKS: Record<number, string> = { 4: "B", 5: "A", 6: "S", 7: "SS" };
 const RANK_LABELS = ["C", "B", "A", "S", "SS"];
 
 interface Source {
@@ -96,6 +100,9 @@ export class ResultAnalysis {
   targetRank = 7;
   maxRisk = 1;
   onlyHighest = false;
+  /** Restart every play below this rank ("auto": the highest rank reached often enough). */
+  restart: "off" | "auto" | number = "off";
+  restartChance = DEFAULT_RESTART_CHANCE;
   private rewardBand: number | null = null;
   private rewardMinLevel: number | null = null;
   private rewardMaxLevel: number | null = null;
@@ -136,6 +143,7 @@ export class ResultAnalysis {
     if (identity !== this.identity) {
       this.close();
       this.cache.clear();
+      this.resetFilters();
       this.identity = identity;
     }
   }
@@ -191,7 +199,7 @@ export class ResultAnalysis {
   }
   openMistakes(hit: EngineHit) {
     const input = resultRequest(this.host, hit);
-    if (!input || !hit.song || !this.host.catalog?.resultDetailsVisible(hit)) return;
+    if (!input || !hit.song) return;
     this.close();
     this.sources = [{ hit: structuredClone(hit), input: structuredClone(input) }];
     this.mode = "mistakes";
@@ -407,8 +415,16 @@ export class ResultAnalysis {
           && (this.rewardMaxLevel === null || level <= this.rewardMaxLevel);
       });
     }
+    if (this.restart !== "off") {
+      // Restarting changes what a play is worth, so teams rank by their restarted value.
+      const priced = rows.flatMap((hit) => {
+        const value = this.restartFor(hit);
+        return value ? [[hit, value.value] as const] : [];
+      });
+      rows = priced.sort((a, b) => b[1] - a[1]).map(([hit]) => hit);
+    }
     if (this.maxRisk === 1 && !this.onlyHighest) return rows;
-    const value = (hit: EngineHit) => hit.event?.mean ?? hit.key;
+    const value = (hit: EngineHit) => (this.restart !== "off" ? this.restartFor(hit)?.value : undefined) ?? hit.event?.mean ?? hit.key;
     const maximum = Math.max(...rows.map(value));
     return rows.filter(
       (hit) =>
@@ -416,8 +432,27 @@ export class ResultAnalysis {
         (this.maxRisk === 1 || (rankRisk(hit, this.targetRank) ?? Infinity) <= this.maxRisk),
     );
   }
+  /** The restarted value of a result under the current restart choice. */
+  restartFor(hit: EngineHit): RestartValue | null {
+    if (this.restart === "off") return null;
+    const rank = this.restart === "auto" ? automaticRestartRank(hit, this.restartChance) : this.restart;
+    return rank === null ? null : restartValue(hit, rank);
+  }
+  private resetFilters() {
+    this.rewardBand = this.rewardMinLevel = this.rewardMaxLevel = null;
+    this.restart = "off";
+    this.restartChance = DEFAULT_RESTART_CHANCE;
+    this.maxRisk = 1;
+    this.onlyHighest = false;
+    this.targetRank = 7;
+  }
+  emptyRewards(hadCandidates: boolean, proven: boolean, running: boolean) {
+    if (hadCandidates) return this.host.t("farm.filteredEmpty", "No teams match the filters");
+    if (proven) return this.host.t("noTeams", "No team meets these conditions");
+    return running ? this.host.t("searching", "Finding candidates") : this.host.t("noCandidate", "No recommendation yet");
+  }
   filters() {
-    const active = Number(this.maxRisk < 1) + Number(this.onlyHighest)
+    const active = Number(this.maxRisk < 1) + Number(this.onlyHighest) + Number(this.restart !== "off")
       + (this.host.tab === "pt" ? Number(this.rewardBand !== null)
         + Number(this.rewardMinLevel !== null || this.rewardMaxLevel !== null) : 0);
     return html`
@@ -706,6 +741,10 @@ export class ResultAnalysis {
           }
         }}></md-outlined-text-field>`;
     return html`
+      <button type="button" class="button button--text" @click=${() => {
+        this.resetFilters();
+        this.host.requestUpdate();
+      }}>${this.host.t("clearFilters", "Clear filters")}</button>
       ${this.host.tab === "pt" && catalog ? html`
         ${choiceField({
           type: "select", label: t("rewardBand"),
@@ -718,6 +757,22 @@ export class ResultAnalysis {
           ${level(t("rewardMinLevel"), this.rewardMinLevel, value => { this.rewardMinLevel = value; })}
           ${level(t("rewardMaxLevel"), this.rewardMaxLevel, value => { this.rewardMaxLevel = value; })}
         </div>` : nothing}
+      ${this.field(t("restart"), html`
+        <div class="cluster" role="group" aria-label=${t("restart")}>
+          ${(["off", "auto", 7, 6, 5, 4] as const).map((value) => filterChip({
+            label: value === "off" ? t("restartOff") : value === "auto" ? t("restartAuto") : RESTART_RANKS[value]!,
+            selected: this.restart === value,
+            onToggle: () => { this.restart = value; this.host.requestUpdate(); },
+          }))}
+        </div>`)}
+      ${this.restart === "auto" ? this.field(t("restartChance"), html`
+        <div class="cluster" role="group" aria-label=${t("restartChance")}>
+          ${[0.1, 0.25, 0.5, 0.75].map((value) => filterChip({
+            label: `≥ ${value * 100}%`,
+            selected: this.restartChance === value,
+            onToggle: () => { this.restartChance = value; this.host.requestUpdate(); },
+          }))}
+        </div>`) : nothing}
       ${this.field(t("targetRank"), this.rankControl(true))}
       ${this.field(
         t("maxRisk"),
@@ -973,7 +1028,7 @@ export class ResultAnalysis {
                   </div>
                   <div>
                     <dt>${t("worstScenario")}</dt>
-                    <dd class="tabular">${result ? result.ranks.join(" / ") : "—"}</dd>
+                    <dd class="tabular">${result ? result.ranks.join(separator()) : "—"}</dd>
                   </div>
                 </dl>
               </div>

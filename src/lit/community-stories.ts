@@ -39,6 +39,7 @@ import { modal } from "./ui/modal";
 import { snackbar } from "../lib/snackbar";
 import "./ui/image-gallery";
 import "./entity-comments";
+import { separator } from "../lib/natural-text";
 interface Version {
   revision: number;
   title: string;
@@ -435,7 +436,7 @@ export class CommunityStories extends LitElement {
                     },
                     {
                       label: this.t("languages"),
-                      value: row.locales.map((code) => this.languageLabel(code)).join(" · "),
+                      value: row.locales.map((code) => this.languageLabel(code)).join(separator()),
                     },
                     { label: this.t("scenes"), value: row.sceneCount },
                     { label: this.t("commands"), value: row.commandCount },
@@ -651,7 +652,7 @@ export class CommunityStories extends LitElement {
                           `,
                           row.ownerName,
                           row.sceneCount,
-                          row.locales.map((code) => this.languageLabel(code)).join(" · "),
+                          row.locales.map((code) => this.languageLabel(code)).join(separator()),
                         ]),
                       )
                     : html`

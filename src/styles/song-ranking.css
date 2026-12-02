@@ -95,12 +95,6 @@
     font: var(--md-sys-typescale-headline-small-weight) var(--md-sys-typescale-headline-small-size) /
       var(--md-sys-typescale-headline-small-line-height) var(--app-font);
   }
-  .ranking-statistics .statistics-position__next {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 8px;
-  }
   .ranking-statistics .statistics-overview {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -117,9 +111,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-  }
-  .ranking-statistics .statistics-cutoffs tr[data-reached="true"] {
-    color: var(--md-sys-color-primary);
   }
   .ranking-statistics .data-table :is(th, td) {
     padding-inline: 8px;
@@ -942,5 +933,484 @@
     max-inline-size: 104px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* ---------- Ranking analysis: shared by Arena and Event statistics ---------- */
+  .ranking-statistics > * {
+    min-inline-size: 0;
+  }
+  .ranking-statistics .statistics-card__header {
+    flex-wrap: wrap;
+    min-block-size: 48px;
+  }
+  .ranking-statistics .statistics-card:has(rank-history-chart) {
+    grid-column: 1 / -1;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+  }
+  .ranking-statistics rank-history-chart {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  :where(.ranking-statistics) .history-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    align-items: center;
+    gap: 8px 12px;
+  }
+  :where(.ranking-statistics) .history-controls > * {
+    min-inline-size: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ranking-statistics > :not(.statistics-toolbar) {
+      animation: ranking-analysis-enter var(--md-sys-motion-duration-medium4, 400ms)
+        var(--md-sys-motion-easing-emphasized-decelerate, cubic-bezier(0.05, 0.7, 0.1, 1)) both;
+    }
+  }
+  @keyframes ranking-analysis-enter {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+
+  /* Scope: option cluster */
+  .ranking-analysis__scope {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+    list-style: none;
+  }
+  .ranking-analysis__scope .chip {
+    min-block-size: 48px;
+    border-radius: var(--md-sys-shape-corner-small);
+    transition: border-radius var(--md-sys-motion-duration-medium2, 300ms)
+        var(--md-sys-motion-easing-emphasized, cubic-bezier(0.2, 0, 0, 1)),
+      background-color var(--md-sys-motion-duration-short4, 200ms) linear;
+  }
+  .ranking-analysis__scope .chip:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
+    border-color: transparent;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+
+  /* Player: matches in search, identity chip and readout in page */
+  .ranking-analysis__player {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    min-inline-size: 0;
+  }
+  :is(ul, ol).ranking-analysis__player,
+  .ranking-analysis__player[role="listbox"] {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ranking-analysis__player > li {
+    min-inline-size: 0;
+  }
+  .ranking-analysis__player :is(li > button, li > a, [role="option"]) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 56px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--md-sys-shape-corner-large);
+    background: transparent;
+    color: var(--md-sys-color-on-surface);
+    font: var(--md-sys-typescale-body-large-weight) var(--md-sys-typescale-body-large-size) /
+      var(--md-sys-typescale-body-large-line-height) var(--app-font);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ranking-analysis__player :is(li > button, li > a, [role="option"]) > * {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .ranking-analysis__player :is(li > button, li > a, [role="option"]) > :last-child:not(:first-child, img) {
+    margin-inline-start: auto;
+    color: var(--md-sys-color-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (hover: hover) {
+    .ranking-analysis__player :is(li > button, li > a, [role="option"]):hover {
+      background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+    }
+  }
+  .ranking-analysis__player :is(li > button, li > a, [role="option"]):focus-visible {
+    outline: 2px solid var(--md-sys-color-secondary);
+    outline-offset: -2px;
+  }
+  .ranking-analysis__player :is(li > button, li > a, [role="option"]):is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"]) {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+  .ranking-analysis__player img {
+    flex: none;
+    inline-size: 40px;
+    block-size: 40px;
+    border-radius: var(--md-sys-shape-corner-full);
+    object-fit: cover;
+  }
+  .ranking-analysis__player .chip {
+    min-block-size: 48px;
+    max-inline-size: 100%;
+  }
+  .ranking-analysis__player .chip img {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .ranking-analysis__player output {
+    display: block;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    color: var(--md-sys-color-on-surface);
+    font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
+      var(--md-sys-typescale-title-small-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Analysis cards: shared base */
+  .ranking-analysis__cards {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+    list-style: none;
+  }
+  .ranking-analysis__card {
+    --ranking-analysis-muted: var(--md-sys-color-on-surface-variant);
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-inline-size: 0;
+    padding: 12px;
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface);
+  }
+  .ranking-analysis__card[data-reached] {
+    --ranking-analysis-muted: var(--md-sys-color-on-primary-container);
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+  .ranking-analysis__card-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-inline-size: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
+      var(--md-sys-typescale-title-small-line-height) var(--app-font);
+  }
+  .ranking-analysis__card-title > img {
+    flex: none;
+    inline-size: 40px;
+    block-size: 40px;
+    border-radius: var(--md-sys-shape-corner-small);
+    object-fit: cover;
+  }
+  .ranking-analysis__card-title .song-ranking__card {
+    flex: none;
+  }
+  .ranking-analysis__metrics {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .ranking-analysis__metrics > div {
+    min-inline-size: 0;
+  }
+  .ranking-analysis__metrics dt {
+    color: var(--ranking-analysis-muted);
+    font: var(--md-sys-typescale-label-medium-weight) var(--md-sys-typescale-label-medium-size) /
+      var(--md-sys-typescale-label-medium-line-height) var(--app-font);
+  }
+  .ranking-analysis__metrics dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
+      var(--md-sys-typescale-title-small-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .ranking-analysis__metrics dd[data-trend="up"] {
+    color: var(--md-sys-color-primary);
+  }
+  .ranking-analysis__card[data-reached] .ranking-analysis__metrics dd[data-trend="up"] {
+    color: inherit;
+  }
+
+  /* Cutoffs: one-line scorecards, rank emblem, score first */
+  .ranking-analysis__cards[data-layout="cutoffs"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] > .ranking-analysis__card {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    padding: 8px 12px 8px 8px;
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] .ranking-analysis__card-title {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-inline-size: 48px;
+    min-block-size: 48px;
+    padding-inline: 8px;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+    font: var(--md-sys-typescale-title-medium-weight) var(--md-sys-typescale-title-medium-size) /
+      var(--md-sys-typescale-title-medium-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: normal;
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] > [data-reached] .ranking-analysis__card-title {
+    background: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] .ranking-analysis__metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] .ranking-analysis__metrics > div:first-child {
+    flex: 1 0 100%;
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] .ranking-analysis__metrics > div:first-child dt {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] .ranking-analysis__metrics > div:first-child dd {
+    font: var(--md-sys-typescale-title-large-weight) var(--md-sys-typescale-title-large-size) /
+      var(--md-sys-typescale-title-large-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: normal;
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] .ranking-analysis__metrics > div:not(:first-child) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ranking-analysis-muted);
+    font: var(--md-sys-typescale-label-medium-weight) var(--md-sys-typescale-label-medium-size) /
+      var(--md-sys-typescale-label-medium-line-height) var(--app-font);
+  }
+  .ranking-analysis__cards[data-layout="cutoffs"] .ranking-analysis__metrics > div:not(:first-child) :is(dt, dd) {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Ranges: quiet hairline rows under the histogram */
+  .ranking-analysis__cards[data-layout="ranges"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 0 24px;
+  }
+  .ranking-analysis__cards[data-layout="ranges"] > .ranking-analysis__card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 12px;
+    min-block-size: 40px;
+    padding: 8px 4px;
+    border-block-end: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: 0;
+    background: none;
+  }
+  .ranking-analysis__cards[data-layout="ranges"] .ranking-analysis__card-title {
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) /
+      var(--md-sys-typescale-label-large-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .ranking-analysis__cards[data-layout="ranges"] .ranking-analysis__metrics > div {
+    display: flex;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 4px;
+    text-align: end;
+  }
+  .ranking-analysis__cards[data-layout="ranges"] .ranking-analysis__metrics > div:only-child dt {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Comparison: small song cards, compact metric grid, selected song tinted */
+  .ranking-analysis__cards[data-layout="comparison"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  }
+  .ranking-analysis__cards[data-layout="comparison"] > .ranking-analysis__card {
+    gap: 12px;
+  }
+  .ranking-analysis__cards[data-layout="comparison"] > .ranking-analysis__card:first-child {
+    --ranking-analysis-muted: var(--md-sys-color-on-secondary-container);
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+  .ranking-analysis__cards[data-layout="comparison"] .ranking-analysis__metrics {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5rem), 1fr));
+    gap: 8px;
+  }
+  .ranking-analysis__cards[data-layout="comparison"] .ranking-analysis__metrics > div {
+    display: grid;
+    align-content: start;
+  }
+
+  /* Details: key/value rows for long locale labels */
+  .ranking-analysis__cards[data-layout="details"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  }
+  .ranking-analysis__cards[data-layout="details"] .ranking-analysis__metrics {
+    gap: 0;
+  }
+  .ranking-analysis__cards[data-layout="details"] .ranking-analysis__metrics > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding-block: 6px;
+  }
+  .ranking-analysis__cards[data-layout="details"] .ranking-analysis__metrics > div + div {
+    border-block-start: 1px solid var(--md-sys-color-outline-variant);
+  }
+  .ranking-analysis__cards[data-layout="details"] .ranking-analysis__metrics dt {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .ranking-analysis__cards[data-layout="details"] .ranking-analysis__metrics dd {
+    flex: 0 1 auto;
+    text-align: end;
+  }
+  .ranking-analysis__cards:is([data-layout="comparison"], [data-layout="details"]) .ranking-analysis__metrics > div:has(time) {
+    grid-column: 1 / -1;
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--md-sys-spacing-2);
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__scroll {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding: var(--md-sys-spacing-1);
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__grid {
+    display: grid;
+    grid-template-columns: 3.5rem repeat(var(--cooccurrence-columns, 5), minmax(3rem, 4.5rem));
+    grid-auto-rows: minmax(3rem, auto);
+    gap: var(--md-sys-spacing-1);
+    align-items: center;
+    justify-items: center;
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__axis {
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__axis .song-ranking__card {
+    display: block;
+    inline-size: 3rem;
+    border-radius: var(--md-sys-shape-corner-small);
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__axis .song-ranking__card:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__cell {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    min-inline-size: 3rem;
+    min-block-size: 3rem;
+    padding: 0 var(--md-sys-spacing-1);
+    border: 0;
+    border-radius: var(--md-sys-shape-corner-small);
+    background: color-mix(
+      in srgb,
+      var(--md-sys-color-primary-container) var(--cooccurrence-tone, 0%),
+      var(--md-sys-color-surface-container-high)
+    );
+    color: var(--md-sys-color-on-primary-container);
+    font: inherit;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: border-radius 200ms cubic-bezier(0.2, 0, 0, 1), box-shadow 150ms linear;
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__cell[aria-pressed="true"] {
+    border-radius: var(--md-sys-shape-corner-large);
+    box-shadow: inset 0 0 0 3px var(--md-sys-color-primary);
+    font-weight: 700;
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__cell:focus-visible {
+    outline: 2px solid var(--md-sys-color-secondary);
+    outline-offset: 2px;
+  }
+
+  .event-statistics-cards .ranking-cooccurrence__readout {
+    display: block;
+    padding: var(--md-sys-spacing-2) var(--md-sys-spacing-3);
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container);
+    color: var(--md-sys-color-on-surface);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .event-statistics-cards .ranking-cooccurrence__cell { transition: none; }
+  }
+
+  @media (forced-colors: active) {
+    .event-statistics-cards .ranking-cooccurrence__cell { border: 1px solid CanvasText; }
+    .event-statistics-cards .ranking-cooccurrence__cell[aria-pressed="true"] { outline: 3px solid Highlight; outline-offset: -3px; }
+  }
+  .event-statistics-cards .ranking-cooccurrence__controls md-outlined-select {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .event-statistics-cards span.ranking-cooccurrence__cell { cursor: default; }
+  .event-statistics-cards .ranking-cooccurrence__readout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--md-sys-spacing-2);
   }
 }

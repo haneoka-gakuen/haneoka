@@ -1,5 +1,4 @@
 import type { EvidenceGap, ReleaseIdentity } from "../contracts.ts";
-import { calcNativeNoteScore, nativeLuckFactorPercent, type NativeNoteScoreInput } from "../score.ts";
 import { calculateSSRatio } from "./score-ranks.ts";
 
 const f = Math.fround;
@@ -212,18 +211,6 @@ export function gekisoPreviousScoreFrameEnd(timeMs: number): number {
   if (!integer(timeMs)) throw new RangeError("gekiso-note-time");
   return i32((timeMs < 1 ? 0 : Math.ceil(f(f(timeMs) / f(40)))) * 40 - 40);
 }
-export function resolveGekisoComboFactor(input: {
-  hasNativeRangeCombo: boolean | null;
-  nativeBonusAtPreviousFrame: number | null;
-}): GekisoResolved<number> {
-  if (input.hasNativeRangeCombo === false) return known(f(1));
-  if (typeof input.hasNativeRangeCombo !== "boolean" || !finite(input.nativeBonusAtPreviousFrame))
-    return unknown(
-      "gekiso-timing-combo-or-ladder-unresolved",
-      "native range history at previous40ms frame/type1 ladder",
-    );
-  return known(f(f(1) + Math.min(f(input.nativeBonusAtPreviousFrame), f(1))));
-}
 
 export function resolveGekisoRankingBonus(input: {
   rules: GekisoRules;
@@ -271,18 +258,6 @@ export function resolveGekisoEffectFactorBP(effectValueBP: number | null): Gekis
   return integer(effectValueBP)
     ? known(f(f(effectValueBP) / f(10000)))
     : unknown("gekiso-effect-value-bp-unresolved", "resolved effect value");
-}
-/** Instant gauge-percent applier multiplies in signed32 before float32 division. */
-export function resolveGekisoInstantGaugeBP(
-  currentGaugeMax: number | null,
-  effectValueBP: number | null,
-): GekisoResolved<number> {
-  if (!integer(currentGaugeMax) || currentGaugeMax < 1 || !integer(effectValueBP))
-    return unknown("gekiso-instant-gauge-input-unresolved", "native current gauge max and resolved BP value");
-  const value = Math.floor(f(f(Math.imul(currentGaugeMax, effectValueBP)) / f(10000)));
-  return integer(value)
-    ? known(value)
-    : unknown("gekiso-instant-gauge-out-of-int32", "signed32 multiply/float32 divide/floor");
 }
 /** Managed zero initialization, LuckScore ctor defaults, then actual range settings. */
 export function createGekisoLuckState(rules: GekisoRules): GekisoLuckState {
@@ -334,31 +309,6 @@ export function resolveGekisoLuckCharge(
   const charge = Math.floor(f(f(f(1) + f(input.gaugeUpFactor)) * f(basePoint)));
   if (!integer(charge)) return unknown("gekiso-luck-charge-out-of-int32", "float32 charge floor");
   return known({ charge, basePoint, consumesBasePointDraw: selection.consumesDraw });
-}
-/** Linear charge only: floor each native outcome before taking its weighted mean. */
-export function expectedGekisoLuckCharge(
-  rules: GekisoRules,
-  input: {
-    operation: number;
-    judgement: number;
-    gaugeUpFactor: number | null;
-  },
-): GekisoResolved<number> {
-  if (!integer(input.operation) || !integer(input.judgement) || !finite(input.gaugeUpFactor))
-    return unknown("gekiso-luck-note-or-gauge-factor-unresolved", "linear charge input");
-  const selection = basePointKey(input.operation, input.judgement);
-  if (selection.key === null) return known(0);
-  const values = rules.basePointTables[selection.key];
-  if (!values?.length) return unknown("gekiso-base-point-table-missing", selection.key);
-  let weight = 0,
-    sum = 0;
-  for (const value of values) {
-    const charge = Math.floor(f(f(f(1) + f(input.gaugeUpFactor)) * f(value.value)));
-    if (!integer(charge)) return unknown("gekiso-luck-charge-out-of-int32", selection.key);
-    weight += value.weight;
-    sum += charge * value.weight;
-  }
-  return weight > 0 ? known(sum / weight) : unknown("gekiso-base-point-table-empty", selection.key);
 }
 
 export interface ResolvedLuckDraw {
@@ -480,34 +430,6 @@ export function resolveGekisoLuckStep(rules: GekisoRules, input: GekisoLuckStep)
         ? { kind: "disable" as const, percent: rules.luckRushScoreBonusPercent }
         : null;
   return known({ state, consumed, nextChanceType, probabilityBuffPercent, rushScoreCommand });
-}
-
-/** JUST marginal scoring is conditional on explicitly fixed runtime factors. */
-export function resolveGekisoNoteScore(input: {
-  factors: Omit<NativeNoteScoreInput, "judgementPercent" | "luckFactorPercent"> | null;
-  luckBonusPercent: number | null;
-  justable: boolean;
-  justRate: number;
-  perfectPercent: number;
-  justPercent: number;
-}): GekisoResolved<{ perfect: number; just: number; conditionalMean: number }> {
-  if (
-    !input.factors ||
-    !finite(input.luckBonusPercent) ||
-    !Number.isFinite(input.justRate) ||
-    input.justRate < 0 ||
-    input.justRate > 1 ||
-    !finite(input.perfectPercent) ||
-    !finite(input.justPercent)
-  )
-    return unknown("gekiso-note-runtime-factors-required", "fixed factors and JUST marginal rate");
-  const luckFactorPercent = nativeLuckFactorPercent(input.luckBonusPercent);
-  const perfect = calcNativeNoteScore({ ...input.factors, luckFactorPercent, judgementPercent: input.perfectPercent });
-  const just = input.justable
-    ? calcNativeNoteScore({ ...input.factors, luckFactorPercent, judgementPercent: input.justPercent })
-    : perfect;
-  const rate = input.justable ? input.justRate : 0;
-  return known({ perfect, just, conditionalMean: (1 - rate) * perfect + rate * just });
 }
 export function resolveGekisoSSTargets(input: {
   score: number | null;

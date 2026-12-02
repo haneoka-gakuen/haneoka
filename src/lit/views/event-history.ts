@@ -4,6 +4,7 @@ import { historySelect } from "../ui/history-select";
 import { emptyState, errorState } from "../ui/state";
 import { rankColor, rankSwatch as swatch, renderRankHistoryChart, type RankHistorySeries } from "./rank-history-chart";
 
+import { separator } from "../../lib/natural-text";
 type Option = { value: string; label: string };
 type Forecast = { rank: number; score: bigint; gainPerHour: bigint; minutes: number };
 
@@ -34,7 +35,7 @@ function scores(view: EventHistoryView) {
   const forecasts = new Map(view.forecasts.map(f => [f.rank, f]));
   const plan = (value: bigint, action: string, rank: number) => view.canPlan && view.phase === "ready"
     ? html`<button class="button button--text" type="button" title=${action}
-        aria-label=${`${action} · #${rank} · ${numbers.format(value)}`}
+        aria-label=${`${action}${separator()}#${rank}${separator()}${numbers.format(value)}`}
         @click=${() => view.onPlan(String(value))}>${numbers.format(value)}</button>`
     : numbers.format(value);
   return html`<section class="surface stack stack--tight">

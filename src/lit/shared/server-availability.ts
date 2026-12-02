@@ -7,6 +7,7 @@ import { svg as bilibiliSvg } from "@thesvg/icons/bilibili";
 import { exclusiveCatalogServer } from "../../lib/cross-server/availability";
 import type { CrossCatalogEntry } from "../../lib/cross-server/catalog";
 
+import { separator } from "../../lib/natural-text";
 export type FormalCatalogServer = string;
 
 // Use the same publisher marks as the release selector in SettingsDocument.
@@ -51,7 +52,7 @@ export function serverAvailabilityImage(server: FormalCatalogServer): string {
 
 export function serverAvailabilityLabel(availability: readonly FormalCatalogServer[], locale: string): string {
   const extra = availability.filter((server) => !formal(server));
-  if (extra.length) return extra.map(sourceLabel).join(" / ");
+  if (extra.length) return extra.map(sourceLabel).join(separator());
   const server = exclusiveServer(availability);
   return server === "jp"
     ? clientText(locale, "catalog.availability.catalogJapanOnly", "JP only")

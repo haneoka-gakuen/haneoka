@@ -63,7 +63,6 @@ export interface TeamWorkspaceV1 {
   profiles: UpgradeProfile[];
   teams: SavedTeam[];
 }
-export const MAX_WORKSPACE_BYTES = 1024 * 1024;
 export const MAX_UPGRADE_PROFILES = 32;
 export const MAX_SAVED_TEAMS = 64;
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -230,19 +229,4 @@ export function isTeamWorkspaceDocument(value: unknown, server: string): value i
     seen.add(team.id);
   }
   return true;
-}
-export function checkTeamWorkspace(value: unknown, server: string): TeamWorkspaceV1 {
-  if (!isTeamWorkspaceDocument(value, server)) throw new TypeError("team-workspace-invalid-document");
-  if (
-    new TextEncoder().encode(JSON.stringify({ expectedRevision: Number.MAX_SAFE_INTEGER - 1, workspace: value }))
-      .byteLength > MAX_WORKSPACE_BYTES
-  )
-    throw new RangeError("team-workspace-byte-limit");
-  return structuredClone(value);
-}
-export function createEmptyTeamWorkspace(server: string): TeamWorkspaceV1 {
-  return checkTeamWorkspace(
-    { schema: "haneoka-team-workspace-v1", server, activeProfileId: null, profiles: [], teams: [] },
-    server,
-  );
 }

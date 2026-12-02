@@ -1,0 +1,59 @@
+---
+import AppShell from "../../../../../components/AppShell.astro";
+import Base from "../../../../../layouts/Base.astro";
+import { LOCALES, type Locale } from "../../../../../i18n/locales";
+import { t } from "../../../../../i18n/messages";
+import { staticResourceServers } from "../../../../../lib/entity-graph";
+import { resolveLocalizedText } from "../../../../../lib/localized-text";
+import { joinNatural } from "../../../../../lib/natural-text";
+import type { ReleaseServer } from "../../../../../lib/release-server";
+import { resourcePath, songVideoPath } from "../../../../../lib/resource-route";
+import { songTitle } from "../../../../../lib/song-display";
+import { songVideoPages, type SongVideoPage } from "../../../../../server/music-video-pages";
+import { staticBuildPaths } from "../../../../../server/static-build";
+
+type RouteProps = { server: ReleaseServer; locale: Locale; page: SongVideoPage };
+
+export async function getStaticPaths() {
+  const groups = await Promise.all(staticResourceServers().map(async (server) =>
+    (await songVideoPages(server)).flatMap((page) => LOCALES.map((locale) => ({
+      params: { server, locale, id: page.songId, video: `mv-${page.videoId}` },
+      props: { server, locale, page },
+    }))),
+  ));
+  return staticBuildPaths("src/pages/[server]/[locale]/songs/[id]/[video].astro", groups.flat());
+}
+
+const { server, locale, page } = Astro.props as RouteProps;
+const path = songVideoPath({ server, locale, id: page.songId, videoId: page.videoId });
+const returnTo = resourcePath({ server, locale, kind: "songs", id: page.songId });
+const titleValues = Object.fromEntries(LOCALES.map((language) => {
+  const song = songTitle(page.song, language).text;
+  const label = resolveLocalizedText(page.name, language).text || t(language, "catalog.songs.fields.mv", "MV");
+  return [language, `${song} · ${label}${page.variant === undefined ? "" : ` ${page.variant}`}`];
+})) as Record<Locale, string>;
+const descriptions = Object.fromEntries(LOCALES.map((language) => {
+  const performer = resolveLocalizedText(page.song.artistName ?? page.song.bandName, language).text;
+  return [language, joinNatural([titleValues[language], performer || "BanG Dream! Our Notes"], language)];
+})) as Record<Locale, string>;
+const title = titleValues[locale];
+const ratio = page.width && page.height ? `${page.width} / ${page.height}` : "16 / 9";
+const structuredVideo = page.uploadDate && page.thumbnailUrl ? {
+  label: title,
+  url: page.contentUrl,
+  thumbnailUrl: page.thumbnailUrl,
+  uploadDate: page.uploadDate,
+  width: page.width,
+  height: page.height,
+} : undefined;
+---
+
+<Base locale={locale} route={path} title={title} seoTitleValues={titleValues} seoDescriptionValues={descriptions} video={structuredVideo} searchImage={page.thumbnailUrl} publication={page.song}>
+  <AppShell locale={locale} server={server} route="/catalog/songs" title={title} entity={{ title, backHref: returnTo }}>
+    <div class="page">
+      <div class="frame" style={`--frame-ratio: ${ratio}; --frame-fit: contain`}>
+        <video src={page.contentUrl} poster={page.thumbnailUrl} controls preload="none" playsinline aria-label={title}></video>
+      </div>
+    </div>
+  </AppShell>
+</Base>

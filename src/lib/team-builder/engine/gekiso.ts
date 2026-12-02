@@ -49,7 +49,6 @@ export function gekisoChart(master: EngineMaster, source: ChartSource, level: nu
   const full = fullChart(master, source, level);
   const setup: GekisouSetup = { fevers: full.fevers, missions };
   const play = judgementStream(master, full, setup, accuracy);
-  const byId = new Map(full.notes.map((n) => [n.id, n]));
   const judgementOf = new Map<number, number>();
   for (const frame of play.frames) for (const j of frame.judged) judgementOf.set(j.noteId, j.judgement);
   const notes = full.notes.filter((n) => isJudgementNote(n.op) && master.live.notePercent.has(n.op)).sort((a, b) => a.timeMs - b.timeMs || a.id - b.id);

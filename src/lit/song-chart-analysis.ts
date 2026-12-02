@@ -15,6 +15,7 @@ import { renderLevelSwitch } from "./ui/level-switch";
 import { collectionTable } from "./ui/collection-view";
 import "@material/web/textfield/outlined-text-field.js";
 
+import { separator } from "../lib/natural-text";
 const KINDS = ["tap", "flick", "long", "trace", "node"] as const;
 type Kind = (typeof KINDS)[number];
 /** Operate types by the game's note families; 120 is a long note's combo node. */
@@ -131,8 +132,8 @@ export class SongChartAnalysis extends LitElement {
           ${rates.gekisou ? this.choice(this.text("scenario", "Score scenario"), [1, 0], this.gekisou ? 1 : 0, (value) => (this.gekisou = value === 1),
             (value) => (value ? this.text("gekisouLive", "GEKISO Live") : this.text("freeLive", "Free Live"))) : nothing}
           ${gekisou ? html`<div class="song-analysis__ranks">${this.ranks.map((rank, index) => html`
-            <div><span>${this.text("section", "Section")} ${index + 1} / ${this.text("placement", "Place")}</span>
-            ${this.choice(`${this.text("section", "Section")} ${index + 1} / ${this.text("placement", "Place")}`, [1, 2, 3, 4, 5], rank, (value) => {
+            <div><span>${this.text("section", "Section")} ${index + 1}${separator()}${this.text("placement", "Place")}</span>
+            ${this.choice(`${this.text("section", "Section")} ${index + 1}${separator()}${this.text("placement", "Place")}`, [1, 2, 3, 4, 5], rank, (value) => {
               const next = [...this.ranks];
               next[index] = value;
               this.ranks = next;

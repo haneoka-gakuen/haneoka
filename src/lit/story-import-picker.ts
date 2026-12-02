@@ -23,6 +23,7 @@ import { facet } from "./ui/facet";
 import { LazyImages, localeTaggedCandidates } from "./ui/lazy-images";
 import { loadingState } from "./ui/state";
 
+import { separator } from "../lib/natural-text";
 type Row = Record<string, unknown>;
 type Axis = "category" | "chapter" | "band" | "character" | "episode";
 const axes: Axis[] = ["category", "chapter", "band", "character", "episode"];
@@ -516,7 +517,7 @@ export class StoryImportPicker extends LitElement {
               ? `${uiText(this.locale, "catalog.characters.fields.friendship")} Lv.${Number(friendship || 0)}`
               : this.text(row.description) ||
                 this.text(row.chapterName) ||
-                people.map((person) => this.text(person.characterName)).join(" / "),
+                people.map((person) => this.text(person.characterName)).join(separator()),
             image: this.url(rawImage),
             imageCandidates: localeTaggedCandidates(rawImage, this.locale).map(this.url),
             identityImage: this.url(identityImage),

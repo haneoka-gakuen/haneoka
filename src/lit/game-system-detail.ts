@@ -43,7 +43,7 @@ import { isContentListed, isContentVisible } from "../lib/content-release";
 import { localizedContent } from "./ui/localized-content";
 import { renderLevelSwitch } from "./ui/level-switch";
 import { clientText } from "../i18n/client";
-import { eventChallengeHref } from "../lib/event-challenge-route";
+import { eventChallengeHref, releaseSongTotal } from "../lib/event-challenge-route";
 import { resourcePath } from "../lib/resource-route";
 import { isPublicReleaseServer } from "../lib/temporary-public-routing";
 import {
@@ -59,6 +59,7 @@ import {
 } from "../lib/gacha-simulation";
 import "../styles/gacha-simulator.css";
 
+import { separator } from "../lib/natural-text";
 type Item = Record<string, unknown>;
 type Controller = Record<string, any>;
 
@@ -404,7 +405,7 @@ function runRows(run: GachaRun, offset: number): Array<{ start: number; prizes: 
 }
 
 function optionLabel(c: Controller, option: Item) {
-  return `${eventText(c, "draw", "{count} draws", { count: drawCountOf(option) })} / ${c.localized(option.currency) || c.label("free", "Free")}`;
+  return `${eventText(c, "draw", "{count} draws", { count: drawCountOf(option) })}${separator()}${c.localized(option.currency) || c.label("free", "Free")}`;
 }
 
 const kindLabel = (c: Controller, kind: string) =>
@@ -500,7 +501,7 @@ function renderSimulationSummary(c: Controller, runs: readonly GachaRun[]) {
       ${sessionCosts(runs).map(
         (cost) => html`
           <div>
-            <dt>${c.label("spent", "Cost")} / ${c.localized(cost.currency) || c.label("free", "Free")}</dt>
+            <dt>${c.label("spent", "Cost")}${separator()}${c.localized(cost.currency) || c.label("free", "Free")}</dt>
             <dd>${cost.spent ? costLine(cost.spent.toLocaleString(locale), cost.image) : c.label("free", "Free")}</dd>
           </div>
         `,
@@ -677,7 +678,7 @@ function renderSimulator(c: Controller, item: Item) {
                         <section class="stack stack--tight">
                           <h4 class="md-title-small">
                             ${kindLabel(c, kind)}
-                            <span class="tabular">${tally[kind].length} / ${tally[kind].reduce((sum, entry) => sum + entry.count, 0)}</span>
+                            <span class="tabular">${tally[kind].length}${separator()}${tally[kind].reduce((sum, entry) => sum + entry.count, 0)}</span>
                           </h4>
                           <div class="gacha-stats" data-kind=${kind}>${tally[kind].map((entry) => cardFor(entry.prize, entry.count))}</div>
                         </section>
@@ -996,7 +997,7 @@ function eventRewardCondition(c: Controller, row: Item): string {
     ["_boxNumber", "eventBoxN", "Box {count}"],
   ] as const)
     if (Number(raw[field]) > 0) values.push(eventText(c, key, fallback, { count: Number(raw[field]) }));
-  return values.join(" / ");
+  return values.join(separator());
 }
 
 /** One resource with its quantity and authored probability. */
@@ -1012,7 +1013,7 @@ function eventRewardRow(c: Controller, row: Item, quantity = true, compactIdenti
     const options = rewardCardOptions(c, reward, kind);
     const content = html`
       <span class=${`detail-object__artwork tile--${kind}`}>${tileMedia(options)}</span>
-      <span class="tile__identity detail-object__copy" title=${[name, secondary].filter(Boolean).join(" / ")}>
+      <span class="tile__identity detail-object__copy" title=${[name, secondary].filter(Boolean).join(separator())}>
         <strong class="tile__title" lang=${options.titleLanguage || nothing}>${options.title}</strong>
         <small class="tile__subtitle">
           ${options.adornment || nothing}
@@ -1043,7 +1044,7 @@ function eventRewardRow(c: Controller, row: Item, quantity = true, compactIdenti
         : icon("redeem", 24)
     }
     <span
-      title=${compactIdentity ? [name, secondary].filter(Boolean).join(" / ") : nothing}
+      title=${compactIdentity ? [name, secondary].filter(Boolean).join(separator()) : nothing}
       lang=${c.localizedLanguage(reward.name) || nothing}
     >
       ${
@@ -1109,7 +1110,9 @@ function renderRotatingOverview(c: Controller, item: Item) {
     ["musicRankingDisabled", "eventSongRanking", "Song ranking"],
     ["totalMusicRankingDisabled", "eventTotalSongRanking", "Total song ranking"],
   ];
-  const activeRankings = rankingFields.filter(([field]) => item[field] === false);
+  const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
+  const activeRankings = rankingFields.filter(([field]) => field === "totalMusicRankingDisabled" && item.kind === "game-event"
+    ? releaseSongTotal(server, Number(item.id), item.totalMusicRankingEnabled) === true : item[field] === false);
   return html`
     <section class="detail-section">
       ${renderDetailSectionHeading(c.label("details", "Details"), "details")}
@@ -1158,7 +1161,7 @@ function renderRotatingOverview(c: Controller, item: Item) {
                 <div class="spec-list__wide">
                   <dt>${eventText(c, "eventAvailableRankings", "Rankings")}</dt>
                   <dd>
-                    ${activeRankings.length ? activeRankings.map(([, key, fallback]) => eventText(c, key, fallback)).join(" / ") : eventText(c, "eventRankingOff", "No rankings")}
+                    ${activeRankings.length ? activeRankings.map(([, key, fallback]) => eventText(c, key, fallback)).join(separator()) : eventText(c, "eventRankingOff", "No rankings")}
                   </dd>
                 </div>
               `
@@ -1223,13 +1226,17 @@ function renderChallengeLinks(c: Controller, item: Item) {
   const event = String(item.id);
   return html`<section class="detail-section">
     ${renderDetailSectionHeading(label, "songs")}
+    ${releaseSongTotal(server, Number(event), item.totalMusicRankingEnabled) ? html`<a class="button button--tonal"
+      href=${eventChallengeHref(locale, server, event, undefined, undefined, true)}>
+      ${clientText(locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
+    </a>` : nothing}
     ${tracks.length ? html`<div class="collection collection--song">
       ${tracks.map(({ track, song, id }) => {
         const options = c.songTileOptions(song);
         return html`<div class="stack stack--tight">
           ${tile({ ...options, href: resourcePath({ server, locale, kind: "songs", id }) })}
           <a class="button button--tonal" style="--button-height: var(--md-comp-control-height-touch)"
-            aria-label=${`${buildLabel} · ${options.label}`}
+            aria-label=${`${buildLabel}${separator()}${options.label}`}
             href=${eventChallengeHref(locale, server, event, { id: Number(track.id), musicId: Number(track.musicId) })}>
             ${buildLabel}
           </a>

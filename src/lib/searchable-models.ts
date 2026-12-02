@@ -1,5 +1,6 @@
 import { cubismModelMetadata } from "../server/captured-cubism-model-metadata";
 import { LOCALES, type Locale } from "../i18n/locales";
+import { t } from "../i18n/messages";
 import { resolveLocalizedText } from "./localized-text";
 import { live2dModelName, compareLive2dModelKeys } from "./model-name";
 import {
@@ -13,6 +14,24 @@ import {
 import type { ReleaseServer } from "./release-server";
 import { modelPreviewSources } from "./model-artwork";
 import { pinCrossCatalogValue } from "./cross-server/presentation";
+
+import { labelled, separator } from "./natural-text";
+const FACT_LABELS: Record<string, string> = {
+  model: "media.models.labels.model",
+  type: "catalog.fields.type",
+  quality: "media.models.labels.quality",
+  motion: "media.models.labels.motion",
+  expression: "media.models.labels.expression",
+  family: "media.models.labels.family",
+  version: "media.models.labels.version",
+  costumeId: "media.models.labels.costumeId",
+  animations: "media.models.labels.animations",
+};
+
+/** Model facts as labelled values in the reader's language, for page summaries. */
+function factSentences(rows: readonly { key: string; value: string }[], locale: Locale): string[] {
+  return rows.map(({ key, value }) => (FACT_LABELS[key] ? labelled(t(locale, FACT_LABELS[key], key), value, locale) : value));
+}
 
 export interface SearchableModelPage {
   kind: "live2d" | "spine";
@@ -114,7 +133,7 @@ async function buildSearchableModelPages(server: ReleaseServer): Promise<Searcha
       descriptions: Object.fromEntries(
         LOCALES.map((locale) => [
           locale,
-          [...new Set([name, character[locale]].filter(Boolean))].join(" / "),
+          [...new Set([name, character[locale], "Live2D", ...factSentences(facts[locale], locale)].filter(Boolean))].join(separator(locale)),
         ]),
       ) as Record<Locale, string>,
       facts,
@@ -158,7 +177,7 @@ async function buildSearchableModelPages(server: ReleaseServer): Promise<Searcha
       descriptions: Object.fromEntries(
         LOCALES.map((locale) => [
           locale,
-          [id, String(model.family || ""), `${animations.length} animations`].filter(Boolean).join(" / "),
+          [id, "Spine", ...factSentences(facts[locale], locale)].filter(Boolean).join(separator(locale)),
         ]),
       ) as Record<Locale, string>,
       facts,

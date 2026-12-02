@@ -3,6 +3,7 @@ import { icon } from "../ui/icon";
 import type { TileOptions } from "../ui/tile";
 import { cardGrowth, type CardGrowth } from "./card-growth";
 
+import { separator } from "../../lib/natural-text";
 /** Catalogue card anatomy: native marks and character faces belong to the tile. */
 export function cardTile(options: {
   kind: "member" | "support";
@@ -68,7 +69,7 @@ export function catalogCardTile(options: {
   return {
     ...cardTile({
       ...card, subtitle: relation.content, adornment: relation.adornment,
-      label: [card.title, relation.label, card.rarityLabel, card.attributeLabel].filter(Boolean).join(" / "),
+      label: [card.title, relation.label, card.rarityLabel, card.attributeLabel].filter(Boolean).join(separator()),
     }),
     aspectRatio: card.kind === "support" ? "16 / 9" : "3 / 4",
   };

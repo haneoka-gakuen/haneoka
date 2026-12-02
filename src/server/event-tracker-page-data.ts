@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: Public tracker snapshots and release-pinned card, event, mark and performer tables.
+// Input: Public tracker snapshots and release-pinned card, event, challenge music, mark and performer tables.
 // Output: Complete event tracker page data with source-pinned names and artwork.
 // Pos: [Map](L2-2.md); build-time tracker preparation shared by route documents.
 // Effects/Dependencies: Captures fresh public snapshots and reads only the required static tables.
@@ -11,9 +11,9 @@ import {
 } from "../lib/static-catalog-source";
 import { pinCrossCatalogValue } from "../lib/cross-server/presentation";
 import type { EventTrackerDto, GameRecordsRegion, TrackedEventDto } from "../lib/game-records";
-import type { EventTrackerSnapshot, TrackerRailEvent } from "../lib/event-tracker-page-data";
-import type { TrackerPageData } from "../lib/event-tracker-page-data";
+import { eventChallengeMusicKey, type EventTrackerSnapshot, type TrackerPageData, type TrackerRailEvent } from "../lib/event-tracker-page-data";
 import { rankingCardCatalog } from "../lib/ranking-card-catalog";
+import { staticEventMusic } from "./event-song-release";
 import { staticBuildJson } from "./static-input-store";
 
 let page: Promise<TrackerPageData> | undefined;
@@ -72,9 +72,32 @@ export function eventTrackerPageData(): Promise<TrackerPageData> {
         }),
       ).then(Object.fromEntries),
     ]);
-    const songTitles = await trackerSongTitles(snapshots);
-    return { schema: "haneoka-event-tracker-page-v1", intl, jp, snapshots, events, musicTypeMarks, songPerformers, songTitles };
+    const [songTitles, challengeMusicTypes] = await Promise.all([
+      trackerSongTitles(snapshots),
+      trackerChallengeMusicTypes(snapshots),
+    ]);
+    return { schema: "haneoka-event-tracker-page-v1", intl, jp, snapshots, events, musicTypeMarks, songPerformers, songTitles, challengeMusicTypes };
   })());
+}
+
+async function trackerChallengeMusicTypes(snapshots: Partial<Record<GameRecordsRegion, EventTrackerSnapshot>>) {
+  const now = Date.now();
+  return Object.fromEntries(await Promise.all((["intl", "jp"] as const).map(async (server) => {
+    const regions = server === "jp" ? ["jp"] as const : ["tw", "en", "kr"] as const;
+    const keys = new Set(regions.flatMap((region) => {
+      const snapshot = snapshots[region];
+      const current = snapshot?.data?.event;
+      return [...(current ? [current] : []), ...(snapshot?.archive ?? [])]
+        .filter((event) => event.startAtMs !== null && event.startAtMs <= now)
+        .flatMap((event) => event.challenges.map((row) => eventChallengeMusicKey(event.id, row.id, row.musicId)));
+    }));
+    if (!keys.size) return [server, {}] as const;
+    const { tracks } = await staticEventMusic(await staticCatalogRelease(server));
+    return [server, Object.fromEntries(tracks.flatMap(({ eventId, id, musicId, musicType }) => {
+      const key = eventChallengeMusicKey(eventId, id, musicId);
+      return musicType !== undefined && keys.has(key) ? [[key, musicType] as const] : [];
+    }))] as const;
+  })));
 }
 
 async function trackerSongTitles(snapshots: Partial<Record<GameRecordsRegion, EventTrackerSnapshot>>) {

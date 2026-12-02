@@ -9,6 +9,7 @@ import { retryImageCandidates } from "./ui/lazy-images";
 import { gekisoTimingView } from "./shared/gekiso-timing";
 import { formatMoney, shopPaymentPrices, shopStarsPer100, type ShopStarRewards } from "../lib/shop-currency";
 
+import { separator } from "../lib/natural-text";
 /**
  * Catalogue table view.
  *
@@ -405,7 +406,7 @@ export class CatalogTable extends LitElement {
         : number(rewards[field]) : "—");
       if (key === "starsPer100") {
         const values = rewards ? shopStarsPer100(rewards, shopPaymentPrices(item.payment, c.itemSourceServer(item))) : [];
-        return wrap(values.length ? values.map(({ code, stars }) => html`<p class="detail-copy">${number(stars)} / ${formatMoney(100, code, this.locale)}</p>`) : "—");
+        return wrap(values.length ? values.map(({ code, stars }) => html`<p class="detail-copy">${number(stars)}${separator()}${formatMoney(100, code, this.locale)}</p>`) : "—");
       }
     }
     const characterIds: number[] = c.itemCharacterIds(item);

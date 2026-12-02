@@ -66,11 +66,6 @@ export function calcClientChallengePointGain(baseRankCP: number, eventPointRate:
   integer(eventPointRate);
   return Math.imul(baseRankCP, eventPointRate);
 }
-/** Native madd32 followed by ChallengeLive's direct integer setter. */
-export function updateClientChallengePointBalance(current: number, baseRankCP: number, eventPointRate: number): number {
-  integer(current);
-  return (current + calcClientChallengePointGain(baseRankCP, eventPointRate)) | 0;
-}
 export interface SelectedEventReward {
   rewardId: number;
   resourceType: number;
@@ -96,12 +91,6 @@ export function calcSelectedEventItemAmount(
   if (!row)
     return { value: null, gaps: [{ code: "selected-event-reward-row-missing", source: String(selectedRewardId) }] };
   return { value: { ...row, amount: eventAmount(itemBonusBP, rewardRate, row.count) }, gaps: [] };
-}
-/** ChallengeLive.ConsumeChallengeLivePoint: signed i32 subtraction, zero floor. */
-export function consumeChallengePoint(current: number, configuredConsumption: number): number {
-  integer(current);
-  integer(configuredConsumption);
-  return Math.max((current - configuredConsumption) | 0, 0);
 }
 export interface NativeEventEffect {
   eventId: number;

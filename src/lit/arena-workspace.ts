@@ -34,7 +34,7 @@ import { catalogUrl, fetchJson, gameDateTime, localizedText, preferredLocale } f
 import { renderDetailSectionHeading as heading } from "./shared/detail-section-heading";
 import { defaultGameRecordsRegion, gameRecordsRegionPicker } from "./shared/game-records";
 import { rankingCardMedia } from "./shared/game-records-cards";
-import { arenaAttribute, arenaAttributeLabel, arenaMission, arenaMissionLabel, arenaRuleMarks, arenaRuleText, type ArenaRuleContext, type ArenaRuleView } from "./shared/arena-rule";
+import { arenaAttribute, arenaAttributeLabel, arenaMission, arenaRankName, arenaMissionLabel, arenaRuleMarks, arenaRuleText, type ArenaRuleContext, type ArenaRuleView } from "./shared/arena-rule";
 import { collectionTable } from "./ui/collection-view";
 import { emptyState, errorState, loadingState } from "./ui/state";
 import { LazyImages } from "./ui/lazy-images";
@@ -47,8 +47,10 @@ import "../styles/settings.css";
 import "../styles/arena.css";
 import { formatDate, formatDateRange } from "../lib/date-format";
 
-type Tab = "overview" | "ranking" | "schedule" | "songs" | "ranks" | "rules";
-const TABS: readonly Tab[] = ["overview", "ranking", "schedule", "songs", "ranks", "rules"];
+import { separator } from "../lib/natural-text";
+import { snackbar } from "../lib/snackbar";
+type Tab = "overview" | "ranking" | "analysis" | "schedule" | "songs" | "ranks" | "rules";
+const TABS: readonly Tab[] = ["overview", "ranking", "analysis", "schedule", "songs", "ranks", "rules"];
 /** MasterParameter `arena_*` values the rules tab names, in reading order. */
 const RULES = [
   "matching_entry_time_limit_second",
@@ -100,6 +102,8 @@ export class ArenaWorkspace extends LitElement {
   private request?: AbortController;
   private populationRequest?: AbortController;
   private populationKey = "";
+  private analysisModule?: Promise<unknown>;
+  private analysisError = false;
   private images = new LazyImages();
   /** Keeps each panel's row span equal to its height plus the 16px gap, so panels pack like a waterfall. */
   private masonry =
@@ -227,11 +231,14 @@ export class ArenaWorkspace extends LitElement {
     if (!source) {
       this.sourceRequest?.abort();
       const request = (this.sourceRequest = new AbortController());
-      if (!refresh || !this.catalog) this.phase = "loading";
+      // The shown season stays in place while another region's release loads.
+      if (!this.catalog) this.phase = "loading";
       try {
         source = await this.fetchSource(server, request.signal);
       } catch {
-        if (!request.signal.aborted && (!refresh || !this.catalog)) this.phase = "error";
+        if (request.signal.aborted) return;
+        if (this.catalog) snackbar(clientText(this.locale, "common.states.unavailable", "Unavailable"));
+        else this.phase = "error";
         return;
       }
       if (request.signal.aborted) return;
@@ -251,6 +258,20 @@ export class ArenaWorkspace extends LitElement {
     this.phase = "ready";
     if (!refresh || missingSeason) this.writeState();
     this.schedule();
+    this.prefetchOtherRelease();
+  }
+  /** Loads the other release once the page is idle, so switching region is immediate. */
+  private prefetchOtherRelease() {
+    const other = this.dataServer === "jp" ? "intl" : "jp";
+    if (this.sources.has(other) || !this.regions().some((region) => this.regionServer(region) === other)) return;
+    const load = () => {
+      if (!this.isConnected || this.sources.has(other)) return;
+      void this.fetchSource(other, new AbortController().signal)
+        .then((source) => { if (!this.sources.has(other)) this.sources.set(other, source); })
+        .catch(() => {});
+    };
+    if ("requestIdleCallback" in globalThis) requestIdleCallback(load, { timeout: 4000 });
+    else setTimeout(load, 1500);
   }
   private schedule() {
     clearTimeout(this.timer);
@@ -325,7 +346,7 @@ export class ArenaWorkspace extends LitElement {
     return clientText(this.locale, `catalog.arena.${key}`, key, params);
   }
   private name(value: unknown) {
-    return localizedText(value, this.locale);
+    return arenaRankName(value, this.locale);
   }
   private time(at: number) {
     return html`
@@ -585,6 +606,7 @@ export class ArenaWorkspace extends LitElement {
     const labels: Record<Tab, [string, TemplateResult]> = {
       overview: [this.t("tabs.overview"), icon("insights", 18)],
       ranking: [this.t("tabs.ranking"), icon("leaderboard", 18)],
+      analysis: [this.t("tabs.analysis"), icon("insights", 18)],
       schedule: [this.t("tabs.schedule"), icon("calendar_view_week", 18)],
       songs: [this.t("tabs.songs"), icon("music_note", 18)],
       ranks: [this.t("tabs.ranks"), icon("military_tech", 18)],
@@ -782,7 +804,7 @@ export class ArenaWorkspace extends LitElement {
                                   ${group.divisions.map(
                                     (division, index) => html`
                                       <span
-                                        title=${`${this.name(division.name)} / ${division.points.toLocaleString(this.locale)}+`}
+                                        title=${`${this.name(division.name)}${separator()}${division.points.toLocaleString(this.locale)}+`}
                                       >
                                         <span>${this.name(division.name)}</span>
                                         <strong>
@@ -1235,6 +1257,23 @@ export class ArenaWorkspace extends LitElement {
     `;
   }
 
+  private renderAnalysis(season: ArenaSeason, league: ArenaLeague) {
+    if (this.analysisError) return errorState(
+      clientText(this.locale, "common.states.unavailable"), clientText(this.locale, "common.actions.retry"),
+      () => { this.analysisError = false; this.analysisModule = undefined; this.requestUpdate(); },
+    );
+    if (!customElements.get("arena-analysis")) {
+      this.analysisModule ??= import("./arena-analysis").catch(() => { this.analysisError = true; })
+        .finally(() => this.requestUpdate());
+      return loadingState(clientText(this.locale, "common.states.loading"), { local: true });
+    }
+    const source = this.dataServer === "jp" || this.dataServer === "jp-cbt" ? "jp" : "intl";
+    return html`<arena-analysis .locale=${this.locale} .board=${[this.region, String(season.seasonId), String(league.bandId)]}
+      .seasons=${this.seasons().filter((entry) => this.seasonDetailAvailable(entry) && entry.startAt <= this.now)}
+      .leagueName=${this.name(league.name)} .ranks=${league.ranks} .rankIcons=${this.catalog?.images?.ranks ?? {}}
+      .cardCatalog=${this.cards?.[source]}></arena-analysis>`;
+  }
+
   render() {
     if (this.phase === "loading") return loadingState(clientText(this.locale, "common.states.loading"));
     if (this.phase === "error")
@@ -1250,6 +1289,7 @@ export class ArenaWorkspace extends LitElement {
     const panels: Record<Tab, () => unknown> = {
       overview: () => this.renderOverview(season, league),
       ranking: () => this.renderRanking(season, league),
+      analysis: () => this.renderAnalysis(season, league),
       schedule: () => this.renderSchedule(season, league),
       songs: () => this.renderSongs(season, league),
       ranks: () => this.renderRanks(season, league),

@@ -2,7 +2,7 @@
 // Input: `/api/v1/release-history/{jp|intl}` and `/api/v1/release-history/{jp|intl}/{releaseId}` requests, the server's R2 release tree.
 // Output: Published releases newest first, and each release's file changes against the release before it.
 // Pos: [Map](L2.md); public resource version log.
-// Effects/Dependencies: Lists and reads ASSET_BUCKET release identities, the opening bytes of each source manifest for its upstream catalogue version, and the 256 fnv1a32 index shards of each compared release; keeps the release list and each comparison under `derived/release-history/v1/`, which never change once written.
+// Effects/Dependencies: Answers repeat reads from the edge cache; lists and reads ASSET_BUCKET release identities, the opening bytes of each source manifest for its upstream catalogue version, and the 256 fnv1a32 index shards of each compared release; keeps the release list and each comparison under `derived/release-history/v1/`, which never change once written.
 const PREFIX = "derived/release-history/v1";
 const SHARDS = 256;
 const ALGORITHM = "fnv1a32-mod-256";
@@ -165,16 +165,24 @@ export async function handleReleaseHistory(
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   const match = /^\/api\/v1\/release-history\/(jp|intl)(?:\/(r-[a-f0-9]{20}))?$/u.exec(new URL(request.url).pathname);
   if (!match) return null;
+  // The release list costs a bucket listing; the edge keeps it for as long as clients may.
+  const cacheKey = new Request(new URL(new URL(request.url).pathname, request.url).href, { method: "GET" });
+  const cached = await caches.default.match(cacheKey).catch(() => undefined);
+  if (cached) return cached;
   const server = await resolveServer(match[1]!);
   if (!server) return json({ error: "not_found" }, "no-store");
   const list = await releases(env, server);
-  if (!match[2]) return json({ server: server.slug, releases: list.slice(0, 100) }, LIST_CACHE);
+  const remember = async (response: Response) => {
+    await caches.default.put(cacheKey, response.clone()).catch(() => undefined);
+    return response;
+  };
+  if (!match[2]) return remember(json({ server: server.slug, releases: list.slice(0, 100) }, LIST_CACHE));
   const index = list.findIndex((release) => release.releaseId === match[2]);
   if (index < 0) return json({ error: "release_not_found" }, "public, max-age=60");
   const key = `${PREFIX}/${server.slug}/changes/${match[2]}.json`;
   const stored = await readJson<ReleaseChanges>(env, key);
-  if (stored) return json(stored, IMMUTABLE);
+  if (stored) return remember(json(stored, IMMUTABLE));
   const changes = await compare(env, server, list[index]!, list[index + 1] ?? null);
   await env.ASSET_BUCKET.put(key, JSON.stringify(changes), { httpMetadata: { contentType: "application/json" } });
-  return json(changes, IMMUTABLE);
+  return remember(json(changes, IMMUTABLE));
 }

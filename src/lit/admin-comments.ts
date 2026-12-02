@@ -15,6 +15,7 @@ import { formatDate } from "../lib/date-format";
 import { readReleaseServer } from "../lib/release-server";
 import { snackbar } from "../lib/snackbar";
 
+import { separator } from "../lib/natural-text";
 type Filter = "attention" | "reported" | "hidden" | "block" | "all";
 type Target = "all" | "forum" | "entity";
 
@@ -264,7 +265,7 @@ export class AdminComments extends LitElement {
     const [kind, label] = ENTITY_KINDS[target.entityType] ?? ["", ""];
     return {
       href: kind ? `/${readReleaseServer()}/${this.locale}/${kind}/${encodeURIComponent(target.entityId)}/#comment-${comment.id}` : "",
-      label: `${label ? this.common(label, target.entityType) : target.entityType} / ${target.entityId}`,
+      label: `${label ? this.common(label, target.entityType) : target.entityType}${separator()}${target.entityId}`,
       icon: "comment",
     };
   }
