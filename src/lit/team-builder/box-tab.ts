@@ -3,6 +3,8 @@
 // Output: Permanent and temporary card controls with shared live stat and skill comparisons.
 // Pos: [Map](../L2-2.md); My cards and its member / Snapshot editor.
 // Effects/Dependencies: Ownership and explicit growth edits use BoxStore; participation applies only to the originating task; temporary edits stay in the workspace overlay until explicitly saved. Public skill details are loaded by card-editor-preview.
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { PLANNER_ID_START } from "../../lib/team-builder/planner-data";
 import { CARD_SKILL_FACETS } from "../../lib/catalog-filters";
 import { matchesCardFilters, renderCardFilters } from "./card-filters";
@@ -493,14 +495,14 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
       </span>
       <div class="tb-level">
         ${iconButton({ icon: "remove", label: `${host.t("editorPreview.terms.level", "Level")} −1`, disabled: value !== null && value <= 1, onClick: () => write("lvl", Math.max(1, Math.min(cap, (value ?? 2) - 1))) })}
-        <input class="tb-level__value" type="number" inputmode="numeric" min="1" max=${cap} step="1" placeholder="—" aria-label=${host.t("editorPreview.terms.level", "Level")}
+        <md-outlined-text-field class="tb-level__value" type="number" inputmode="numeric" min="1" max=${cap} step="1" placeholder="—" aria-label=${host.t("editorPreview.terms.level", "Level")}
           .value=${live(value === null ? "" : String(Math.min(value, cap)))}
           @input=${(event: Event) => {
-            const input = event.currentTarget as HTMLInputElement;
+            const input = event.currentTarget as MdOutlinedTextField;
             if (input.validity.valid) write("lvl", input.value === "" ? null : input.valueAsNumber);
           }}
           @change=${(event: Event) => {
-            const input = event.currentTarget as HTMLInputElement;
+            const input = event.currentTarget as MdOutlinedTextField;
             if (input.validity.badInput) {
               input.value = value === null ? "" : String(Math.min(value, cap));
               return;
@@ -508,7 +510,7 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
             const next = input.value === "" ? null : Math.max(1, Math.min(cap, Math.round(input.valueAsNumber)));
             input.value = next === null ? "" : String(next);
             write("lvl", next);
-          }} />
+          }}></md-outlined-text-field>
         ${iconButton({ icon: "add", label: `${host.t("editorPreview.terms.level", "Level")} +1`, disabled: value !== null && value >= cap, onClick: () => write("lvl", Math.min(cap, (value ?? 0) + 1)) })}
         <md-slider class="md3-slider" min="1" max=${cap} .value=${live(Math.min(value ?? cap, cap))} aria-label=${host.t("editorPreview.terms.level", "Level")}
           @change=${(event: Event) => write("lvl", Number((event.currentTarget as HTMLInputElement).value))}></md-slider>

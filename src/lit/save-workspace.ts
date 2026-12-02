@@ -3,6 +3,10 @@
 // Output: Persistent save collection, readable progress and confirmed Box handoff.
 // Pos: [Map](L2-2.md); shared browser and native-shell save workspace.
 // Effects/Dependencies: Local decoding Worker, IndexedDB, public catalogue reads, game-account and site-owner scoped tab-local handoff and the app's save sources (saveSourcesV1).
+import "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { observeSongDisplay, songTitle } from "../lib/song-display";
 import { clientText } from "../i18n/client";
 import { viewSwitch, collectionList, collectionTable, type CollectionView } from "./ui/collection-view";
@@ -499,12 +503,12 @@ export class SaveWorkspace extends LitElement {
             <label>
               <span>${this.t("address")}</span>
               <span class="field">
-                <input name="address" required inputmode="url" autocomplete="off" placeholder="192.168.1.2:37000" />
+                <md-outlined-text-field aria-label=${this.t("address")} name="address" required inputmode="url" autocomplete="off" placeholder="192.168.1.2:37000"></md-outlined-text-field>
               </span>
             </label>
             <label>
               <span>${this.t("pairingCode")}</span>
-              <span class="field"><input name="code" inputmode="numeric" autocomplete="one-time-code" /></span>
+              <span class="field"><md-outlined-text-field aria-label=${this.t("pairingCode")} name="code" inputmode="numeric" autocomplete="one-time-code"></md-outlined-text-field></span>
             </label>
             <button class="button button--tonal" type="submit" ?disabled=${this.busy}>${this.t("connect")}</button>
           </form>
@@ -526,7 +530,7 @@ export class SaveWorkspace extends LitElement {
               <p>${locked.deviceName ?? locked.path}</p>
               <label>
                 <span>${this.t("password")}</span>
-                <span class="field"><input name="password" type="password" required autocomplete="off" /></span>
+                <span class="field"><md-outlined-text-field aria-label=${this.t("password")} name="password" type="password" required autocomplete="off"></md-outlined-text-field></span>
               </label>
             </form>
           `
@@ -1056,15 +1060,15 @@ export class SaveWorkspace extends LitElement {
                   <label>
                     <span>${this.t("server")}</span>
                     <span class="field">
-                      <select
+                      <md-outlined-select aria-label=${this.t("server")}
                         .value=${this.server}
                         @change=${(event: Event) => {
-                          this.server = (event.target as HTMLSelectElement).value as "jp" | "intl";
+                          this.server = (event.target as MdOutlinedSelect).value as "jp" | "intl";
                         }}
                       >
-                        <option value="jp">${this.serverName("jp")}</option>
-                        <option value="intl">${this.serverName("intl")}</option>
-                      </select>
+                        <md-select-option value="jp"><span slot="headline">${this.serverName("jp")}</span></md-select-option>
+                        <md-select-option value="intl"><span slot="headline">${this.serverName("intl")}</span></md-select-option>
+                      </md-outlined-select>
                     </span>
                   </label>
                   ${

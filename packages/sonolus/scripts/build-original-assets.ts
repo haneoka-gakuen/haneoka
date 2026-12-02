@@ -339,10 +339,7 @@ try {
         }
       }
     };
-    // lane_base's opaque centre is exactly sRGBA(9,19,46,1). The orthographic
-    // preview uses that flat colour; borders follow the judgement white and
-    // dividers use the serialized lane-line grey at restrained alpha.
-    writePaddedSolid(817, [9, 19, 46, 255]);
+    // Preview borders follow the judgement white and dividers use authored gray.
     writePaddedSolid(829, [250, 246, 255, 255]);
     writePaddedSolid(841, [156, 156, 156, 72]);
     // The pair-note prefab uses Sprite-Unlit-Default with an untinted white
