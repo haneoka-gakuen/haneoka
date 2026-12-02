@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Event rules, regional leaderboard metadata, selected difficulties and the current engine request.
-// Output: Search progress and best qualifying chart per event song, or one shared team's mean scores.
+// Output: Search progress, proof status and shared result cards for the qualifying chart of each event song.
 // Pos: [Map](../L2-2.md); totals within the challenge ranking task.
 // Effects/Dependencies: Reads the regional archive; runs the normal Worker and saves device checkpoints.
 import { html, nothing } from "lit";
@@ -10,18 +10,28 @@ import type { TrackedEventDto } from "../../lib/game-records";
 import { gameAccountRegion } from "../shared/game-records";
 import { songPickerDifficultyFilters } from "../ui/song-picker-filters";
 import { fetchJson } from "../shared/catalog";
-import type { EngineResponse, SongRef } from "../../lib/team-builder/engine/api";
+import type { EngineHit, EngineResponse, SongRef } from "../../lib/team-builder/engine/api";
 import { clock, singleSongRequest } from "../../lib/team-builder/engine/execution";
-import { countChart, countChallengeSongs, loadChallengeTotal, saveChallengeTotal,
-  type ChallengeTotalResult } from "../../lib/team-builder/challenge-total";
+import { challengeTotalRequest, countChart, countChallengeSongs, loadChallengeTotal, saveChallengeTotal,
+  type ChallengeTotalRequest, type ChallengeTotalResult, type RankedChart } from "../../lib/team-builder/challenge-total";
+import { fixedGrowthRequest } from "../../lib/team-builder/team-growth";
 import { choiceField, sectionHeading } from "./catalog";
 import { cardScopeLabel } from "./card-input-controls";
 import { stoppedSearchLabel } from "./score-goal";
-import { saveTeam, teamFormation } from "./results";
+import { hitKey, renderHit, resultCard, resultSong, saveTeam, teamFormation } from "./results";
 import { cardIdOf } from "../../lib/team-builder/sync/box-view";
+import { DEFAULT_SETTINGS, type BuildSettings } from "./types";
+import { icon } from "../ui/icon";
 
 import { separator } from "../../lib/natural-text";
 const difficultyNames = ["EASY", "NORMAL", "HARD", "EXPERT", "SPECIAL"];
+type Checkpoint = ChallengeTotalResult<BuildSettings>;
+interface ChallengeResultSource {
+  input: ChallengeTotalRequest;
+  settings: BuildSettings;
+  chart: RankedChart;
+  record: Checkpoint;
+}
 
 export class ChallengeTotal {
   private archives = new Map<string, TrackedEventDto[]>();
@@ -29,7 +39,10 @@ export class ChallengeTotal {
   private scope = "";
   private restoring?: Promise<void>;
   private runOwner?: { token: symbol; context: string; scope: string; cardScope: string; engine: NonNullable<TeamBuilder["engine"]> };
-  private record?: ChallengeTotalResult;
+  private record?: Checkpoint;
+  private inputs = new WeakMap<Checkpoint, ChallengeTotalRequest | null>();
+  private sources = new WeakMap<EngineHit, ChallengeResultSource>();
+  private detailStates = new WeakMap<RankedChart, "loading" | "error">();
   get result() { return this.scope === this.key() ? this.record : undefined; }
   storageError = false;
   constructor(private readonly host: TeamBuilder) {}
@@ -53,6 +66,7 @@ export class ChallengeTotal {
     return this.host.settings.challengeTotal === true && this.enabled(this.host.settings.eventId) === true;
   }
   get shared() { return this.host.settings.challengeShared === true; }
+  get session() { return this.result?.presentation?.session ?? this.scope; }
   get difficulties() { return this.host.settings.challengeDifficulties ?? this.host.songDifficulties; }
   pool(event: number | null) {
     if (event === null) return [];
@@ -85,6 +99,79 @@ export class ChallengeTotal {
     const result = this.result;
     return !!result && (result.context !== this.context() ||
       !!result.conditions && result.conditions.scope !== this.host.searchSettings.scope);
+  }
+
+  private input(record: Checkpoint) {
+    if (!this.inputs.has(record)) this.inputs.set(record, challengeTotalRequest(record));
+    return this.inputs.get(record) ?? null;
+  }
+
+  private chartInput(record: Checkpoint, song: SongRef): ChallengeTotalRequest | null {
+    const request = this.input(record);
+    return request ? { ...request, aggregation: undefined, goal: { ...request.goal, songs: [song] } } : null;
+  }
+
+  resultSource(hit: EngineHit) {
+    const source = this.sources.get(hit);
+    return source?.record === this.result ? source : undefined;
+  }
+
+  visibleHits() {
+    const result = this.result;
+    return result ? countChallengeSongs(result).songs.flatMap(({ best }) => best?.candidate?.hit ? [best.candidate.hit] : []) : [];
+  }
+
+  prepareHit(chart: RankedChart) {
+    const record = this.result, hit = chart.candidate?.hit;
+    if (!record || !hit?.song) return;
+    if (this.resultSource(hit)) return hit;
+    const input = this.chartInput(record, hit.song);
+    if (!input) return;
+    const { goal } = input, conditions = record.conditions;
+    const settings: BuildSettings = record.presentation?.settings ?? {
+      ...DEFAULT_SETTINGS,
+      scope: conditions?.scope ?? "box",
+      maxAccountBonuses: conditions?.maxAccountBonuses ?? false,
+      playMode: conditions?.playMode ?? "ap",
+      scoreTarget: goal.target?.kind ?? "none",
+      scoreTiming: goal.play.cumulativeTiming ?? "nominal",
+    };
+    this.sources.set(hit, { record, chart, input, settings: {
+      ...settings, goal: "score", route: "challenge", aggregation: "individual", eventId: goal.challengeEventId,
+      challengeRules: true, challengeTotal: true, challengeShared: record.shared, criterion: goal.criterion, songs: goal.songs,
+    } });
+    return hit;
+  }
+
+  detailState(chart: RankedChart) { return this.detailStates.get(chart); }
+
+  async restoreDetails(chart: RankedChart) {
+    const h = this.host, record = this.result, candidate = chart.candidate, engine = h.engine;
+    if (!record || !candidate || candidate.hit || !engine || this.detailState(chart) === "loading") return;
+    const song = { songId: chart.songId, difficulty: chart.difficulty };
+    const input = this.chartInput(record, song);
+    if (!input) return;
+    const token = h.acquireTask("challenge-result-details");
+    if (!token) return;
+    const current = () => h.ownsTask(token) && this.result === record && h.engine === engine && chart.candidate === candidate;
+    this.detailStates.set(chart, "loading");
+    try {
+      const request = fixedGrowthRequest({ ...input, k: 1 }, { ...candidate, song });
+      const hit = (await engine.run(request)).results[0]?.hits[0];
+      if (!current()) return;
+      const score = record.shared ? hit?.score?.mean : hit?.score?.max;
+      if (hit && score !== undefined && Math.abs(score - candidate.score) < 1e-6) {
+        candidate.hit = hit;
+        h.expanded.add(hitKey(hit));
+        this.detailStates.delete(chart);
+        await this.save(this.scope, record);
+      } else this.detailStates.set(chart, "error");
+    } catch {
+      if (current()) this.detailStates.set(chart, "error");
+    } finally {
+      if (this.detailState(chart) === "loading") this.detailStates.delete(chart);
+      h.releaseTask(token);
+    }
   }
 
   sync() {
@@ -122,7 +209,7 @@ export class ChallengeTotal {
       this.scope = key;
       this.record = undefined;
       this.storageError = false;
-      const restoring = key ? loadChallengeTotal(key).then(saved => {
+      const restoring = key ? loadChallengeTotal<BuildSettings>(key).then(saved => {
         if (this.restoring === restoring) this.record = saved;
       }).catch(() => { if (this.restoring === restoring) this.storageError = true; }).finally(() => h.requestUpdate()) : undefined;
       this.restoring = restoring;
@@ -163,7 +250,7 @@ export class ChallengeTotal {
     }
   }
 
-  private async save(scope: string, record: ChallengeTotalResult) {
+  private async save(scope: string, record: Checkpoint) {
     try { await saveChallengeTotal(scope, record); }
     catch {
       if (this.scope === scope && this.record === record) {
@@ -186,12 +273,13 @@ export class ChallengeTotal {
       await this.restoring;
       if (!active()) return;
       const continuing = this.resumable;
-      const result: ChallengeTotalResult = this.record = continuing ? this.result! : {
+      const settings = h.searchSettings;
+      const result: Checkpoint = this.record = continuing ? this.result! : {
         context, shared, sharedKey: null,
         songs: this.pool(h.settings.eventId).map(song => ({ id: song.id,
           charts: goal.songs.filter(row => row.songId === song.id).map(row => ({ ...row, proven: false })) })),
       };
-      const settings = h.searchSettings;
+      result.presentation ??= { session: crypto.randomUUID(), settings: structuredClone(settings) };
       const conditions = result.conditions ??= {
         scope: settings.scope, maxAccountBonuses: settings.maxAccountBonuses, difficulties: [...this.difficulties],
         playMode: settings.playMode, unknownPolicy: request.unknownPolicy, cards: {},
@@ -309,27 +397,47 @@ export function totalResults(host: TeamBuilder) {
       original.playMode === "ap" ? host.t("playAp", "All Perfect") : host.t("playCustom", "Custom"),
     ].join(separator())}</span>` : nothing}
     ${state.shared ? html`<span>${t("shared","One team, highest mean across selected charts")}${state.sharedKey !== null ? ", " + fmt(state.sharedKey) : ""}</span>` : nothing}
-    ${counted.songs.map(song => {
+    ${counted.songs.map((song, index) => {
       const best = song.best, value = best?.candidate;
       const status = stale ? host.t("recomputeNeeded", "Recalculation needed") : !song.charts.length ? t("missing","No selected chart available")
         : song.charts.some(row => row.error) ? t("failed","Chart search failed")
         : song.complete ? value ? complete : t("empty","No eligible team")
         : value ? candidate : host.t("challenge.pending","Pending");
+      const progress = html`<div class="cluster tb-results__meta">
+        <span>${status}</span>
+        <span>${host.t("provenChartProgress", "Charts proven {done}/{total}", { done: song.proven, total: song.charts.length })}</span>
+      </div>`;
+      const hit = best && total.prepareHit(best);
+      if (hit) return html`<section data-song-id=${song.id}>
+        ${renderHit(host, hit, index, { rank: icon("emoji_events", 18), stale, content: progress })}
+      </section>`;
+      if (best && value) {
+        const restoring = total.detailState(best) === "loading";
+        const songRef = { songId: best.songId, difficulty: best.difficulty };
+        const musicType = host.catalog!.challengeMusicType(song.id, host.settings.eventId);
+        return html`<section data-song-id=${song.id}>
+          ${resultCard({
+            song: resultSong(host, songRef, { musicType }),
+            rank: icon("emoji_events", 18),
+            label: state.shared ? host.t("expectedScore", "Average score") : host.t("bestScore", "Best-order score"),
+            value: fmt(value.score), content: progress,
+            formation: teamFormation(host, value.members.map((member, index) => {
+              const snap = value.snaps[index];
+              return { member: cardIdOf(member), memberGrowth: growth("members", member),
+                snap: snap ? cardIdOf(snap) : null, snapGrowth: snap ? growth("snaps", snap) : null };
+            }), 0, false),
+            actions: html`<button type="button" class="button button--tonal" data-tb-save-team
+              ?disabled=${stale} @click=${() => saveTeam(host, value.members.map(cardIdOf),
+                value.snaps.map(snap => snap ? cardIdOf(snap) : null), songRef)}>${host.t("saveTeam", "Save team")}</button>
+              <button type="button" class="button button--text" ?disabled=${host.running || !host.engine}
+                @click=${() => void total.restoreDetails(best)}>${host.t(restoring ? "evaluating" : "moreDetail", restoring ? "Evaluating" : "Details")}</button>
+              ${total.detailState(best) === "error" ? html`<span role="status">${host.t("recomputeNeeded", "Recalculation needed")}</span>` : nothing}`,
+          })}
+        </section>`;
+      }
       return html`<section class="stack stack--tight" data-song-id=${song.id}>
         <h3>${host.catalog!.songTitle(song.id) || "#" + song.id}</h3>
-        <div class="cluster">${best ? html`<span>${host.catalog!.difficultyLabel(song.id, best.difficulty)}</span><strong>${fmt(value!.score)}</strong>` : nothing}
-          <span>${status}</span>
-          <span>${host.t("provenChartProgress","Charts proven {done}/{total}",{done:song.proven,total:song.charts.length})}</span>
-        </div>
-        ${value ? teamFormation(host, value.members.map((member,index) => {
-          const snap = value.snaps[index];
-          return { member: cardIdOf(member), memberGrowth: growth("members", member),
-            snap: snap ? cardIdOf(snap) : null, snapGrowth: snap ? growth("snaps", snap) : null };
-        }), 0, false) : nothing}
-        ${best && value ? html`<div class="cluster"><button type="button" class="button button--tonal" data-tb-save-team
-          ?disabled=${stale} @click=${() => saveTeam(host, value.members.map(cardIdOf),
-            value.snaps.map(snap => snap ? cardIdOf(snap) : null), { songId: best.songId, difficulty: best.difficulty })}>
-          ${host.t("saveTeam", "Save team")}</button></div>` : nothing}
+        ${progress}
       </section>`;
     })}
     ${total.storageError ? html`<span role="status">${host.t("pt.storageError","Progress could not be saved on this device")}</span>` : nothing}

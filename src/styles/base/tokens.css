@@ -12,6 +12,12 @@
   --md-ref-typeface-brand: var(--app-font);
   --md-ref-typeface-plain: var(--app-font);
 
+  /* Placement medals retain their game meanings across color schemes. */
+  --md-sys-color-rank-gold: oklch(79% 0.144 83);
+  --md-sys-color-rank-silver: oklch(81% 0.021 249);
+  --md-sys-color-rank-bronze: oklch(72% 0.113 49);
+  --md-sys-color-on-rank-medal: oklch(20% 0.018 61);
+
   /* ---- Adaptive shell metrics (Material 3 window size classes) ---- */
   --top-bar-height: 64px;
   --shell-width: 0px;

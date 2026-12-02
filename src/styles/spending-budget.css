@@ -27,14 +27,14 @@
     grid-column: 2;
     grid-row: 1 / -1;
   }
-  spending-budget .budget-field {
+  spending-budget .field-stack {
     display: grid;
     min-width: 0;
     max-inline-size: 100%;
     gap: var(--md-sys-spacing-1);
   }
   spending-budget :is(.field input, .field select, .button, [role="radio"]) {
-    min-height: 48px;
+    min-height: var(--md-comp-control-height-touch);
   }
   spending-budget .field select {
     text-overflow: ellipsis;
@@ -94,7 +94,7 @@
     display: flex;
     align-items: center;
     gap: var(--md-sys-spacing-2);
-    min-height: 48px;
+    min-height: var(--md-comp-control-height-touch);
     min-width: 0;
   }
   spending-budget budget-income form {

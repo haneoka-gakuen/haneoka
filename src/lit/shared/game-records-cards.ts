@@ -3,6 +3,7 @@ import { live } from "lit/directives/live.js";
 import { clientText } from "../../i18n/client";
 import { localizedText } from "./catalog";
 import { icon } from "../ui/icon";
+import { rankingPosition } from "../ui/ranking-position";
 import { resourcePath } from "../../lib/resource-route";
 import type { Locale } from "../../i18n/locales";
 import type {
@@ -273,7 +274,7 @@ export abstract class GameRecordsCardsElement extends LitElement {
     return html`
       <li class="song-ranking__entry" data-rank=${row.rank} data-profile=${row.profileId ?? nothing} data-target=${row.target ? "true" : nothing}>
         <div class=${`song-ranking__row${row.cards ? "" : " song-ranking__row--points"}${row.bare ? " song-ranking__row--bare" : ""}`}>
-          <span class="song-ranking__rank" aria-label=${`${this.label("rank", "Rank")} ${row.rank}`}>${row.rank}</span>
+          <span class="song-ranking__rank" aria-label=${`${this.label("rank", "Rank")} ${row.rank}`}>${rankingPosition(row.rank)}</span>
           ${
             row.bare
               ? nothing

@@ -8,6 +8,7 @@ import "@lit-labs/ssr-client/lit-element-hydrate-support.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { modal } from "./ui/modal";
+import { rankingPosition } from "./ui/ranking-position";
 import { contentPublished } from "../lib/content-publication";
 import { skillRating, type SkillBest } from "../lib/song-progress-rating";
 import type { SongProgressRoster, RosterRatings } from "../lib/song-progress-roster";
@@ -628,7 +629,7 @@ export class SongProgress extends LitElement {
               ${skill.best.map(
                 (row, index) => html`
                   <li class="song-progress__best-row">
-                    <span class="song-progress__best-rank">${index + 1}</span>
+                    <span class="song-progress__best-rank">${rankingPosition(index + 1)}</span>
                     <a
                       class="song-progress__best-title song-progress__copy"
                       href=${resourcePath({ server: this.server, locale: this.locale as Locale, kind: "songs", id: String(row.chart.songId) })}

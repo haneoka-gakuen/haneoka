@@ -257,7 +257,7 @@ class BudgetBalance extends LitElement {
           },
           content: html`
             <div class="cluster">
-              <label class="budget-field">
+              <label class="field-stack">
                 <span class="md-label-large">${t("balanceBasis")}</span>
                 <span class="field"><select name="recruitment-opening-basis" @change=${(event: Event) => {
                   const select = event.currentTarget as HTMLSelectElement;
@@ -268,7 +268,7 @@ class BudgetBalance extends LitElement {
                 </select></span>
               </label>
               ${(["paid", "free"] as const).map((kind) => html`
-                <label class="budget-field">
+                <label class="field-stack">
                   <span class="md-label-large">${this.t(kind)}</span>
                   <span class="field"><input type="number" name=${`recruitment-opening-${kind}`} min="0" max=${Number.MAX_SAFE_INTEGER}
                     step="1" required ?disabled=${!snapshot} .value=${live(String(snapshot?.[kind] ?? 0))}
@@ -294,7 +294,7 @@ class BudgetBalance extends LitElement {
   }
   private amount(kind: "paid" | "free", label: string) {
     return html`
-      <label class="budget-field">
+      <label class="field-stack">
         <span class="md-label-large">${this.t(label)}</span>
         <span class="field"><input
           type="number"
@@ -358,7 +358,7 @@ class BudgetBalance extends LitElement {
         </div>
         <div class="cluster" id="budget-opening">
           ${this.amount("paid", "openingPaid")}${this.amount("free", "openingFree")}
-          <label class="budget-field">
+          <label class="field-stack">
             <span class="md-label-large">${this.t("order")}</span>
             <span class="field"><select
               name="balance-order"

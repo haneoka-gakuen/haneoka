@@ -39,6 +39,13 @@ export interface ArenaRank {
   /** When the rank opens; 0 when it is open from the season start. */
   startAt: number;
 }
+export function arenaTier(ranks: readonly ArenaRank[], points: number, at = Date.now()): ArenaRank | undefined {
+  let best: ArenaRank | undefined;
+  for (const rank of ranks)
+    if ((!rank.startAt || rank.startAt <= at) && rank.points <= points && (!best || rank.points >= best.points))
+      best = rank;
+  return best;
+}
 /** Base points for finishing `place` of `players` in a match at `tier`. */
 export interface ArenaBasePoint {
   tier: number;

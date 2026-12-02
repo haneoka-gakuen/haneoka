@@ -6,6 +6,7 @@ export type EventCardUsage = { id: number; count: number; leaderCount: number; r
 export type EventCardPair = { memberId: number; supportId: number; count: number };
 export type EventLevelCount = { level: number; count: number };
 export type EventLineup = { members: number[]; slots: EventDeckSlot[]; count: number; ranks: number[] };
+export type EventCardCombination = { members: number[]; supports: number[]; count: number };
 type Power = { min: number; max: number; median: number; p90: number; lowest: { rank: number; power: number } };
 
 type TeamStatistics = {
@@ -24,6 +25,7 @@ export type EventCardBoard = TeamStatistics & {
   observedAtMs: number | null;
   lineups: EventLineup[];
   pairs: EventCardPair[];
+  combinations: EventCardCombination[];
   tiers: EventCardTier[];
 };
 export type EventCardAnalysis = {
@@ -35,7 +37,7 @@ export type EventCardAnalysis = {
   unavailable: string[];
 };
 
-type CardBoardInput = { value: string; label: string; snapshot: EventRankingDto };
+type CardBoardInput = { value: string; label: string; snapshot: Pick<EventRankingDto, "rows" | "observedAtMs" | "fetchedAtMs"> };
 type ObservedTeam = {
   player: string | null;
   rank: number;
@@ -142,6 +144,19 @@ function topPairs(teams: ObservedTeam[]): EventCardPair[] {
   return [...counts.values()].sort((a, b) => b.count - a.count || a.memberId - b.memberId || a.supportId - b.supportId);
 }
 
+function combinations(teams: ObservedTeam[]): EventCardCombination[] {
+  const groups = new Map<string, EventCardCombination>();
+  for (const team of teams) {
+    const members = [...new Set(team.slots.map(({ memberId }) => memberId))].sort((a, b) => a - b);
+    const supports = [...new Set(team.slots.flatMap(({ supportId }) => supportId === null ? [] : [supportId]))].sort((a, b) => a - b);
+    const key = `${members.join(",")}/${supports.join(",")}`;
+    const existing = groups.get(key);
+    if (existing) existing.count++;
+    else groups.set(key, { members, supports, count: 1 });
+  }
+  return [...groups.values()];
+}
+
 function songChanges(teamsBySong: ObservedTeam[][], complete: boolean): EventCardAnalysis["acrossSongs"] {
   const byPlayer = new Map<string, ObservedTeam[]>();
   for (const teams of teamsBySong) {
@@ -178,7 +193,7 @@ export function analyzeEventCards(
     const teams = teamsBySong[index]!;
     return {
       value, label, observedAtMs: snapshot.observedAtMs ?? snapshot.fetchedAtMs,
-      ...teamStatistics(teams), lineups: lineups(teams), pairs: topPairs(teams),
+      ...teamStatistics(teams), lineups: lineups(teams), pairs: topPairs(teams), combinations: combinations(teams),
       tiers: [[1, 20], [21, 50], [51, 100]].map(([from, to]) => ({
         from: from!, to: to!,
         ...teamStatistics(teams.filter((team) => team.rank >= from! && team.rank <= to!)),

@@ -17,7 +17,7 @@ const selectedOrders = new WeakMap<object, Map<string, number>>();
 export const manualResultSource = (hit: EngineHit) => manualSources.get(hit);
 export const registerManualResult = (hit: EngineHit, source: ManualResultSource) => manualSources.set(hit, source);
 function orderContext(host: TeamBuilder, hit: EngineHit) {
-  const source = manualResultSource(hit)?.input ?? resultRequest(host) ?? host;
+  const source = manualResultSource(hit)?.input ?? host.challenge.total.resultSource(hit)?.input ?? resultRequest(host) ?? host;
   const key = JSON.stringify([hit.song, hit.members, hit.snaps, resultSettings(host, hit).route]);
   let choices = selectedOrders.get(source);
   if (!choices) selectedOrders.set(source, choices = new Map());
@@ -132,8 +132,8 @@ export const usesPtResults = (host: TeamBuilder) =>
 export const isCpChallenge = (host: TeamBuilder, hit: EngineHit) =>
   hit === host.results?.cpChallenge || host.results?.cpChallengeAlternatives?.includes(hit) === true;
 export const resultRequest = (host: TeamBuilder, hit?: EngineHit): EngineRequest | null => {
-  const manual = hit && manualResultSource(hit);
-  if (manual) return manual.input;
+  const source = hit && (manualResultSource(hit) ?? host.challenge.total.resultSource(hit));
+  if (source) return source.input;
   const input = usesPtResults(host) ? (host.pt.job?.request ?? null) : host.resultInputs;
   if (!input || !hit || !isCpChallenge(host, hit) || input.goal.kind !== "event") return input;
   const auto = input.goal.rewardPlan?.autoCp;
@@ -151,8 +151,8 @@ export const resultSettings = (
   hit?: EngineHit,
   source?: Pick<BuildSettings, "route" | "measure">,
 ): BuildSettings => {
-  const manual = hit && manualResultSource(hit);
-  if (manual) return manual.settings;
+  const frozen = hit && (manualResultSource(hit) ?? host.challenge.total.resultSource(hit));
+  if (frozen) return frozen.settings;
   if (usesPtResults(host)) {
     const job = host.pt.job,
       request = job?.request,

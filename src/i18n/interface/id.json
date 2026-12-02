@@ -1438,6 +1438,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Ilustrasi kartu",
+      "cardPrompt": "Pilih karakter yang tampak pada ilustrasi dari opsi yang tersedia",
+      "viewCard": "Lihat kartu",
+      "incomplete": "Masih ada jawaban benar yang belum dipilih",
+      "tryAgain": "Coba lagi",
       "title": "Lihatlah lagu",
       "jacket": "Jaket",
       "next": "Berikutnya",
@@ -5948,8 +5953,6 @@
     "friendLinks": {
       "title": "Situs mitra",
       "description": "Jelajahi sumber daya game dan karya penggemar BanG Dream!",
-      "resources": "Sumber daya game",
-      "creations": "Karya penggemar",
       "sites": {
         "bestdori": "Basis data BanG Dream! Girls Band Party! yang memuat kartu, lagu, chart, dan event.",
         "moenotes": "Basis data kartu, lagu, cerita, dan event BanG Dream! Our Notes.",
@@ -6804,7 +6807,6 @@
       "visibilityApplyShort": "Terapkan untuk semua",
       "visibilityTypes": {
         "cards": "Anggota",
-        "support-cards": "Snapshot",
         "songs": "Lagu",
         "characters": "Karakter",
         "stories": "Cerita",
@@ -6825,7 +6827,6 @@
         "passes": "Lulus",
         "challenge": "Challenge LIVE",
         "circle": "Lingkaran",
-        "real-lives": "Kehidupan Nyata",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Membantu",

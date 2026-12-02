@@ -367,7 +367,7 @@ class SpendingBudget extends LitElement {
   }
   private field(label: string, node: unknown) {
     return html`
-      <label class="budget-field">
+      <label class="field-stack">
         <span class="md-label-large">${this.t(label)}</span>
         <span class="field">${node}</span>
       </label>

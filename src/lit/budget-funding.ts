@@ -130,7 +130,7 @@ class BudgetFunding extends LitElement {
   }
   private field(label: string, control: unknown) {
     return html`
-      <label class="budget-field">
+      <label class="field-stack">
         <span class="md-label-large">${this.t(label)}</span>
         <span class="field">${control}</span>
       </label>

@@ -126,7 +126,8 @@ export interface ResourceRoute {
   kind: ResourceKind;
   id?: string;
   /** A child view rendered below an entity's canonical resource page. */
-  view?: "chart" | "ranking" | "story";
+  view?: "chart" | "ranking" | "story" | "mv";
+  videoId?: string;
   section?: CharacterDetailSection;
 }
 
@@ -163,13 +164,15 @@ const isResourceId = (value: string): boolean =>
   value.length > 0 && value !== "." && value !== ".." && !/[\\/\u0000-\u001f\u007f]/u.test(value);
 
 /** Public resource addresses contain identity; community charts are shared across servers. */
-export function resourcePath({ server, locale, kind, id, section, view }: ResourceRoute): string {
+export function resourcePath({ server, locale, kind, id, section, view, videoId }: ResourceRoute): string {
   if (!isContentSourceId(server) || !isLocale(locale) || !isResourceKind(kind))
     throw new TypeError("Invalid resource route");
   if (id !== undefined && !isResourceId(id)) throw new TypeError("Invalid resource identity");
   if (kind === "community-stories") return communityStoryPath(server, locale, id);
   if (kind === "charts") return communityChartPath(server, locale, id);
-  const child = kind === "stories" && view === "story" ? "story" : section !== "profile" ? section : undefined;
+  const child = kind === "stories" && view === "story" ? "story"
+    : kind === "songs" && view === "mv" && videoId ? `mv-${encodeURIComponent(videoId)}`
+    : section !== "profile" ? section : undefined;
   return `/${server}/${locale}/${kind}/${id === undefined ? "" : `${encodeURIComponent(id)}/`}${child ? `${child}/` : ""}`;
 }
 
@@ -195,6 +198,10 @@ export function chartPath({ server, locale, id }: { server: ReleaseServer; local
 /** Public song-ranking address for a canonical song entity. */
 export function rankingPath({ server, locale, id }: { server: ReleaseServer; locale: Locale; id: string }): string {
   return `${resourcePath({ server, locale, kind: "songs", id })}ranking/`;
+}
+
+export function songVideoPath(params: { server: ReleaseServer; locale: Locale; id: string; videoId: string }): string {
+  return resourcePath({ ...params, kind: "songs", view: "mv" });
 }
 
 /** Public collection address for one first-party story section. */
@@ -225,13 +232,15 @@ export function parseResourceRoute(
   if (!isReleaseServer(server, sources) || !isLocale(locale) || !isResourceKind(kind)) return undefined;
   if (kind === "events" && encodedId === "tracker") return undefined;
   const section = kind === "characters" && isCharacterDetailSection(child) ? child : undefined;
-  const view = kind === "songs" && (child === "chart" || child === "ranking") || kind === "stories" && child === "story" ? child : undefined;
+  const videoId = kind === "songs" ? /^mv-([1-9]\d*)$/u.exec(child || "")?.[1] : undefined;
+  const view = videoId ? "mv"
+    : kind === "songs" && (child === "chart" || child === "ranking") || kind === "stories" && child === "story" ? child : undefined;
   if (parts.length === 5 && !section && !view) return undefined;
   if (encodedId === undefined) return { server, locale, kind };
   try {
     const id = decodeURIComponent(encodedId);
     return isResourceId(id)
-      ? { server, locale, kind, id, ...(section ? { section } : {}), ...(view ? { view } : {}) }
+      ? { server, locale, kind, id, ...(section ? { section } : {}), ...(view ? { view } : {}), ...(videoId ? { videoId } : {}) }
       : undefined;
   } catch {
     return undefined;

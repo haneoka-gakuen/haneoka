@@ -1,10 +1,10 @@
 // L3 — GEB
 // Input: Persistent local Box, release data, seat conditions and authenticated room state.
-// Output: Invite, resume, submit, host search and shared team/score views.
+// Output: Room lobby, invitation, seat settings, room score and per-seat cards in the common result layout.
 // Pos: [Map](../L2-2.md); GEKISO section of the team builder.
 // Effects/Dependencies: Only an explicit submission shares the current player's calculation input.
 import { LitElement, html, nothing, type PropertyValues } from "lit";
-import { teamFormation } from "./results";
+import { resultCard, teamFormation } from "./results";
 import { LazyImages } from "../ui/lazy-images";
 import { modal } from "../ui/modal";
 import { navigationDocumentUrl } from "../../lib/document-url";
@@ -16,6 +16,7 @@ import type { RoomSettings } from "../../lib/team-builder/cooperative-room";
 import type { TeamBuilder } from "../team-builder";
 import { RoomConnection, RoomRequestError, lastRoomId, roomIdValid, type RoomView } from "./room-connection";
 import { toolLayout } from "./tool-layout";
+import { specList } from "../ui/spec";
 
 import { separator } from "../../lib/natural-text";
 type SeatDraft = { difficulty: number | null; just: number; great: number; missEvery: number; team: string };
@@ -428,18 +429,15 @@ class OnlineRoom extends LitElement {
   private lobby() {
     if (this.room.id)
       return html`
-        <section class="surface stack">
-          <h2 class="detail-section-title">${this.t("invitation", "Room invitation")}</h2>
-          ${this.room.failure ? html`<p role="status">${this.failure(this.room.failure)}</p>` : nothing}
-          <div class="cluster">
+        <section class="surface stack tb-room-panel tb-room-lobby">
+          <header class="tb-room-heading">
+            <h2 class="detail-section-title">${this.t("invitation", "Room invitation")}</h2>
+            ${this.room.failure ? html`<p role="status">${this.failure(this.room.failure)}</p>` : nothing}
+            ${this.room.hasSeat && !this.room.failure
+              ? html`<p role="status">${this.t("connecting", "Connecting to your seat…")}</p>` : nothing}
+          </header>
+          <div class="tb-room-actions">
             ${!this.room.failure && !this.room.hasSeat ? this.button("join", this.t("join", "Join room"), () => this.action(() => this.room.enter()), this.busy, true) : nothing}
-            ${
-              this.room.hasSeat && !this.room.failure
-                ? html`
-                    <p role="status">${this.t("connecting", "Connecting to your seat…")}</p>
-                  `
-                : nothing
-            }
             ${this.button("back", this.t("lobby", "Return to lobby"), () => {
               if (["room_missing", "room_expired", "invalid_seat", "room_full"].includes(this.room.failure))
                 this.clearRoom();
@@ -455,24 +453,26 @@ class OnlineRoom extends LitElement {
       this.songId = choices.find(([id]) => id === selected)?.[0] ?? choices[0]?.[0] ?? 0;
     }
     return html`
-      <form class="surface stack" @submit=${this.form(() => this.create())}>
-        <h2 class="detail-section-title">${this.t("title", "Co-op room")}</h2>
-        ${this.choice("room-song", this.builder.t("song", "Song"), choices, this.songId, (v) => {
-          this.songId = Number(v);
-        })}
-        ${this.choice(
-          "room-objective",
-          this.t("objective", "Optimize for"),
-          [
-            ["meanScore", this.t("mean", "Mean room score")],
-            ["ssRate", this.t("rate", "Room SS rate")],
-          ],
-          this.objective,
-          (v) => {
-            this.objective = v as RoomSettings["objective"];
-          },
-        )}
-        <div class="cluster">
+      <form class="surface stack tb-room-panel tb-room-lobby" @submit=${this.form(() => this.create())}>
+        <header class="tb-room-heading"><h2 class="detail-section-title">${this.t("title", "Co-op room")}</h2></header>
+        <div class="tb-room-fields">
+          ${this.choice("room-song", this.builder.t("song", "Song"), choices, this.songId, (v) => {
+            this.songId = Number(v);
+          })}
+          ${this.choice(
+            "room-objective",
+            this.t("objective", "Optimize for"),
+            [
+              ["meanScore", this.t("mean", "Mean room score")],
+              ["ssRate", this.t("rate", "Room SS rate")],
+            ],
+            this.objective,
+            (v) => {
+              this.objective = v as RoomSettings["objective"];
+            },
+          )}
+        </div>
+        <div class="tb-room-fields tb-room-fields--numbers">
           ${this.number("room-samples", this.t("samples", "Samples"), this.sampleCount, 1, 4096, (n) => {
             this.sampleCount = n;
           })}
@@ -480,7 +480,7 @@ class OnlineRoom extends LitElement {
             this.seed = n;
           })}
         </div>
-        <div class="cluster">
+        <div class="tb-room-actions">
           <button
             class="button button--filled"
             data-room-action="create"
@@ -528,12 +528,12 @@ class OnlineRoom extends LitElement {
     const snaps = [...this.box.snaps.values()].filter((card) => card.use).length;
     const count = this.eligibleCharacters();
     return html`
-      <form class="surface stack" @submit=${this.form(() => this.submit(view))}>
-        <div class="row row--between row--wrap">
+      <form class="surface stack tb-room-panel tb-room-settings" @submit=${this.form(() => this.submit(view))}>
+        <header class="tb-room-heading">
           <h3 class="detail-section-title">${this.t("mySeat", "My seat, {id}", { id: view.seatId })}</h3>
           ${this.compactConditions ? this.connectionStatus(true) : nothing}
-        </div>
-        <div class="row row--between">
+        </header>
+        <div class="tb-room-availability">
           <span role="status">${count < 5
             ? h.t("eligibleCharacters", "{count}/5 eligible characters", { count })
             : this.t("owned", "{members} available member cards, {snaps} snapshots", { members, snaps })}</span>
@@ -551,7 +551,7 @@ class OnlineRoom extends LitElement {
             this.draft.team = v;
           },
         )}
-        <div class="cluster">
+        <div class="tb-room-fields">
           ${this.choice(
             "seat-difficulty",
             this.t("difficulty", "My difficulty"),
@@ -578,10 +578,10 @@ class OnlineRoom extends LitElement {
             },
           )}
         </div>
-        <p class="muted">
+        <p class="tb-room-disclosure">
           ${this.t("consent", "The host receives your owned cards (including excluded cards), growth, account bonuses and play settings. Room members see the teams and scores.")}
         </p>
-        <div>
+        <div class="tb-room-actions">
           <button
             data-room-action="submit"
             class="button button--filled"
@@ -609,9 +609,9 @@ class OnlineRoom extends LitElement {
     const title = this.t("results", "Room results");
     if (!run)
       return html`
-        <section class="surface stack" data-room-result>
-          <h3 class="detail-section-title">${title}</h3>
-          <p role="status">${ready
+        <section class="surface stack tb-room-panel tb-room-result" data-room-result>
+          <header class="tb-room-heading"><h3 class="detail-section-title">${title}</h3></header>
+          <p class="tb-room-run-status" role="status">${ready
             ? this.t("readyToSearch", "Ready to search")
             : this.t("needPlayers", "At least two players must join and everyone must submit their cards.")}</p>
         </section>
@@ -625,9 +625,9 @@ class OnlineRoom extends LitElement {
     const format = new Intl.NumberFormat(this.locale, { maximumFractionDigits: 2 }).format;
     const percent = new Intl.NumberFormat(this.locale, { style: "percent", maximumFractionDigits: 2 }).format;
     return html`
-      <section class="surface stack" data-room-result>
-        <h3 class="detail-section-title">${title}</h3>
-        <p role="status">
+      <section class="surface stack tb-room-panel tb-room-result" data-room-result>
+        <header class="tb-room-heading"><h3 class="detail-section-title">${title}</h3></header>
+        <p class="tb-room-run-status" role="status"><span>
           ${
             run.complete
               ? this.t("complete", "Search complete")
@@ -645,65 +645,64 @@ class OnlineRoom extends LitElement {
           ${result ? html`· ${this.t("evaluated", "{count} combinations evaluated", {
             count: typeof result.evaluated === "string" ? result.evaluated : format(result.evaluated),
           })}` : nothing}
-        </p>
+        </span></p>
         ${
           result?.teams && result.meanTotal !== null
             ? html`
-                <dl class="spec-list spec-list--numeric" data-room-metrics>
-                  <dt>${this.t("mean", "Mean room score")}</dt>
-                  <dd data-room-metric="mean">${format(result.meanTotal)}</dd>
-                  <dt>${this.t("samples", "Samples")}</dt>
-                  <dd data-room-metric="samples">${format(result.sampleCount)}</dd>
-                  <dt>${this.t("ssHits", "SS hits")}</dt>
-                  <dd data-room-metric="ss-hits">${result.ssHits === null ? "—" : format(result.ssHits)}</dd>
-                  <dt>${this.t("rate", "Room sample SS rate")}</dt>
-                  <dd data-room-metric="ss-rate">${result.ssRate === null ? "—" : percent(result.ssRate)}</dd>
-                  <dt>${this.t("threshold", "Room SS threshold")}</dt>
-                  <dd data-room-metric="ss-threshold">${result.ssThreshold === null
-                    ? this.t("noThreshold", "Unavailable")
-                    : format(result.ssThreshold)}</dd>
+                <dl class="tb-room-metrics" data-room-metrics>
+                  <div>
+                    <dt>${this.t("mean", "Mean room score")}</dt>
+                    <dd data-room-metric="mean">${format(result.meanTotal)}</dd>
+                  </div>
+                  <div>
+                    <dt>${this.t("samples", "Samples")}</dt>
+                    <dd data-room-metric="samples">${format(result.sampleCount)}</dd>
+                  </div>
+                  <div>
+                    <dt>${this.t("ssHits", "SS hits")}</dt>
+                    <dd data-room-metric="ss-hits">${result.ssHits === null ? "—" : format(result.ssHits)}</dd>
+                  </div>
+                  <div>
+                    <dt>${this.t("rate", "Room sample SS rate")}</dt>
+                    <dd data-room-metric="ss-rate">${result.ssRate === null ? "—" : percent(result.ssRate)}</dd>
+                  </div>
+                  <div>
+                    <dt>${this.t("threshold", "Room SS threshold")}</dt>
+                    <dd data-room-metric="ss-threshold">${result.ssThreshold === null
+                      ? this.t("noThreshold", "Unavailable")
+                      : format(result.ssThreshold)}</dd>
+                  </div>
                 </dl>
-                ${result.teams.map(
-                (team, index) => html`
-                  <section class="stack stack--tight" data-room-team=${view.seats[index]?.id}>
-                    <div class="row row--between">
-                      <strong>${this.t("seat", "Seat {id}", { id: view.seats[index]?.id ?? index + 1 })}</strong>
-                      <span>${this.t("meanSeat", "Mean score")}${separator()}${format(team.meanScore)}</span>
-                    </div>
-                    ${teamFormation(
-              this.builder,
-              team.members.map((member, i) => ({
-                member,
-                snap: team.snaps[i] ?? null,
-                memberGrowth: null,
-                snapGrowth: null,
-              })),
-              team.members.indexOf(team.leader),
-              false,
-            )}
-                    <span>
-                      ${this.t("leader", "Leader")}${separator()}${this.builder.catalog!.cardName("members", team.leader)}
-                    </span>
-                      <details>
-                        <summary>${this.t("cardList", "Cards by slot")}</summary>
-                        <ol>
-                          ${team.members.map((member, slot) => {
-                            const catalog = this.builder.catalog!;
-                            const snap = team.snaps[slot];
-                            return html`<li>
-                              ${catalog.characterName(catalog.member(member)?.characterId ?? 0)} ·
-                              ${catalog.cardName("members", member)} (#${member})
-                              ${snap != null ? html`${separator()}${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
-                            </li>`;
-                          })}
-                        </ol>
-                      </details>
-                  </section>
-                `,
-              )}
+                <div class="tb-room-result-teams">
+                ${result.teams.map((team, index) => {
+                  const seat = this.t("seat", "Seat {id}", { id: view.seats[index]?.id ?? index + 1 });
+                  const catalog = this.builder.catalog!;
+                  return html`<section data-room-team=${view.seats[index]?.id}>
+                    ${resultCard({
+                      label: `${seat}${separator()}${this.t("meanSeat", "Mean score")}`,
+                      value: format(team.meanScore),
+                      content: html`${specList([{ label: this.builder.t("power", "Power"), value: format(team.power) }])}`,
+                      formation: teamFormation(this.builder, team.members.map((member, i) => ({
+                        member, snap: team.snaps[i] ?? null,
+                      })), team.members.indexOf(team.leader), false),
+                      details: html`<details>
+                        <summary class="button button--text">${this.t("cardList", "Cards by slot")}</summary>
+                        <ol>${team.members.map((member, slot) => {
+                          const snap = team.snaps[slot];
+                          return html`<li>
+                            ${catalog.characterName(catalog.member(member)?.characterId ?? 0)}${separator()}
+                            ${catalog.cardName("members", member)} (#${member})
+                            ${snap != null ? html`${separator()}${catalog.cardName("snaps", snap)} (#${snap})` : nothing}
+                          </li>`;
+                        })}</ol>
+                      </details>`,
+                    })}
+                  </section>`;
+                })}
+                </div>
               `
             : html`
-                <p>
+                <p class="tb-room-run-status">
                   ${run.complete ? this.t("none", "No legal room formation was found.") : this.t("waitingResult", "Waiting for the first room formation.")}
                 </p>
               `
@@ -725,63 +724,57 @@ class OnlineRoom extends LitElement {
     const { settings, seats } = view;
     const href = this.url(view.roomId).href;
     return html`
-      <section class="surface stack">
-        <div class="row row--between row--wrap">
+      <section class="surface stack tb-room-panel tb-room-overview">
+        <header class="tb-room-heading">
           <h2 class="detail-section-title">${this.t("title", "Co-op room")}</h2>
           ${this.connectionStatus()}
-        </div>
-        <div class="row row--between row--wrap">
-          <p>
+        </header>
+        <div class="tb-room-context">
+          <div class="tb-room-song">
             <strong>${this.builder.catalog!.songTitle(settings.song.songId)}</strong>
-            ${separator()}${settings.objective === "ssRate" ? this.t("rate", "Room sample SS rate") : this.t("mean", "Mean room score")}
-          </p>
-          <span>${this.t("players", "{count}/5 players", { count: seats.length })}</span>
+            <span>${settings.objective === "ssRate" ? this.t("rate", "Room sample SS rate") : this.t("mean", "Mean room score")}</span>
+          </div>
+          <span class="tb-room-capacity">${this.t("players", "{count}/5 players", { count: seats.length })}</span>
         </div>
-        <label class="field-stack">
-          <span class="tb-field__label">${this.t("invite", "Invitation link")}</span>
-          <span class="field">
-            <input
-              name="room-invite"
-              type="url"
-              readonly
-              .value=${href}
-              @focus=${(e: Event) => (e.target as HTMLInputElement).select()}
-            />
-          </span>
-        </label>
-        <div class="cluster">
+        <div class="tb-room-invite">
+          <label class="field-stack">
+            <span class="tb-field__label">${this.t("invite", "Invitation link")}</span>
+            <span class="field">
+              <input
+                name="room-invite"
+                type="url"
+                readonly
+                .value=${href}
+                @focus=${(e: Event) => (e.target as HTMLInputElement).select()}
+              />
+            </span>
+          </label>
           ${this.button("copy", this.copied ? this.t("copied", "Copied") : this.t("copy", "Copy invitation"), () =>
             this.copyInvite(href),
           )}
-          ${this.button("leave", view.host ? this.t("close", "Close room") : this.t("leave", "Leave room"), () => {
-            this.confirmLeave = true;
-            this.requestUpdate();
-          }, this.busy)}
         </div>
-        <ul class="stack stack--tight">
+        <ul class="tb-room-seats" role="list">
           ${seats.map(
             (s) => html`
-              <li data-room-seat=${s.id}>
-                ${this.t("seat", "Seat {id}", { id: s.id })}
-                ${
-              s.id === 1
-                ? html`
-                    ${separator()}${this.t("host", "Host")}
-                  `
-                : nothing
-            }
-                ${
-              s.id === view.seatId
-                ? html`
-                    ${separator()}${this.t("you", "You")}
-                  `
-                : nothing
-            }
-                ${separator()}${s.ready ? this.t("ready", "Cards submitted") : this.t("waiting", "Waiting for cards")}
+              <li class="tb-room-seat" data-room-seat=${s.id} ?data-ready=${s.ready} ?data-own=${s.id === view.seatId}>
+                <div class="tb-room-seat__identity">
+                  <strong>${this.t("seat", "Seat {id}", { id: s.id })}</strong>
+                  ${s.id === 1 || s.id === view.seatId ? html`<div class="tb-room-seat__roles">
+                    ${s.id === 1 ? html`<span>${this.t("host", "Host")}</span>` : nothing}
+                    ${s.id === view.seatId ? html`<span>${this.t("you", "You")}</span>` : nothing}
+                  </div>` : nothing}
+                </div>
+                <span class="tb-room-seat__status">${s.ready ? this.t("ready", "Cards submitted") : this.t("waiting", "Waiting for cards")}</span>
               </li>
             `,
           )}
         </ul>
+        <footer class="tb-room-actions">
+          ${this.button("leave", view.host ? this.t("close", "Close room") : this.t("leave", "Leave room"), () => {
+            this.confirmLeave = true;
+            this.requestUpdate();
+          }, this.busy)}
+        </footer>
       </section>
     `;
   }

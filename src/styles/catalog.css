@@ -584,3 +584,10 @@
     }
   }
 }
+
+@layer pages {
+  :root:not([data-shop-comparison-pending]) catalog-screen[data-page-data="catalog-collection-shop"] > [data-shop-comparison-loading],
+  :root[data-shop-comparison-pending] catalog-screen[data-page-data="catalog-collection-shop"][data-prerendered] > :not([data-shop-comparison-loading]) {
+    display: none;
+  }
+}

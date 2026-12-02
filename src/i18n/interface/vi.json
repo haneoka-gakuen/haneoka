@@ -1438,6 +1438,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Minh họa thẻ",
+      "cardPrompt": "Chọn những nhân vật xuất hiện trong hình từ các phương án",
+      "viewCard": "Xem thẻ",
+      "incomplete": "Hãy chọn các đáp án đúng còn lại",
+      "tryAgain": "Thử lại",
       "title": "Nhìn thấy bài hát",
       "jacket": "áo khoác",
       "next": "Kế tiếp",
@@ -5948,8 +5953,6 @@
     "friendLinks": {
       "title": "Trang liên kết",
       "description": "Khám phá tài nguyên trò chơi và dự án của người hâm mộ BanG Dream!",
-      "resources": "Tài nguyên trò chơi",
-      "creations": "Dự án của người hâm mộ",
       "sites": {
         "bestdori": "Cơ sở dữ liệu BanG Dream! Girls Band Party! với thẻ, bài hát, biểu đồ nốt và sự kiện.",
         "moenotes": "Cơ sở dữ liệu thẻ, bài hát, câu chuyện và sự kiện của BanG Dream! Our Notes.",
@@ -6804,7 +6807,6 @@
       "visibilityApplyShort": "áp dụng cho tất cả",
       "visibilityTypes": {
         "cards": "Thành viên",
-        "support-cards": "Snapshot",
         "songs": "Bài hát",
         "characters": "nhân vật",
         "stories": "Truyện",
@@ -6825,7 +6827,6 @@
         "passes": "Đường chuyền",
         "challenge": "Challenge LIVE",
         "circle": "Vòng tròn",
-        "real-lives": "Cuộc sống thực",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Giúp đỡ",

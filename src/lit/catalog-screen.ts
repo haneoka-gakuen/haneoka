@@ -186,6 +186,7 @@ import { tile, type TileOptions } from "./ui/tile";
 import {
   chartPath,
   rankingPath,
+  songVideoPath,
   entityHref,
   isCharacterDetailSection,
   resourceCollectionHref,
@@ -1171,19 +1172,7 @@ export class CatalogScreen extends LitElement {
     if (!comparison) return nothing;
     const { currencies } = this.comparisonCatalog();
     const currency = this.comparisonCurrency();
-    const server = this.dataServer();
     return html`<div class="cluster shop-comparison">
-      <label class="field select-field"><span class="field__label">${uiText(this.settings.locale, "settings.labels.server")}</span>
-        <select data-shop-server @change=${(event: Event) => {
-          const target = new URL(location.href);
-          target.pathname = `/${(event.currentTarget as HTMLSelectElement).value}/${this.settings.locale}/shop/`;
-          target.searchParams.delete("currency");
-          target.searchParams.delete("shopServer");
-          location.assign(target);
-        }}>
-          ${["jp", "intl"].map(value => html`<option value=${value} ?selected=${server === value}>${uiText(this.settings.locale, `community.stories.assetRegions.${value}`)}</option>`)}
-        </select>${icon("expand_more", 18)}
-      </label>
       <label class="field select-field"><span class="field__label">${this.label("catalog.shop.currency", "Currency")}</span>
         <select data-shop-currency ?disabled=${!currencies.length} @change=${(event: Event) => {
           comparison.currency = (event.currentTarget as HTMLSelectElement).value;
@@ -5267,7 +5256,7 @@ export class CatalogScreen extends LitElement {
         controls: this.renderBarControls(items),
         modes: this.renderBarModes(),
         applied: appliedCount || this.query ? this.renderApplied() : undefined,
-        results: this.shopComparison ? html`<div class="stack">${this.renderShopComparison()}${this.renderContent(items)}</div>` : this.renderContent(items),
+        results: this.renderContent(items),
         filters: {
           label: this.label("filter", "Filter"),
           open: this.filtersOpen,
@@ -5280,7 +5269,7 @@ export class CatalogScreen extends LitElement {
           },
           onClose: () => (this.filtersOpen = false),
           onReset: () => this.reset(),
-          body: this.renderFilters(),
+          body: this.shopComparison ? html`${this.renderShopComparison()}${this.renderFilters()}` : this.renderFilters(),
         },
       })}
       ${this.selected ? this.renderDetail(this.selected) : nothing}
@@ -7250,8 +7239,14 @@ export class CatalogScreen extends LitElement {
             Boolean(value && typeof value === "object" && (value as Item).playableUrl),
           )
         : item.mvUrl
-          ? [{ playableUrl: item.mvUrl, title: "MV" }]
+          ? [{ id: Array.isArray(item.videoIds) ? item.videoIds[0] : undefined, playableUrl: item.mvUrl, title: "MV" }]
           : [];
+    const activeVideo = videos[this.detailVideo] ?? videos[0];
+    const videoId = String(activeVideo?.id ?? "");
+    const server = this.itemSourceServer(item);
+    const locale = this.settings.locale;
+    const watchHref = !this.isProvider() && isPublicReleaseServer(server) && isLocale(locale) && /^[1-9]\d*$/u.test(videoId)
+      ? songVideoPath({ server, locale, id: String(item.musicId || this.itemId(item)), videoId }) : undefined;
     return html`
       ${renderPane({
         kind: this.profile.presentation,
@@ -7476,7 +7471,10 @@ export class CatalogScreen extends LitElement {
               videos.length
                 ? html`
                     <section class="detail-section song-detail-section detail-media-controls song-detail-mv-section">
-                      ${renderDetailSectionHeading(this.label("mv", "MV"), "media", { count: videos.length })}
+                      <div class="cluster">
+                        ${renderDetailSectionHeading(this.label("mv", "MV"), "media", { count: videos.length })}
+                        ${watchHref ? html`<a class="button button--text" href=${watchHref}>${icon("open_in_new", 18)}${this.label("watch", "Watch")}</a>` : nothing}
+                      </div>
                       ${
                         videos.length > 1
                           ? html`
@@ -7510,7 +7508,7 @@ export class CatalogScreen extends LitElement {
                           controls
                           preload="none"
                           playsinline
-                          src=${String(videos[this.detailVideo]?.playableUrl || videos[0]?.playableUrl || "")}
+                          src=${String(activeVideo?.playableUrl || "")}
                           @play=${() => (this.detailVideoPlaying = true)}
                           @ended=${() => (this.detailVideoPlaying = false)}
                         ></video>

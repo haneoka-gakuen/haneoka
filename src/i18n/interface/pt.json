@@ -1438,6 +1438,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Ilustração da carta",
+      "cardPrompt": "Selecione, entre as opções, as personagens que aparecem na ilustração",
+      "viewCard": "Ver carta",
+      "incomplete": "Ainda há respostas corretas por selecionar",
+      "tryAgain": "Tente novamente",
       "title": "Veja a canção",
       "jacket": "Jacote",
       "next": "Próximo",
@@ -5948,8 +5953,6 @@
     "friendLinks": {
       "title": "Sites parceiros",
       "description": "Conheça recursos e projetos de fãs de BanG Dream!",
-      "resources": "Recursos dos jogos",
-      "creations": "Projetos de fãs",
       "sites": {
         "bestdori": "Uma base de dados de BanG Dream! Girls Band Party! com cartas, músicas, mapas de notas e eventos.",
         "moenotes": "Uma base de dados de cartas, músicas, histórias e eventos de BanG Dream! Our Notes.",
@@ -6804,7 +6807,6 @@
       "visibilityApplyShort": "Aplique para todos",
       "visibilityTypes": {
         "cards": "Membros",
-        "support-cards": "Snapshot",
         "songs": "Músicas",
         "characters": "Personagens",
         "stories": "Histórias",
@@ -6825,7 +6827,6 @@
         "passes": "Passagem",
         "challenge": "Challenge LIVE",
         "circle": "Círculo",
-        "real-lives": "Vidas Reais",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Ajuda",
