@@ -1070,6 +1070,9 @@
     outline: none;
     scroll-margin-top: var(--md-sys-spacing-4);
   }
+  .tb-tool--desktop > .tb-results-column:has(.tb-manual__scores) {
+    overflow-anchor: none;
+  }
   .tb-tool--desktop > .tb-results-column {
     overflow: auto;
     overscroll-behavior: contain;
@@ -3771,4 +3774,9 @@
     block-size: 24px;
     flex: 0 0 24px;
   }
+}
+
+@layer pages {
+  .team-builder .tb-opponent-progress { min-block-size: var(--md-sys-spacing-1); }
+  .team-builder .tb-opponent-progress md-linear-progress { display: block; }
 }

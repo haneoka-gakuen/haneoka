@@ -159,6 +159,7 @@ export function attachManualResults(
       input,
       settings,
       session,
+      unsupported: row.unsupported,
       selectedOrder,
       onOrderChange: previous
         ? undefined
