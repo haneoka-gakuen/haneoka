@@ -3,6 +3,7 @@
 // Output: Administrative collections, editors, account lifecycle states and private archive dialogs.
 // Pos: [Map](L2-2.md); browser administration workspace.
 // Effects/Dependencies: Authenticated mutations and visible-page task polling; access loss clears private state.
+import "@material/web/radio/radio.js";
 import { dateField } from "./ui/date-field";
 import { communityStoryPath } from "../lib/community-story-route";
 import { applyVisibilitySettings } from "../lib/content-policy-browser";
@@ -1582,8 +1583,8 @@ export class AdminWorkspace extends LitElement {
         <dl class="spec-list"><div><dt>${this.label("platform.currentSessions", "Current sessions")}</dt><dd>${this.label("platform.clearSessions", "Clear")}</dd></div>
           <div><dt>${this.label("platform.region", "Region")}</dt><dd>${this.label("platform.reverify", "Verification required")}</dd></div></dl>
         <div class="list" role="radiogroup" aria-labelledby="admin-sdk-title">${draft.conflict.accounts.map((account) => html`
-          <label class="list-item list-item--three-line"><input type="radio" name="sdk-owner" value=${account.id} .checked=${draft.accountId === account.id} ?disabled=${saving}
-            @change=${() => { this.sdkResolution = { ...draft, accountId: account.id }; }}>
+          <label class="list-item list-item--three-line"><md-radio name="sdk-owner" value=${account.id} .checked=${draft.accountId === account.id} ?disabled=${saving}
+            aria-label=${account.label} @change=${() => { this.sdkResolution = { ...draft, accountId: account.id }; }}></md-radio>
             <span class="list-item__body"><span class="list-item__headline">${account.label}</span><span class="list-item__supporting">${account.email}</span></span>
           </label>`)}</div>
       </div>
@@ -4896,7 +4897,7 @@ export class AdminWorkspace extends LitElement {
               )}
             </datalist>
             <label class="check-row">
-              <input name="ktx2" type="checkbox" />
+              <md-checkbox touch-target="wrapper" name="ktx2"></md-checkbox>
               KTX2
             </label>
             <button class="button">${this.label("resources.trigger", "Start synchronization")}</button>

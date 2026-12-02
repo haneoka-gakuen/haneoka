@@ -3,6 +3,7 @@
 // Output: 目录筛选、排序、视图、实体详情、激奏边界时机、媒体及关联评论交互。
 // Pos: [Map](L2-2.md)；集合与实体资料的 Lit 协调枢纽。
 // Effects/Dependencies: DOM、事件、HTTP／资源加载和页面状态；部分渲染被构建期 SSR 复用。
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { dateField } from "./ui/date-field";
 import { normalizeSearchText } from "../lib/search-text";
 import { unpublishedState } from "./ui/unpublished-state";
@@ -1175,22 +1176,18 @@ export class CatalogScreen extends LitElement {
     const { currencies } = this.comparisonCatalog();
     const currency = this.comparisonCurrency();
     return html`<div class="cluster shop-comparison">
-      <label class="field select-field"><span class="field__label">${this.label("catalog.shop.currency", "Currency")}</span>
-        <select data-shop-currency ?disabled=${!currencies.length} @change=${(event: Event) => {
-          comparison.currency = (event.currentTarget as HTMLSelectElement).value;
+        <md-outlined-select label=${this.label("catalog.shop.currency", "Currency")} .value=${currency} data-shop-currency ?disabled=${!currencies.length} @change=${(event: Event) => {
+          comparison.currency = (event.currentTarget as MdOutlinedSelect).value;
           this.syncUrl();
           this.requestUpdate();
-        }}>${currencies.length ? currencies.map(code => html`<option value=${code} ?selected=${currency === code}>${code.toUpperCase()}</option>`) : html`<option>—</option>`}</select>${icon("expand_more", 18)}
-      </label>
-      <label class="field select-field"><span class="field__label">${this.label("catalog.shop.metric", "Metric")}</span>
-        <select data-shop-metric @change=${(event: Event) => {
-          comparison.metric = (event.currentTarget as HTMLSelectElement).value as ShopMetric;
+        }}>${currencies.map(code => html`<md-select-option value=${code}><span slot="headline">${code.toUpperCase()}</span></md-select-option>`)}</md-outlined-select>
+        <md-outlined-select label=${this.label("catalog.shop.metric", "Metric")} .value=${comparison.metric} data-shop-metric @change=${(event: Event) => {
+          comparison.metric = (event.currentTarget as MdOutlinedSelect).value as ShopMetric;
           this.sort = "shopEfficiency";
           this.order = "desc";
           this.syncUrl();
           this.requestUpdate();
-        }}>${SHOP_METRICS.map(metric => html`<option value=${metric} ?selected=${comparison.metric === metric}>${this.shopMetricLabel(metric, currency)}</option>`)}</select>${icon("expand_more", 18)}
-      </label>
+        }}>${SHOP_METRICS.map(metric => html`<md-select-option value=${metric}><span slot="headline">${this.shopMetricLabel(metric, currency)}</span></md-select-option>`)}</md-outlined-select>
     </div>`;
   }
 

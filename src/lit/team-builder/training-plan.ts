@@ -3,6 +3,11 @@
 // Output: Training plan dialog with an ordered material ledger and score deltas.
 // Pos: [Map](../L2-2.md); companion to the team growth comparison.
 // Effects/Dependencies: IndexedDB reads, pinned public catalog fetch and cancellable engine scoring.
+import "@material/web/textfield/outlined-text-field.js";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
+import "@material/web/select/select-option.js";
+import "@material/web/select/outlined-select.js";
+import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { html, nothing } from "lit";
 import type { CatalogCost } from "../../lib/catalog-cost-summary";
 import { formatDate } from "../../lib/date-format";
@@ -154,7 +159,7 @@ export class TeamTrainingPlan {
     this.host.requestUpdate();
   }
 
-  private setManualAmount(identity: string, field: HTMLInputElement) {
+  private setManualAmount(identity: string, field: MdOutlinedTextField) {
     if (field.value && field.validity.valid) this.manual.set(identity, field.valueAsNumber);
     else this.manual.delete(identity);
     this.plan = null;
@@ -347,25 +352,25 @@ export class TeamTrainingPlan {
             <label class="stack">
               <span>${t("source")}</span>
               <span class="field">
-                <select
+                <md-outlined-select aria-label=${t("source")} .value=${selection || ""}
                   ?disabled=${this.loading || busy}
-                  @change=${(event: Event) => this.select((event.currentTarget as HTMLSelectElement).value)}
+                  @change=${(event: Event) => this.select((event.currentTarget as MdOutlinedSelect).value)}
                 >
-                  <option value="" disabled ?selected=${!selection}>${t("choose")}</option>
+                  <md-select-option value="" disabled ?selected=${!selection}><span slot="headline">${t("choose")}</span></md-select-option>
                   ${this.records.map(
                     (record) => html`
-                      <option value=${record.id} ?selected=${selection === record.id}>
+                      <md-select-option value=${record.id}><span slot="headline">
                         ${record.label}
                         ${
                           this.records.length > 1 && record.savedAt
                             ? ` ${formatDate(host.locale, record.savedAt, { time: true })}`
                             : nothing
                         }
-                      </option>
+                      </span></md-select-option>
                     `,
                   )}
-                  <option value="manual" ?selected=${selection === "manual"}>${t("manual")}</option>
-                </select>
+                  <md-select-option value="manual"><span slot="headline">${t("manual")}</span></md-select-option>
+                </md-outlined-select>
               </span>
             </label>
             <span class="supporting-text tb-team-growth__status" role="status">
@@ -399,7 +404,7 @@ export class TeamTrainingPlan {
                             <label class="stack">
                               <span>${item.name}</span>
                               <span class="field">
-                                <input
+                                <md-outlined-text-field aria-label=${item.name}
                                   type="number"
                                   min="0"
                                   max=${Number.MAX_SAFE_INTEGER}
@@ -407,8 +412,7 @@ export class TeamTrainingPlan {
                                   placeholder="—"
                                   ?disabled=${busy}
                                   .value=${this.manual.has(item.identity) ? String(this.manual.get(item.identity)) : ""}
-                                  @change=${(event: Event) => this.setManualAmount(item.identity, event.currentTarget as HTMLInputElement)}
-                                />
+                                  @change=${(event: Event) => this.setManualAmount(item.identity, event.currentTarget as MdOutlinedTextField)}></md-outlined-text-field>
                               </span>
                             </label>
                           `,
