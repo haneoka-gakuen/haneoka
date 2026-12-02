@@ -1,9 +1,10 @@
 // L3 — GEB
 // Input: A community post, chart, story or playlist document request, its shell HTML response and a guest reader of the public community API.
-// Output: The shell with the item's own title, description, structured data, readable text and public comments in `<main>`.
+// Output: The shell with item metadata, a canonical URL for public posts, structured author links, and public text in `<main>`.
 // Pos: [Map](L2.md); makes client-rendered community documents describe themselves to search engines.
 // Effects/Dependencies: Reads the same public JSON a guest browser would; items a guest cannot read leave the shell unchanged.
 import { publicStoryUpdates } from "./community-stories";
+import { siteOrigin } from "../src/lib/site-origin";
 
 const LOCALE = "(ja|en|zh-TW|zh-CN|ko)";
 const POST = new RegExp(`^/${LOCALE}/community/posts/([0-9a-f-]{36})/?$`, "u");
@@ -26,7 +27,7 @@ interface Described {
   comments?: Comment[];
 }
 
-interface Comment { author: string; text: string; createdAt: number; likes: number }
+interface Comment { author: string; authorUid: unknown; text: string; createdAt: number; likes: number }
 
 const escapeHtml = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -49,6 +50,9 @@ const localized = (names: unknown, locale: string) => {
   const record = names && typeof names === "object" ? (names as Json) : {};
   return string(record[locale]) || string(record.en) || string(record.ja);
 };
+const structuredAuthor = (name: string, uid: unknown, profiles: string) => name
+  ? { author: { "@type": "Person", name, ...(typeof uid === "number" ? { url: `${profiles}${uid}/` } : {}) } }
+  : {};
 
 /** The comments a guest sees first, as plain words. */
 const commentsOf = (value: Json | null): Comment[] =>
@@ -56,6 +60,7 @@ const commentsOf = (value: Json | null): Comment[] =>
     .filter((comment) => !comment.moderationStatus || comment.moderationStatus === "allow")
     .map((comment) => ({
       author: string(comment.authorName),
+      authorUid: comment.authorUid,
       text: plain(string(comment.body).replace(/\[sticker=[^\]]*\]([^[]*)\[\/sticker\]/gu, "$1")),
       createdAt: Number(comment.createdAt) || 0,
       likes: Number(comment.likeCount) || 0,
@@ -63,14 +68,14 @@ const commentsOf = (value: Json | null): Comment[] =>
     .filter((comment) => comment.text)
     .slice(0, COMMENTS);
 
-const structuredComments = (comments: Comment[] | undefined) => comments?.length
+const structuredComments = (comments: Comment[], profiles: string) => comments.length
   ? {
       commentCount: comments.length,
       comment: comments.map((comment) => ({
         "@type": "Comment",
         text: comment.text.slice(0, 2000),
-        ...(comment.author ? { author: { "@type": "Person", name: comment.author } } : {}),
-        ...(date(comment.createdAt) ? { dateCreated: date(comment.createdAt) } : {}),
+        ...structuredAuthor(comment.author, comment.authorUid, profiles),
+        ...(date(comment.createdAt) ? { datePublished: date(comment.createdAt) } : {}),
         ...(comment.likes ? { upvoteCount: comment.likes } : {}),
       })),
     }
@@ -134,7 +139,7 @@ function describePlaylist(value: Json, locale: string, url: string): Described |
   };
 }
 
-function describePost(value: Json, locale: string, url: string): Described | null {
+function describePost(value: Json, locale: string, url: string, profiles: string): Described | null {
   const post = value.post as Json | undefined;
   if (!post || post.status !== "published" || post.visibility !== "public" || post.deletedAt) return null;
   const name = string(post.title);
@@ -154,7 +159,7 @@ function describePost(value: Json, locale: string, url: string): Described | nul
       headline: name.slice(0, 110),
       text: body.slice(0, 5000),
       inLanguage: locale,
-      ...(author ? { author: { "@type": "Person", name: author } } : {}),
+      ...structuredAuthor(author, post.authorUid, profiles),
       ...(date(post.createdAt) ? { datePublished: date(post.createdAt) } : {}),
       ...(date(post.lastEditedAt ?? post.updatedAt) ? { dateModified: date(post.lastEditedAt ?? post.updatedAt) } : {}),
       ...(forum ? { articleSection: forum } : {}),
@@ -267,14 +272,17 @@ export async function describeCommunityDocument(url: URL, response: Response, re
     post ? null : read(`/api/v1/community/entity-threads/community-${kind}/${id}`).catch(() => null),
   ]);
   const describe = { posts: describePost, charts: describeChart, stories: describeStory, playlists: describePlaylist }[kind];
-  const item = value ? describe(value, locale, path) : null;
+  const origin = siteOrigin(url);
+  const canonical = post ? `${origin}${path}` : undefined;
+  const profiles = `${origin}/${locale}/community/users/`;
+  const item = value ? describe(value, locale, canonical ?? path, profiles) : null;
   if (!item) return response;
   item.comments = commentsOf(post ? value : thread);
-  Object.assign(item.structured, structuredComments(item.comments));
-  return rewrite(url, response, item, true, locale);
+  Object.assign(item.structured, structuredComments(item.comments, profiles));
+  return rewrite(url, response, item, true, locale, canonical);
 }
 
-function rewrite(url: URL, response: Response, item: Described, own: boolean, locale: string): Response {
+function rewrite(url: URL, response: Response, item: Described, own: boolean, locale: string, canonical?: string): Response {
   let siteTitle = "";
   const mark = /^zh/u.test(locale) ? "，" : locale === "ja" ? "、" : ", ";
   const graph = JSON.stringify({ "@context": "https://schema.org", "@graph": [item.structured] }).replaceAll("<", "\\u003c");
@@ -316,6 +324,13 @@ function rewrite(url: URL, response: Response, item: Described, own: boolean, lo
       .on('meta[property="og:image"], meta[name="twitter:image"]', {
         element(element) { if (item.image) element.setAttribute("content", new URL(item.image, url).href); },
       });
+  if (canonical)
+    rewriter = rewriter
+      .on('link[rel="canonical"]', { element(element) { element.setAttribute("href", canonical); } })
+      .on('meta[property="og:url"]', { element(element) { element.remove(); } })
+      .on("head", { element(element) {
+        element.append(`<meta property="og:url" content="${escapeHtml(canonical)}">`, { html: true });
+      } });
   return rewriter.transform(response);
 }
 
