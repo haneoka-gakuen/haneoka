@@ -11,6 +11,7 @@ import type { CurrentTeamBuilderIdentity } from "../lib/team-builder/data/fetch"
 import type { EngineClient } from "../lib/team-builder/engine/client";
 import type { SongRef } from "../lib/team-builder/engine/api";
 import type { RoomSsReference } from "../lib/team-builder/engine/protocol";
+import { joinNatural } from "../lib/natural-text";
 import { accordion } from "./ui/accordion";
 import { choiceField } from "./team-builder/choice-field";
 
@@ -158,6 +159,7 @@ class RoomSsReferenceElement extends LitElement {
             <dd>${format(crossing?.baseScore)}</dd></div>` : nothing}
         </dl>
         ${result && !crossing ? html`<span role="status">${this.text("common.states.unavailable", "Unavailable")}</span>` : html`
+          <div class="table-scroll">
           <table class="data-table data-table--numeric">
             <thead><tr>
               <th scope="col">${this.referenceText("placements", "Places by section")}</th>
@@ -165,12 +167,12 @@ class RoomSsReferenceElement extends LitElement {
             </tr></thead>
             <tbody>
               ${(result?.reference.seats.map(seat => seat.ranks) ?? defaultRanks).map((ranks, index) => html`
-                <tr><th scope="row" class="tabular">${ranks.join(" / ")}</th>
+                <tr><th scope="row" class="tabular">${joinNatural(ranks, this.locale)}</th>
                   <td class="is-numeric tabular">${format(crossing?.scores[index])}</td></tr>
               `)}
             </tbody>
           </table>
-          <span class="muted">${this.referenceText("offset", "Score sharing: surplus covers shortfall")}</span>
+          </div>
         `}
       </div>
       ${!result ? html`<span class="sr-only" role="status">${this.text("common.states.loading", "Loading")}</span>` : nothing}

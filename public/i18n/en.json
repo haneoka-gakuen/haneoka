@@ -858,7 +858,6 @@
         "base": "Base per player (similar teams)",
         "placements": "Places by section",
         "personal": "Personal reference",
-        "offset": "Score sharing: surplus covers shortfall",
         "failed": "Could not load reference scores"
       },
       "fields": {

@@ -858,7 +858,6 @@
         "base": "單人基礎分數（相近練度）",
         "placements": "三段名次",
         "personal": "個人參考分數",
-        "offset": "分數互補：超額補缺口",
         "failed": "參考分數載入失敗"
       },
       "fields": {

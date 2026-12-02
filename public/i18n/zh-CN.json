@@ -858,7 +858,6 @@
         "base": "单人基础分（相近练度）",
         "placements": "三段名次",
         "personal": "个人参考分",
-        "offset": "分数互补：超额补缺口",
         "failed": "参考分加载失败"
       },
       "fields": {
