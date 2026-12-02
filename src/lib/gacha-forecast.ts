@@ -55,7 +55,9 @@ export interface ForecastResult {
   completionProbability: number | null;
 }
 
-export const FORECAST_MAX_STATES = 1024;
+// The whole-product destination tables occupy at most 2,048² Uint16 entries (8 MiB).
+export const FORECAST_MAX_STATES = 2048;
+const MAX_REDRAW_STATES = 1024;
 const MAX_PRODUCT_SIZE = 50;
 const MAX_USES = 100_000;
 const MAX_TRANSITIONS = 50_000_000;
@@ -136,7 +138,13 @@ function productLaw(tables: DrawTables, space: CountSpace, targets: ForecastTarg
   const empty = new Float64Array(space.size);
   empty[0] = 1;
   const guaranteed = tables.guarantee?.count ?? 0;
-  if (!redraw) return slots(slots(empty, count - guaranteed, ordinary), guaranteed, ensured);
+  if (!redraw) {
+    const stages = [
+      { draws: count - guaranteed, chances: ordinary },
+      { draws: guaranteed, chances: ensured },
+    ].filter(({ draws }) => draws > 0);
+    return { law: slots(slots(empty, count - guaranteed, ordinary), guaranteed, ensured), stages };
+  }
 
   // Condition on the number of ordinary draws that satisfied the simulator's rarity check.
   // Of the failed draws, only the shortfall is replaced. The kept draws remain conditionally independent.
@@ -158,7 +166,15 @@ function productLaw(tables: DrawTables, space: CountSpace, targets: ForecastTarg
     law = slots(law, replacements, ensured);
     for (let s = 0; s < result.length; s++) result[s]! += weights[k]! * law[s]!;
   }
-  return result;
+  return { law: result, stages: [] };
+}
+
+function compileTransitions(space: CountSpace, law: Float64Array | Mass) {
+  let total = 0;
+  for (const mass of law.values()) total += mass;
+  if (!(total > 0) || !Number.isFinite(total)) return [];
+  return Array.from(law.entries(), ([gain, mass]) =>
+    mass > 0 ? { p: mass / total, dest: space.after(gain) } : null).filter((t) => t !== null);
 }
 
 /** Save points and exchange only when all remaining copies can be bought at once. */
@@ -213,15 +229,13 @@ export function forecastGacha(
   )
     return result("unsupported");
   const states = need.reduce((n, count) => n * (count + 1), 1);
-  if (states > FORECAST_MAX_STATES || size > MAX_PRODUCT_SIZE) return result("bounded");
+  const redraw = !!tables.guarantee && item.guaranteeRule === "redraw";
+  if (states > (redraw ? MAX_REDRAW_STATES : FORECAST_MAX_STATES) || size > MAX_PRODUCT_SIZE) return result("bounded");
   const space = countSpace(need, states);
-  const law = productLaw(tables, space, active, size, !!tables.guarantee && item.guaranteeRule === "redraw");
-  if (!law) return result("unsupported");
-  const total = law.reduce((a, b) => a + b, 0);
-  if (!(total > 0) || !Number.isFinite(total)) return result("unsupported");
-  const transitions = Array.from(law, (p, gain) => (p > 0 ? { p: p / total, dest: space.after(gain) } : null)).filter(
-    (t) => t !== null,
-  );
+  const product = productLaw(tables, space, active, size, redraw);
+  if (!product) return result("unsupported");
+  const transitions = compileTransitions(space, product.law);
+  if (!transitions.length) return result("unsupported");
 
   const prices = active.map((t, i) => {
     const cumulative = [0];
@@ -261,7 +275,14 @@ export function forecastGacha(
   let mean: number | null = null,
     p95: number | null = null;
   const limit = useLimitOf(option);
-  const maxUses = Math.min(MAX_USES, Math.max(1, Math.floor(MAX_TRANSITIONS / (states * transitions.length))));
+  // Fixed slots can be advanced separately. Redemption is tested only after the last slot.
+  const slotWork = product.stages.reduce((sum, { draws, chances }) => sum + draws * chances.size, 0);
+  const stages = slotWork > 0 && slotWork < transitions.length
+    ? product.stages.map(({ draws, chances }) => ({ draws, transitions: compileTransitions(space, chances) }))
+    : [{ draws: 1, transitions }];
+  const workPerUse = states * stages.reduce((sum, stage) => sum + stage.draws * stage.transitions.length, 0);
+  const maxUses = Math.min(MAX_USES, Math.max(1, Math.floor(MAX_TRANSITIONS / workPerUse)));
+  let next = new Float64Array(states);
   for (let use = 0; ; use++) {
     if (survival === 0) return result("complete", use, 1, meanSoFar, p95);
     if (limit && use === limit)
@@ -273,19 +294,24 @@ export function forecastGacha(
     if (mean !== null && p95 !== null) return result("complete", use, Math.min(1, completed), mean, p95);
     if (use === maxUses) return result("bounded", use, Math.min(1, completed), mean, p95);
     meanSoFar += survival;
-    const next = new Float64Array(states),
-      budget = (use + 1) * points;
-    for (let s = 0; s < states; s++) {
-      if (live[s] === 0) continue;
-      for (const { p, dest } of transitions) {
-        const state = dest[s]!,
-          mass = live[s]! * p;
-        if (required[state]! <= budget) completed += mass;
-        else next[state]! += mass || Number.MIN_VALUE;
+    for (const stage of stages) {
+      for (let draw = 0; draw < stage.draws; draw++) {
+        next.fill(0);
+        for (let s = 0; s < states; s++) {
+          if (live[s] === 0) continue;
+          for (const { p, dest } of stage.transitions) next[dest[s]!]! += (live[s]! * p) || Number.MIN_VALUE;
+        }
+        [live, next] = [next, live];
       }
     }
-    live = next;
-    survival = live.reduce((a, b) => a + b, 0);
+    const budget = (use + 1) * points;
+    survival = 0;
+    for (let s = 0; s < states; s++) {
+      if (required[s]! <= budget) {
+        completed += live[s]!;
+        live[s] = 0;
+      } else survival += live[s]!;
+    }
     if (p95 === null && (survival <= 0.05 || completed >= 0.95)) p95 = use + 1;
   }
 }
