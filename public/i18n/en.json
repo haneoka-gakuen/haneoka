@@ -2302,6 +2302,7 @@
     "teamBuilder": {
       "openPacePlanner": "Plan with these points",
       "onlineRoom": {
+        "searchInOtherTab": "Another tab is calculating this room.",
         "joinedPlayers": "{count} joined",
         "allReady": "All ready",
         "submittedDifficulty": "Last submitted: {difficulty}",

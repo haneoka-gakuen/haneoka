@@ -2167,6 +2167,9 @@
   },
   "tools": {
     "teamBuilder": {
+      "onlineRoom": {
+        "searchInOtherTab": "Một thẻ khác đang tính toán cho phòng này."
+      },
       "rewardSearch": "Đánh giá nhóm tìm kiếm",
       "improvementBound": "Tối đa {percent}% cải tiến",
       "recommendation": "khuyến nghị",

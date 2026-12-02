@@ -2302,6 +2302,7 @@
     "teamBuilder": {
       "openPacePlanner": "이 이벤트 Pt로 계획",
       "onlineRoom": {
+        "searchInOtherTab": "다른 탭에서 이 방의 편성을 계산 중입니다",
         "joinedPlayers": "{count}명 참가 중",
         "allReady": "전원 준비 완료",
         "submittedDifficulty": "제출한 난이도: {difficulty}",

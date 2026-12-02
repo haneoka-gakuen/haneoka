@@ -2167,6 +2167,9 @@
   },
   "tools": {
     "teamBuilder": {
+      "onlineRoom": {
+        "searchInOtherTab": "Perhitungan untuk ruangan ini sedang berjalan di tab lain."
+      },
       "rewardSearch": "Mencari tim ganjaran",
       "improvementBound": "Up to {percent}% peningkatan",
       "recommendation": "Rekomendasi",

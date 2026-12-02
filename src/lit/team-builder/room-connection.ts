@@ -2,7 +2,7 @@
 // Input: Room URL, this browser's seat token and the room service responses.
 // Output: Current room view including each seat’s submitted difficulty, the caller’s input and host checkpoints.
 // Pos: [Map](../L2-2.md); network and recovery state for the co-op room panel.
-// Effects/Dependencies: Stores seat credentials locally; polls the service and cancels stale requests.
+// Effects/Dependencies: Stores seat credentials locally; polls the service and coordinates same-origin host searches with Web Locks.
 import type { RoomSettings, RoomPlayer, RoomCheckpoint } from "../../lib/team-builder/cooperative-room";
 
 export interface RoomView {
@@ -198,6 +198,29 @@ export class RoomConnection {
   }
   submission(signal: AbortSignal) {
     return this.request<{ version: number; player: RoomPlayer | null }>("/submission", "GET", undefined, signal);
+  }
+
+  async withHostSearch(view: RoomView, signal: AbortSignal, calculate: (current: RoomView) => Promise<void>) {
+    const resume = async () => {
+      if (signal.aborted) return;
+      const seq = ++this.requestNumber;
+      const fresh = await this.request<RoomView>("", "GET", undefined, signal);
+      if (signal.aborted) return;
+      this.accept(fresh, seq);
+      const current = this.view;
+      if (!current?.host || current.roomId !== view.roomId || current.revision !== view.revision ||
+        current.run?.complete || (view.run && view.run.id !== current.run?.id)) return;
+      await calculate(current);
+    };
+    if (!navigator.locks) {
+      await resume();
+      return true;
+    }
+    return navigator.locks.request(`haneoka.gekiso-room.search.${view.roomId}.${view.revision}`, { ifAvailable: true }, async lock => {
+      if (!lock) return false;
+      await resume();
+      return true;
+    });
   }
   inputs(signal: AbortSignal) {
     return this.request<{ revision: number; runId: string; players: RoomPlayer[] }>(

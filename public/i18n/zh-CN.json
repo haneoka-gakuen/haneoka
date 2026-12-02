@@ -2302,6 +2302,7 @@
     "teamBuilder": {
       "openPacePlanner": "用此积分规划",
       "onlineRoom": {
+        "searchInOtherTab": "另一个标签页正在为这个房间配队",
         "joinedPlayers": "{count} 人已加入",
         "allReady": "全部就绪",
         "submittedDifficulty": "已提交 {difficulty}",

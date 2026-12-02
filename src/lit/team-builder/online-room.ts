@@ -408,35 +408,40 @@ class OnlineRoom extends LitElement {
   }
   private async run(view: RoomView) {
     if (this.seatStatus(view) !== "ready") return;
-    await this.action(async (scope) => {
-      const active = view.run
-        ? view
-        : await this.room.mutate("/start", "POST", { revision: view.revision, runId: crypto.randomUUID() }, scope);
-      if (scope.aborted || !active.run || active.run.complete) return;
-      const { id, revision, work } = active.run,
-        controller = new AbortController(),
-        { signal } = controller;
-      this.search = { id, revision, controller };
-      this.requestUpdate();
-      const stop = () => controller.abort();
-      scope.addEventListener("abort", stop, { once: true });
-      try {
-        const { players, runId, revision: inputRevision } = await this.room.inputs(signal);
-        if (runId !== id || inputRevision !== revision) throw new RoomRequestError("stale_run", "Changed room");
-        const { runRoomSearch } = await import("../../lib/team-builder/cooperative-room");
-        for await (const step of runRoomSearch(this.builder.publicData!, active.settings, players, work, signal)) {
-          if (signal.aborted) break;
-          await this.room.mutate("/progress", "PUT", { revision, runId: id, ...step }, signal);
-        }
-      } catch (e) {
-        if (!signal.aborted) throw e;
-      } finally {
-        scope.removeEventListener("abort", stop);
-        controller.abort();
-        if (this.search?.controller === controller) this.search = undefined;
-        if (!scope.aborted) void this.room.sync();
-      }
+    await this.action(async scope => {
+      const acquired = await this.room.withHostSearch(view, scope, current => this.calculate(current, scope));
+      if (!acquired && !scope.aborted) snackbar(this.t("searchInOtherTab", "Another tab is calculating this room."));
     });
+  }
+  private async calculate(view: RoomView, scope: AbortSignal) {
+    if (this.seatStatus(view) !== "ready") return;
+    const active = view.run
+      ? view
+      : await this.room.mutate("/start", "POST", { revision: view.revision, runId: crypto.randomUUID() }, scope);
+    if (scope.aborted || !active.run || active.run.complete) return;
+    const { id, revision, work } = active.run,
+      controller = new AbortController(),
+      { signal } = controller;
+    this.search = { id, revision, controller };
+    this.requestUpdate();
+    const stop = () => controller.abort();
+    scope.addEventListener("abort", stop, { once: true });
+    try {
+      const { players, runId, revision: inputRevision } = await this.room.inputs(signal);
+      if (runId !== id || inputRevision !== revision) throw new RoomRequestError("stale_run", "Changed room");
+      const { runRoomSearch } = await import("../../lib/team-builder/cooperative-room");
+      for await (const step of runRoomSearch(this.builder.publicData!, active.settings, players, work, signal)) {
+        if (signal.aborted) break;
+        await this.room.mutate("/progress", "PUT", { revision, runId: id, ...step }, signal);
+      }
+    } catch (e) {
+      if (!signal.aborted) throw e;
+    } finally {
+      scope.removeEventListener("abort", stop);
+      controller.abort();
+      if (this.search?.controller === controller) this.search = undefined;
+      if (!scope.aborted) void this.room.sync();
+    }
   }
   private async leave() {
     await this.action(async (signal) => {

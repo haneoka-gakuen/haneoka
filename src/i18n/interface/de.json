@@ -2167,6 +2167,9 @@
   },
   "tools": {
     "teamBuilder": {
+      "onlineRoom": {
+        "searchInOtherTab": "Die Berechnung für diesen Raum läuft in einem anderen Tab."
+      },
       "rewardSearch": "Team-Erkunde belohnt",
       "improvementBound": "{percent} bis zu ZXQ000% Verbesserung",
       "recommendation": "Empfehlung",

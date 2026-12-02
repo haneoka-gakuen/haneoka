@@ -2167,6 +2167,9 @@
   },
   "tools": {
     "teamBuilder": {
+      "onlineRoom": {
+        "searchInOtherTab": "กำลังคำนวณสำหรับห้องนี้ในแท็บอื่น"
+      },
       "rewardSearch": "ค้นหาทีมรางวัล",
       "improvementBound": "เพิ่มขึ้นถึง {percent}%",
       "recommendation": "คําแนะนํา",
