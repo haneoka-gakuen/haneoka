@@ -1936,6 +1936,7 @@
     },
     "share": {
       "exportVideo": "登場動画を保存",
+      "exportStoryVideo": "ストーリー動画を保存",
       "cancelVideo": "録画をキャンセル",
       "videoFailed": "動画を保存できませんでした",
       "selectLine": "台詞を選択",

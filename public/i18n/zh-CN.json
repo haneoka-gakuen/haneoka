@@ -1936,6 +1936,7 @@
     },
     "share": {
       "exportVideo": "导出入场视频",
+      "exportStoryVideo": "导出故事视频",
       "cancelVideo": "取消录制",
       "videoFailed": "无法导出视频",
       "selectLine": "选择对白",
