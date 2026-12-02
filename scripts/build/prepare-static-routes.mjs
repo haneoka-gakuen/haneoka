@@ -2,7 +2,7 @@
 // Input: Locked page sources, original getStaticPaths producers and captured build inputs.
 // Output: Shared page inputs and complete original route-plan records before rendering.
 // Pos: [Map](L2-2.md); prepare-only route collection with real compiler frontmatter parsing.
-// Effects/Dependencies: Bundles one Node producer graph, captures shared readers and writes route plans; failures preserve captured inputs.
+// Effects/Dependencies: Bundles one Node producer graph with explicit asset imports, captures shared readers and writes route plans; failures preserve captured inputs.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -190,9 +190,11 @@ export async function prepareStaticRoutes({ root = process.cwd() } = {}) {
               loader: "css",
               resolveDir: path.dirname(args.path),
             }));
-            builder.onResolve({ filter: /\.svg\?(?:raw|url)$/u }, (args) => {
-              const [file, query] = args.path.split("?");
-              return { path: path.resolve(args.resolveDir, file), namespace: `route-asset-${query}` };
+            builder.onResolve({ filter: /\?(?:raw|url)$/u }, (args) => {
+              const query = args.path.lastIndexOf("?");
+              const importer = pathToFileURL(args.importer || path.join(root, "package.json")).href;
+              const file = fileURLToPath(resolveImport(args.path.slice(0, query), importer));
+              return { path: file, namespace: `route-asset-${args.path.slice(query + 1)}` };
             });
             for (const [namespace, loader] of [
               ["route-asset-raw", "text"],
