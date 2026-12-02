@@ -17,7 +17,7 @@ import type { TeamBuilder } from "../team-builder";
 import { RoomConnection, RoomRequestError, lastRoomId, roomIdValid, type RoomView } from "./room-connection";
 import { toolLayout } from "./tool-layout";
 
-import { separator } from "../../lib/natural-text";
+import { joinNatural, separator } from "../../lib/natural-text";
 type SeatDraft = { difficulty: number | null; just: number; great: number; missEvery: number; team: string };
 const freshDraft = (h: TeamBuilder): SeatDraft => {
   const live = h.buildDrafts.live;
@@ -631,25 +631,16 @@ class OnlineRoom extends LitElement {
     return html`
       <section class="surface stack" data-room-result>
         <h3 class="detail-section-title">${title}</h3>
-        <p role="status">
-          ${
-            run.complete
-              ? this.t("complete", "Search complete")
-              : this.t("partial", "Search incomplete")
-          }
-          ${
-            result && !run.complete
-              ? html`
-                  <span>
-                    ${separator()}${phase}${separator()}${this.t("workDone", "{count} work units saved", { count: format(run.work) })}
-                  </span>
-                `
-              : nothing
-          }
-          ${result ? html`· ${this.t("evaluated", "{count} combinations evaluated", {
-            count: typeof result.evaluated === "string" ? result.evaluated : format(result.evaluated),
-          })}` : nothing}
-        </p>
+        <p role="status">${joinNatural([
+          run.complete ? this.t("complete", "Search complete") : this.t("partial", "Search incomplete"),
+          result && !run.complete ? phase : "",
+          result && !run.complete ? this.t("workDone", "{count} work units saved", { count: format(run.work) }) : "",
+          result
+            ? this.t("evaluated", "{count} combinations evaluated", {
+                count: typeof result.evaluated === "string" ? result.evaluated : format(result.evaluated),
+              })
+            : "",
+        ])}</p>
         ${
           result?.teams && result.meanTotal !== null
             ? html`
