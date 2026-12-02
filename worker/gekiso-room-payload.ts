@@ -38,6 +38,10 @@ const text: Check = (v) => typeof v === "string" && v.length > 0 && v.length <= 
 const growth = nullable(integer());
 const lookup: Check = (v) => object(v) && Object.entries(v).every(([id, n]) => /^\d{1,10}$/u.test(id) && growth(n));
 const difficulty = integer(0, 10);
+const difficulties = list(difficulty, 1, 11);
+export const validRoomDifficulties = (v: unknown): v is number[] => difficulties(v);
+const skillRoleMissions = list(integer(1, 3), 0, 3);
+export const validRoomMissions = (v: unknown): v is number[] => skillRoleMissions(v);
 const seed = integer(0, 0xffffffff);
 const instance = { key: text, cardId: integer(1) };
 const member = shape(instance, {
@@ -83,11 +87,13 @@ const constraints = shape(
 const accuracy = shape({ just: rate, great: rate, missEvery: integer() });
 const liveBoost: Check = (v) => integer(0, 5)(v) || v === 10;
 const eventSetup = shape({ eventId: integer(1, 2147483647), boost: liveBoost });
+const songShape = shape({ songId: integer(1), difficulty });
+export const validRoomSong = (v: unknown): v is { songId: number; difficulty: number } => songShape(v);
 const settingsShape = shape(
   {
     server: oneOf("jp", "intl"),
     releaseId: text,
-    song: shape({ songId: integer(1), difficulty }),
+    song: songShape,
     objective: oneOf("meanScore", "ssRate", "eventPoints", "eventBadges"),
   },
   { sourceId: text, event: eventSetup, sampling: shape({ seed, count: integer(1, 4096), skillOrders: oneOf("fixed", "uniform") }) },
@@ -112,11 +118,11 @@ const playerShape = shape(
     orderIndex: integer(0, 119),
     accuracy,
     boost: liveBoost,
-    allowedDifficulties: list(difficulty, 1, 11),
+    allowedDifficulties: difficulties,
     accuracyProfiles: list(accuracy, 1, 16),
   },
 );
-export const validRoomPlayer = (v: unknown, event: boolean) =>
+export const validRoomPlayer = (v: unknown, event: boolean): v is { difficulty: number; boost?: number } =>
   playerShape(v) && (!Object.hasOwn(v as JsonObject, "boost") || event);
 const reward = shape({ boost: liveBoost, points: number, badges: number, cp: number, pointsBonus: number, badgeBonus: number });
 const publicTeam = (event: boolean) => shape({

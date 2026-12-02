@@ -33,6 +33,7 @@ import { sectionHeading } from "./catalog";
 import { mobilePrerequisite, mobileSaveAction, renderChecklist } from "./tool-layout";
 import { challengeEventForGoal, chartKey } from "./workspace-state";
 import type { TeamBuilder } from "../team-builder";
+import type { Formation } from "../../lib/team-builder/song-comparison";
 import type { BuildSettings } from "./types";
 import { resultRequest, resultSettings, usesPtResults, scoreGoal, scoreProof, scoreRankName, manualResultSource, resultOrderIndex, setResultOrder } from "./score-goal";
 import { resolveBox } from "../../lib/team-builder/engine/box";
@@ -1445,6 +1446,18 @@ export function saveTeam(
   if (!saved) return;
   host.notice = host.t("savedTeam", "Saved to Teams");
   host.requestUpdate();
+}
+
+export function saveFormation(host: TeamBuilder, team: Formation, song: SongRef | null, name?: string) {
+  const order = [team.leader, ...team.members.map((_, i) => i).filter(i => i !== team.leader)];
+  saveTeam(host, order.map(i => team.members[i]!), order.map(i => team.snaps[i] ?? null), song, name);
+}
+
+export function saveFormationCopyButton(host: TeamBuilder, onSave: () => void, disabled = false) {
+  return html`<button class="button button--tonal" type="button" data-tb-save-team ?disabled=${disabled}
+    @click=${onSave}>
+    ${icon("bookmark_add", 18)}${host.t("liveFormation.saveAs", "Save as a new team")}
+  </button>`;
 }
 
 export function saveResultTeam(host: TeamBuilder, hit: EngineHit) {
