@@ -55,9 +55,10 @@ export function renderStoryTransport(options: StoryTransportOptions) {
         <div class="chart-runtime__actions">
           ${options.video ? html`
             <button class="icon-button" type="button" title=${options.video.label}
+              data-recording=${String(options.video.recording)}
               aria-label=${options.video.label} @click=${options.video.onClick}>
               <svg class="material-icon" width="20" height="20" aria-hidden="true">
-                <use href=${options.video.recording ? icon("stop_circle") : icon("movie")}></use>
+                <use href=${options.video.recording ? icon("stop") : icon("movie")}></use>
               </svg>
             </button>` : nothing}
           <button class="icon-button" type="button" aria-pressed=${fullscreen} aria-label=${fullscreenLabel}
