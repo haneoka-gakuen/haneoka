@@ -11,12 +11,14 @@
   spending-budget .budget-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    grid-template-rows: repeat(5, auto);
+    /* The settings column spans every row; a flexible last row takes its
+       extra height so the result sections above stay packed. */
+    grid-template-rows: repeat(4, auto) 1fr;
     align-items: start;
-    gap: var(--page-gap, 16px);
+    gap: var(--pane-gap);
   }
   spending-budget .budget-layout:has(> [data-goal-import]) {
-    grid-template-rows: repeat(6, auto);
+    grid-template-rows: repeat(5, auto) 1fr;
   }
   spending-budget .budget-layout > * {
     grid-column: 1;
@@ -28,7 +30,8 @@
   spending-budget .budget-field {
     display: grid;
     min-width: 0;
-    gap: 4px;
+    max-inline-size: 100%;
+    gap: var(--md-sys-spacing-1);
   }
   spending-budget :is(.field input, .field select, .button, [role="radio"]) {
     min-height: 48px;
@@ -43,30 +46,39 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
-    gap: 4px 12px;
+    gap: var(--md-sys-spacing-1) var(--md-sys-spacing-3);
     overflow-wrap: anywhere;
+  }
+  spending-budget .budget-plan > :first-child {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  spending-budget .budget-plan + .budget-plan {
+    padding-block-start: var(--md-sys-spacing-3);
+    border-block-start: 1px solid var(--md-sys-color-outline-variant);
   }
   spending-budget .budget-summary,
   spending-budget .budget-entries {
     display: grid;
-    gap: 8px;
+    gap: var(--md-sys-spacing-2);
     margin: 0;
     padding: 0;
     list-style: none;
     font-variant-numeric: tabular-nums;
   }
   spending-budget .budget-summary .budget-total {
-    padding-block: 8px;
+    padding-block: var(--md-sys-spacing-2);
     border-block-end: 1px solid var(--md-sys-color-outline-variant);
   }
   spending-budget .budget-summary strong {
     color: var(--md-sys-color-primary);
-    font-size: var(--md-sys-typescale-title-large-size);
+    font: var(--md-sys-typescale-title-large-weight) var(--md-sys-typescale-title-large-size) /
+      var(--md-sys-typescale-title-large-line-height) var(--app-font);
   }
   spending-budget .budget-entries > li {
     display: grid;
-    gap: 4px;
-    padding-block: 8px;
+    gap: var(--md-sys-spacing-1);
+    padding-block: var(--md-sys-spacing-2);
   }
   spending-budget .budget-entries > li + li {
     border-block-start: 1px solid var(--md-sys-color-outline-variant);
@@ -76,12 +88,12 @@
   }
   spending-budget .budget-breakdown {
     display: grid;
-    gap: 4px;
+    gap: var(--md-sys-spacing-1);
   }
   spending-budget .budget-income-check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--md-sys-spacing-2);
     min-height: 48px;
     min-width: 0;
   }
@@ -90,10 +102,10 @@
   }
   spending-budget budget-income {
     display: block;
-    scroll-margin-top: 5rem;
+    scroll-margin-block-start: var(--md-comp-top-app-bar-safe-height, var(--top-bar-height));
   }
   spending-budget :is(#budget-editor, #budget-editor select, .md-accordion__trigger) {
-    scroll-margin-block-start: 5rem;
+    scroll-margin-block-start: var(--md-comp-top-app-bar-safe-height, var(--top-bar-height));
   }
   spending-budget .budget-claim-time {
     justify-self: start;
