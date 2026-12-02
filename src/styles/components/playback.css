@@ -110,6 +110,12 @@
   background: var(--md-sys-color-secondary-container);
 }
 
+.chart-runtime__actions .icon-button[data-recording="true"] {
+  color: var(--md-sys-color-on-error-container);
+  background: var(--md-sys-color-error-container);
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
 @media (max-width: 420px) {
   .playback-controls__expanded {
     gap: var(--md-sys-spacing-1);

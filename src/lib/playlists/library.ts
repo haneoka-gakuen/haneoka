@@ -1,10 +1,10 @@
 /**
  * The song library behind every playlist.
  *
- * Both games' catalogues are merged into one list. A song that exists in
- * Our Notes and in GBP (same title, same band) appears once, as the Our Notes
- * entry; the GBP reference stays an alias so playlists that stored it still
- * resolve. Songs are ordered by their first release in either game.
+ * Both games' catalogues are merged into one list. A title and band that
+ * identify one song in each game share the Our Notes entry. The GBP reference
+ * stays an alias so playlists that stored it still resolve.
+ * Songs are ordered by their first release in either game.
  */
 import { loadPlaylistCatalogSource, auditedCryChicPortraits, type PlaylistCatalogSource } from "../playlist-tracks";
 import { resolveSongPerformer, type SongPerformer } from "../song-performer";
@@ -80,7 +80,7 @@ export function deserializeSongLibrary(data: SerializedSongLibrary): SongLibrary
 }
 export function adoptSongLibrary(server: string, data: SerializedSongLibrary): SongLibrary {
   const library = deserializeSongLibrary(data);
-  libraries.set(server, Promise.resolve(library));
+  if (!library.partial.length) libraries.set(server, Promise.resolve(library));
   return library;
 }
 
@@ -138,13 +138,18 @@ function songsOf(source: PlaylistCatalogSource): LibrarySong[] {
 
 const libraries = new Map<string, Promise<SongLibrary>>();
 
-/** Loads both catalogues once per Our Notes server. */
+/** Shares in-flight and complete catalogues per Our Notes server. Partial loads can be retried. */
 export function loadSongLibrary(server: string): Promise<SongLibrary> {
   let request = libraries.get(server);
   if (!request) {
     request = build(server);
     libraries.set(server, request);
-    request.catch(() => libraries.delete(server));
+    const forget = () => {
+      if (libraries.get(server) === request) libraries.delete(server);
+    };
+    void request.then(library => {
+      if (library.partial.length) forget();
+    }, forget);
   }
   return request;
 }
@@ -203,6 +208,19 @@ async function build(server: string): Promise<SongLibrary> {
   const bgm = await loadBgm(server, native.status === "fulfilled" ? native.value.registry.bands : new Map()).catch(() => []);
   return mergeSongLibrary(native, gbp, bgm);
 }
+
+function uniqueSongCredits(songs: LibrarySong[]) {
+  const credits = new Map<string, LibrarySong | null>();
+  for (const song of songs) {
+    const title = normalize(first(song.title));
+    const band = normalize(first(song.bandName));
+    if (!title || !band) continue;
+    const key = JSON.stringify([title, band]);
+    credits.set(key, credits.has(key) ? null : song);
+  }
+  return credits;
+}
+
 export function mergeSongLibrary(native: PromiseSettledResult<PlaylistCatalogSource>, gbp: PromiseSettledResult<PlaylistCatalogSource>, bgm: LibrarySong[]): SongLibrary {
   if (native.status === "rejected" && gbp.status === "rejected") throw native.reason;
   const partial: string[] = [];
@@ -213,24 +231,19 @@ export function mergeSongLibrary(native: PromiseSettledResult<PlaylistCatalogSou
   }
   const primary = native.status === "fulfilled" ? songsOf(native.value) : [];
   const secondary = gbp.status === "fulfilled" ? songsOf(gbp.value) : [];
-  const identity = (song: LibrarySong) => `${normalize(first(song.title))}|${normalize(first(song.bandName))}`;
-  const byIdentity = new Map(primary.map((song) => [identity(song), song]));
-  const byKey = new Map<string, LibrarySong>();
-  const songs: LibrarySong[] = [];
-  for (const song of primary) {
-    songs.push(song);
-    byKey.set(song.key, song);
+  const primaryCredits = uniqueSongCredits(primary);
+  const byKey = new Map(primary.map(song => [song.key, song]));
+  const songs = [...primary];
+  for (const [credit, song] of uniqueSongCredits(secondary)) {
+    const twin = primaryCredits.get(credit);
+    if (!song || !twin) continue;
+    twin.aliases.push(song.key);
+    twin.released = Math.min(twin.released, song.released);
+    if (!twin.bandKey) twin.bandKey = song.bandKey;
+    byKey.set(song.key, twin);
   }
   for (const song of secondary) {
-    const twin = byIdentity.get(identity(song));
-    if (twin) {
-      // Same song in both games: keep the Our Notes entry, at its first release.
-      twin.aliases.push(song.key);
-      twin.released = Math.min(twin.released, song.released);
-      if (!twin.bandKey) twin.bandKey = song.bandKey;
-      byKey.set(song.key, twin);
-      continue;
-    }
+    if (byKey.has(song.key)) continue;
     songs.push(song);
     byKey.set(song.key, song);
   }

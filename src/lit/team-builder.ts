@@ -43,6 +43,7 @@ import "@material/web/slider/slider.js";
 import "@material/web/textfield/outlined-text-field.js";
 import { clientText } from "../i18n/client";
 import { beginLoading } from "../lib/loading-progress";
+import { COMPACT, watchMedia } from "./ui/media";
 import { isPublicReleaseServer, readReleaseServer } from "../lib/release-server";
 import { fetchCatalogVisuals } from "../lib/catalog-visuals";
 import { fetchCrossServerTeamBuilderData, mergeTeamBuilderData } from "../lib/team-builder/data/cross-server";
@@ -395,6 +396,19 @@ export class TeamBuilder extends LitElement {
   setSongPickerPreferences(difficulties: number[], includeThrough: number | null) {
     this.write([{ key: "pref.song-picker", value: { difficulties, includeThrough } }]);
   }
+  private favoriteSongKey(songId: number) {
+    if (!this.catalog?.data.songs[String(songId)]) return null;
+    return `pref.fav-${this.catalog.songIdentity(songId).server}-${songId}`;
+  }
+  isFavoriteSong(songId: number): boolean {
+    const key = this.favoriteSongKey(songId);
+    return key !== null && this.snapshot?.entries[key]?.v != null;
+  }
+  setFavoriteSong(songId: number, liked: boolean): void {
+    const key = this.favoriteSongKey(songId);
+    if (key && (this.snapshot?.entries[key]?.v != null) !== liked)
+      this.store?.set([{ key, value: liked ? { favorite: true } : null }]);
+  }
   filters: BoxFilters = {
     kind: "members",
     query: "",
@@ -604,6 +618,7 @@ export class TeamBuilder extends LitElement {
   }
   private disposeSongDisplay?: () => void;
   private disposeVisibility?: () => void;
+  private disposePickerMedia?: () => void;
   private disposeNavigation?: () => void;
   private sectionTabs = new Map<Tab, Tab>();
   classicLayout = false;
@@ -664,6 +679,9 @@ export class TeamBuilder extends LitElement {
     super.connectedCallback();
     this.disposeSongDisplay = observeSongDisplay(() => this.requestUpdate());
     this.disposeVisibility = observeSpoilerContent(() => this.refreshVisibleData());
+    this.disposePickerMedia = watchMedia(COMPACT, () => {
+      if (this.songPicker) this.requestUpdate();
+    });
     this.layoutObserver = new ResizeObserver(() => {
       const surface = this.querySelector<HTMLElement>(".team-builder");
       const style = surface ? getComputedStyle(surface) : null;
@@ -804,6 +822,7 @@ export class TeamBuilder extends LitElement {
     this.songPicker?.recommendationRequest?.abort();
     this.planner.dispose();
     this.disposeVisibility?.();
+    this.disposePickerMedia?.();
     this.temporary.clear();
     this.temporaryDraft = null;
     this.temporaryPicker = null;

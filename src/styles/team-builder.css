@@ -2299,6 +2299,12 @@
     display: grid;
     gap: var(--md-sys-spacing-2);
   }
+  .team-builder .selection-pane__results-heading {
+    justify-content: space-between;
+  }
+  .team-builder .selection-pane__results-heading p {
+    margin: 0;
+  }
   .team-builder .tb-picker-applied:empty,
   .team-builder .selection-pane__body > span:empty {
     display: none;
@@ -2367,6 +2373,39 @@
     flex-wrap: wrap;
   }
   @media (max-width: 599px) {
+    .team-builder .selection-pane--list:not(.is-filtering):has(.selection-pane__sources) .selection-pane__body {
+      display: grid;
+      overflow: auto;
+    }
+    .team-builder .selection-pane--list .collection--song {
+      overflow: visible;
+      align-items: stretch;
+    }
+    .team-builder .collection--song .selection-pane__choice-with-action .selection-pane__choice {
+      padding-inline-end: calc(var(--md-comp-control-height-touch) + var(--md-sys-spacing-2));
+    }
+    .team-builder .collection--song .selection-pane__media-action {
+      width: var(--md-comp-control-height-touch);
+      place-self: center end;
+      margin-inline-end: var(--md-sys-spacing-1);
+    }
+    .team-builder .collection--song .selection-pane__media-action .icon-button {
+      margin: 0;
+    }
+    .team-builder .collection--song .tb-picker-chart {
+      gap: var(--md-sys-spacing-1);
+    }
+    .team-builder .collection--song .tb-picker-artist {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .team-builder .tb-picker-count {
+      flex-basis: auto;
+    }
+    .team-builder .tb-picker-actions .action-menu > .button {
+      min-width: var(--md-comp-control-height-touch);
+    }
     .team-builder .selection-pane--list {
       width: 100%;
       max-width: 100%;

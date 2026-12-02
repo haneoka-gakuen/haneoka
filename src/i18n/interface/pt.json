@@ -175,6 +175,7 @@
         "events": "Consulte datas, regras e recompensas dos eventos de BanG Dream! Our Notes e encontre suas histórias e músicas."
       },
       "siteTitle": "BanG Dream! Our Notes Banco de dados",
+      "homeTitle": "Base de dados e wiki de BanG Dream! Our Notes",
       "keywords": {
         "base": "BanG Dream! Our Notes, Our Notes banco de dados, Our Notes wiki, arquivo de recursos de jogos, Bandori Our Notes",
         "resources": {
@@ -1438,6 +1439,11 @@
       }
     },
     "songGuess": {
+      "artwork": "Ilustração da carta",
+      "cardPrompt": "Selecione, entre as opções, as personagens que aparecem na ilustração",
+      "viewCard": "Ver carta",
+      "incomplete": "Ainda há respostas corretas por selecionar",
+      "tryAgain": "Tente novamente",
       "title": "Veja a canção",
       "jacket": "Jacote",
       "next": "Próximo",
@@ -3047,6 +3053,11 @@
       "planNormalSongs": "Normal LIVE canções",
       "songs": "Músicas",
       "findTeams": "Encontre equipes",
+      "favoriteSongs": "Músicas favoritas",
+      "favoriteSong": "Marcar {song} como favorita",
+      "noPlaylistCharts": "Nenhuma dificuldade desta playlist corresponde aos filtros atuais",
+      "noFavoriteSongs": "Nenhuma música favorita corresponde",
+      "choosePlaylist": "Escolher de uma playlist",
       "chooseSongs": "Escolha as canções",
       "filters": "Filtros",
       "songCount": "Músicas {count}",
@@ -5948,8 +5959,6 @@
     "friendLinks": {
       "title": "Sites parceiros",
       "description": "Conheça recursos e projetos de fãs de BanG Dream!",
-      "resources": "Recursos dos jogos",
-      "creations": "Projetos de fãs",
       "sites": {
         "bestdori": "Uma base de dados de BanG Dream! Girls Band Party! com cartas, músicas, mapas de notas e eventos.",
         "moenotes": "Uma base de dados de cartas, músicas, histórias e eventos de BanG Dream! Our Notes.",
@@ -6804,7 +6813,6 @@
       "visibilityApplyShort": "Aplique para todos",
       "visibilityTypes": {
         "cards": "Membros",
-        "support-cards": "Snapshot",
         "songs": "Músicas",
         "characters": "Personagens",
         "stories": "Histórias",
@@ -6825,7 +6833,6 @@
         "passes": "Passagem",
         "challenge": "Challenge LIVE",
         "circle": "Círculo",
-        "real-lives": "Vidas Reais",
         "live2d": "Live2D",
         "spine": "Spine",
         "help": "Ajuda",
