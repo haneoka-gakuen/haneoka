@@ -1423,19 +1423,19 @@ export class PlaylistHub extends LitElement {
     emptyAction?: TemplateResult,
     loadingFavoriteSources?: ReadonlySet<string>,
   ) {
-    const playable = !pending && !loadingFavoriteSources?.size && rows.some(({ song }) => song?.audio);
+    const playableCount = rows.filter(({ song }) => song?.audio).length;
     return html`
         <section class="playlist-songlist" aria-label=${this.t("tracks", "Songs")}>
           <header class="playlist-songlist__bar">
             <button
               class="playlist-songlist__play"
               type="button"
-              ?disabled=${!playable}
+              ?disabled=${pending || Boolean(loadingFavoriteSources?.size) || playableCount === 0}
               @click=${() => void this.play(rows)}
             >
               <span class="playlist-songlist__play-icon">${iconFilled("play_arrow", 20)}</span>
               <span>${this.t("playAll", "Play all")}</span>
-              <span class="playlist-songlist__count">(${rows.length})</span>
+              <span class="playlist-songlist__count">(${playableCount})</span>
             </button>
           </header>
           ${
