@@ -561,7 +561,7 @@
   catalog-screen .shop-comparison select {
     min-block-size: 48px;
   }
-  catalog-screen [data-shop-comparison] thead th:first-child .truncate {
+  catalog-screen [data-shop-comparison] .shop-comparison__metric {
     max-inline-size: 9em;
     white-space: normal;
   }
