@@ -15,6 +15,7 @@ import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { clientText } from "../i18n/client";
+import { labelled, separator } from "../lib/natural-text";
 import type { Locale } from "../i18n/locales";
 import {
   emptyIncomeCatalog,
@@ -310,7 +311,7 @@ class BudgetIncome extends LitElement {
         ${Object.entries(this.draft.dailyClaimTimes).sort(([a], [b]) => a.localeCompare(b)).map(([day, at]) => html`
           <li data-recurring-day=${day}>
             <div class="budget-entry-head">
-              <span>${day} · <time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time></span>
+              <span>${day}${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time></span>
               <button type="button" class="button button--text" aria-label=${this.t("removeTime") + " " + day}
                 @click=${() => {
                   const next = { ...this.draft.dailyClaimTimes };
@@ -475,8 +476,8 @@ class BudgetIncome extends LitElement {
           ${this.draft.estimates.map(({ date, amount, at }) => html`
             <li data-estimate-date=${date}>
               <div class="budget-entry-head">
-                <span>${date} · ${this.num(amount)}${at === undefined ? nothing : html`
-                  · <time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time>`}</span>
+                <span>${labelled(date, this.num(amount), this.locale)}${at === undefined ? nothing : html`
+                  ${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time>`}</span>
                 <button type="button" class="button button--text"
                   aria-label=${`${this.t("remove")} ${date}`}
                   @click=${() => this.updateDraft({ estimates: this.draft.estimates.filter((entry) => entry.date !== date) })}>
@@ -502,6 +503,9 @@ class BudgetIncome extends LitElement {
     const income = monthlyIncome(this.server, this.month, this.draft, catalog, campaigns, this.draft.startDash, Object.values(stampMonths).flat());
     const { recurring, stamps, announcements, byDate, bySource, totals } = income;
     const dates = [...byDate.keys()];
+    const regular = monthlyIncome(this.server, this.month, {
+      ...initialIncome(this.server), regularLogin: true, dailyMissions: true, dailyLb: true,
+    }, catalog);
     const total = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
     const selected = { ...this.draft, campaigns };
     const startDash = this.server === "intl" ? catalog.startDash : undefined;
@@ -542,34 +546,42 @@ class BudgetIncome extends LitElement {
             <div class="budget-total"><span>${this.t("known")}</span><strong data-income-known>${this.num(totals.fixed + totals.announced)}</strong></div>
             <div class="budget-total"><span>${this.t("estimate")}</span><strong data-income-estimated>${this.num(totals.estimate)}</strong></div>
           </div>
-          ${daily.length || showStamps ? html`
+          ${daily.length ? html`
             <div class="budget-breakdown">
-              <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(totals.fixed)}</span></div>
-              <ul class="budget-entries">
-                ${daily.map(({ id, title, source }) => html`
-                  <li>
-                    <div class="budget-entry-head budget-income-rule">
-                      ${this.check(id, title, this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}
-                      <a class="button button--text" href=${source} data-astro-reload aria-label=${this.t("source") + " " + title}>${this.num(bySource.get(id) ?? 0)}</a>
-                    </div>
-                  </li>
-                `)}
-              </ul>
-              ${daily.length ? this.recurringTimes(dates) : nothing}
-              ${showStamps ? accordion({
-                id: "budget-income-live-stamps",
-                label: clientText(this.locale, "catalog.items.ruleStamp"),
-                metadata: this.num(stampTotal),
-                expanded: this.stampsOpen,
-                headingLevel: 4,
-                onExpandedChange: (open) => {
-                  this.stampsOpen = open;
-                  this.requestUpdate();
-                },
-                content: this.stampReceipts(stamps, dates),
-              }) : nothing}
+              <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(regular.totals.fixed)}</span></div>
+              <div class="table-scroll" tabindex="0" role="region" aria-label=${this.t("fixed")}>
+                <table class="data-table data-table--numeric data-table--fit budget-income-sources">
+                  <thead><tr><th scope="col">${this.t("source")}</th>
+                    <th scope="col" class="is-numeric">${this.t("available")}</th>
+                    <th scope="col" class="is-numeric">${this.t("planned")}</th>
+                  </tr></thead>
+                  <tbody>
+                    ${daily.map(({ id, title, source }) => html`
+                      <tr>
+                        <th scope="row">${this.check(id, title, this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}</th>
+                        <td class="is-numeric"><a class="button button--text" href=${source} data-astro-reload
+                          aria-label=${this.t("source") + " " + title}>${this.num(regular.bySource.get(id) ?? 0)}</a></td>
+                        <td class="is-numeric">${this.num(bySource.get(id) ?? 0)}</td>
+                      </tr>
+                    `)}
+                  </tbody>
+                </table>
+              </div>
+              ${this.recurringTimes(dates)}
             </div>
           ` : nothing}
+          ${showStamps ? accordion({
+            id: "budget-income-live-stamps",
+            label: clientText(this.locale, "catalog.items.ruleStamp"),
+            metadata: this.num(stampTotal),
+            expanded: this.stampsOpen,
+            headingLevel: 4,
+            onExpandedChange: (open) => {
+              this.stampsOpen = open;
+              this.requestUpdate();
+            },
+            content: this.stampReceipts(stamps, dates),
+          }) : nothing}
           ${startDash ? this.startDash(startDash, startDash.slots.reduce(
             (sum, slot) => sum + (bySource.get(`login:2:day:${slot.day}`) ?? 0), 0,
           )) : nothing}

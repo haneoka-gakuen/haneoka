@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: One pinned server release and its event, recruitment, shop and exchange entities.
-// Output: Localized offers and recruitment targets, regional prices, claim days and recruitment sale windows.
+// Output: Localized offers and recruitment targets with catalogue artwork, regional prices, claim days and recruitment sale windows.
 // Pos: [Map](L2-2.md) · spending budget tool.
 // Effects/Dependencies: Build-time catalog reads. The browser receives only selectable offers.
 import type { Locale } from "../i18n/locales";
@@ -9,6 +9,8 @@ import { budgetGameDay, type RecruitmentWindow } from "./budget-gacha-goal";
 import { buildBudgetIncome } from "./budget-income-catalog";
 import type { IncomeCatalog } from "./budget-income";
 import { contentPublished } from "./content-publication";
+import { publicMediaAddress } from "./document-address";
+import { joinNatural } from "./natural-text";
 import { drawCountOf, prizeKind, useLimitOf } from "./gacha-simulation";
 import { resolveLocalizedText } from "./localized-text";
 import {
@@ -30,6 +32,7 @@ export interface BudgetEvent {
   title: string;
   start: string;
   end?: string;
+  image?: string;
   poolIds: string[];
 }
 
@@ -38,6 +41,7 @@ export interface BudgetPool {
   title: string;
   start: string;
   end?: string;
+  image?: string;
   birthday: boolean;
   targetNames: Record<string, string>;
 }
@@ -45,6 +49,7 @@ export interface BudgetPool {
 export interface BudgetOffer {
   id: string;
   title: string;
+  image?: string;
   sourceKind: "shop" | "exchange" | "gacha";
   sourceId: string;
   kind: "draw" | "material" | "shard";
@@ -74,6 +79,13 @@ const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? value.filter((row): row is Row => !!asRecord(row)) : [];
 const name = (value: unknown, locale: Locale) => resolveLocalizedText(value, locale).text;
 const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+
+/** The catalogue's own artwork address, resolved the way catalogue tiles resolve it. */
+function artwork(...values: unknown[]): string | undefined {
+  const source = values.find((value): value is string => typeof value === "string" && !!value);
+  if (!source) return undefined;
+  return /^(?:https?:|\/)/.test(source) ? publicMediaAddress(source) : `/assets/${source.replace(/^\/+/, "")}`;
+}
 
 function saleTimestamp(value: unknown): number | undefined {
   return (Array.isArray(value) ? value : [value]).find(
@@ -130,6 +142,7 @@ function poolOffers(pool: Row, server: Server, locale: Locale): BudgetOffer[] {
       {
         id,
         title: name(pool.title, locale),
+        image: artwork(pool.image),
         sourceKind: "gacha",
         sourceId: poolId,
         kind: "draw",
@@ -177,6 +190,7 @@ function shopOffers(shop: Row, server: Server, locale: Locale): BudgetOffer[] {
       sourceKind: "shop",
       sourceId,
       title: name(shop.title, locale),
+      image: artwork(shop.image, reward.image),
       rewardCount: Number(reward.count),
       vipRank: Number(shop.vipRank) || undefined,
       playerRank: Number(shop.playerRank) || undefined,
@@ -218,7 +232,8 @@ function exchangeOffers(exchange: Row, server: Server, locale: Locale, now: numb
         id,
         sourceKind: "exchange",
         sourceId,
-        title: `${name(exchange.title, locale)} · ${name(reward.name, locale)} ×${reward.count}`,
+        title: joinNatural([name(exchange.title, locale), `${name(reward.name, locale)} ×${reward.count}`], locale),
+        image: artwork(reward.image, exchange.image),
         rewardCount: Number(reward.count),
         currencyName: name(payment.name, locale),
         product: {
@@ -306,6 +321,7 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
     title: name(row.title, locale),
     start: saleDate(row.startAt, server) ?? "",
     end: saleDate(row.endAt, server),
+    image: artwork(row.image),
     birthday: /birthday|バースデー|生日/iu.test(name(row.title, "ja")),
     targetNames: Object.fromEntries(rows(row.featured).flatMap((card) => {
       const kind = prizeKind(card);
@@ -322,6 +338,7 @@ export async function loadBudgetCatalog(server: Server, locale: Locale): Promise
         title: name(row.title, locale),
         start,
         end: saleDate(row.endAt, server),
+        image: artwork(row.image, row.backgroundImage),
         poolIds: rows(row.recruitments)
           .map((pool) => String(pool.id))
           .filter((id) => poolsById.has(id)),

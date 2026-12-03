@@ -2,9 +2,9 @@
   position: relative;
   min-width: 0;
   max-width: 100%;
-  max-height: calc(var(--shell-stage-block) - 48px);
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--md-sys-shape-corner-large);
   background: var(--md-sys-color-surface);
@@ -24,10 +24,18 @@
   vertical-align: middle;
   overflow-wrap: break-word;
 }
+/* lib/table-head.ts sets --table-head-offset so the header follows the page
+   scroller; native sticky cannot cross the horizontal overflow region. */
+:is(.data-table, .tb-comparison-table, .tb-timing__steps, .announcement-table-scroll > table) > thead {
+  position: relative;
+  z-index: 3;
+  transform: translateY(var(--table-head-offset, 0px));
+}
+.data-table > tbody {
+  position: relative;
+  z-index: 0;
+}
 .data-table thead th {
-  position: sticky;
-  z-index: 2;
-  top: 0;
   height: 48px;
   background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface-variant);
@@ -47,7 +55,7 @@
 }
 .data-table :where(th, td).is-sticky {
   position: sticky;
-  left: 0;
+  inset-inline-start: 0;
   z-index: 1;
   background: var(--md-sys-color-surface);
   min-width: 200px;
@@ -81,6 +89,14 @@
   min-width: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.data-table--fit {
+  width: 100%;
+  table-layout: fixed;
+}
+.data-table.data-table--fit :is(th, td) {
+  padding-inline: var(--md-sys-spacing-2);
+  white-space: normal;
 }
 .data-table th > .table-sort {
   display: flex;
@@ -194,10 +210,4 @@
   border-radius: var(--md-sys-shape-corner-extra-small);
   background: var(--mark, var(--md-sys-color-surface-container-highest));
   font: var(--md-sys-typescale-label-medium-weight) var(--md-sys-typescale-label-medium-size) / 1 var(--app-font);
-}
-
-@media (max-width: 599px) {
-  .data-table .is-sticky {
-    position: static;
-  }
 }
