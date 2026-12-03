@@ -581,6 +581,32 @@
     gap: var(--md-sys-spacing-1);
     padding-inline-end: var(--md-comp-control-height-touch);
   }
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    catalog-screen .catalog-song-tile__actions {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 2;
+      display: block;
+      aspect-ratio: 1;
+      pointer-events: none;
+    }
+    catalog-screen .catalog-song-tile__actions > .icon-button {
+      --icon-size: 18px;
+      --song-action-inset: 10px;
+      padding: var(--song-action-inset);
+      background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 92%, transparent) content-box;
+    }
+    catalog-screen .catalog-song-tile__actions > .icon-button:enabled {
+      pointer-events: auto;
+    }
+    catalog-screen .catalog-song-tile__actions > .icon-button::before {
+      inset: var(--song-action-inset);
+    }
+    catalog-screen .catalog-song-tile:not(:hover, :has(:focus-visible)) > .catalog-song-tile__actions > .icon-button {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
 }
 
 @layer pages {
