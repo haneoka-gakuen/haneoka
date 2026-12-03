@@ -148,7 +148,8 @@ export class BoxStore {
     this.inflight = null;
     clearTimeout(this.pullTimer);
     clearTimeout(this.flushTimer);
-    if (remember && this.owner !== undefined) this.storage.setItem(this.deniedKey(this.owner), "1");
+    if (remember && this.owner !== undefined)
+      this.storage.setItem(this.deniedKey(this.owner), globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
     this.setStatus("signed-out");
   }
 
@@ -562,8 +563,10 @@ export class BoxStore {
 
   private async pullReplica(owner: string, since: number, confirmSession?: number): Promise<void> {
     const access = this.accessVersion;
+    const denied = confirmSession === undefined ? null : this.storage.getItem(this.deniedKey(owner));
     const current = () => confirmSession === undefined ? this.canUse(access) :
-      !this.disposed && this.accessVersion === access && this.sessionRequest === confirmSession;
+      !this.disposed && this.accessVersion === access && this.sessionRequest === confirmSession &&
+      this.storage.getItem(this.deniedKey(owner)) === denied;
     try {
       const response = await this.fetcher(
         this.boxUrl(since),
