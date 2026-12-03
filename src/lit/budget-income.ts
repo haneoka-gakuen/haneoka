@@ -546,7 +546,7 @@ class BudgetIncome extends LitElement {
             <div class="budget-total"><span>${this.t("known")}</span><strong data-income-known>${this.num(totals.fixed + totals.announced)}</strong></div>
             <div class="budget-total"><span>${this.t("estimate")}</span><strong data-income-estimated>${this.num(totals.estimate)}</strong></div>
           </div>
-          ${daily.length ? html`
+          ${daily.length || showStamps ? html`
             <div class="budget-breakdown">
               <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(regular.totals.fixed)}</span></div>
               <div class="table-scroll" tabindex="0" role="region" aria-label=${this.t("fixed")}>
@@ -564,10 +564,20 @@ class BudgetIncome extends LitElement {
                         <td class="is-numeric">${this.num(bySource.get(id) ?? 0)}</td>
                       </tr>
                     `)}
+                    ${showStamps ? html`
+                      <tr>
+                        <th scope="row">${stamps ? html`
+                          <a class="button button--text" href=${stamps.source} data-astro-reload
+                            aria-label=${this.t("source") + " " + this.t("liveStamps")}>${this.t("liveStamps")}</a>
+                        ` : this.t("liveStamps")}</th>
+                        <td class="is-numeric">—</td>
+                        <td class="is-numeric">${this.num(stampTotal)}</td>
+                      </tr>
+                    ` : nothing}
                   </tbody>
                 </table>
               </div>
-              ${this.recurringTimes(dates)}
+              ${daily.length ? this.recurringTimes(dates) : nothing}
             </div>
           ` : nothing}
           ${showStamps ? accordion({
