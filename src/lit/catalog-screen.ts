@@ -94,7 +94,7 @@ import { sortControl } from "./ui/sort-control";
 import { observeSongDisplay, songTitle } from "../lib/song-display";
 import { observeDifficultyDisplay } from "../lib/difficulty-display";
 import { resolveLocalizedText } from "../lib/localized-text";
-import { SHOP_PAYMENT_KINDS, SHOP_METRICS, availableShopCurrencies, formatMoney, jpShopReferencePrice, localeShopCurrency, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopPriceEntries, shopPriceLine, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
+import { SHOP_PAYMENT_KINDS, availableShopCurrencies, formatMoney, jpShopReferencePrice, localeShopCurrency, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopPriceEntries, shopPriceLine, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
 import "./catalog-table";
 import { filterDateBound } from "../lib/filter-date";
 import { cardRarityRank } from "../lib/card-rarity";
@@ -1179,13 +1179,6 @@ export class CatalogScreen extends LitElement {
           this.syncUrl();
           this.requestUpdate();
         }}>${currencies.map(code => html`<md-select-option value=${code}><span slot="headline">${code.toUpperCase()}</span></md-select-option>`)}</md-outlined-select>
-        <md-outlined-select label=${this.label("catalog.shop.metric", "Metric")} .value=${comparison.metric} data-shop-metric @change=${(event: Event) => {
-          comparison.metric = (event.currentTarget as MdOutlinedSelect).value as ShopMetric;
-          this.sort = "shopEfficiency";
-          this.order = "desc";
-          this.syncUrl();
-          this.requestUpdate();
-        }}>${SHOP_METRICS.map(metric => html`<md-select-option value=${metric}><span slot="headline">${this.shopMetricLabel(metric, currency)}</span></md-select-option>`)}</md-outlined-select>
     </div>`;
   }
 
@@ -5624,6 +5617,16 @@ export class CatalogScreen extends LitElement {
     }
     this.ensureSongMeta();
     this.syncUrl();
+  }
+  requestShopMetricSort(metric: ShopMetric) {
+    const comparison = this.shopComparison;
+    if (!comparison) return;
+    if (comparison.metric === metric) return this.requestSort("shopEfficiency");
+    comparison.metric = metric;
+    this.sort = "shopEfficiency";
+    this.order = "desc";
+    this.syncUrl();
+    this.requestUpdate();
   }
   private reset() {
     this.query = "";

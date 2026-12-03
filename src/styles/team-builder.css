@@ -1966,6 +1966,12 @@
     font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) /
       var(--md-sys-typescale-body-medium-line-height) var(--app-font);
   }
+  .scroll-x:has(> .tb-timing__steps) {
+    overflow-y: hidden;
+  }
+  .tb-timing__steps thead th {
+    background: var(--md-sys-color-surface);
+  }
   .tb-timing__steps :is(th, td) {
     padding: 4px 8px 4px 0;
     text-align: start;
@@ -2188,6 +2194,9 @@
   .tb-comparison-table th {
     text-align: start;
     font-weight: 500;
+  }
+  .tb-comparison-table thead th {
+    background: var(--md-sys-color-surface-container-high);
   }
   .tb-comparison-table th:first-child {
     width: 9rem;
@@ -3222,10 +3231,6 @@
   }
   .team-builder .sc-results td.tabular {
     white-space: nowrap;
-  }
-  .team-builder .sc-account {
-    max-height: 22rem;
-    overflow: auto;
   }
   .team-builder .sc-mobile {
     display: none;

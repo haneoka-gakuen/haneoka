@@ -194,10 +194,11 @@ export class SongComparison {
     return groups.sort((a, b) => this.order.indexOf(a.id) - this.order.indexOf(b.id));
   }
   reorder() {
+    const main = this.host.closest<HTMLElement>("#main-content");
+    const region = main?.getBoundingClientRect();
     const anchor = [...this.host.querySelectorAll<HTMLElement>("[data-sc-song]")].find((row) => {
       const bounds = row.getBoundingClientRect();
-      const region = row.closest<HTMLElement>(".table-scroll")!.getBoundingClientRect();
-      return bounds.bottom > Math.max(0, region.top) && bounds.top < Math.min(window.innerHeight, region.bottom);
+      return bounds.height > 0 && bounds.bottom > Math.max(0, region?.top ?? 0) && bounds.top < Math.min(window.innerHeight, region?.bottom ?? Infinity);
     });
     const id = anchor?.dataset.scSong,
       top = anchor?.getBoundingClientRect().top;
@@ -206,8 +207,7 @@ export class SongComparison {
     if (id && top !== undefined)
       void this.host.updateComplete.then(() => {
         const current = this.host.querySelector<HTMLElement>(`[data-sc-song="${id}"]`);
-        if (current)
-          current.closest<HTMLElement>(".table-scroll")!.scrollTop += current.getBoundingClientRect().top - top;
+        if (current && main) main.scrollTop += current.getBoundingClientRect().top - top;
       });
   }
   stop() {

@@ -11,6 +11,7 @@ import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
+import { joinNatural, separator } from "../lib/natural-text";
 import { snackbar } from "../lib/snackbar";
 import type { Locale } from "../i18n/locales";
 import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
@@ -250,13 +251,13 @@ class BudgetBalance extends LitElement {
       <section class="stack" id=${`budget-recruitment-${target.id}`} data-recruitment-budget>
         <h3 class="detail-section-title">${target.title}</h3>
         <dl class="spec-list">
-          <div><dt>${t("cost")}</dt><dd>${clientText(this.locale, `tools.spendingBudget.${target.basis}`)} · ${this.num(target.forecast.cost)} ${currency}</dd></div>
+          <div><dt>${t("cost")}</dt><dd>${clientText(this.locale, `tools.spendingBudget.${target.basis}`)} ${this.num(target.forecast.cost)} ${currency}</dd></div>
           <div><dt>${t("window")}<br />UTC+9</dt><dd><time datetime=${new Date(opens).toISOString()}>${clock.format(opens)}</time> – <time datetime=${new Date(closes).toISOString()}>${clock.format(closes)}</time></dd></div>
           <div><dt>${t("first")}</dt><dd data-recruitment-first=${status.status === "owned" ? "owned" : status.first ?? "none"}>
             ${status.status === "owned" ? t("owned") : status.first ?? t("noDay")}
             ${status.status === "budget" && status.first === openingDay && opensBeforeReset
-              ? html`<span> · ${t("overnightOpening")}</span>` : nothing}
-            ${status.status === "budget" && status.firstRequiresReceipts ? html`<span> · ${t("afterClaim")}</span>` : nothing}
+              ? html`<span>${separator(this.locale)}${t("overnightOpening")}</span>` : nothing}
+            ${status.status === "budget" && status.firstRequiresReceipts ? html`<span>${separator(this.locale)}${t("afterClaim")}</span>` : nothing}
           </dd></div>
           <div><dt>${t("close")}</dt><dd data-recruitment-close=${status.status === "owned" ? "owned" : status.atClose ?? "unavailable"}>
             ${status.status === "owned" ? t("noPulls") : status.atClose === undefined ? t("unavailable") : margin(status.atClose)}
@@ -342,20 +343,40 @@ class BudgetBalance extends LitElement {
       (this.planNames?.get(first.entry.planId) ?? clientText(this.locale, `tools.spendingBudget.${first.entry.kind}`));
     return html`
       <section class="surface stack">
+        <budget-income
+          id="budget-income"
+          .locale=${this.locale}
+          .server=${this.server}
+          .month=${this.month}
+          .applied=${this.appliedIncome}
+          .catalog=${this.incomeCatalog}
+          .appliedCampaigns=${this.incomeStorage.campaigns}
+          .appliedStartDash=${this.incomeStorage.startDash}
+          @budget-income-apply=${(event: CustomEvent<IncomeSettings | null>) => this.applyIncome(event.detail)}
+        ></budget-income>
+      </section>
+      <section class="surface stack">
         <h2 class="detail-section-title">${this.t("title")}</h2>
         <div class="budget-summary">
           <div class="budget-total" aria-live="polite">
             <span>${this.t("first")}</span>
             <strong data-balance-first>
-              ${first ? `${first.entry.date} · ${firstTitle} · ${this.t(first.entry.currency === "paid" ? "paidGap" : "anyGap")} ${this.num(first.amount)}` : this.t("clear")}
+              ${first ? joinNatural([
+                first.entry.date,
+                firstTitle,
+                `${this.t(first.entry.currency === "paid" ? "paidGap" : "anyGap")} ${this.num(first.amount)}`,
+              ], this.locale) : this.t("clear")}
             </strong>
           </div>
           ${
             first
               ? html`
                   <div class="md-body-small">
-                    ${this.t("before")} · ${this.t("paid")} ${this.num(first.paidBefore)} · ${this.t("free")}
-                    ${this.num(first.freeBefore)}
+                    ${joinNatural([
+                      this.t("before"),
+                      `${this.t("paid")} ${this.num(first.paidBefore)}`,
+                      `${this.t("free")} ${this.num(first.freeBefore)}`,
+                    ], this.locale)}
                   </div>
                 `
               : nothing
@@ -363,7 +384,7 @@ class BudgetBalance extends LitElement {
           ${
             unresolved
               ? html`
-                  <span>${this.t("unresolved")} · ${unresolved}</span>
+                  <span>${this.t("unresolved")} ${unresolved}</span>
                 `
               : nothing
           }
@@ -381,17 +402,6 @@ class BudgetBalance extends LitElement {
               )}
             </md-outlined-select>
         </div>
-        <budget-income
-          id="budget-income"
-          .locale=${this.locale}
-          .server=${this.server}
-          .month=${this.month}
-          .applied=${this.appliedIncome}
-          .catalog=${this.incomeCatalog}
-          .appliedCampaigns=${this.incomeStorage.campaigns}
-          .appliedStartDash=${this.incomeStorage.startDash}
-          @budget-income-apply=${(event: CustomEvent<IncomeSettings | null>) => this.applyIncome(event.detail)}
-        ></budget-income>
         ${this.recruitment?.map((target) => this.renderRecruitment(target))}
         ${accordion({
           id: "budget-daily",

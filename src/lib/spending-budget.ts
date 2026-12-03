@@ -23,6 +23,7 @@ export interface BudgetPlan {
   kind: BudgetKind;
   start: string;
   weekday?: number;
+  dailyThrough?: string;
   quantity: number;
   product: BudgetProduct;
   forecast?: { draws: number; cost: number };
@@ -70,6 +71,7 @@ interface Schedule {
   plan: BudgetPlan;
   productKey: string;
   start: number;
+  stop: number;
   availableFrom: number;
   availableThrough: number;
   /** Days between purchases, or zero for the first ten-pull and birthday cap. */
@@ -82,13 +84,14 @@ function schedules(plans: readonly BudgetPlan[]): Schedule[] {
     .map((plan) => {
       const product = plan.product;
       let start = dayOf(plan.start);
-      const step = { dailyDraw: 1, materials: 1, shards: 7, event: 0, birthday: 0, target: 0 }[plan.kind];
+      const step = plan.dailyThrough ? 1 : { dailyDraw: 1, materials: 1, shards: 7, event: 0, birthday: 0, target: 0 }[plan.kind];
       if (step === 7) start += ((plan.weekday ?? 1) - weekdayOf(start) + 7) % 7;
       return {
         plan,
         productKey: product.id ?? plan.id,
         step,
         start,
+        stop: plan.dailyThrough ? dayOf(plan.dailyThrough) : Infinity,
         availableFrom: product.availableFrom ? dayOf(product.availableFrom) : -Infinity,
         availableThrough: product.availableThrough ? dayOf(product.availableThrough) : Infinity,
       };
@@ -98,7 +101,7 @@ function schedules(plans: readonly BudgetPlan[]): Schedule[] {
 function plannedUses(schedule: Schedule, from: number, through: number): number {
   const { plan, step, start } = schedule;
   const first = Math.max(start, from, schedule.availableFrom);
-  const last = Math.min(through, schedule.availableThrough);
+  const last = Math.min(through, schedule.stop, schedule.availableThrough);
   if (first > last) return 0;
   const count = step
     ? Math.floor((last - start) / step) - Math.ceil((first - start) / step) + 1
@@ -141,8 +144,8 @@ export function spendingLedger(plans: readonly BudgetPlan[], from: string, throu
   const last = dayOf(through);
   for (let day = dayOf(from); day <= last; day++) {
     const date = isoDay(day);
-    for (const { plan, productKey, start, step, availableFrom, availableThrough } of all) {
-      if (day < start || (step ? (day - start) % step !== 0 : day !== start)) continue;
+    for (const { plan, productKey, start, stop, step, availableFrom, availableThrough } of all) {
+      if (day < start || day > stop || (step ? (day - start) % step !== 0 : day !== start)) continue;
       const { product, quantity } = plan;
       if (plan.forecast) {
         const { draws, cost } = plan.forecast;

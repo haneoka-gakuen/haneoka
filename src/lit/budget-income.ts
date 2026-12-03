@@ -15,6 +15,7 @@ import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { clientText } from "../i18n/client";
+import { labelled, separator } from "../lib/natural-text";
 import type { Locale } from "../i18n/locales";
 import {
   emptyIncomeCatalog,
@@ -297,7 +298,7 @@ class BudgetIncome extends LitElement {
         ${Object.entries(this.draft.dailyClaimTimes).sort(([a], [b]) => a.localeCompare(b)).map(([day, at]) => html`
           <li data-recurring-day=${day}>
             <div class="budget-entry-head">
-              <span>${day} · <time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time></span>
+              <span>${day}${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time></span>
               <button type="button" class="button button--text" aria-label=${this.t("removeTime") + " " + day}
                 @click=${() => {
                   const next = { ...this.draft.dailyClaimTimes };
@@ -342,8 +343,8 @@ class BudgetIncome extends LitElement {
           ${this.draft.estimates.map(({ date, amount, at }) => html`
             <li data-estimate-date=${date}>
               <div class="budget-entry-head">
-                <span>${date} · ${this.num(amount)}${at === undefined ? nothing : html`
-                  · <time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time>`}</span>
+                <span>${labelled(date, this.num(amount), this.locale)}${at === undefined ? nothing : html`
+                  ${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time>`}</span>
                 <button type="button" class="button button--text"
                   aria-label=${`${this.t("remove")} ${date}`}
                   @click=${() => this.updateDraft({ estimates: this.draft.estimates.filter((entry) => entry.date !== date) })}>
@@ -363,6 +364,9 @@ class BudgetIncome extends LitElement {
     const campaigns = readCampaigns(this.draft.campaigns, catalog);
     const income = monthlyIncome(this.server, this.month, this.draft, catalog, campaigns);
     const { recurring, stamps, announcements, byDate, bySource, totals } = income;
+    const regular = monthlyIncome(this.server, this.month, {
+      ...initialIncome(this.server), regularLogin: true, dailyMissions: true, dailyLb: true, liveStamps: true,
+    }, catalog);
     const total = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
     const selected = { ...this.draft, campaigns };
     const startDash = this.server === "intl" ? catalog.startDash : undefined;
@@ -402,27 +406,37 @@ class BudgetIncome extends LitElement {
           </div>
           ${daily.length || stamps ? html`
             <div class="budget-breakdown">
-              <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(totals.fixed)}</span></div>
-              <ul class="budget-entries">
-                ${daily.map(({ id, title, source }) => html`
-                  <li>
-                    <div class="budget-entry-head budget-income-rule">
-                      ${this.check(id, title, this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}
-                      <a class="button button--text" href=${source} data-astro-reload aria-label=${this.t("source") + " " + title}>${this.num(bySource.get(id) ?? 0)}</a>
-                    </div>
-                  </li>
-                `)}
-                ${stamps ? html`
-                  <li>
-                    <div class="budget-entry-head budget-income-rule">
-                      ${this.check("liveStamps", this.t("liveStamps"), this.draft.liveStamps, (checked) => this.updateDraft({ liveStamps: checked }))}
-                      <a class="button button--text" href=${stamps.source} data-astro-reload aria-label=${this.t("source") + " " + this.t("liveStamps")}>${this.num(bySource.get("liveStamps") ?? 0)}</a>
-                    </div>
-                    ${this.check("stampStars", this.t("stampStars"), this.draft.stampStars, (checked) =>
-                      this.updateDraft({ stampStars: checked }), !this.draft.liveStamps)}
-                  </li>
-                ` : nothing}
-              </ul>
+              <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(regular.totals.fixed)}</span></div>
+              <div class="table-scroll" tabindex="0" role="region" aria-label=${this.t("fixed")}>
+                <table class="data-table data-table--numeric data-table--fit budget-income-sources">
+                  <thead><tr><th scope="col">${this.t("source")}</th>
+                    <th scope="col" class="is-numeric">${this.t("available")}</th>
+                    <th scope="col" class="is-numeric">${this.t("planned")}</th>
+                  </tr></thead>
+                  <tbody>
+                    ${daily.map(({ id, title, source }) => html`
+                      <tr>
+                        <th scope="row">${this.check(id, title, this.draft[id], (checked) => this.updateDraft({ [id]: checked }))}</th>
+                        <td class="is-numeric"><a class="button button--text" href=${source} data-astro-reload
+                          aria-label=${this.t("source") + " " + title}>${this.num(regular.bySource.get(id) ?? 0)}</a></td>
+                        <td class="is-numeric">${this.num(bySource.get(id) ?? 0)}</td>
+                      </tr>
+                    `)}
+                    ${stamps ? html`
+                      <tr>
+                        <th scope="row">
+                          ${this.check("liveStamps", this.t("liveStamps"), this.draft.liveStamps, (checked) => this.updateDraft({ liveStamps: checked }))}
+                          ${this.check("stampStars", this.t("stampStars"), this.draft.stampStars, (checked) =>
+                            this.updateDraft({ stampStars: checked }), !this.draft.liveStamps)}
+                        </th>
+                        <td class="is-numeric"><a class="button button--text" href=${stamps.source} data-astro-reload
+                          aria-label=${this.t("source") + " " + this.t("liveStamps")}>${this.num(regular.bySource.get("liveStamps") ?? 0)}</a></td>
+                        <td class="is-numeric">${this.num(bySource.get("liveStamps") ?? 0)}</td>
+                      </tr>
+                    ` : nothing}
+                  </tbody>
+                </table>
+              </div>
               ${daily.length ? this.recurringTimes([...byDate.keys()]) : nothing}
             </div>
           ` : nothing}
