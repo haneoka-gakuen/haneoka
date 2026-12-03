@@ -110,6 +110,7 @@ export class BoxStore {
   private channel: BroadcastChannel | null = null;
   private sessionCheckedAt = 0;
   private sessionRequest = 0;
+  private checkingSession?: Promise<boolean>;
   private accessVersion = 0;
   private disposed = false;
   private readonly cleanups: (() => void)[] = [];
@@ -143,6 +144,7 @@ export class BoxStore {
   private revokeAccess(remember = true) {
     this.accessVersion++;
     this.sessionRequest++;
+    this.checkingSession = undefined;
     this.sessionCheckedAt = 0;
     this.pulling = undefined;
     this.inflight = null;
@@ -206,7 +208,7 @@ export class BoxStore {
         if (event.storageArea !== this.storage || this.owner === undefined) return;
         if (event.key === this.deniedKey(this.owner)) {
           if (this.storage.getItem(event.key) !== null) this.revokeAccess(false);
-          else if (this.status === "signed-out") void this.checkSession(true);
+          else if (this.status === "signed-out") void this.checkSession(false);
         } else if (event.key === replicaKey(this.options.server, this.owner, this.options.accountId))
           this.reload();
       };
@@ -304,12 +306,21 @@ export class BoxStore {
     const cached = this.storage.getItem("haneoka:team-box:owner");
     return cached ? cached : null;
   }
-  private async checkSession(force: boolean) {
-    if (this.disposed || !force && this.status !== "signed-out" && Date.now() - this.sessionCheckedAt < 60_000) return false;
-    const request = ++this.sessionRequest;
+  private checkSession(force: boolean): Promise<boolean> {
+    if (!force && this.checkingSession) return this.checkingSession;
+    if (this.disposed || (!force && this.status !== "signed-out" && Date.now() - this.sessionCheckedAt < 60_000))
+      return Promise.resolve(false);
+    this.sessionCheckedAt = Date.now();
+    const task = this.readSession(++this.sessionRequest).finally(() => {
+      if (this.checkingSession === task) this.checkingSession = undefined;
+    });
+    this.checkingSession = task;
+    return task;
+  }
+
+  private async readSession(request: number) {
     const key = this.owner === undefined ? undefined : this.deniedKey(this.owner);
     const denied = key ? this.storage.getItem(key) : null;
-    this.sessionCheckedAt = Date.now();
     let owner: string | null;
     try {
       const response = await this.fetcher("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" });
@@ -324,14 +335,16 @@ export class BoxStore {
       this.setStatus(this.owner ? "offline" : "local");
       return false;
     }
-    if (this.disposed || request !== this.sessionRequest || (key && denied !== this.storage.getItem(key))) return true;
+    if (this.disposed || request !== this.sessionRequest) return true;
     if (this.options.accountId && owner !== (this.options.accountOwner ?? null)) {
       this.revokeAccess();
       return true;
     }
+    if (key && denied !== this.storage.getItem(key)) return true;
     const deniedKey = this.deniedKey(owner);
     if (owner === null) this.storage.removeItem(deniedKey);
-    const confirmBox = owner !== null && this.storage.getItem(deniedKey) !== null;
+    const confirmBox = owner !== null && (this.storage.getItem(deniedKey) !== null ||
+      (owner === this.owner && this.status === "signed-out"));
     if (owner !== this.owner || (!confirmBox && !this.canUse())) this.useOwner(owner, true);
     if (owner) {
       if (confirmBox) {
@@ -564,19 +577,21 @@ export class BoxStore {
   private async pullReplica(owner: string, since: number, confirmSession?: number): Promise<void> {
     const access = this.accessVersion;
     const denied = confirmSession === undefined ? null : this.storage.getItem(this.deniedKey(owner));
+    const sameSession = () => !this.disposed && this.accessVersion === access &&
+      (confirmSession === undefined || this.sessionRequest === confirmSession);
     const current = () => confirmSession === undefined ? this.canUse(access) :
-      !this.disposed && this.accessVersion === access && this.sessionRequest === confirmSession &&
-      this.storage.getItem(this.deniedKey(owner)) === denied;
+      sameSession() && this.storage.getItem(this.deniedKey(owner)) === denied;
     try {
       const response = await this.fetcher(
         this.boxUrl(since),
         { credentials: "same-origin", cache: "no-store", headers: { accept: "application/json", "x-haneoka-expected-user": owner } },
       );
-      if (!current()) return;
       if ([401, 403, 409].includes(response.status)) {
-        this.revokeAccess();
+        // A different tab accepting its own read cannot clear a denial for this session.
+        if (sameSession()) this.revokeAccess();
         return;
       }
+      if (!current()) return;
       if (!response.ok) throw new Error(`http-${response.status}`);
       const body = (await response.json()) as { revision: number; entries: Record<string, BoxEntry> };
       if (!current()) return;
