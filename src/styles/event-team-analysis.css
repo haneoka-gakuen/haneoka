@@ -145,7 +145,6 @@
       var(--md-sys-typescale-title-small-line-height) var(--app-font);
   }
   .ranking-team-analysis__table thead tr + tr th {
-    top: 40px;
     height: auto;
     padding-block: 8px;
   }

@@ -12,6 +12,7 @@ import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
+import { joinNatural } from "../lib/natural-text";
 import { snackbar } from "../lib/snackbar";
 import type { Locale } from "../i18n/locales";
 import { parseCalendarDate } from "../lib/calendar-model";
@@ -123,17 +124,20 @@ class BudgetFunding extends LitElement {
     }).format(n);
   }
   private amounts(paid: number, free: number) {
-    return `${this.t("paid")} ${paid.toLocaleString(this.locale)} · ${this.t("free")} ${free.toLocaleString(this.locale)}`;
+    return joinNatural([
+      `${this.t("paid")} ${paid.toLocaleString(this.locale)}`,
+      `${this.t("free")} ${free.toLocaleString(this.locale)}`,
+    ], this.locale);
   }
   private offerLabel(offer: FundingOffer) {
     const price = offer.prices[this.currency];
     const paid = offer.claims.reduce((sum, claim) => sum + claim.paid, offer.paid);
     const free = offer.claims.reduce((sum, claim) => sum + claim.free, offer.free);
-    return [
+    return joinNatural([
       offer.title || "#" + offer.id,
       price == null ? "" : this.money(price),
       this.amounts(paid, free),
-    ].filter(Boolean).join(" · ");
+    ], this.locale);
   }
   private qualificationField(
     value: FundingChoice["eligibility"],
@@ -177,28 +181,28 @@ class BudgetFunding extends LitElement {
     return claimRanges.map(
       (c) => html`
         <span>
-          ${this.t("loginDay")} ${c.first}${c.last === c.first ? "" : "–" + c.last} · ${this.amounts(c.paid, c.free)} /
-          ${this.t("day")}
+          ${joinNatural([
+            `${this.t("loginDay")} ${c.first}${c.last === c.first ? "" : "–" + c.last}`,
+            `${this.t("dailyReceipt")} ${this.amounts(c.paid, c.free)}`,
+          ], this.locale)}
         </span>
       `,
     );
   }
   private facts(offer: FundingOffer) {
     const price = offer.prices[this.currency];
-    const restrictions = [
+    const restrictions = joinNatural([
       offer.limit > 0 && `${this.t("limit")} × ${offer.limit}`,
       offer.rank > 0 && `${this.t("rank")} ${offer.rank}`,
       offer.vip > 0 && `TGW CARD Lv.${offer.vip}`,
       offer.from && `${this.t("from")} ${offer.from}`,
       offer.through && `${this.t("through")} ${offer.through}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    ], this.locale);
     return html`
       <div class="stack stack--tight budget-offer">
         <a href=${`/${this.server}/${this.locale}/shop/${offer.id}/`} data-astro-reload>${offer.title || "#" + offer.id}</a>
         ${price === undefined ? nothing : html`<span>${this.money(price)}</span>`}
-        <span>${this.t("immediate")} · ${this.amounts(offer.paid, offer.free)}</span>
+        <span>${this.t("immediate")} ${this.amounts(offer.paid, offer.free)}</span>
         ${this.claimSchedule(offer)}
         ${
           restrictions
@@ -307,15 +311,15 @@ class BudgetFunding extends LitElement {
                           <strong>${r.offer?.title || "#" + r.choice.offerId}</strong>
                           <span>${r.price === null ? this.t("noPrice") : this.money(r.price)}</span>
                         </div>
-                        <span>${r.choice.date} · ${this.t(r.status === "unknown" ? "statusUnknown" : r.status)}</span>
+                        <span>${joinNatural([r.choice.date, this.t(r.status === "unknown" ? "statusUnknown" : r.status)], this.locale)}</span>
                         ${
                         r.status === "included" && r.offer
                           ? html`
-                              <span>${this.t("immediate")} · ${this.amounts(r.offer.paid, r.offer.free)}</span>
+                              <span>${this.t("immediate")} ${this.amounts(r.offer.paid, r.offer.free)}</span>
                               ${
                         r.offer.claims.length
                           ? html`
-                              <span>${this.t("dailyReceipt")} · ${r.choice.date} – ${r.lastDate}</span>
+                              <span>${this.t("dailyReceipt")} ${r.choice.date} – ${r.lastDate}</span>
                               ${this.claimSchedule(r.offer)}
                             `
                           : nothing
@@ -371,7 +375,7 @@ class BudgetFunding extends LitElement {
                           <ol class="budget-entries">
                             ${grants.map(
                             (g) => html`
-                              <li>${g.date} · ${this.amounts(g.paid, g.free)}</li>
+                              <li>${joinNatural([g.date, this.amounts(g.paid, g.free)], this.locale)}</li>
                             `,
                           )}
                           </ol>
