@@ -559,19 +559,29 @@
     min-inline-size: 0;
     max-inline-size: 100%;
   }
-  catalog-screen [data-shop-comparison] .shop-comparison__metric {
-    max-inline-size: 9em;
+  catalog-screen [data-shop-comparison] :is(th, td).is-numeric {
+    max-inline-size: 8rem;
     white-space: normal;
+  }
+  catalog-screen [data-shop-comparison] .table-sort :is(.truncate, .shop-comparison__metric) {
+    white-space: normal;
+  }
+  catalog-screen [data-shop-comparison] .is-sticky {
+    max-inline-size: 15rem;
   }
   catalog-screen [data-shop-comparison] .table-entity {
     min-block-size: 48px;
   }
   @media (max-width: 599px) {
-    catalog-screen .shop-comparison [data-shop-metric] {
-      inline-size: 100%;
+    catalog-screen [data-shop-comparison] .is-sticky {
+      max-inline-size: 10rem;
     }
-    catalog-screen [data-shop-comparison] th[scope="row"] {
-      max-width: 180px;
+    catalog-screen [data-shop-comparison] :is(th, td).is-numeric {
+      max-inline-size: 6rem;
+      padding-inline: 8px;
+    }
+    catalog-screen [data-shop-comparison] :is(th, td):nth-child(3) {
+      max-inline-size: 5rem;
     }
   }
 }

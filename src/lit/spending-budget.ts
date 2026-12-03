@@ -1,8 +1,8 @@
 // L3 — GEB
 // Input: The selected server's catalog and the player's locally saved spending plans.
-// Output: Editable schedules, goal budgets, dated purchases, funding and daily balances.
+// Output: Linkable spending, income and pack views with editable plans, dated purchases and monthly forecasts.
 // Pos: [Map](L2-2.md)
-// Effects/Dependencies: Stores plans per release server in this browser.
+// Effects/Dependencies: Stores plans per release server in this browser; keeps view and month in the URL.
 import { pickerField } from "./ui/date-field";
 import "@material/web/textfield/outlined-text-field.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
@@ -23,7 +23,9 @@ import {
   type GoalBasis,
 } from "../lib/budget-gacha-goal";
 import { parseCalendarDate } from "../lib/calendar-model";
+import { joinNatural, labelled } from "../lib/natural-text";
 import { readPageData, waitForPageData } from "../lib/page-data";
+import { normalizeSearchText } from "../lib/search-text";
 import { snackbar } from "../lib/snackbar";
 import {
   groupSpending,
@@ -34,11 +36,18 @@ import {
   type BudgetPeriod,
   type BudgetPlan,
   type BudgetProduct,
+  type BudgetTotal,
 } from "../lib/spending-budget";
 import type { BudgetCatalog, BudgetOffer } from "../lib/spending-budget-catalog";
 import { accordion } from "./ui/accordion";
+import { chooserFacet } from "./ui/chooser-filters";
+import { icon } from "./ui/icon";
+import { LazyImages } from "./ui/lazy-images";
 import { modal } from "./ui/modal";
-import { segmented } from "./ui/controls";
+import { rovingKeydown, segmented } from "./ui/controls";
+import { scrollableTabBar } from "./ui/scrollable-tabs";
+import { selectionPane } from "./ui/selection-pane";
+import { tileMedia } from "./ui/tile";
 import "./budget-balance";
 import "./budget-funding";
 import type { BudgetGrant, RecruitmentBudget } from "../lib/budget-balance";
@@ -46,7 +55,29 @@ import "../styles/spending-budget.css";
 
 const kinds: BudgetKind[] = ["dailyDraw", "materials", "shards", "event", "birthday"];
 const periods = ["day", "week", "month"] as const;
+const views = ["plan", "income", "packs"] as const;
+const cadences = ["day", "week", "event", "birthday"] as const;
+const weekdays = [1, 2, 3, 4, 5, 6, 0];
+const upcomingMonths = 6;
 const bandsPlan = (kind: BudgetKind) => kind === "materials" || kind === "shards";
+
+type View = (typeof views)[number];
+type Cadence = (typeof cadences)[number];
+type Picker = "event" | "birthday" | "goal";
+type Scope = "all" | "one" | "manual";
+
+const cadenceOf = (kind: BudgetKind): Cadence =>
+  kind === "shards" ? "week" : kind === "event" || kind === "birthday" ? kind : "day";
+const viewIcons: Record<View, () => unknown> = {
+  plan: () => icon("receipt_long"),
+  income: () => icon("calendar_month"),
+  packs: () => icon("redeem"),
+};
+const fragmentViews: Record<string, View> = {
+  "#budget-editor": "plan",
+  "#budget-income": "income",
+  "#budget-top-ups": "packs",
+};
 
 interface Habit {
   id: string;
@@ -60,6 +91,7 @@ interface Habit {
   currency: string;
   unit: string;
   price: string;
+  birthdayDaily?: boolean;
   goal?: BudgetGoal;
   basis?: GoalBasis;
 }
@@ -89,6 +121,7 @@ function savedHabit(value: unknown): value is Habit {
         isBudgetGoal(h.goal) &&
         (h.basis === "mean" || h.basis === "p95") &&
         h.goal.result[`${h.basis}Cost`] !== null)) &&
+    (h.birthdayDaily === undefined || (h.kind === "birthday" && h.birthdayDaily === true)) &&
     ["id", "start", "subject", "name", "offer", "currency", "unit", "price"].every(
       (k) => typeof h[k as keyof Habit] === "string",
     ) &&
@@ -109,6 +142,14 @@ interface Scheduled extends BudgetPlan {
   habit: Habit;
 }
 
+interface Subject {
+  id: string;
+  title: string;
+  start: string;
+  end?: string;
+  image?: string;
+}
+
 class SpendingBudget extends LitElement {
   static properties = { locale: { type: String }, server: { type: String } };
   declare locale: Locale;
@@ -117,14 +158,22 @@ class SpendingBudget extends LitElement {
   private habits: Habit[] = [];
   private draft = newHabit("dailyDraw", "");
   private month = "";
+  private view: View = "plan";
   private period: BudgetPeriod = "month";
   private expanded = "";
+  private advancedOpen = false;
+  private choosing = false;
+  private picker?: Picker;
+  private pickerQuery = "";
+  private pickerFiltersOpen = false;
+  private pickerYear = "";
   private fundingGrants: readonly BudgetGrant[] = [];
   private incoming?: ReturnType<typeof goalHandoff>;
   private replaceId = "";
   private goalBasis: GoalBasis = "mean";
   private selectedPool = "";
   private removal?: { title: string; apply: () => void };
+  private readonly images = new LazyImages();
   private readonly confirmRemoval = (title: string, apply: () => void) => {
     this.removal = { title, apply };
     this.requestUpdate();
@@ -134,6 +183,15 @@ class SpendingBudget extends LitElement {
     this.requestUpdate();
   };
   private readonly localeReady = () => this.requestUpdate();
+  private readonly restoreView = () => {
+    const month = new URLSearchParams(location.search).get("month");
+    if (month && month !== this.month && parseCalendarDate(month + "-01")) {
+      this.month = month;
+      this.expanded = "";
+    }
+    this.view = this.requestedView();
+    this.requestUpdate();
+  };
   createRenderRoot() {
     return this;
   }
@@ -144,8 +202,17 @@ class SpendingBudget extends LitElement {
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.images.disconnect();
     window.removeEventListener("haneoka:locale-ready", this.localeReady);
     window.removeEventListener("hashchange", this.focusFragment);
+    window.removeEventListener("popstate", this.restoreView);
+  }
+  protected updated() {
+    this.images.observe(this);
+  }
+  private requestedView(): View {
+    const requested = new URLSearchParams(location.search).get("view");
+    return fragmentViews[location.hash] ?? (views.includes(requested as View) ? (requested as View) : "plan");
   }
   private load() {
     this.adoptPageData();
@@ -154,6 +221,7 @@ class SpendingBudget extends LitElement {
       this.month = requestedMonth && parseCalendarDate(requestedMonth + "-01")
         ? requestedMonth
         : budgetGameDay(this.server, Date.now()).slice(0, 7);
+      this.view = this.requestedView();
       this.draft = newHabit("dailyDraw", this.month + "-01");
       try {
         const items: unknown = JSON.parse(localStorage.getItem(this.key) || "[]");
@@ -165,7 +233,7 @@ class SpendingBudget extends LitElement {
       if (this.incoming) {
         const { goal, plan, basis } = this.incoming;
         const same = this.habits.filter(
-          (h) => h.subject === goal.pool && (h.kind === "target" || h.kind === "birthday"),
+          (h) => h.subject === goal.pool && (h.kind === "target" || (h.kind === "birthday" && !h.birthdayDaily)),
         );
         this.replaceId = plan || (same.length === 1 ? same[0]!.id : "");
         this.goalBasis = goal.result[`${basis}Cost`] !== null ? basis : basis === "mean" ? "p95" : "mean";
@@ -173,11 +241,14 @@ class SpendingBudget extends LitElement {
           this.habits.find((h) => h.id === this.replaceId)?.start ||
           (this.catalog?.releaseId === goal.release ? this.catalog.pools.find((p) => p.id === goal.pool)?.start : undefined);
         if (start) this.month = start.slice(0, 7);
+        this.view = "plan";
       }
     }
     window.addEventListener("haneoka:locale-ready", this.localeReady);
     window.addEventListener("hashchange", this.focusFragment);
+    window.addEventListener("popstate", this.restoreView);
     this.requestUpdate();
+    if (this.view === "income" && !fragmentViews[location.hash]) void this.expandSection("#budget-income", false);
     void this.focusFragment();
   }
   adoptPageData() {
@@ -198,7 +269,7 @@ class SpendingBudget extends LitElement {
     const [kind, ...rest] = key.split(":");
     const name = this.catalog?.products.find((o) => o.currencyName && o.product.currency === key)?.currencyName;
     if (kind === "resource" && name) return name;
-    return [this.t(kind!), rest.join(":")].filter(Boolean).join(" · ");
+    return joinNatural([this.t(kind!), rest.join(":")], this.locale);
   }
   private updateDraft(patch: Partial<Habit>) {
     this.draft = { ...this.draft, ...patch };
@@ -214,6 +285,22 @@ class SpendingBudget extends LitElement {
       return false;
     }
   }
+  private viewHref(view: View) {
+    const url = new URL(location.href);
+    url.hash = "";
+    url.searchParams.set("month", this.month);
+    if (view === "plan") url.searchParams.delete("view");
+    else url.searchParams.set("view", view);
+    return url.pathname + url.search;
+  }
+  private openView(view: View, event?: MouseEvent) {
+    if (event && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) return;
+    event?.preventDefault();
+    if (view !== this.view || location.hash) history.pushState(history.state, "", this.viewHref(view));
+    this.view = view;
+    this.requestUpdate();
+    if (view === "income") void this.expandSection("#budget-income", false);
+  }
   private async focusControl(selector: string) {
     await this.updateComplete;
     const control = this.querySelector<HTMLElement>(selector);
@@ -223,29 +310,34 @@ class SpendingBudget extends LitElement {
   private focusPlan(id: string) {
     return this.focusControl(`[data-edit-plan="${CSS.escape(id)}"]`);
   }
-  private readonly reopenFragment = (event: MouseEvent) => {
-    if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
-        (event.currentTarget as HTMLAnchorElement).hash === location.hash) {
-      event.preventDefault();
-      void this.focusFragment();
-    }
-  };
-  private readonly focusFragment = async () => {
-    const hash = location.hash;
-    if (hash === "#budget-editor") {
-      void this.focusControl("#budget-editor select");
-      return;
-    }
-    if (hash !== "#budget-income" && hash !== "#budget-top-ups") return;
+  private focusEditor() {
+    return this.focusControl('#budget-editor [role="radio"][tabindex="0"]');
+  }
+  private async expandSection(selector: string, focus: boolean) {
     await this.updateComplete;
-    if (hash === "#budget-income") await this.querySelector<LitElement>("budget-balance")?.updateComplete;
-    const section = this.querySelector<LitElement>(hash);
+    if (selector === "#budget-income") await this.querySelector<LitElement>("budget-balance")?.updateComplete;
+    const section = this.querySelector<LitElement>(selector);
     await section?.updateComplete;
-    if (location.hash !== hash) return;
     const trigger = section?.querySelector<HTMLButtonElement>(".md-accordion__trigger");
     if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
+    if (!focus) return;
     trigger?.scrollIntoView({ block: "start" });
     trigger?.focus({ preventScroll: true });
+  }
+  private readonly focusFragment = async () => {
+    const hash = location.hash;
+    const view = fragmentViews[hash];
+    if (!view) return;
+    if (this.view !== view) {
+      this.view = view;
+      this.requestUpdate();
+    }
+    if (hash === "#budget-editor") {
+      void this.focusEditor();
+      return;
+    }
+    await this.updateComplete;
+    if (location.hash === hash) await this.expandSection(hash, true);
   };
   private habitTitle(h: Habit) {
     if (h.goal && (h.goal.server !== this.server || h.goal.release !== this.catalog?.releaseId)) {
@@ -257,7 +349,19 @@ class SpendingBudget extends LitElement {
       if (offer) return offer.title;
     }
     const subjects = h.kind === "event" ? this.catalog?.events : this.catalog?.pools;
-    return (h.subject && subjects?.find((v) => v.id === h.subject)?.title) || h.name.trim() || this.t(h.kind);
+    const title = (h.subject && subjects?.find((v) => v.id === h.subject)?.title) || h.name.trim() || this.t(h.kind);
+    return h.birthdayDaily ? joinNatural([title, this.t("dailyDraw")], this.locale) : title;
+  }
+  /** Catalogue artwork for a plan: its event, banner or product, then the band's own logo. */
+  private habitImage(h: Habit) {
+    const current = !h.goal || (h.goal.server === this.server && h.goal.release === this.catalog?.releaseId);
+    if (!current) return "";
+    const offer = this.catalog?.products.find((o) => o.id === h.offer);
+    const subject = h.kind === "event"
+      ? this.catalog?.events.find((e) => e.id === h.subject)
+      : this.catalog?.pools.find((p) => p.id === h.subject);
+    return subject?.image || offer?.image ||
+      (offer?.bandId ? `/assets/${this.server}/Assets/AddressableResources/Band/${offer.bandId}/band_logo.png` : "");
   }
   private product(h: Habit, offer?: BudgetOffer): BudgetProduct {
     if (offer) return offer.product;
@@ -321,6 +425,7 @@ class SpendingBudget extends LitElement {
           habit: h,
           kind: h.kind,
           weekday: h.weekday,
+          dailyThrough: h.birthdayDaily ? product.availableThrough : undefined,
           quantity: h.quantity * (bandsPlan(h.kind) ? product.unitsPerPurchase : 1),
         });
       };
@@ -352,22 +457,30 @@ class SpendingBudget extends LitElement {
       if (bandsPlan(h.kind)) return o.kind === (h.kind === "materials" ? "material" : "shard");
       if (o.kind !== "draw") return false;
       if (h.kind === "dailyDraw") return o.product.unitsPerPurchase === 1;
-      if (h.kind === "birthday") return o.poolId === h.subject && o.product.unitsPerPurchase === 10;
+      if (h.kind === "birthday") return o.poolId === h.subject && (h.birthdayDaily
+        ? o.product.unitsPerPurchase === 1 && o.product.limitPeriod === "day" && !!o.product.availableThrough
+        : o.product.unitsPerPurchase === 10);
       return !!event && !!o.poolId && event.poolIds.includes(o.poolId) && o.product.unitsPerPurchase === 10;
     });
   }
   private commit(event: Event) {
     event.preventDefault();
     const h = this.draft;
+    if (this.choosing && !h.subject) {
+      this.openPicker(h.kind === "event" ? "event" : "birthday");
+      return;
+    }
     const sameSubject = (p: Habit) =>
       p.kind === h.kind &&
       (h.kind === "event" || h.kind === "birthday") &&
+      p.birthdayDaily === h.birthdayDaily &&
       (h.subject ? p.subject === h.subject : !p.subject && h.name.trim() === p.name.trim() && h.start === p.start);
     const existing = this.habits.find((p) => p.id === h.id) ?? this.habits.find(sameSubject);
     const item = { ...h, id: existing?.id ?? crypto.randomUUID() };
     const retained = this.habits.filter((p) => p.id === item.id || !sameSubject(p));
     this.habits = existing ? retained.map((p) => (p.id === item.id ? item : p)) : [...retained, item];
     this.draft = newHabit(h.kind, this.month + "-01");
+    this.choosing = false;
     this.persist();
     void this.focusPlan(item.id);
   }
@@ -381,38 +494,172 @@ class SpendingBudget extends LitElement {
       <md-outlined-select label=${this.t(label)} .value=${live(value)} name=${label}
         @change=${(event: Event) => change((event.currentTarget as MdOutlinedSelect).value)}>
         ${options.map((option) => html`
-          <md-select-option value=${option.value} ?selected=${option.value === "" && value === ""}>
+          <md-select-option value=${option.value} ?selected=${option.value === value}>
             <span slot="headline">${option.label}</span>
           </md-select-option>
         `)}
       </md-outlined-select>
     `;
   }
-  private weekday(n: number) {
-    return new Intl.DateTimeFormat(this.locale, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2023, 0, 1 + n));
+  private weekday(n: number, width: "long" | "short" = "long") {
+    return new Intl.DateTimeFormat(this.locale, { weekday: width, timeZone: "UTC" }).format(Date.UTC(2023, 0, 1 + n));
+  }
+  private monthName(month: string) {
+    return new Intl.DateTimeFormat(this.locale, { year: "numeric", month: "long", timeZone: "UTC" })
+      .format(Date.parse(month + "-01T00:00:00Z"));
   }
   private offerTitle(o: BudgetOffer) {
-    return `${o.title} · ${o.product.unitPrice === null ? this.t("pending") : this.num(o.product.unitPrice)} ${this.currency(o.product.currency)}`;
+    const price = o.product.unitPrice === null ? this.t("pending") : this.num(o.product.unitPrice);
+    return joinNatural([o.title, `${price} ${this.currency(o.product.currency)}`], this.locale);
   }
   private offerFacts(o: BudgetOffer) {
     const p = o.product;
+    const facts = [
+      o.rewardCount && labelled(this.t("contents"), `× ${o.rewardCount}`, this.locale),
+      p.firstPrice != null && labelled(this.t("firstPrice"), this.num(p.firstPrice), this.locale),
+      p.limit && labelled(this.t("limit"), `${this.t(p.limitPeriod || "total")} × ${p.limit}`, this.locale),
+      o.vipRank && `TGW CARD Lv.${o.vipRank}`,
+      o.playerRank && labelled(this.t("rank"), String(o.playerRank), this.locale),
+      [p.availableFrom, p.availableThrough].filter(Boolean).join(" – "),
+    ];
     return html`
       <div class="stack stack--tight budget-offer">
         <a href=${`/${this.server}/${this.locale}/${o.sourceKind}/${o.sourceId}/`}>${o.title}</a>
-        <span>
-          ${[
-        o.rewardCount && `${this.t("contents")} × ${o.rewardCount}`,
-        p.firstPrice != null && `${this.t("firstPrice")} ${this.num(p.firstPrice)}`,
-        p.limit && `${this.t("limit")} · ${this.t(p.limitPeriod || "total")} × ${p.limit}`,
-        o.vipRank && `TGW CARD Lv.${o.vipRank}`,
-        o.playerRank && `${this.t("rank")} ${o.playerRank}`,
-        [p.availableFrom, p.availableThrough].filter(Boolean).join(" – "),
-      ]
-        .filter(Boolean)
-        .join(" · ")}
-        </span>
+        <span class="md-body-small">${joinNatural(facts.filter(Boolean), this.locale)}</span>
       </div>
     `;
+  }
+  private subjects(picker: Picker): Subject[] {
+    const list = picker === "event"
+      ? this.catalog?.events ?? []
+      : (this.catalog?.pools ?? []).filter((p) => picker === "goal" || p.birthday);
+    return [...list].sort((a, b) => b.start.localeCompare(a.start));
+  }
+  private subjectDates(s: Subject) {
+    return s.end && s.end !== s.start ? `${s.start} – ${s.end}` : s.start;
+  }
+  private openPicker(picker: Picker) {
+    this.picker = picker;
+    this.pickerQuery = "";
+    this.pickerYear = "";
+    this.pickerFiltersOpen = false;
+    this.requestUpdate();
+  }
+  private closePicker() {
+    const picker = this.picker;
+    this.picker = undefined;
+    this.requestUpdate();
+    if (picker) void this.focusControl(`[data-subject-picker="${picker}"]`);
+  }
+  private chooseSubject(picker: Picker, id: string) {
+    if (picker === "goal") {
+      this.selectedPool = id;
+    } else {
+      const h = this.draft;
+      const target = this.subjects(picker).find((s) => s.id === id);
+      const next = { ...h, subject: id, start: target?.start || h.start, offer: picker === "event" ? "auto" : "", name: "", birthdayDaily: undefined };
+      if (picker === "birthday") {
+        const regular = this.offers(next).filter((o) => o.product.currency === "gems");
+        if (regular.length === 1) next.offer = regular[0]!.id;
+      }
+      this.draft = next;
+      this.choosing = false;
+    }
+    this.closePicker();
+  }
+  /** The chosen event or banner as a row with its catalogue artwork; opens the visual chooser. */
+  private subjectTrigger(picker: Picker, id: string, empty: string) {
+    const subject = this.subjects(picker).find((s) => s.id === id);
+    return html`
+      <button type="button" class="detail-object budget-subject" data-subject-picker=${picker}
+        aria-haspopup="dialog" @click=${() => this.openPicker(picker)}>
+        <span class="detail-object__artwork tile--system">
+          ${tileMedia({ kind: "system", title: subject?.title ?? empty, label: subject?.title ?? empty, image: subject?.image ?? "", fit: "cover" })}
+        </span>
+        <span class="tile__identity detail-object__copy">
+          <strong class="tile__title">${subject?.title ?? empty}</strong>
+          <small class="tile__subtitle"><span>${subject ? this.subjectDates(subject) : ""}</span></small>
+        </span>
+        ${icon("chevron_right")}
+      </button>
+    `;
+  }
+  private renderPicker() {
+    const picker = this.picker;
+    if (!picker) return nothing;
+    const all = this.subjects(picker);
+    const terms = normalizeSearchText(this.pickerQuery, this.locale).split(/\s+/u).filter(Boolean);
+    const items = all.flatMap((s) => {
+      if (this.pickerYear && !s.start.startsWith(this.pickerYear)) return [];
+      const haystack = normalizeSearchText(`${s.title} ${s.start} #${s.id}`, this.locale);
+      return terms.every((term) => haystack.includes(term))
+        ? [{ value: s.id, kind: "system", title: s.title, subtitle: this.subjectDates(s), label: s.title, image: s.image ?? "" }]
+        : [];
+    });
+    const years = [...new Set(all.map((s) => s.start.slice(0, 4)).filter(Boolean))].sort().reverse();
+    const selected = picker === "goal" ? this.goalPool() ?? "" : this.draft.subject;
+    const title = this.t(picker === "event" ? "chooseEvent" : "choosePool");
+    return selectionPane({
+      id: `budget-${picker}-picker`,
+      managed: true,
+      title,
+      closeLabel: clientText(this.locale, "common.actions.close"),
+      close: () => this.closePicker(),
+      searchLabel: clientText(this.locale, "common.actions.search"),
+      filterLabel: clientText(this.locale, "common.actions.filter"),
+      filtersOpen: this.pickerFiltersOpen,
+      toggleFilters: () => {
+        this.pickerFiltersOpen = !this.pickerFiltersOpen;
+        this.requestUpdate();
+      },
+      query: this.pickerQuery,
+      search: (value) => {
+        this.pickerQuery = value;
+        this.requestUpdate();
+      },
+      filterLayout: "facets",
+      filterCount: this.pickerYear ? 1 : 0,
+      filters: chooserFacet({
+        label: this.t("year"),
+        allLabel: clientText(this.locale, "common.states.all"),
+        value: this.pickerYear,
+        options: years.map((year) => ({ value: year, label: year })),
+        change: (value) => {
+          this.pickerYear = value;
+          this.requestUpdate();
+        },
+      }),
+      kind: "system",
+      items,
+      selected,
+      select: (value) => this.chooseSubject(picker, value),
+      countLabel: this.t("pickerCount").replace("{count}", this.num(items.length)),
+      emptyLabel: this.t("noMatches"),
+      preview: nothing,
+    });
+  }
+  private scope(): Scope {
+    const h = this.draft;
+    if (h.kind === "event" && h.subject === "all") return "all";
+    return h.subject || this.choosing ? "one" : "manual";
+  }
+  private setScope(scope: Scope) {
+    const h = this.draft;
+    const isEvent = h.kind === "event";
+    this.choosing = scope === "one" && (!h.subject || h.subject === "all");
+    if (scope === "all") this.updateDraft({ subject: "all", offer: "auto", name: "" });
+    else if (scope === "manual") this.updateDraft({ subject: "", offer: "", name: "", birthdayDaily: undefined });
+    else {
+      if (h.subject === "all") this.updateDraft({ subject: "", offer: isEvent ? "auto" : "" });
+      if (this.choosing) this.openPicker(isEvent ? "event" : "birthday");
+    }
+  }
+  private setKind(kind: BudgetKind) {
+    const h = this.draft;
+    if (kind === h.kind) return;
+    this.draft = { ...newHabit(kind, h.start), id: h.id };
+    this.choosing = false;
+    this.requestUpdate();
   }
   private editor() {
     const h = this.draft;
@@ -422,190 +669,199 @@ class SpendingBudget extends LitElement {
     const subject = subjects?.find((v) => v.id === h.subject);
     const offers = this.offers(h);
     const offer = offers.find((o) => o.id === h.offer);
+    const cadence = cadenceOf(h.kind);
+    const scope = this.scope();
+    const birthdayOffer = h.kind === "birthday" && subject
+      ? this.offers({ ...h, birthdayDaily: true })[0]
+      : undefined;
+    const price = h.offer
+      ? offer ? this.offerTitle(offer) : this.t("linkedTen")
+      : h.price === "" ? this.t("pending") : `${this.num(Number(h.price))} ${this.currency(this.product(h).currency)}`;
+    const dateField = (label: string) => pickerField(this.t(label), html`<input aria-label=${this.t(label)}
+      name="start"
+      type="date"
+      required
+      min="1000-01-01"
+      max="9999-12-31"
+      .value=${live(h.start)}
+      ?readonly=${!!(isEvent && subject)}
+      @change=${(e: Event) => this.updateDraft({ start: (e.target as HTMLInputElement).value })}
+    />`);
     return html`
       <section id="budget-editor" class="surface stack budget-settings">
         <h2 class="detail-section-title">${this.t(h.id ? "edit" : "add")}</h2>
         <form class="field-stack" @submit=${(e: Event) => this.commit(e)}>
-          ${this.select(
-        "kind",
-        h.kind,
-        kinds.map((k) => ({ value: k, label: this.t(k) })),
-        (v) => {
-          this.draft = { ...newHabit(v as BudgetKind, h.start), id: h.id };
-          this.requestUpdate();
-        },
-      )}
-          ${
-        once
-          ? this.select(
-              isEvent ? "eventTarget" : "pool",
-              h.subject,
-              [
-                ...(isEvent ? [{ value: "all", label: this.t("allEvents") }] : []),
-                { value: "", label: this.t("manualDate") },
-                ...(subjects ?? []).map((s) => ({ value: s.id, label: `${s.start} · ${s.title}` })),
-              ],
-              (v) => {
-                const target = subjects?.find((s) => s.id === v);
-                const next = {
-                  ...h,
-                  subject: v,
-                  start: target?.start || h.start,
-                  offer: isEvent && v ? "auto" : "",
-                  name: "",
-                };
-                if (h.kind === "birthday") {
-                  const regular = this.offers(next).filter((o) => o.product.currency === "gems");
-                  if (regular.length === 1) next.offer = regular[0]!.id;
-                }
-                this.updateDraft(next);
-              },
-            )
-          : nothing
-      }
-          ${
-        once && !h.subject
-          ? html`
-                <md-outlined-text-field label=${this.t("targetName")}
-                  name="targetName"
-                  required
-                  maxlength="120"
-                  .value=${live(h.name)}
-                  @input=${(e: Event) => this.updateDraft({ name: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
-              `
-          : nothing
-      }
-          ${html`
-          ${pickerField(this.t(once && h.subject !== "all" ? "chargeDate" : "start"), html`<input aria-label=${this.t(once && h.subject !== "all" ? "chargeDate" : "start")}
-            name="start"
-            type="date"
-            required
-            min="1000-01-01"
-            max="9999-12-31"
-            .value=${live(h.start)}
-            ?readonly=${!!(isEvent && subject)}
-            @change=${(e: Event) => this.updateDraft({ start: (e.target as HTMLInputElement).value })}
-          />`)}
-        `}
-          ${
-        h.kind === "shards"
-          ? this.select(
-              "weekday",
-              String(h.weekday),
-              [1, 2, 3, 4, 5, 6, 0].map((n) => ({ value: String(n), label: this.weekday(n) })),
-              (v) => this.updateDraft({ weekday: Number(v) }),
-            )
-          : nothing
-      }
-          ${
-        !isEvent && !offer?.bandId
-            ? html`
-                  <md-outlined-text-field label=${this.t(bandsPlan(h.kind) ? "bands" : "drawCount")}
-                    name="quantity"
-                    type="number"
-                    required
-                    min="1"
-                    max=${Number.MAX_SAFE_INTEGER}
-                    step="1"
-                    .value=${live(String(h.quantity || ""))}
-                    @input=${(e: Event) => this.updateDraft({ quantity: Number((e.target as MdOutlinedTextField).value) })}></md-outlined-text-field>
-                `
-            : nothing
-      }
-          ${this.select(
-        "product",
-        h.offer,
-        [
-          { value: "", label: this.t("manualPrice") },
-          ...(isEvent && h.subject ? [{ value: "auto", label: this.t("linkedTen") }] : []),
-          ...offers.map((o) => ({ value: o.id, label: this.offerTitle(o) })),
-        ],
-        (v) => {
-          const chosen = offers.find((o) => o.id === v);
-          this.updateDraft({ offer: v, quantity: chosen?.bandId ? 1 : h.quantity });
-        },
-      )}
-          ${offer ? this.offerFacts(offer) : nothing}
-          ${
-        !h.offer
-          ? html`
-              ${this.select(
-          "currency",
-          h.currency,
-          ["paid", "gems", "cash", "resource"].map((k) => ({ value: k, label: this.t(k) })),
-          (v) => this.updateDraft({ currency: v, unit: "" }),
-        )}
-              ${
-          h.currency === "cash" || h.currency === "resource"
-            ? html`
-                  <md-outlined-text-field label=${this.t(h.currency === "cash" ? "cashCode" : "resourceName")}
-                    name="unit"
-                    ?required=${h.currency === "cash" || h.price !== ""}
-                    pattern=${h.currency === "cash" ? "[a-zA-Z]{3}" : nothing}
-                    maxlength="60"
-                    .value=${live(h.unit)}
-                    @input=${(e: Event) => this.updateDraft({ unit: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
-                `
-            : nothing
-        }
-              ${html`
-            <md-outlined-text-field label=${this.t(once ? "tenPrice" : "unitPrice")}
-              name="price"
+          ${segmented({
+            label: this.t("cadence"),
+            value: cadence,
+            options: cadences.map((value) => ({
+              value,
+              label: this.t(value === "event" ? "eventTarget" : value === "birthday" ? "birthdayShort" : value),
+            })),
+            onSelect: (value) => this.setKind(
+              value === "day" ? (h.kind === "materials" ? "materials" : "dailyDraw") : value === "week" ? "shards" : value,
+            ),
+          })}
+          ${cadence === "day" ? segmented({
+            label: this.t("dailyKind"),
+            value: h.kind,
+            options: (["dailyDraw", "materials"] as const).map((value) => ({ value, label: this.t(value) })),
+            onSelect: (value) => this.setKind(value),
+          }) : nothing}
+          ${once ? segmented({
+            label: this.t(isEvent ? "scope" : "pool"),
+            value: scope,
+            options: [
+              ...(isEvent ? [{ value: "all" as const, label: this.t("allEvents") }] : []),
+              { value: "one" as const, label: this.t(isEvent ? "chooseOne" : "chooseOneBanner") },
+              { value: "manual" as const, label: this.t("manualDate") },
+            ],
+            onSelect: (value) => this.setScope(value),
+          }) : nothing}
+          ${once && scope === "one"
+            ? this.subjectTrigger(isEvent ? "event" : "birthday", h.subject, this.t(isEvent ? "chooseEvent" : "choosePool"))
+            : nothing}
+          ${birthdayOffer ? segmented({
+            label: this.t("product"),
+            value: h.birthdayDaily ? "daily" : "draws",
+            options: [
+              { value: "draws", label: this.t("drawCount") },
+              { value: "daily", label: this.t("dailyDraw") },
+            ],
+            onSelect: (mode) => {
+              const birthdayDaily = mode === "daily" ? true : undefined;
+              const offer = birthdayDaily ? birthdayOffer : this.offers({ ...h, birthdayDaily }).find(o => o.product.currency === "gems");
+              this.updateDraft({ birthdayDaily, offer: offer?.id ?? "", quantity: birthdayDaily ? 1 : 10 });
+            },
+          }) : nothing}
+          ${once && scope === "manual" ? html`
+            <md-outlined-text-field label=${this.t("targetName")}
+              name="targetName"
+              required
+              maxlength="120"
+              .value=${live(h.name)}
+              @input=${(e: Event) => this.updateDraft({ name: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
+            ${dateField("chargeDate")}
+          ` : nothing}
+          ${h.kind === "shards" ? html`
+            <div class="cluster budget-weekdays" role="radiogroup" aria-label=${this.t("weekday")}
+              @keydown=${rovingKeydown(weekdays, h.weekday, (weekday) => this.updateDraft({ weekday }))}>
+              ${weekdays.map((n) => html`
+                <button type="button" class="chip" role="radio" aria-checked=${String(h.weekday === n)}
+                  aria-label=${this.weekday(n)} tabindex=${h.weekday === n ? "0" : "-1"}
+                  @click=${() => this.updateDraft({ weekday: n })}>
+                  <span class="chip__label">${this.weekday(n, "short")}</span>
+                </button>
+              `)}
+            </div>
+          ` : nothing}
+          ${!isEvent && !offer?.bandId && !h.birthdayDaily ? html`
+            <md-outlined-text-field label=${this.t(bandsPlan(h.kind) ? "bands" : "drawCount")}
+              name="quantity"
               type="number"
-              min="0"
-              step="any"
-              placeholder=${this.t("pending")}
-              .value=${live(h.price)}
-              @input=${(e: Event) => this.updateDraft({ price: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
-          `}
-            `
-          : nothing
-      }
-          <button class="button button--filled" type="submit">${this.t(h.id ? "save" : "add")}</button>
-          ${
-        h.id
-          ? html`
-              <button
-                class="button"
-                type="button"
-                @click=${() => {
-                  this.draft = newHabit(h.kind, this.month + "-01");
-                  this.requestUpdate();
-                  void this.focusPlan(h.id);
-                }}
-              >
-                ${this.t("cancel")}
-              </button>
-            `
-          : nothing
-      }
+              required
+              min="1"
+              max=${Number.MAX_SAFE_INTEGER}
+              step="1"
+              .value=${live(String(h.quantity || ""))}
+              @input=${(e: Event) => this.updateDraft({ quantity: Number((e.target as MdOutlinedTextField).value) })}></md-outlined-text-field>
+          ` : nothing}
+          ${this.select(
+            "product",
+            h.offer,
+            [
+              ...(h.birthdayDaily ? [] : [{ value: "", label: this.t("manualPrice") }]),
+              ...(isEvent && h.subject ? [{ value: "auto", label: this.t("linkedTen") }] : []),
+              ...offers.map((o) => ({ value: o.id, label: this.offerTitle(o) })),
+            ],
+            (v) => {
+              const chosen = offers.find((o) => o.id === v);
+              this.updateDraft({ offer: v, quantity: chosen?.bandId ? 1 : h.quantity });
+            },
+          )}
+          ${offer ? this.offerFacts(offer) : nothing}
+          ${accordion({
+            id: "budget-advanced",
+            label: this.t("advanced"),
+            metadata: price,
+            expanded: this.advancedOpen,
+            headingLevel: 3,
+            onExpandedChange: (open) => {
+              this.advancedOpen = open;
+              this.requestUpdate();
+            },
+            content: html`
+              <div class="field-stack">
+                ${once && scope === "manual" ? nothing : dateField(once && h.subject !== "all" ? "chargeDate" : "start")}
+                ${!h.offer ? html`
+                  ${this.select(
+                    "currency",
+                    h.currency,
+                    ["paid", "gems", "cash", "resource"].map((k) => ({ value: k, label: this.t(k) })),
+                    (v) => this.updateDraft({ currency: v, unit: "" }),
+                  )}
+                  ${h.currency === "cash" || h.currency === "resource" ? html`
+                    <md-outlined-text-field label=${this.t(h.currency === "cash" ? "cashCode" : "resourceName")}
+                      name="unit"
+                      ?required=${h.currency === "cash" || h.price !== ""}
+                      pattern=${h.currency === "cash" ? "[a-zA-Z]{3}" : nothing}
+                      maxlength="60"
+                      .value=${live(h.unit)}
+                      @input=${(e: Event) => this.updateDraft({ unit: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
+                  ` : nothing}
+                  <md-outlined-text-field label=${this.t(once ? "tenPrice" : "unitPrice")}
+                    name="price"
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder=${this.t("pending")}
+                    .value=${live(h.price)}
+                    @input=${(e: Event) => this.updateDraft({ price: (e.target as MdOutlinedTextField).value })}></md-outlined-text-field>
+                ` : nothing}
+              </div>
+            `,
+          })}
+          <button class="button button--filled budget-submit" type="submit">${this.t(h.id ? "save" : "add")}</button>
+          ${h.id ? html`
+            <button
+              class="button"
+              type="button"
+              @click=${() => {
+                this.draft = newHabit(h.kind, this.month + "-01");
+                this.choosing = false;
+                this.requestUpdate();
+                void this.focusPlan(h.id);
+              }}
+            >
+              ${this.t("cancel")}
+            </button>
+          ` : nothing}
         </form>
       </section>
     `;
   }
   private rule(h: Habit) {
+    if (h.birthdayDaily) return this.t("day");
     return h.kind === "shards"
-      ? `${this.t("week")} · ${this.weekday(h.weekday)}`
+      ? joinNatural([this.t("week"), this.weekday(h.weekday)], this.locale)
       : this.t(h.kind === "event" || h.kind === "birthday" || h.kind === "target" ? "once" : "day");
   }
   private goalCosts(goal: BudgetGoal, currency: string) {
     return html`
       <dl class="spec-list spec-list--split spec-list--numeric">
         ${(["mean", "p95"] as const).map((basis) => {
-        const amount = goal.result[`${basis}Cost`];
-        return html`
-          <div>
-            <dt>${this.t(basis)}</dt>
-            <dd>
-              ${
-                amount === null
+          const amount = goal.result[`${basis}Cost`];
+          return html`
+            <div>
+              <dt>${this.t(basis)}</dt>
+              <dd>
+                ${amount === null
                   ? this.t("goalUnreached")
-                  : `${amount.toLocaleString(this.locale, { maximumFractionDigits: 2 })} ${this.currency(currency)}`
-              }
-            </dd>
-          </div>
-        `;
-      })}
+                  : `${amount.toLocaleString(this.locale, { maximumFractionDigits: 2 })} ${this.currency(currency)}`}
+              </dd>
+            </div>
+          `;
+        })}
       </dl>
     `;
   }
@@ -618,9 +874,12 @@ class SpendingBudget extends LitElement {
       .map((t) => {
         const [kind, id] = t.key.split(":");
         const label = clientText(this.locale, kind === "member" ? "navigation.memberCards" : "navigation.supportCards");
-        return `${label} · ${names?.[t.key] || `#${id}`} × ${t.wanted} (${this.t("goalOwned")} ${t.owned})`;
-      })
-      .join(" · ");
+        return html`<div class="md-body-small">${joinNatural([
+          label,
+          `${names?.[t.key] || `#${id}`} × ${t.wanted}`,
+          labelled(this.t("goalOwned"), String(t.owned), this.locale),
+        ], this.locale)}</div>`;
+      });
   }
   private goalProduct(goal: BudgetGoal) {
     const offer = goal.release === this.catalog?.releaseId && goal.server === this.server
@@ -628,8 +887,8 @@ class SpendingBudget extends LitElement {
       : undefined;
     if (!offer) return `${this.t("product")} #${goal.product}`;
     const { unitsPerPurchase, unitPrice, currency } = offer.product;
-    return [`${this.num(unitsPerPurchase)} ${this.t("draws")}`,
-      unitPrice === null ? this.t("pending") : `${this.num(unitPrice)} ${this.currency(currency)}`].join(" · ");
+    return joinNatural([`${this.num(unitsPerPurchase)} ${this.t("draws")}`,
+      unitPrice === null ? this.t("pending") : `${this.num(unitPrice)} ${this.currency(currency)}`], this.locale);
   }
   private importGoal() {
     if (!this.incoming || !this.catalog) return nothing;
@@ -640,7 +899,7 @@ class SpendingBudget extends LitElement {
     const candidates = this.habits.filter(
       (h) =>
         (h.kind === "target" && h.subject === goal.pool) ||
-        (h.kind === "birthday" && (!h.subject || h.subject === goal.pool)),
+        (h.kind === "birthday" && !h.birthdayDaily && (!h.subject || h.subject === goal.pool)),
     );
     const replacement = candidates.find((h) => h.id === this.replaceId);
     const date = replacement?.start ?? offer?.product.availableFrom ?? pool?.start;
@@ -651,157 +910,166 @@ class SpendingBudget extends LitElement {
       (!plan || plan === replacement?.id);
     return html`
       <section class="surface stack" data-goal-import>
-        <h2 class="detail-section-title">${this.t("target")} · ${pool?.title ?? goal.pool}</h2>
-        <div>${this.goalTargets(goal)}</div>
-        <div>${this.goalProduct(goal)} · ${this.t(goal.redeem ? "goalRedeem" : "goalDraw")}</div>
+        <h2 class="detail-section-title">${labelled(this.t("target"), pool?.title ?? goal.pool, this.locale)}</h2>
+        ${pool?.image ? html`
+          <span class="tile--system budget-goal-art">
+            ${tileMedia({ kind: "system", title: pool.title, label: pool.title, image: pool.image })}
+          </span>
+        ` : nothing}
+        ${this.goalTargets(goal)}
+        <div>${joinNatural([this.goalProduct(goal), this.t(goal.redeem ? "goalRedeem" : "goalDraw")], this.locale)}</div>
         ${offer ? this.goalCosts(goal, offer.product.currency) : nothing}
         ${this.select(
-        "goalReplace",
-        this.replaceId,
-        [
-          { value: "", label: this.t("goalNew") },
-          ...candidates.map((h) => ({ value: h.id, label: `${h.start} · ${this.habitTitle(h)}` })),
-        ].filter((o) => !plan || o.value === plan),
-        (v) => {
-          this.replaceId = v;
-          this.requestUpdate();
-        },
-      )}
-        ${this.select(
-        "goalBasis",
-        this.goalBasis,
-        (["mean", "p95"] as const)
-          .filter((b) => goal.result[`${b}Cost`] !== null)
-          .map((b) => ({ value: b, label: this.t(b) })),
-        (v) => {
-          this.goalBasis = v as GoalBasis;
-          this.requestUpdate();
-        },
-      )}
-        <div>${valid ? `${this.t("chargeDate")} · ${date}` : this.t("goalMismatch")}</div>
+          "goalReplace",
+          this.replaceId,
+          [
+            { value: "", label: this.t("goalNew") },
+            ...candidates.map((h) => ({ value: h.id, label: joinNatural([h.start, this.habitTitle(h)], this.locale) })),
+          ].filter((o) => !plan || o.value === plan),
+          (v) => {
+            this.replaceId = v;
+            this.requestUpdate();
+          },
+        )}
+        ${segmented({
+          label: this.t("goalBasis"),
+          value: this.goalBasis,
+          options: (["mean", "p95"] as const).map((b) => ({
+            value: b,
+            label: this.t(b),
+            disabled: goal.result[`${b}Cost`] === null,
+          })),
+          onSelect: (v) => {
+            this.goalBasis = v;
+            this.requestUpdate();
+          },
+        })}
+        <div>${valid ? labelled(this.t("chargeDate"), date!, this.locale) : this.t("goalMismatch")}</div>
         <button
           type="button"
           class="button button--filled"
           data-goal-apply
           ?disabled=${!valid}
           @click=${() => {
-        if (!offer || !date || !valid) return;
-        const item: Habit = {
-          ...newHabit("target", date),
-          id: replacement?.id ?? crypto.randomUUID(),
-          subject: goal.pool,
-          name: pool?.title ?? "",
-          offer: offer.id,
-          currency: offer.product.currency,
-          goal,
-          basis: this.goalBasis,
-        };
-        this.habits = replacement
-          ? this.habits.map((h) => (h.id === replacement.id ? item : h))
-          : [...this.habits, item];
-        this.replaceId = item.id;
-        this.month = date.slice(0, 7);
-        if (this.persist()) {
-          this.incoming = undefined;
-          consumeGoal(this.month);
-          void this.focusPlan(item.id);
-        }
-      }}
+            if (!offer || !date || !valid) return;
+            const item: Habit = {
+              ...newHabit("target", date),
+              id: replacement?.id ?? crypto.randomUUID(),
+              subject: goal.pool,
+              name: pool?.title ?? "",
+              offer: offer.id,
+              currency: offer.product.currency,
+              goal,
+              basis: this.goalBasis,
+            };
+            this.habits = replacement
+              ? this.habits.map((h) => (h.id === replacement.id ? item : h))
+              : [...this.habits, item];
+            this.replaceId = item.id;
+            this.month = date.slice(0, 7);
+            if (this.persist()) {
+              this.incoming = undefined;
+              consumeGoal(this.month);
+              void this.focusPlan(item.id);
+            }
+          }}
         >
           ${this.t("save")}
         </button>
       </section>
     `;
   }
+  private goalPool() {
+    const pools = this.subjects("goal");
+    const today = budgetGameDay(this.server, Date.now());
+    return this.selectedPool || pools.find(p => p.start <= today && (!p.end || p.end >= today))?.id || pools[0]?.id;
+  }
+  private goalLink(poolId: string, planId = "") {
+    return `/${this.server}/${this.locale}/gacha/${encodeURIComponent(poolId)}/${planId ? "?budgetPlan=" + encodeURIComponent(planId) : ""}#budget-forecast`;
+  }
+  /** Mean and P95 targets live on the banner's forecast; opponent timing stays in the team builder. */
+  private goalGuide() {
+    const pool = this.goalPool();
+    if (!pool) return nothing;
+    return html`
+      <section class="surface stack">
+        <h2 class="detail-section-title">${this.t("target")}</h2>
+        ${this.subjectTrigger("goal", pool, this.t("choosePool"))}
+        <div class="cluster">
+          <a class="button button--tonal" href=${this.goalLink(pool)}>${this.t("goalEdit")}</a>
+          <a class="button button--text" href=${`/${this.server}/${this.locale}/gacha/${encodeURIComponent(pool)}/`}>${this.t("openPool")}</a>
+          <a class="button button--text" href=${`/${this.locale}/team-builder/?server=${this.server}&tab=teams`}>
+            ${clientText(this.locale, "tools.teamBuilder.opponent.title")}
+          </a>
+        </div>
+      </section>
+    `;
+  }
   private planList(entries: BudgetEntry[]) {
-    const pools = this.catalog?.pools ?? [];
-    const pool = this.selectedPool || pools.find((p) => p.birthday)?.id || pools[0]?.id;
-    const goalLink = (poolId: string, planId = "") =>
-      `/${this.server}/${this.locale}/gacha/${encodeURIComponent(poolId)}/${planId ? "?budgetPlan=" + encodeURIComponent(planId) : ""}#budget-forecast`;
     const share = (h: Habit) => {
       const same = entries.filter((e) => e.currency === h.currency);
       const cost = same.find((e) => e.planId === h.id)?.amount;
       const total = same.reduce((sum, e) => sum + (e.amount ?? 0), 0);
       return cost != null && total > 0
-        ? html`
-            <div>
-              ${this.t("goalShare")} ·
-              ${(cost / total).toLocaleString(this.locale, { style: "percent", maximumFractionDigits: 1 })}
-            </div>
-          `
+        ? html`<div>${labelled(this.t("goalShare"),
+            (cost / total).toLocaleString(this.locale, { style: "percent", maximumFractionDigits: 1 }), this.locale)}</div>`
         : nothing;
     };
     return html`
       <section class="surface stack">
         <h2 class="detail-section-title">${this.t("plans")}</h2>
-        ${
-          pool
-            ? html`
-                <div class="cluster">
-                  ${this.select(
-            "goalPool",
-            pool,
-            pools.map((p) => ({ value: p.id, label: p.title })),
-            (v) => {
-              this.selectedPool = v;
-              this.requestUpdate();
-            },
-          )}
-                  <a class="button button--tonal" href=${goalLink(pool)}>${this.t("goalEdit")}</a>
-                </div>
-              `
-            : nothing
-        }
-        ${
-          this.habits.length === 0
-            ? html`
-                <span>${this.t("emptyPlans")}</span>
-              `
-            : this.habits.map(
-                (h) => html`
-                  <div class="budget-plan">
-                    <div>
-                      <strong>${this.habitTitle(h)}</strong>
-                      ${
-                      h.goal && h.basis
-                        ? html`
-                            <div>${h.start} · ${this.t(h.basis)} · ${this.goalProduct(h.goal)}</div>
-                            <div>${this.goalTargets(h.goal)}</div>
-                            ${this.goalCosts(h.goal, h.currency)}${share(h)}
-                            ${this.select(
-                        "goalBasis",
-                        h.basis,
-                        (["mean", "p95"] as const)
-                          .filter((b) => h.goal!.result[`${b}Cost`] !== null)
-                          .map((b) => ({ value: b, label: this.t(b) })),
-                        (v) => {
-                          this.habits = this.habits.map((p) => (p.id === h.id ? { ...p, basis: v as GoalBasis } : p));
-                          this.persist();
-                        },
-                      )}
-                          `
-                        : html`
-                            <div class="md-body-small">
-                              ${this.rule(h)} · ${h.start} · ${h.quantity}
-                              ${this.t(bandsPlan(h.kind) ? "portions" : "draws")}
-                            </div>
-                          `
-                    }
-                    </div>
-                    <div class="cluster">
-                      ${
-                      h.kind === "birthday" && (h.subject || pool)
-                        ? html`
-                            <a class="button button--text" data-goal-replace href=${goalLink(h.subject || pool!, h.id)}>
-                              ${this.t("goalReplaceHere")}
-                            </a>
-                          `
-                        : nothing
-                    }
-                      <button
-                        class="button button--text"
-                        data-edit-plan=${h.id}
-                        @click=${() => {
+        ${this.habits.length === 0
+          ? html`<span>${this.t("emptyPlans")}</span>`
+          : html`<ul class="detail-object-list">${this.habits.map((h) => {
+              const title = this.habitTitle(h);
+              return html`
+                <li class="budget-plan">
+                  <div class="detail-object">
+                    <span class=${`detail-object__artwork tile--${bandsPlan(h.kind) ? "item" : "system"}`}>
+                      ${tileMedia({
+                        kind: bandsPlan(h.kind) ? "item" : "system",
+                        title,
+                        label: title,
+                        image: this.habitImage(h),
+                        fit: bandsPlan(h.kind) ? "contain" : "cover",
+                        placeholder: h.kind === "target" ? icon("star", 24) : bandsPlan(h.kind) ? icon("redeem", 24) : icon("casino", 24),
+                      })}
+                    </span>
+                    <span class="tile__identity detail-object__copy">
+                      <strong class="tile__title">${title}</strong>
+                      <small class="tile__subtitle"><span>${h.goal && h.basis
+                        ? joinNatural([h.start, this.t(h.basis), this.goalProduct(h.goal)], this.locale)
+                        : joinNatural([this.rule(h), h.start,
+                          `${h.quantity} ${this.t(bandsPlan(h.kind) ? "portions" : "draws")}`], this.locale)}</span></small>
+                    </span>
+                  </div>
+                  ${h.goal && h.basis ? html`
+                    ${this.goalTargets(h.goal)}
+                    ${this.goalCosts(h.goal, h.currency)}${share(h)}
+                    ${segmented({
+                      label: this.t("goalBasis"),
+                      value: h.basis,
+                      options: (["mean", "p95"] as const).map((b) => ({
+                        value: b,
+                        label: this.t(b),
+                        disabled: h.goal!.result[`${b}Cost`] === null,
+                      })),
+                      onSelect: (v) => {
+                        this.habits = this.habits.map((p) => (p.id === h.id ? { ...p, basis: v } : p));
+                        this.persist();
+                      },
+                    })}
+                  ` : nothing}
+                  <div class="cluster">
+                    ${h.kind === "birthday" && (h.subject || this.goalPool()) ? html`
+                      <a class="button button--text" data-goal-replace href=${this.goalLink(h.subject || this.goalPool()!, h.id)}>
+                        ${this.t("goalReplaceHere")}
+                      </a>
+                    ` : nothing}
+                    <button
+                      class="button button--text"
+                      data-edit-plan=${h.id}
+                      @click=${() => {
                         if (h.goal && h.basis) {
                           if (!openGoal(`/${this.server}/${this.locale}/gacha/${h.subject}/`, {
                             goal: h.goal,
@@ -811,59 +1079,84 @@ class SpendingBudget extends LitElement {
                           return;
                         }
                         this.draft = { ...h };
+                        this.choosing = false;
                         this.requestUpdate();
-                        void this.focusControl("#budget-editor select");
+                        void this.focusEditor();
                       }}
-                      >
-                        ${this.t(h.goal ? "goalEdit" : "edit")}
-                      </button>
-                      <button
-                        class="button button--text"
-                        @click=${() => this.confirmRemoval(this.habitTitle(h), () => {
+                    >
+                      ${this.t(h.goal ? "goalEdit" : "edit")}
+                    </button>
+                    <button
+                      class="button button--text"
+                      @click=${() => this.confirmRemoval(title, () => {
                         const index = this.habits.indexOf(h);
                         this.habits = this.habits.filter((x) => x.id !== h.id);
                         if (this.draft.id === h.id) this.draft = newHabit(h.kind, this.month + "-01");
                         this.persist();
                         const next = this.habits[Math.min(index, this.habits.length - 1)];
                         if (next) void this.focusPlan(next.id);
-                        else void this.focusControl("#budget-editor select");
+                        else void this.focusEditor();
                       })}
-                      >
-                        ${this.t("remove")}
-                      </button>
-                    </div>
+                    >
+                      ${this.t("remove")}
+                    </button>
                   </div>
-                `,
-              )
-        }
+                </li>
+              `;
+            })}</ul>`}
       </section>
     `;
   }
-  private totals(group: BudgetGroup) {
+  private amount(t: BudgetTotal, entries: readonly BudgetEntry[]) {
+    return this.num(t.amount, entries.some((e) => e.kind === "target" && e.currency === t.currency) ? 2 : 8);
+  }
+  private totals(group: BudgetGroup, across?: ReadonlyMap<string, number>) {
     return group.totals.map((t) => {
       const hasAmount = !t.pendingEntries || group.entries.some((e) => e.currency === t.currency && e.amount !== null);
+      const total = across?.get(t.currency);
       return html`
         <div class="budget-total">
           <span>${this.currency(t.currency)}</span>
-          ${
-            hasAmount
-              ? html`
-                  <strong>
-                    ${this.num(t.amount, group.entries.some((e) => e.kind === "target" && e.currency === t.currency) ? 2 : 8)}
-                  </strong>
-                `
-              : nothing
-          }
-          ${
-          t.pendingEntries
-            ? html`
-                <span class="md-body-small">${this.t("pending")} × ${t.pendingEntries}</span>
-              `
-            : nothing
-        }
+          ${hasAmount ? html`<strong>${this.amount(t, group.entries)}</strong>` : nothing}
+          ${total ? html`<span class="md-body-small">${labelled(this.t("share"), (t.amount / total).toLocaleString(this.locale, {
+            style: "percent", maximumFractionDigits: 1,
+          }), this.locale)}</span>` : nothing}
+          ${t.pendingEntries
+            ? html`<span class="md-body-small">${this.t("pending")} × ${t.pendingEntries}</span>`
+            : nothing}
         </div>
       `;
     });
+  }
+  /** Paid Stars, free-eligible Stars, then cash by code and other resources. */
+  private ordered(group: BudgetGroup): BudgetGroup {
+    const rank = (currency: string) =>
+      currency === "paid" ? 0 : currency === "gems" ? 1 : currency.startsWith("cash:") ? 2 : 3;
+    return { ...group, totals: [...group.totals].sort((a, b) => rank(a.currency) - rank(b.currency)) };
+  }
+  private breakdown(entries: readonly BudgetEntry[]) {
+    const complete = groupSpending(entries, "month")[0]?.totals.filter(t => !t.pendingEntries) ?? [];
+    const across = new Map(complete.map(t => [t.currency, t.amount]));
+    return html`
+      <ul class="budget-breakdown">
+        ${([...kinds, "target"] as BudgetKind[]).map((kind) => {
+          const own = entries.filter((e) => e.kind === kind);
+          if (!own.length) return nothing;
+          return html`
+            <li>
+              <div class="budget-entry-head">
+                <strong>${this.t(kind)}</strong>
+                <span class="md-body-small">
+                  ${this.num(own.reduce((sum, e) => sum + e.quantity, 0), 2)}
+                  ${this.t(bandsPlan(kind) ? "portions" : "draws")}
+                </span>
+              </div>
+              ${this.totals(this.ordered(groupSpending(own, "month")[0]!), across)}
+            </li>
+          `;
+        })}
+      </ul>
+    `;
   }
   private groupView(group: BudgetGroup, byId: Map<string, Scheduled>) {
     const open = this.expanded === group.period;
@@ -872,7 +1165,7 @@ class SpendingBudget extends LitElement {
       label: group.period,
       expanded: open,
       headingLevel: 3,
-      supportingText: this.totals(group),
+      supportingText: this.totals(this.ordered(group)),
       onExpandedChange: (v) => {
         this.expanded = v ? group.period : "";
         this.requestUpdate();
@@ -880,26 +1173,10 @@ class SpendingBudget extends LitElement {
       content: open
         ? html`
             <div class="stack">
-              <div class="budget-breakdown">
+              ${this.period === "month" ? nothing : html`
                 <strong>${this.t("breakdown")}</strong>
-                ${([...kinds, "target"] as BudgetKind[]).map((kind) => {
-                  const entries = group.entries.filter((e) => e.kind === kind);
-                  if (!entries.length) return nothing;
-                  return html`
-                    <div>
-                      <span>
-                        ${this.t(kind)} ·
-                        ${this.num(
-                          entries.reduce((sum, e) => sum + e.quantity, 0),
-                          2,
-                        )}
-                        ${this.t(bandsPlan(kind) ? "portions" : "draws")}
-                      </span>
-                      ${this.totals(groupSpending(entries, "month")[0]!)}
-                    </div>
-                  `;
-                })}
-              </div>
+                ${this.breakdown(group.entries)}
+              `}
               <strong>${this.t("batch")}</strong>
               <ol class="budget-entries">
                 ${group.entries.map((e) => {
@@ -913,23 +1190,21 @@ class SpendingBudget extends LitElement {
                     <li>
                       <div class="budget-entry-head">
                         <strong>${s.title}</strong>
-                        <span>${amount} · ${this.currency(e.currency)}</span>
+                        <span>${amount} ${this.currency(e.currency)}</span>
                       </div>
-                      <div class="md-body-small">${e.date} · ${this.rule(s.habit)} · ${this.t(e.kind)}</div>
-                      <div>
-                        ${this.num(e.quantity, 2)} ${this.t(bandsPlan(e.kind) ? "items" : "draws")} ·
-                        ${this.num(e.purchases, 2)} ${this.t("purchases")} ×
-                        ${e.unitPrice === null ? this.t("pending") : this.num(e.unitPrice)}
-                      </div>
-                      ${
-            source
-              ? html`
-                  <a href=${`/${this.server}/${this.locale}/${source.sourceKind}/${source.sourceId}/`}>
-                    ${source.title}
-                  </a>
-                `
-              : nothing
-          }
+                      <div class="md-body-small">${joinNatural([
+                        e.date,
+                        this.rule(s.habit),
+                        this.t(e.kind),
+                        s.habit.basis && e.kind === "target" ? this.t(s.habit.basis) : "",
+                      ], this.locale)}</div>
+                      <div>${joinNatural([
+                        `${this.num(e.quantity, 2)} ${this.t(bandsPlan(e.kind) ? "items" : "draws")}`,
+                        `${this.num(e.purchases, 2)} ${this.t("purchases")} × ${e.unitPrice === null ? this.t("pending") : this.num(e.unitPrice)}`,
+                      ], this.locale)}</div>
+                      ${source
+                        ? html`<a href=${`/${this.server}/${this.locale}/${source.sourceKind}/${source.sourceId}/`}>${source.title}</a>`
+                        : nothing}
                     </li>
                   `;
                 })}
@@ -938,6 +1213,175 @@ class SpendingBudget extends LitElement {
           `
         : nothing,
     });
+  }
+  /** Bills already fixed by saved plans and catalogue dates in the months after the shown one. */
+  private upcoming(plans: readonly Scheduled[]) {
+    const cursor = new Date(this.month + "-01T00:00:00Z");
+    const months: { month: string; group: BudgetGroup }[] = [];
+    for (let i = 0; i < upcomingMonths; i++) {
+      cursor.setUTCMonth(cursor.getUTCMonth() + 1, 1);
+      const from = cursor.toISOString().slice(0, 10);
+      const end = new Date(cursor);
+      end.setUTCMonth(end.getUTCMonth() + 1, 0);
+      const entries = spendingLedger(plans, from, end.toISOString().slice(0, 10));
+      if (entries.length) months.push({ month: from.slice(0, 7), group: this.ordered(groupSpending(entries, "month")[0]!) });
+    }
+    if (!months.length) return nothing;
+    return html`
+      <section class="surface stack">
+        <h2 class="detail-section-title">${this.t("upcoming")}</h2>
+        <ul class="detail-object-list">
+          ${months.map(({ month, group }) => html`
+            <li>
+              <a class="detail-object budget-month" href=${`?month=${month}`} @click=${(event: MouseEvent) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                this.setMonth(month, true);
+              }}>
+                <span class="tile__identity detail-object__copy">
+                  <strong class="tile__title">${this.monthName(month)}</strong>
+                  <small class="tile__subtitle"><span>${joinNatural(group.totals.map((t) =>
+                    labelled(this.currency(t.currency), [
+                      !t.pendingEntries || group.entries.some((e) => e.currency === t.currency && e.amount !== null)
+                        ? this.amount(t, group.entries) : "",
+                      t.pendingEntries ? `${this.t("pending")} × ${t.pendingEntries}` : "",
+                    ].filter(Boolean).join(" "), this.locale)), this.locale)}</span></small>
+                </span>
+                ${icon("chevron_right")}
+              </a>
+            </li>
+          `)}
+        </ul>
+      </section>
+    `;
+  }
+  private setMonth(month: string, push = false) {
+    if (!parseCalendarDate(month + "-01")) return;
+    if (!this.draft.id && (!this.draft.subject || this.draft.subject === "all") && this.draft.start === this.month + "-01") {
+      this.draft = { ...this.draft, start: month + "-01" };
+    }
+    this.month = month;
+    const url = new URL(location.href);
+    url.searchParams.set("month", month);
+    if (push) history.pushState(history.state, "", url);
+    else history.replaceState(history.state, "", url);
+    this.expanded = "";
+    this.requestUpdate();
+    if (push) this.scrollIntoView({ block: "start" });
+  }
+  private header() {
+    const labels: Record<View, string> = {
+      plan: this.t("views.plan"),
+      income: this.t("views.income"),
+      packs: this.t("views.packs"),
+    };
+    return html`
+      <div class="budget-header">
+        ${scrollableTabBar(this.locale, html`
+          <nav class="tabs tabs--pills budget-views" aria-label=${this.t("views.label")}>
+            ${views.map((view) => html`
+              <a class="tab" href=${this.viewHref(view)} aria-current=${view === this.view ? "page" : nothing}
+                data-budget-view=${view} @click=${(event: MouseEvent) => this.openView(view, event)}>
+                ${viewIcons[view]()}<span>${labels[view]}</span>
+              </a>
+            `)}
+          </nav>
+        `)}
+        <div class="cluster budget-scope">
+          ${segmented({
+            label: this.t("income.server"),
+            value: this.server as "jp" | "intl",
+            grow: false,
+            options: (["jp", "intl"] as const).map((server) => ({ value: server, label: this.t(`income.${server}`) })),
+            onSelect: (server) => {
+              if (server === this.server) return;
+              const view = this.view === "plan" ? "" : `&view=${this.view}`;
+              location.assign(`/${server}/${this.locale}/spending-budget/?month=${this.month}${view}`);
+            },
+          })}
+          ${pickerField(this.t("monthOf"), html`<input aria-label=${this.t("monthOf")}
+            type="month"
+            name="month"
+            required
+            .value=${live(this.month)}
+            @change=${(e: Event) => this.setMonth((e.target as HTMLInputElement).value)}
+          />`)}
+        </div>
+      </div>
+    `;
+  }
+  private planView(plans: Scheduled[], entries: BudgetEntry[]) {
+    const groups = groupSpending(entries, this.period);
+    const byId = new Map(plans.map((p) => [p.id, p]));
+    const month = entries.length ? this.ordered(groupSpending(entries, "month")[0]!) : undefined;
+    return html`
+      <div class="budget-layout">
+        <section class="surface stack budget-outcome">
+          <h2 class="detail-section-title">${this.t("monthly")}</h2>
+          ${month
+            ? html`<div class="budget-summary" aria-live="polite">${this.totals(month)}</div>`
+            : html`<span>${this.t("emptyLedger")}</span>`}
+          ${month ? html`
+            <strong>${this.t("breakdown")}</strong>
+            ${this.breakdown(entries)}
+          ` : nothing}
+          <div class="cluster">
+            <a class="button button--tonal" href=${this.viewHref("income")}
+              @click=${(event: MouseEvent) => this.openView("income", event)}>${this.t("balance.title")}</a>
+            <a class="button button--text" href=${this.viewHref("packs")}
+              @click=${(event: MouseEvent) => this.openView("packs", event)}>${this.t("funding.title")}</a>
+          </div>
+        </section>
+        <div class="stack budget-inputs">
+          ${this.importGoal()}
+          ${this.editor()}
+          ${this.planList(entries)}
+        </div>
+        <section class="surface stack budget-ledger">
+          <h2 class="detail-section-title">${this.t("ledger")}</h2>
+          ${segmented({
+            label: this.t("groupBy"),
+            value: this.period,
+            options: periods.map((value) => ({ value, label: this.t(value) })),
+            onSelect: (value) => {
+              this.period = value;
+              this.expanded = "";
+              this.requestUpdate();
+            },
+          })}
+          ${groups.map((g) => this.groupView(g, byId))}
+        </section>
+        <div class="stack budget-ahead">
+          ${this.upcoming(plans)}
+          ${this.goalGuide()}
+        </div>
+      </div>
+    `;
+  }
+  private incomeView() {
+    return html`
+      <section class="surface stack">
+        <h2 class="detail-section-title">${this.t("views.income")}</h2>
+        <div class="cluster">
+          <a class="button button--tonal" href=${`/${this.server}/${this.locale}/calendar/?date=${this.month}-01&kinds=login,pass,event`}>
+            ${icon("calendar_month")}<span>${this.t("calendar")}</span>
+          </a>
+          <a class="button button--text" href=${this.viewHref("plan")}
+            @click=${(event: MouseEvent) => this.openView("plan", event)}>${this.t("monthly")}</a>
+        </div>
+      </section>
+    `;
+  }
+  private packsView() {
+    return html`
+      <section class="surface stack">
+        <div class="cluster">
+          <a class="button button--filled" href=${`/${this.server}/${this.locale}/shop/?compare=1`}>
+            ${icon("bar_chart")}<span>${this.t("compareTitle")}</span>
+          </a>
+        </div>
+      </section>
+    `;
   }
   render() {
     if (!this.month) return nothing;
@@ -958,109 +1402,41 @@ class SpendingBudget extends LitElement {
         : [];
     });
     const entries = spendingLedger(plans, from, end.toISOString().slice(0, 10));
-    const groups = groupSpending(entries, this.period);
-    const byId = new Map(plans.map((p) => [p.id, p]));
     return html`
-      <div class="budget-layout budget-results">
-          <section class="surface stack">
-            <h2 class="detail-section-title">${this.t("monthly")}</h2>
-            <div class="cluster">
-              ${html`
-                <md-outlined-select label=${this.t("income.server")} .value=${this.server} name="budget-server" @change=${(event: Event) => {
-                  const server = (event.currentTarget as MdOutlinedSelect).value;
-                  location.assign(`/${server}/${this.locale}/spending-budget/?month=${this.month}`);
-                }}>
-                  ${["jp", "intl"].map((server) => html`
-                    <md-select-option value=${server}><span slot="headline">${this.t(`income.${server}`)}</span></md-select-option>
-                  `)}
-                </md-outlined-select>`}
-              ${html`
-            ${pickerField(this.t("monthOf"), html`<input aria-label=${this.t("monthOf")}
-              type="month"
-              name="month"
-              required
-              .value=${live(this.month)}
-              @change=${(e: Event) => {
-                const month = (e.target as HTMLInputElement).value;
-                if (!parseCalendarDate(month + "-01")) return;
-                if (
-                  !this.draft.id &&
-                  (!this.draft.subject || this.draft.subject === "all") &&
-                  this.draft.start === this.month + "-01"
-                ) {
-                  this.draft = { ...this.draft, start: month + "-01" };
-                }
-                this.month = month;
-                const url = new URL(location.href);
-                url.searchParams.set("month", month);
-                history.replaceState(history.state, "", url);
-                this.expanded = "";
-                this.requestUpdate();
-              }}
-            />`)}
-          `}
-            </div>
-            ${
-          entries.length
-            ? html`
-                <div class="budget-summary">${this.totals(groupSpending(entries, "month")[0]!)}</div>
-              `
-            : html`
-                <span>${this.t("emptyLedger")}</span>
-              `
-        }
-            <div class="cluster">
-              <a class="button button--text" href="#budget-income" data-astro-reload @click=${this.reopenFragment}>${this.t("income.title")}</a>
-              <a class="button button--text" href="#budget-top-ups" data-astro-reload @click=${this.reopenFragment}>${this.t("funding.title")}</a>
-              <a class="button button--text" href="#budget-editor" data-astro-reload @click=${this.reopenFragment}>${this.t("add")}</a>
-            </div>
-          </section>
-          ${this.importGoal()}
-          ${this.habits.length === 0 ? this.editor() : nothing}
-          <budget-balance
-            .server=${this.server}
-            .locale=${this.locale}
-            .month=${this.month}
-            .entries=${entries}
-            .plans=${plans}
-            .recruitment=${recruitment}
-            .planNames=${new Map(plans.map((plan) => [plan.id,
-              plan.offer && plan.offer.title !== plan.title ? `${plan.title} · ${plan.offer.title}` : plan.title]))}
-            .grants=${this.fundingGrants}
-            .incomeCatalog=${this.catalog?.income}
-          ></budget-balance>
-          <budget-funding id="budget-top-ups"
-            .confirmRemoval=${this.confirmRemoval}
-            .server=${this.server}
-            .locale=${this.locale}
-            .month=${this.month}
-            .offers=${this.catalog?.funding}
-            @budget-grants=${(event: CustomEvent<BudgetGrant[]>) => {
-              this.fundingGrants = event.detail;
-              this.requestUpdate();
-            }}
-          ></budget-funding>
-          ${this.planList(entries)}
-          ${this.habits.length ? this.editor() : nothing}
-          <section class="surface stack">
-            <h2 class="detail-section-title">${this.t("ledger")}</h2>
-            ${segmented({
-          label: this.t("groupBy"),
-          value: this.period,
-          options: periods.map((value) => ({ value, label: this.t(value) })),
-          onSelect: (value) => {
-            this.period = value;
-            this.expanded = "";
-            this.requestUpdate();
-          },
-        })}
-            ${groups.map((g) => this.groupView(g, byId))}
-          </section>
-      </div>
+      ${this.header()}
+      ${this.view === "plan" ? this.planView(plans, entries) : nothing}
+      ${this.view === "income" ? this.incomeView() : nothing}
+      ${this.view === "packs" ? this.packsView() : nothing}
+      <budget-balance
+        ?hidden=${this.view !== "income"}
+        .server=${this.server}
+        .locale=${this.locale}
+        .month=${this.month}
+        .entries=${entries}
+        .plans=${plans}
+        .recruitment=${recruitment}
+        .planNames=${new Map(plans.map((plan) => [plan.id,
+          plan.offer && plan.offer.title !== plan.title ? joinNatural([plan.title, plan.offer.title], this.locale) : plan.title]))}
+        .grants=${this.fundingGrants}
+        .incomeCatalog=${this.catalog?.income}
+      ></budget-balance>
+      <budget-funding id="budget-top-ups"
+        ?hidden=${this.view !== "packs"}
+        .confirmRemoval=${this.confirmRemoval}
+        .server=${this.server}
+        .locale=${this.locale}
+        .month=${this.month}
+        .offers=${this.catalog?.funding}
+        @budget-grants=${(event: CustomEvent<BudgetGrant[]>) => {
+          this.fundingGrants = event.detail;
+          this.requestUpdate();
+        }}
+      ></budget-funding>
+      ${this.renderPicker()}
       ${this.removal ? html`
         <dialog class="dialog" aria-labelledby="budget-remove-title" ${modal(this.closeRemoval)}>
           <div class="dialog__surface">
-            <header class="dialog__header"><h2 id="budget-remove-title">${this.t("remove")} · ${this.removal.title}</h2></header>
+            <header class="dialog__header"><h2 id="budget-remove-title">${labelled(this.t("remove"), this.removal.title, this.locale)}</h2></header>
             <footer class="dialog__actions">
               <button type="button" class="button button--text" autofocus @click=${this.closeRemoval}>${this.t("cancel")}</button>
               <button type="button" class="button button--danger" @click=${() => {

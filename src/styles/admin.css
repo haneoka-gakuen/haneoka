@@ -7,17 +7,11 @@
     --chip-height: var(--md-comp-control-height-touch);
     --button-height: var(--md-comp-control-height-touch);
   }
-  .admin-visibility .table-scroll {
-    max-block-size: min(36rem, calc(var(--shell-stage-block) - 192px));
-  }
   .admin-visibility .admin-visibility__matrix :where(th, td) {
     padding: 0 12px;
   }
   .admin-visibility .admin-visibility__matrix tbody :where(th, td) {
     height: 48px;
-  }
-  .admin-visibility .admin-visibility__matrix thead tr + tr th {
-    top: 48px;
   }
   .admin-visibility .admin-visibility__matrix .is-sticky {
     position: sticky;

@@ -7,7 +7,7 @@ import { difficultyEstimatesEnabled, observeDifficultyDisplay } from "../lib/dif
 import { icon } from "./ui/icon";
 import { retryImageCandidates } from "./ui/lazy-images";
 import { gekisoTimingView } from "./shared/gekiso-timing";
-import { formatMoney, shopPaymentKind, shopPaymentPrices, shopStarsPer100, type ShopStarRewards } from "../lib/shop-currency";
+import { formatMoney, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopStarsPer100, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
 
 import { separator } from "../lib/natural-text";
 /**
@@ -48,6 +48,12 @@ const column = (key: string, kind: ColumnKind = "text", sort?: string, sticky = 
   sort,
   sticky,
 });
+
+const SHOP_COMPARISON_COLUMNS: Partial<Record<string, ShopMetric>> = {
+  comparisonTotal: "total",
+  comparisonPaid: "paid",
+  comparisonFree: "free",
+};
 
 const COLUMNS: Record<string, Column[]> = {
   member: [
@@ -218,9 +224,11 @@ const COLUMNS: Record<string, Column[]> = {
     column("release", "text", "release"),
   ],
   "shop-compare": [
-    column("comparison", "numeric", "shopEfficiency"),
-    column("title", "entity"),
+    column("title", "entity", undefined, true),
+    column("comparisonTotal", "numeric", "shopEfficiency"),
     column("price", "numeric", "shopPrice"),
+    column("comparisonPaid", "numeric", "shopEfficiency"),
+    column("comparisonFree", "numeric", "shopEfficiency"),
     column("paidStars", "numeric"),
     column("freeStars", "numeric"),
     column("passStars", "numeric"),
@@ -317,7 +325,7 @@ export class CatalogTable extends LitElement {
       eventItemsHour: ["catalog.analysis.fields.metaEventItemsHour", "Event items per hour"],
     };
     const rankLabel = (key: string) => c.label("catalog.analysis.fields.metaRankScore", "{rank} score").replace("{rank}", key.slice(4));
-    const label = (key: string) => key === "comparison" ? c.shopMetricLabel(c.shopComparison.metric, currency)
+    const label = (key: string) => SHOP_COMPARISON_COLUMNS[key] ? c.shopMetricLabel(SHOP_COMPARISON_COLUMNS[key], currency)
       : c.settings.resource === "shop" && ["paidStars", "freeStars", "passStars", "totalStars", "starsPer100", "limit", "price"].includes(key)
       ? c.label(`catalog.shop.${key}`, key)
       : /^rank(?:C|B|A|S|SS)$/u.test(key) ? rankLabel(key) : (c.profile.presentation === "song" || c.profile.perDifficulty) && metricLabels[key] ? c.label(...metricLabels[key]) : key === "nativeScore" ? c.label("metaNativeScore", "Score") : key === "score" ? c.label("metaScoreFactor", c.label("metaScore", "Factor")) : c.detailLabel(key);
@@ -377,7 +385,8 @@ export class CatalogTable extends LitElement {
     ]
       .filter(Boolean)
       .join(" ");
-    const active = entry.sort && c.sort === entry.sort;
+    const shopMetric = SHOP_COMPARISON_COLUMNS[entry.key];
+    const active = entry.sort && c.sort === entry.sort && (!shopMetric || c.shopComparison?.metric === shopMetric);
     if (!entry.sort)
       return html`
         <th scope="col" class=${classes || nothing}>${label}</th>
@@ -388,8 +397,8 @@ export class CatalogTable extends LitElement {
         class=${classes || nothing}
         aria-sort=${active ? (c.order === "asc" ? "ascending" : "descending") : nothing}
       >
-        <button class="table-sort" type="button" @click=${() => c.requestSort(entry.sort)}>
-          <span class=${entry.key === "comparison" ? "shop-comparison__metric" : "truncate"}>${label}</span>
+        <button class="table-sort" type="button" @click=${() => shopMetric ? c.requestShopMetricSort(shopMetric) : c.requestSort(entry.sort)}>
+          <span class=${shopMetric ? "shop-comparison__metric" : "truncate"}>${label}</span>
           ${icon("arrow_upward", 18)}
         </button>
       </th>
@@ -414,9 +423,16 @@ export class CatalogTable extends LitElement {
       const number = (value: number) => value.toLocaleString(this.locale, { maximumFractionDigits: 1 });
       if (c.shopComparison) {
         const score = c.shopScores.get(item);
-        if (key === "comparison") return wrap(score?.rank
-          ? html`<span aria-label=${`${c.label("catalog.shop.rank", "Rank")} ${number(score.rank)}`}>#${number(score.rank)}</span><br><strong>${number(score.efficiency)}</strong>`
-          : rewards?.total === 0 ? c.label("catalog.shop.itemsOnly", "Items only") : "—");
+        const metric = SHOP_COMPARISON_COLUMNS[key];
+        if (metric) {
+          const ranked = metric === c.shopComparison.metric;
+          const efficiency = ranked ? score?.efficiency : shopEfficiency(rewards, score?.price, metric);
+          if (efficiency === undefined) return wrap(metric === "total" && rewards?.total === 0
+            ? c.label("catalog.shop.itemsOnly", "Items only") : "—");
+          return wrap(ranked && score?.rank
+            ? html`<span aria-label=${`${c.label("catalog.shop.rank", "Rank")} ${number(score.rank)}`}>#${number(score.rank)}</span><br><strong>${number(efficiency)}</strong>`
+            : number(efficiency));
+        }
         if (key === "price") {
           if (!score?.price) return wrap(shopPaymentKind((item.payment ?? {}) as Item) === "cash"
             ? c.label("catalog.shop.missingPrice", "Price unavailable") : c.shopPriceLabel(item));
@@ -429,7 +445,7 @@ export class CatalogTable extends LitElement {
       if (key === "price") return wrap(c.shopPriceLabel(item));
       const field = { paidStars: "paid", freeStars: "free", passStars: "pass", totalStars: "total" }[key] as "paid" | "free" | "pass" | "total" | undefined;
       if (field) return wrap(rewards ? key === "passStars" && rewards.days
-        ? c.label("catalog.shop.passTerm", "{stars} / {days} days").replace("{stars}", number(rewards.pass)).replace("{days}", number(rewards.days))
+        ? c.label("catalog.shop.passTerm", "{stars} over {days} days").replace("{stars}", number(rewards.pass)).replace("{days}", number(rewards.days))
         : number(rewards[field]) : "—");
       if (key === "starsPer100") {
         const values = rewards ? shopStarsPer100(rewards, shopPaymentPrices(item.payment, c.itemSourceServer(item))) : [];

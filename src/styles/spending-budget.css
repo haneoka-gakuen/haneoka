@@ -1,31 +1,95 @@
 /* L3 — GEB
-   Input: Budget editor, plans and dated purchase rows.
-   Output: Responsive settings panel and ledger.
+   Input: Budget views, editor, plans, outcomes and dated purchase rows.
+   Output: View header, outcomes beside inputs on wide panes and a single column on phones.
    Pos: [Map](L2-2.md)
-   Effects/Dependencies: Shared surfaces, fields and accordion tokens. */
+   Effects/Dependencies: Shared surfaces, tabs, segmented buttons, chips, detail rows and accordion tokens. */
 @layer pages {
   spending-budget {
-    display: block;
+    display: grid;
+    gap: var(--pane-gap);
     container-type: inline-size;
+  }
+  spending-budget .budget-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--md-sys-spacing-3);
+  }
+  spending-budget budget-balance:not([hidden]) {
+    display: grid;
+    gap: var(--pane-gap);
+    min-inline-size: 0;
+  }
+  spending-budget .budget-header > .tab-scroll {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+  spending-budget .budget-scope {
+    align-items: center;
   }
   spending-budget .budget-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    /* The settings column spans every row; a flexible last row takes its
-       extra height so the result sections above stay packed. */
-    grid-template-rows: repeat(4, auto) 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-areas:
+      "inputs outcome"
+      "inputs ledger"
+      "inputs ahead";
+    grid-template-rows: auto auto 1fr;
     align-items: start;
     gap: var(--pane-gap);
   }
-  spending-budget .budget-layout:has(> [data-goal-import]) {
-    grid-template-rows: repeat(5, auto) 1fr;
+  spending-budget .budget-outcome {
+    grid-area: outcome;
   }
-  spending-budget .budget-layout > * {
-    grid-column: 1;
+  spending-budget .budget-inputs {
+    grid-area: inputs;
   }
-  spending-budget .budget-layout > .budget-settings {
-    grid-column: 2;
-    grid-row: 1 / -1;
+  spending-budget .budget-ledger {
+    grid-area: ledger;
+  }
+  spending-budget .budget-ahead {
+    grid-area: ahead;
+  }
+  spending-budget .budget-inputs,
+  spending-budget .budget-ahead {
+    min-width: 0;
+    gap: var(--pane-gap);
+  }
+  spending-budget .budget-submit {
+    inline-size: 100%;
+  }
+  spending-budget .budget-subject {
+    min-height: var(--md-comp-control-height-touch);
+    padding: var(--md-sys-spacing-2);
+    border: 1px solid var(--md-sys-color-outline);
+    border-radius: var(--md-sys-shape-corner-medium);
+  }
+  spending-budget .budget-subject > .detail-object__artwork {
+    flex-basis: 96px;
+    width: 96px;
+  }
+  spending-budget .budget-goal-art {
+    display: block;
+    max-inline-size: 320px;
+  }
+  spending-budget .budget-goal-art > .tile__media {
+    border-radius: var(--md-sys-shape-corner-medium);
+  }
+  spending-budget .budget-settings .segmented > button {
+    min-width: 0;
+    white-space: normal;
+  }
+  spending-budget .budget-weekdays .chip {
+    min-width: var(--md-comp-control-height-touch);
+    justify-content: center;
+  }
+  spending-budget .budget-plan {
+    display: grid;
+    gap: var(--md-sys-spacing-2);
+  }
+  spending-budget .budget-month {
+    margin-inline: 0;
   }
   spending-budget .field-stack {
     display: grid;
@@ -40,7 +104,6 @@
   spending-budget :is(.field input, .button, [role="radio"]) {
     min-height: var(--md-comp-control-height-touch);
   }
-  spending-budget .budget-plan,
   spending-budget .budget-entry-head,
   spending-budget .budget-total {
     display: flex;
@@ -49,10 +112,6 @@
     align-items: baseline;
     gap: var(--md-sys-spacing-1) var(--md-sys-spacing-3);
     overflow-wrap: anywhere;
-  }
-  spending-budget .budget-plan > :first-child {
-    flex: 1 1 16rem;
-    min-width: 0;
   }
   spending-budget .budget-plan + .budget-plan {
     padding-block-start: var(--md-sys-spacing-3);
@@ -89,7 +148,15 @@
   }
   spending-budget .budget-breakdown {
     display: grid;
-    gap: var(--md-sys-spacing-1);
+    gap: var(--md-sys-spacing-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+  spending-budget ul.budget-breakdown > li + li {
+    padding-block-start: var(--md-sys-spacing-2);
+    border-block-start: 1px solid var(--md-sys-color-outline-variant);
   }
   spending-budget .budget-income-check {
     display: flex;
@@ -98,6 +165,9 @@
     min-height: var(--md-comp-control-height-touch);
     min-width: 0;
   }
+  spending-budget .budget-income-sources thead th:first-child {
+    width: 55%;
+  }
   spending-budget budget-income form {
     align-items: end;
   }
@@ -105,7 +175,7 @@
     display: block;
     scroll-margin-block-start: var(--md-comp-top-app-bar-safe-height, var(--top-bar-height));
   }
-  spending-budget :is(#budget-editor, #budget-editor md-outlined-select, .md-accordion__trigger) {
+  spending-budget :is(#budget-editor, #budget-editor [role="radio"], [data-edit-plan], .md-accordion__trigger) {
     scroll-margin-block-start: var(--md-comp-top-app-bar-safe-height, var(--top-bar-height));
   }
   spending-budget .budget-claim-time {
@@ -120,21 +190,15 @@
   spending-budget budget-income time {
     white-space: nowrap;
   }
-  spending-budget .budget-income-rule {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
   @container (max-width: 720px) {
-    spending-budget .budget-layout,
-    spending-budget .budget-layout:has(> [data-goal-import]) {
+    spending-budget .budget-layout {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "outcome" "inputs" "ledger" "ahead";
       grid-template-rows: none;
     }
-    spending-budget .budget-layout > *,
-    spending-budget .budget-layout > .budget-settings {
-      grid-column: auto;
-      grid-row: auto;
+    spending-budget .budget-header > .tab-scroll,
+    spending-budget .budget-scope {
+      flex: 1 1 100%;
     }
   }
 }
