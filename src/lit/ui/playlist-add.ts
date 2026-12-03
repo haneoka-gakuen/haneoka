@@ -8,6 +8,7 @@ import { clientText } from "../../i18n/client";
 import {
   appendPlaylistTrack,
   loadOwnedPlaylists,
+  PLAYLIST_TRACK_LIMIT,
   PlaylistApiError,
   type Playlist,
   type TrackRef,
@@ -45,6 +46,16 @@ export function playlistAddNotice(locale: string, title: string, duplicate: bool
   return duplicate
     ? playlistText(locale, "alreadyInPlaylist", "Already in {title}", { title })
     : playlistText(locale, "addedToPlaylist", "Added to {title}", { title });
+}
+
+export function playlistAddFailure(locale: string, error: unknown) {
+  if (error instanceof PlaylistApiError) {
+    if (error.code === "playlist_full")
+      return playlistText(locale, "playlistFull", "A playlist holds at most {count} songs", { count: PLAYLIST_TRACK_LIMIT });
+    if (error.status === 401) return playlistText(locale, "signInRequired", "Sign in to use playlists");
+    if (error.code === "playlist_not_found") return playlistText(locale, "notFound", "Playlist not found");
+  }
+  return playlistText(locale, "unavailable", "Playlists are unavailable");
 }
 
 function playlistPickerCover(playlist: Playlist) {
@@ -145,11 +156,7 @@ export async function openPlayerPlaylistPicker(song: PlaylistAddSong, locale: st
   document.body.append(host);
 
   const reportFailure = (error: unknown) => {
-    const label =
-      error instanceof PlaylistApiError && error.status === 401
-        ? playlistText(locale, "signInRequired", "Sign in to use playlists")
-        : playlistText(locale, "unavailable", "Playlists are unavailable");
-    snackbar(label, { error: true });
+    snackbar(playlistAddFailure(locale, error), { error: true });
   };
   const titleOf = (playlist: Playlist) => String(playlist.title);
   const select = async (playlist: Playlist) => {

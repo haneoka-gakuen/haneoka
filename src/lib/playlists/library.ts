@@ -500,13 +500,29 @@ export async function playlistApi<T = RecordValue>(path: string, init: RequestIn
 }
 
 export async function loadOwnedPlaylists(signal?: AbortSignal): Promise<Playlist[]> {
-  const { playlists } = await playlistApi<{ playlists: RecordValue[] }>("?scope=mine&limit=60", { signal });
-  return playlists.map((row) => communityPlaylist(row));
+  const owned = new Map<string, Playlist>();
+  let cursor: string | null = null;
+  do {
+    const query = new URLSearchParams({ scope: "mine", limit: "60" });
+    if (cursor) query.set("cursor", cursor);
+    const page = await playlistApi<{ playlists: RecordValue[]; nextCursor: string | null }>(`?${query}`, { signal });
+    for (const row of page.playlists) {
+      const playlist = communityPlaylist(row);
+      owned.set(playlist.id, playlist);
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+  return [...owned.values()];
 }
 
-export function appendPlaylistTrack(playlistId: string, ref: TrackRef) {
-  return playlistApi<{ added: boolean; duplicate: boolean }>(`/${playlistId}/tracks`, {
+export const PLAYLIST_TRACK_ADDED = "haneoka:playlist-track-added";
+export const PLAYLIST_TRACK_LIMIT = 500;
+
+export async function appendPlaylistTrack(playlistId: string, ref: TrackRef) {
+  const result = await playlistApi<{ added: boolean; duplicate: boolean }>(`/${playlistId}/tracks`, {
     method: "POST",
     body: JSON.stringify(ref),
   });
+  if (result.added) window.dispatchEvent(new CustomEvent(PLAYLIST_TRACK_ADDED, { detail: playlistId }));
+  return result;
 }

@@ -490,25 +490,27 @@ const appendTrack = async (request: Request, env: Env, id: string): Promise<Resp
   const body = await readJson(request);
   const ref = trackRef(body);
   if (!ref) return error(request, 400, "invalid_track", "The song reference is invalid");
-  if (current.trackCount >= TRACK_MAX)
-    return error(request, 409, "playlist_full", `A playlist holds at most ${TRACK_MAX} songs`);
   const now = Date.now();
-  const inserted = await env.DB.prepare(
-    `INSERT OR IGNORE INTO community_playlist_track (playlist_id, position, provider, server, music_id, added_at)
-     SELECT ?1, COALESCE(MAX(position) + 1, 0), ?2, ?3, ?4, ?5 FROM community_playlist_track WHERE playlist_id = ?1`,
-  )
-    .bind(id, ref.provider, ref.server, ref.musicId, now)
-    .run();
-  if (!inserted.meta.changes) return json(request, { added: false, duplicate: true });
-  await env.DB.prepare(
-    `UPDATE community_playlist
-     SET track_count = (SELECT COUNT(*) FROM community_playlist_track WHERE playlist_id = ?1),
-         version = version + 1, updated_at = ?2
-     WHERE id = ?1`,
-  )
-    .bind(id, now)
-    .run();
-  return json(request, { added: true, duplicate: false });
+  const [inserted, , membership] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO community_playlist_track (playlist_id, position, provider, server, music_id, added_at)
+       SELECT ?1, COALESCE(MAX(position) + 1, 0), ?2, ?3, ?4, ?5 FROM community_playlist_track
+       WHERE playlist_id = ?1 HAVING COUNT(*) < ?6
+       ON CONFLICT (playlist_id, provider, server, music_id) DO NOTHING`,
+    ).bind(id, ref.provider, ref.server, ref.musicId, now, TRACK_MAX),
+    env.DB.prepare(
+      `UPDATE community_playlist
+       SET track_count = (SELECT COUNT(*) FROM community_playlist_track WHERE playlist_id = ?1),
+           version = version + 1, updated_at = ?2
+       WHERE id = ?1 AND changes() = 1`,
+    ).bind(id, now),
+    env.DB.prepare(
+      "SELECT 1 FROM community_playlist_track WHERE playlist_id = ? AND provider = ? AND server = ? AND music_id = ?",
+    ).bind(id, ref.provider, ref.server, ref.musicId),
+  ]);
+  if (inserted!.meta.changes) return json(request, { added: true, duplicate: false });
+  if (membership!.results.length) return json(request, { added: false, duplicate: true });
+  return error(request, 409, "playlist_full", `A playlist holds at most ${TRACK_MAX} songs`);
 };
 
 const deletePlaylist = async (request: Request, env: Env, id: string): Promise<Response> => {

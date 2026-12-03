@@ -35,7 +35,7 @@ import { icon, iconFilled } from "./ui/icon";
 import { iconButton, segmented, filterChip } from "./ui/controls";
 import { emptyState, errorState, loadingState } from "./ui/state";
 import { modal } from "./ui/modal";
-import { playlistAddDialog, playlistAddNotice, playlistText } from "./ui/playlist-add";
+import { playlistAddDialog, playlistAddFailure, playlistAddNotice, playlistText } from "./ui/playlist-add";
 import { appBarElement, setAppBarActions, clearAppBarActions, setAppBarSearch, clearAppBarSearch } from "../lib/app-bar";
 import { navigateDetailPage, closeDetailLocation, observeDetailLocation } from "../lib/detail-navigation";
 import { currentReleaseServer, localizedText } from "./shared/catalog";
@@ -49,6 +49,8 @@ import {
   coverImages,
   appendPlaylistTrack,
   loadOwnedPlaylists,
+  PLAYLIST_TRACK_ADDED,
+  PLAYLIST_TRACK_LIMIT,
   playlistApi,
   PlaylistApiError,
   refKey,
@@ -74,7 +76,6 @@ type View = "hub" | "detail" | "edit";
 const OWNER = "playlist-hub";
 const TITLE_MAX = 60;
 const DESCRIPTION_MAX = 1000;
-const TRACK_MAX = 500;
 
 interface Draft {
   id: string | null;
@@ -186,6 +187,7 @@ export class PlaylistHub extends LitElement {
     this.releaseSongDisplay = observeSongDisplay(() => this.requestUpdate());
     window.addEventListener("haneoka-audio-state", this.onAudioState);
     window.addEventListener("haneoka:session-changed", this.onSession);
+    window.addEventListener(PLAYLIST_TRACK_ADDED, this.onTrackAdded);
     const heading = this.heading();
     this.shellHeading = heading?.innerHTML ?? "";
     this.route();
@@ -201,6 +203,7 @@ export class PlaylistHub extends LitElement {
     this.heroObserver?.disconnect();
     window.removeEventListener("haneoka-audio-state", this.onAudioState);
     window.removeEventListener("haneoka:session-changed", this.onSession);
+    window.removeEventListener(PLAYLIST_TRACK_ADDED, this.onTrackAdded);
     this.restoreShell();
   }
 
@@ -208,6 +211,17 @@ export class PlaylistHub extends LitElement {
     const detail = (event as CustomEvent<{ id: string; playing: boolean }>).detail;
     this.nowPlaying = detail?.playing ? detail.id : "";
     this.requestUpdate();
+  };
+
+  private onTrackAdded = async (event: Event) => {
+    const id = (event as CustomEvent<string>).detail;
+    if (this.view === "detail" && this.targetId === id) void this.openDetail(id);
+    await this.loadPersonal();
+    const updated = this.mine.find((playlist) => playlist.id === id);
+    if (updated && this.communityLists.some((playlist) => playlist.id === id)) {
+      this.communityLists = this.communityLists.map((playlist) => playlist.id === id ? updated : playlist);
+      this.requestUpdate();
+    }
   };
 
   private onSession = () => {
@@ -528,7 +542,7 @@ export class PlaylistHub extends LitElement {
   }
 
   private async openDetail(id: string) {
-    const sequence = this.sequence;
+    const sequence = ++this.sequence;
     this.detailError = "";
     this.heroHidden = false;
     if (!/^[0-9a-f-]{36}$/iu.test(id)) {
@@ -679,13 +693,9 @@ export class PlaylistHub extends LitElement {
     this.addTarget = null;
     try {
       const result = await appendPlaylistTrack(target.id, song.ref);
-      if (result.added) {
-        target.trackCount += 1;
-        if (target.preview.length < 4) target.preview = [...target.preview, song.ref];
-      }
       this.notify(playlistAddNotice(this.locale, this.titleOf(target), result.duplicate));
     } catch (error) {
-      this.notify(error instanceof Error ? error.message : String(error));
+      this.notify(playlistAddFailure(this.locale, error));
     }
     this.requestUpdate();
   }
@@ -878,8 +888,8 @@ export class PlaylistHub extends LitElement {
     const draft = this.draft;
     if (!draft) return;
     const has = draft.tracks.some((ref) => sameRef(ref, song.ref));
-    if (!has && draft.tracks.length >= TRACK_MAX) {
-      this.notify(this.t("playlistFull", "A playlist holds at most {count} songs", { count: TRACK_MAX }));
+    if (!has && draft.tracks.length >= PLAYLIST_TRACK_LIMIT) {
+      this.notify(this.t("playlistFull", "A playlist holds at most {count} songs", { count: PLAYLIST_TRACK_LIMIT }));
       return;
     }
     this.patchDraft({
