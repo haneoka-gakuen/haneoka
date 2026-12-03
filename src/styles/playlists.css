@@ -926,6 +926,7 @@
   .playlist-add__song {
     margin: 0;
     color: var(--md-sys-color-on-surface-variant);
+    overflow-wrap: anywhere;
   }
   .playlist-add__list {
     display: grid;
@@ -956,6 +957,7 @@
   .playlist-add__item > span:last-child {
     display: grid;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
   .playlist-add__item small {
     color: var(--md-sys-color-on-surface-variant);

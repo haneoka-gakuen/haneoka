@@ -422,6 +422,7 @@
     "src/lit/chart-publication.ts",
     "src/lit/community-charts.ts",
     "src/lit/ui/song-favorite.ts",
+    "src/lit/ui/playlist-add.ts",
     "src/lit/ui/song-actions.ts",
     "src/lit/chart-creation-workspace.ts",
     "src/lit/runtime/chart-simulator.ts",

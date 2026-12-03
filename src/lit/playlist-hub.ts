@@ -35,6 +35,7 @@ import { icon, iconFilled } from "./ui/icon";
 import { iconButton, segmented, filterChip } from "./ui/controls";
 import { emptyState, errorState, loadingState } from "./ui/state";
 import { modal } from "./ui/modal";
+import { playlistAddDialog, playlistAddNotice, playlistText } from "./ui/playlist-add";
 import { appBarElement, setAppBarActions, clearAppBarActions, setAppBarSearch, clearAppBarSearch } from "../lib/app-bar";
 import { navigateDetailPage, closeDetailLocation, observeDetailLocation } from "../lib/detail-navigation";
 import { currentReleaseServer, localizedText } from "./shared/catalog";
@@ -46,6 +47,8 @@ import {
   officialPlaylists,
   communityPlaylist,
   coverImages,
+  appendPlaylistTrack,
+  loadOwnedPlaylists,
   playlistApi,
   PlaylistApiError,
   refKey,
@@ -218,11 +221,8 @@ export class PlaylistHub extends LitElement {
     if (this.view === "detail") void this.openDetail(this.targetId);
   };
 
-  /** Labels live under the playlist page group, read from either catalogue layout. */
   private t(key: string, fallback: string, params?: Record<string, string | number>) {
-    const missing = "\u0000";
-    const text = clientText(this.locale, `community.page.playlistPage.${key}`, missing, params);
-    return text === missing ? clientText(this.locale, `communityPage.playlistPage.${key}`, fallback, params) : text;
+    return playlistText(this.locale, key, fallback, params);
   }
 
   private titleOf(playlist: Playlist): string {
@@ -491,11 +491,11 @@ export class PlaylistHub extends LitElement {
       this.liked = [];
     } else {
       const [mine, liked] = await Promise.all([
-        playlistApi<{ playlists: RecordValue[] }>("?scope=mine&limit=60").catch(() => ({ playlists: [] })),
+        loadOwnedPlaylists().catch(() => []),
         playlistApi<{ playlists: RecordValue[] }>("?scope=liked&limit=60").catch(() => ({ playlists: [] })),
       ]);
       if (sequence !== this.personalSequence) return;
-      this.mine = mine.playlists.map((row) => communityPlaylist(row));
+      this.mine = mine;
       this.liked = liked.playlists.map((row) => communityPlaylist(row));
     }
     if (this.view === "hub") this.syncShell();
@@ -678,19 +678,12 @@ export class PlaylistHub extends LitElement {
   private async addToPlaylist(target: Playlist, song: LibrarySong) {
     this.addTarget = null;
     try {
-      const result = await playlistApi<{ added: boolean; duplicate: boolean }>(`/${target.id}/tracks`, {
-        method: "POST",
-        body: JSON.stringify(song.ref),
-      });
+      const result = await appendPlaylistTrack(target.id, song.ref);
       if (result.added) {
         target.trackCount += 1;
         if (target.preview.length < 4) target.preview = [...target.preview, song.ref];
       }
-      this.notify(
-        result.duplicate
-          ? this.t("alreadyInPlaylist", "Already in {title}", { title: this.titleOf(target) })
-          : this.t("addedToPlaylist", "Added to {title}", { title: this.titleOf(target) }),
-      );
+      this.notify(playlistAddNotice(this.locale, this.titleOf(target), result.duplicate));
     } catch (error) {
       this.notify(error instanceof Error ? error.message : String(error));
     }
@@ -1995,53 +1988,19 @@ export class PlaylistHub extends LitElement {
       this.addTarget = null;
       this.requestUpdate();
     };
-    return html`
-      <dialog class="dialog playlist-add" ${modal(close)} aria-labelledby="playlist-add-title">
-        <div class="dialog__surface">
-          <header class="dialog__header">
-            <h2 id="playlist-add-title">${this.t("addToPlaylist", "Add to playlist")}</h2>
-            <p class="playlist-add__song" lang=${this.songLanguage(song)}>${this.songName(song)}</p>
-          </header>
-          <div class="dialog__body">
-            <ul class="playlist-add__list" role="list">
-              <li>
-                <button
-                  type="button"
-                  class="playlist-add__item"
-                  @click=${() => {
-                    close();
-                    this.createNew([song.ref]);
-                  }}
-                >
-                  <span class="playlist-cover playlist-cover--tile playlist-cover--create">${icon("add", 24)}</span>
-                  <span>${this.t("create", "New playlist")}</span>
-                </button>
-              </li>
-              ${this.mine.map(
-                (playlist) => html`
-                  <li>
-                    <button
-                      type="button"
-                      class="playlist-add__item"
-                      @click=${() => void this.addToPlaylist(playlist, song)}
-                    >
-                      ${this.cover(playlist, "tile")}
-                      <span>
-                        <strong>${this.titleOf(playlist)}</strong>
-                        <small>${this.t("songCount", "{count} songs", { count: playlist.trackCount })}</small>
-                      </span>
-                    </button>
-                  </li>
-                `,
-              )}
-            </ul>
-          </div>
-          <footer class="dialog__actions">
-            <button class="button button--text" type="button" @click=${close}>${this.t("cancel", "Cancel")}</button>
-          </footer>
-        </div>
-      </dialog>
-    `;
+    return playlistAddDialog({
+      song: { ref: song.ref, title: this.songName(song), language: this.songLanguage(song) },
+      locale: this.locale,
+      playlists: this.mine,
+      close,
+      create: () => {
+        close();
+        this.createNew([song.ref]);
+      },
+      select: (playlist) => void this.addToPlaylist(playlist, song),
+      cover: (playlist) => this.cover(playlist, "tile"),
+      titleOf: (playlist) => this.titleOf(playlist),
+    });
   }
 
   render() {

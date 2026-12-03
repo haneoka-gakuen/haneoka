@@ -498,3 +498,15 @@ export async function playlistApi<T = RecordValue>(path: string, init: RequestIn
   }
   return data as T;
 }
+
+export async function loadOwnedPlaylists(signal?: AbortSignal): Promise<Playlist[]> {
+  const { playlists } = await playlistApi<{ playlists: RecordValue[] }>("?scope=mine&limit=60", { signal });
+  return playlists.map((row) => communityPlaylist(row));
+}
+
+export function appendPlaylistTrack(playlistId: string, ref: TrackRef) {
+  return playlistApi<{ added: boolean; duplicate: boolean }>(`/${playlistId}/tracks`, {
+    method: "POST",
+    body: JSON.stringify(ref),
+  });
+}

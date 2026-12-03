@@ -198,8 +198,8 @@ export function setAppBarActions(source: AppBarSource, owner: string, content: T
   const node = container(source, owner, "actions");
   if (!node) return;
   if (position === "leading") {
-    const player = node.parentElement?.querySelector(":scope > [data-app-bar-player]");
-    if (player && player.nextElementSibling !== node) player.after(node);
+    const anchor = node.parentElement?.querySelector(":scope > [data-app-bar-leading-actions]");
+    if (anchor && anchor.nextElementSibling !== node) anchor.after(node);
   }
   render(content, node, { host: source });
 }
