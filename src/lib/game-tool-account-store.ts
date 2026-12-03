@@ -6,6 +6,7 @@
 import { appCall, appSupports, type DeviceSave } from "./app-bridge";
 import { profileRegion } from "./game-records";
 import { saveSongProgressProfile } from "./song-progress-profile";
+import { readLocalBox, removeLocalBox } from "./team-builder/sync/box-store";
 import {
   gameToolCopyBackupKey,
   gameToolIdFromSave,
@@ -54,9 +55,8 @@ export function gameToolOwner(): string | null {
   return owner === undefined ? read<string | null>("owner", null) : owner;
 }
 /** A new tab must identify the owner and their profiles before picking a Box for a write. */
-export function gameToolAccountDirectoryKnown(): boolean {
-  if (sessionInvalidated) return false;
-  const scope = gameToolOwner();
+export function gameToolAccountDirectoryKnown(scope = gameToolOwner()): boolean {
+  if (sessionInvalidated || scope !== gameToolOwner()) return false;
   return localStorage.getItem(PREFIX + "owner") === JSON.stringify(scope) &&
     (scope === null || localStorage.getItem(PREFIX + directoryKey(scope)) !== null);
 }
@@ -108,8 +108,7 @@ export function legacyGameToolAccountsWithData(tool: GameTool): PublicReleaseSer
   const dataKeys = tool === "songs" ? /^(?:l\.|pref\.pc-)/u : /^(?:(?:m|s|bi|cr|br|cm|mm|p|team|plan)\.|pref\.fav-)/u;
   for (const server of ["jp", "intl"] as const) {
     try {
-      const text = localStorage.getItem(`haneoka:team-box:v1:${boxOwner}:${server}`);
-      const replica = text && (JSON.parse(text) as { entries?: Record<string, { v: unknown }> });
+      const replica = readLocalBox(localStorage, server, scope);
       if (replica && replica.entries) {
         const managed = value.accounts.some((account) => account.id === legacySettingsId(tool, server));
         if (managed || Object.entries(replica.entries).some(([key, entry]) => dataKeys.test(key) && entry.v !== null))
@@ -273,7 +272,10 @@ export function refreshGameToolAccounts(force = false): Promise<void> {
     });
     window.addEventListener("online", () => void refreshGameToolAccounts(true));
     window.addEventListener("storage", (event) => {
-      if (event.key === PREFIX + directoryKey(gameToolOwner()))
+      if (event.storageArea !== localStorage) return;
+      if (event.key === PREFIX + "owner" && localStorage.getItem(event.key) !== JSON.stringify(owner))
+        window.dispatchEvent(new Event("haneoka:session-changed"));
+      else if (event.key === PREFIX + directoryKey(gameToolOwner()))
         window.dispatchEvent(new Event(GAME_TOOL_ACCOUNTS_CHANGED));
     });
   }
@@ -503,9 +505,6 @@ async function purgeOnServer(scope: string, id: string) {
   return response !== null && response.ok;
 }
 
-const boxReplicaKey = (server: string, owner: string | null, accountId: string) =>
-  `haneoka:team-box:v1:${owner === null ? "anonymous" : `account:${encodeURIComponent(owner)}`}:${encodeURIComponent(server)}:${accountId}`;
-
 function discardProfiles(scope: string | null, profiles: GameToolAccount[], confirmed: boolean) {
   const value = directory(scope);
   const ids = new Set(profiles.map(profile => profile.id));
@@ -532,7 +531,7 @@ function discardProfiles(scope: string | null, profiles: GameToolAccount[], conf
   });
   for (const profile of profiles) {
     try {
-      localStorage.removeItem(boxReplicaKey(profile.server, scope, profile.id));
+      removeLocalBox(localStorage, profile.server, scope, profile.id);
       localStorage.removeItem(gameToolCopyBackupKey(scope, profile.id));
       if (profile.tool === "songs") saveSongProgressProfile(profile.server, scope, undefined, profile.id);
     } catch { /* The profile itself is already removed. */ }

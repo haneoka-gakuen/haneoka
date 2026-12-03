@@ -582,6 +582,9 @@
     padding-inline-end: var(--md-comp-control-height-touch);
   }
   @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    catalog-screen .catalog-song-tile:has(.song-favorite-button) .tile__subtitle {
+      padding-inline-end: 0;
+    }
     catalog-screen .catalog-song-tile__actions {
       position: absolute;
       inset: 0 0 auto;

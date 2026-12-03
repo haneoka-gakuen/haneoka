@@ -60,7 +60,7 @@ export function acquireTeamBox(account: GameToolAccount, owner: string | null) {
 
 export class SongFavorites implements ReactiveController {
   version = 0;
-  ready = false;
+  private state: "loading" | "ready" | "unavailable" = "loading";
   private active = false;
   private pageServer?: string;
   private directoryVersion = 0;
@@ -79,7 +79,7 @@ export class SongFavorites implements ReactiveController {
     if (typeof window === "undefined") return;
     this.active = true;
     window.addEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.accountChanged);
-    window.addEventListener("haneoka:session-changed", this.loadDirectory);
+    window.addEventListener("haneoka:session-changed", this.sessionChanged);
     this.pageServer = this.fallbackServer();
     this.loadDirectory();
   }
@@ -96,25 +96,42 @@ export class SongFavorites implements ReactiveController {
     this.active = false;
     this.directoryVersion++;
     window.removeEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.accountChanged);
-    window.removeEventListener("haneoka:session-changed", this.loadDirectory);
+    window.removeEventListener("haneoka:session-changed", this.sessionChanged);
     this.unbind();
     this.directoryReady = false;
     this.pageServer = undefined;
   }
 
-  private readonly loadDirectory = () => {
+  private readonly sessionChanged = () => this.loadDirectory();
+
+  get ready() { return this.state === "ready"; }
+  get unavailable() { return this.state === "unavailable"; }
+  retry() {
+    if (!this.unavailable) return;
+    const store = this.binding?.store;
+    this.loadDirectory(true);
+    if (store?.snapshot.status === "signed-out") void store.refresh();
+  }
+
+  private loadDirectory(force = false) {
     const version = ++this.directoryVersion;
     this.directoryReady = false;
     this.unbind();
     this.host.requestUpdate();
     if (!this.pageServer) return;
     // The session-change listener starts the new directory request in the same event dispatch.
-    void Promise.resolve().then(() => refreshGameToolAccounts()).then(() => {
+    void Promise.resolve().then(() => refreshGameToolAccounts(force)).then(() => {
       if (!this.active || version !== this.directoryVersion) return;
       this.directoryReady = gameToolAccountDirectoryKnown();
-      if (this.directoryReady) this.bind();
+      if (this.directoryReady) {
+        this.bind();
+      } else {
+        this.state = "unavailable";
+        this.version++;
+        this.host.requestUpdate();
+      }
     });
-  };
+  }
 
   private readonly accountChanged = () => {
     if (!this.pageServer) return;
@@ -128,7 +145,7 @@ export class SongFavorites implements ReactiveController {
     this.unsubscribe = undefined;
     this.binding = undefined;
     this.accountId = undefined;
-    this.ready = false;
+    this.state = "loading";
     this.selected.clear();
     this.version++;
   }
@@ -164,9 +181,10 @@ export class SongFavorites implements ReactiveController {
         if (isSongFavoriteRef(ref)) selected.set(key, ref);
       }
     }
-    if (this.ready === ready && selected.size === this.selected.size &&
+    const state = ready ? "ready" : "unavailable";
+    if (this.state === state && selected.size === this.selected.size &&
         [...selected.keys()].every(key => this.selected.has(key))) return;
-    this.ready = ready;
+    this.state = state;
     this.selected = selected;
     this.version++;
     this.host.requestUpdate();
@@ -175,6 +193,15 @@ export class SongFavorites implements ReactiveController {
   has(ref: SongFavoriteRef) { return this.selected.has(songFavoriteKey(ref)); }
   refs() { return [...this.selected.values()]; }
   toggle(ref: SongFavoriteRef) {
-    if (this.ready) this.binding?.store.set([{ key: songFavoriteKey(ref), value: this.has(ref) ? null : { favorite: true } }]);
+    if (!this.ready) return;
+    if (!gameToolAccountDirectoryKnown(this.owner)) {
+      this.loadDirectory(true);
+      return;
+    }
+    if (this.pageServer && selectedGameToolAccount("team", this.pageServer).id !== this.accountId) {
+      this.bind();
+      return;
+    }
+    this.binding?.store.set([{ key: songFavoriteKey(ref), value: this.has(ref) ? null : { favorite: true } }]);
   }
 }

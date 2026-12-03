@@ -212,7 +212,7 @@ export class TeamBuilder extends LitElement {
     await Promise.resolve();
     await Promise.all([refreshGameToolAccounts(), binding.started]);
     if (this.boxBinding !== binding) return;
-    this.favoriteDirectoryReady = this.gameAccountOwner === gameToolOwner() && gameToolAccountDirectoryKnown();
+    this.favoriteDirectoryReady = gameToolAccountDirectoryKnown(this.gameAccountOwner);
     this.requestUpdate();
   };
   engine: EngineClient | null = null;
@@ -426,8 +426,9 @@ export class TeamBuilder extends LitElement {
     return key !== null && this.snapshot?.entries[key]?.v != null;
   }
   setFavoriteSong(songId: number, liked: boolean): void {
+    if (!this.songFavoritesReady || !gameToolAccountDirectoryKnown(this.gameAccountOwner)) return;
     const key = this.favoriteSongKey(songId);
-    if (this.songFavoritesReady && key && (this.snapshot?.entries[key]?.v != null) !== liked)
+    if (key && (this.snapshot?.entries[key]?.v != null) !== liked)
       this.store?.set([{ key, value: liked ? { favorite: true } : null }]);
   }
   filters: BoxFilters = {

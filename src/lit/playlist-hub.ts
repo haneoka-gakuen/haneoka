@@ -1092,7 +1092,9 @@ export class PlaylistHub extends LitElement {
           for (const server of failed) this.failedSources.delete(server);
           this.requestUpdate();
         }) : nothing}
-        ${this.renderTrackList(rows, !this.favorites.ready, undefined, loading)}
+        ${this.favorites.unavailable
+          ? errorState(clientText(this.locale, "common.loading.failed"), this.t("retry", "Retry"), () => this.favorites.retry())
+          : this.renderTrackList(rows, !this.favorites.ready, undefined, loading)}
       ` : nothing,
     });
   }

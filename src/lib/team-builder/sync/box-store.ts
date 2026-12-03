@@ -9,7 +9,7 @@ import { legacyOps } from "./legacy";
 
 export type BoxSyncStatus = "local" | "syncing" | "synced" | "pending" | "offline" | "signed-out" | "error";
 export interface BoxSnapshot {
-  /** undefined while the session is unknown; null when signed out. */
+  /** undefined while access is unconfirmed; null for the local guest Box. */
   owner: string | null | undefined;
   entries: Readonly<Record<string, BoxEntry>>;
   status: BoxSyncStatus;
@@ -51,6 +51,44 @@ const CLIENT_KEY = "haneoka:team-box:client";
 const emptyReplica = (): Replica => ({ schema: "haneoka-team-box-replica-v1", revision: 0, entries: {}, outbox: [], migrated: false });
 const BACKOFF = [1500, 4000, 10000, 30000, 60000];
 
+function guestFavoriteKeys(storage: StorageLike, box: string) {
+  const keys: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key?.startsWith(`${box}/pref.fav-`)) keys.push(key);
+  }
+  return keys;
+}
+
+export function readLocalBox(storage: StorageLike, server: string, owner: string | null, accountId?: string): Replica | null {
+  const box = replicaKey(server, owner, accountId);
+  const raw = storage.getItem(box);
+  if (!raw) return null;
+  const value = JSON.parse(raw) as Replica;
+  if (value?.schema !== "haneoka-team-box-replica-v1" || !value.entries || typeof value.entries !== "object") return null;
+  value.outbox = Array.isArray(value.outbox) ? value.outbox : [];
+  if (owner === null) {
+    const pending = new Map(value.outbox.map(op => [op.k, op]));
+    for (const key of guestFavoriteKeys(storage, box)) {
+      const entry = JSON.parse(storage.getItem(key) ?? "null") as BoxEntry | null;
+      const k = key.slice(box.length + 1);
+      const previous = value.entries[k];
+      if (!entry || (previous && newer(previous, entry))) continue;
+      value.entries[k] = entry;
+      pending.set(k, { k, v: entry.v, t: entry.t, c: entry.c });
+    }
+    value.outbox = [...pending.values()];
+  }
+  return value;
+}
+
+export function removeLocalBox(storage: StorageLike, server: string, owner: string | null, accountId: string) {
+  const box = replicaKey(server, owner, accountId);
+  if (owner === null) for (const key of guestFavoriteKeys(storage, box)) storage.removeItem(key);
+  storage.removeItem(`${box}/signed-out`);
+  storage.removeItem(box);
+}
+
 export class BoxStore {
   private replica: Replica = emptyReplica();
   private owner: string | null | undefined = undefined;
@@ -71,6 +109,8 @@ export class BoxStore {
   private failures = 0;
   private channel: BroadcastChannel | null = null;
   private sessionCheckedAt = 0;
+  private sessionRequest = 0;
+  private accessVersion = 0;
   private disposed = false;
   private readonly cleanups: (() => void)[] = [];
 
@@ -91,10 +131,31 @@ export class BoxStore {
     return `/api/v1/team-box/${encodeURIComponent(this.options.server)}${query.size ? `?${query}` : ""}`;
   }
 
+  private deniedKey(owner: string | null) {
+    return `${replicaKey(this.options.server, owner, this.options.accountId)}/signed-out`;
+  }
+
+  private canUse(version = this.accessVersion) {
+    return !this.disposed && version === this.accessVersion && this.status !== "signed-out" &&
+      this.owner !== undefined && this.storage.getItem(this.deniedKey(this.owner)) === null;
+  }
+
+  private revokeAccess(remember = true) {
+    this.accessVersion++;
+    this.sessionRequest++;
+    this.sessionCheckedAt = 0;
+    this.pulling = undefined;
+    this.inflight = null;
+    clearTimeout(this.pullTimer);
+    clearTimeout(this.flushTimer);
+    if (remember && this.owner !== undefined) this.storage.setItem(this.deniedKey(this.owner), "1");
+    this.setStatus("signed-out");
+  }
+
   get snapshot(): BoxSnapshot {
     return {
-      owner: this.owner,
-      entries: this.replica.entries,
+      owner: this.status === "signed-out" ? undefined : this.owner,
+      entries: this.status === "signed-out" ? {} : this.replica.entries,
       status: this.status,
       pending: this.replica.outbox.length,
       lastSyncedAt: this.lastSyncedAt,
@@ -134,12 +195,18 @@ export class BoxStore {
         else this.schedulePull();
       };
       const online = () => void this.refresh();
-      const sessionChanged = () => void this.checkSession(true);
+      const sessionChanged = () => {
+        this.revokeAccess(false);
+        void this.checkSession(true);
+      };
       const hide = () => this.flushNow(true);
       const storageChanged = (event: StorageEvent) => {
         // A BroadcastChannel notification can arrive before another tab's storage replica updates.
-        if (event.storageArea === this.storage && this.owner !== undefined &&
-            event.key === replicaKey(this.options.server, this.owner, this.options.accountId))
+        if (event.storageArea !== this.storage || this.owner === undefined) return;
+        if (event.key === this.deniedKey(this.owner)) {
+          if (this.storage.getItem(event.key) !== null) this.revokeAccess(false);
+          else if (this.status === "signed-out") void this.checkSession(true);
+        } else if (event.key === replicaKey(this.options.server, this.owner, this.options.accountId))
           this.reload();
       };
       document.addEventListener("visibilitychange", visible);
@@ -171,7 +238,7 @@ export class BoxStore {
 
   /** Applies local writes immediately and queues them for the cloud. */
   set(changes: readonly { key: string; value: BoxValue }[]) {
-    if (this.disposed || !changes.length) return;
+    if (!this.canUse() || !changes.length) return;
     const ops: BoxOp[] = [];
     for (const { key, value } of changes) {
       if (!validEntry(key, value)) throw new RangeError(`invalid-box-entry:${key}`);
@@ -185,17 +252,18 @@ export class BoxStore {
     // Only the newest unsent value of a key needs to travel.
     const replaced = new Set(ops.map((op) => op.k));
     this.replica.outbox = [...this.replica.outbox.filter((op) => !replaced.has(op.k)), ...ops];
-    this.persist();
+    this.persist(ops);
     this.changed();
     this.scheduleFlush();
   }
 
   /** A background save updates one account atomically, after the source version is registered. */
   async applyGameSave(changes: readonly { key: string; value: BoxValue }[], saveTime: number): Promise<boolean> {
-    if (!this.options.accountId || this.disposed || this.owner === undefined) return false;
+    const access = this.accessVersion;
+    if (!this.options.accountId || !this.canUse(access) || this.owner === undefined) return false;
     const owner = this.owner;
     if (!owner) { this.set(changes); return true; }
-    if (!await this.flushPending() || this.disposed || this.owner !== owner) return false;
+    if (!await this.flushPending() || !this.canUse(access)) return false;
     const since = this.replica.revision;
     const ops = changes.filter(({ key, value }) => JSON.stringify(this.value(key)) !== JSON.stringify(value))
       .map(({ key, value }) => ({ k: key, v: value, t: this.clock.next(), c: this.client }));
@@ -206,14 +274,17 @@ export class BoxStore {
         headers: { "x-haneoka-expected-user": owner, "content-type": "application/json" },
         body: JSON.stringify({ since, ops, saveTime }),
       });
-      if (this.disposed || this.owner !== owner) return false;
+      if (!this.canUse(access)) return false;
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) this.revokeAccess();
         if (response.status !== 409) return false;
         const result = await response.json() as { error?: { code?: string } };
+        if (!this.canUse(access)) return false;
+        if (result.error?.code === "account_changed") this.revokeAccess();
         return result.error?.code === "stale_game_save";
       }
       const body = await response.json() as { revision: number; entries: Record<string, BoxEntry> };
-      if (this.disposed || this.owner !== owner) return false;
+      if (!this.canUse(access)) return false;
       this.receive(body, since);
       this.persist();
       this.changed();
@@ -233,31 +304,42 @@ export class BoxStore {
     return cached ? cached : null;
   }
   private async checkSession(force: boolean) {
-    if (this.disposed || !force && Date.now() - this.sessionCheckedAt < 60_000) return false;
+    if (this.disposed || !force && this.status !== "signed-out" && Date.now() - this.sessionCheckedAt < 60_000) return false;
+    const request = ++this.sessionRequest;
+    const key = this.owner === undefined ? undefined : this.deniedKey(this.owner);
+    const denied = key ? this.storage.getItem(key) : null;
     this.sessionCheckedAt = Date.now();
     let owner: string | null;
     try {
       const response = await this.fetcher("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) owner = null;
+      if (response.status === 401) owner = null;
       else {
+        if (!response.ok) throw new Error(`http-${response.status}`);
         const session = (await response.json()) as { user?: { id?: unknown } } | null;
         owner = typeof session?.user?.id === "string" ? session.user.id : null;
       }
     } catch {
-      // Offline: keep working on the cached account's replica.
-      if (this.owner === undefined) this.useOwner(this.readCachedOwner(), false);
+      if (request !== this.sessionRequest || !this.canUse()) return true;
       this.setStatus(this.owner ? "offline" : "local");
       return false;
     }
-    if (this.disposed) return false;
+    if (this.disposed || request !== this.sessionRequest || (key && denied !== this.storage.getItem(key))) return true;
     if (this.options.accountId && owner !== (this.options.accountOwner ?? null)) {
-      this.setStatus("signed-out");
+      this.revokeAccess();
       return true;
     }
-    if (owner !== this.owner) this.useOwner(owner, true);
+    const deniedKey = this.deniedKey(owner);
+    if (owner === null) this.storage.removeItem(deniedKey);
+    const confirmBox = owner !== null && this.storage.getItem(deniedKey) !== null;
+    if (owner !== this.owner || (!confirmBox && !this.canUse())) this.useOwner(owner, true);
     if (owner) {
+      if (confirmBox) {
+        await this.pullReplica(owner, this.replica.revision, request);
+        if (!this.canUse()) return true;
+        this.schedulePull();
+      }
       if (!this.options.accountId) await this.migrateCloudOnce();
-      await this.pull();
+      if (!confirmBox) await this.pull();
       this.flushNow();
       return true;
     }
@@ -266,6 +348,9 @@ export class BoxStore {
   }
   private useOwner(owner: string | null, fromSession: boolean) {
     const previous = this.owner;
+    this.accessVersion++;
+    this.pulling = undefined;
+    this.inflight = null;
     this.owner = owner;
     this.idlePullDelay = undefined;
     this.lastSyncedAt = null;
@@ -275,6 +360,11 @@ export class BoxStore {
       else this.storage.removeItem("haneoka:team-box:owner");
     }
     this.replica = this.read(owner);
+    const denied = this.deniedKey(owner);
+    if (this.storage.getItem(denied) !== null) {
+      this.setStatus("signed-out");
+      return;
+    }
     for (const entry of Object.values(this.replica.entries)) this.clock.observe(entry.t);
     if (!this.replica.migrated) {
       if (!this.options.accountId) this.applyMigration(legacyOps(this.storage, this.options.server, owner, this.client));
@@ -308,6 +398,7 @@ export class BoxStore {
     this.scheduleFlush();
   }
   private async migrateCloudOnce() {
+    const access = this.accessVersion;
     const owner = this.owner;
     if (!owner) return;
     const flag = `haneoka:team-box:cloud-migrated:${encodeURIComponent(owner)}:${encodeURIComponent(this.options.server)}`;
@@ -322,6 +413,7 @@ export class BoxStore {
         }),
       );
       const { cloudLegacyOps } = await import("./legacy");
+      if (!this.canUse(access)) return;
       this.applyMigration(cloudLegacyOps(inventory?.inventory ?? null, workspace?.workspace ?? null, this.client));
       this.storage.setItem(flag, "1");
     } catch {
@@ -331,20 +423,20 @@ export class BoxStore {
 
   private read(owner: string | null): Replica {
     try {
-      const raw = this.storage.getItem(replicaKey(this.options.server, owner, this.options.accountId));
-      if (!raw) return emptyReplica();
-      const value = JSON.parse(raw) as Replica;
-      if (value?.schema !== "haneoka-team-box-replica-v1" || typeof value.entries !== "object") return emptyReplica();
-      value.outbox = Array.isArray(value.outbox) ? value.outbox : [];
-      return value;
+      return readLocalBox(this.storage, this.options.server, owner, this.options.accountId) ?? emptyReplica();
     } catch {
       return emptyReplica();
     }
   }
-  private persist() {
+  private persist(ops: readonly BoxOp[] = []) {
     if (this.disposed || this.owner === undefined) return;
     try {
-      this.storage.setItem(replicaKey(this.options.server, this.owner, this.options.accountId), JSON.stringify(this.replica));
+      const box = replicaKey(this.options.server, this.owner, this.options.accountId);
+      // Guest edits have no server journal. Give each song an atomic slot so overlapping snapshots cannot erase it.
+      if (this.owner === null) for (const op of ops) {
+        if (op.k.startsWith("pref.fav-")) this.storage.setItem(`${box}/${op.k}`, JSON.stringify(this.replica.entries[op.k]));
+      }
+      this.storage.setItem(box, JSON.stringify(this.replica));
       this.channel?.postMessage({ server: this.options.server, owner: this.owner, accountId: this.options.accountId });
     } catch (error) {
       this.error = String(error);
@@ -364,7 +456,7 @@ export class BoxStore {
   }
 
   private scheduleFlush() {
-    if (!this.owner) return;
+    if (!this.owner || !this.canUse()) return;
     clearTimeout(this.flushTimer);
     this.setStatus("pending");
     this.flushTimer = setTimeout(() => this.flushNow(), this.options.flushDelayMs ?? 700);
@@ -372,9 +464,10 @@ export class BoxStore {
   /** Sends the outbox; `keepalive` lets it survive page unload. */
   flushNow(keepalive = false) {
     clearTimeout(this.flushTimer);
-    if (!this.owner || !this.replica.outbox.length || this.disposed) return;
+    if (!this.owner || !this.replica.outbox.length || !this.canUse()) return;
     if (this.inflight && !keepalive) return this.inflight;
     const owner = this.owner;
+    const access = this.accessVersion;
     const sent = this.replica.outbox.slice(0, 4000);
     const since = this.replica.revision;
     this.setStatus("syncing");
@@ -388,14 +481,21 @@ export class BoxStore {
           headers: { accept: "application/json", "content-type": "application/json", "x-haneoka-expected-user": owner },
           body: JSON.stringify({ since, ops: sent }),
         });
-        if (owner !== this.owner) return;
+        if (!this.canUse(access)) return;
         if (response.status === 401 || response.status === 403) {
           this.error = `http-${response.status}`;
-          this.setStatus("signed-out");
+          this.revokeAccess();
           return;
         }
+        if (response.status === 409) {
+          const body = await response.json() as { error?: { code?: string } };
+          if (!this.canUse(access)) return;
+          if (body.error?.code === "account_changed") { this.revokeAccess(); return; }
+        }
         if (!response.ok) throw new Error(`http-${response.status}`);
-        this.receive((await response.json()) as { revision: number; entries: Record<string, BoxEntry> }, since);
+        const body = (await response.json()) as { revision: number; entries: Record<string, BoxEntry> };
+        if (!this.canUse(access)) return;
+        this.receive(body, since);
         // Acknowledge exactly what was sent; edits made meanwhile stay queued.
         const acknowledged = new Map(sent.map((op) => [op.k, op.t]));
         this.replica.outbox = this.replica.outbox.filter((op) => acknowledged.get(op.k) !== op.t);
@@ -408,7 +508,7 @@ export class BoxStore {
         this.schedulePull();
         if (this.replica.outbox.length) this.scheduleFlush();
       } catch (error) {
-        if (owner !== this.owner) return;
+        if (!this.canUse(access)) return;
         this.error = String(error);
         this.setStatus("offline");
         const delay = BACKOFF[Math.min(this.failures++, BACKOFF.length - 1)]!;
@@ -424,17 +524,17 @@ export class BoxStore {
   }
   /** Wait for this owner's queued edits to be acknowledged before closing a background replica. */
   async flushPending(): Promise<boolean> {
-    const owner = this.owner;
-    if (!owner) return this.owner === null;
+    const access = this.accessVersion;
+    if (!this.owner) return this.canUse(access) && this.owner === null;
     await this.inflight;
-    while (owner === this.owner && this.replica.outbox.length) {
+    while (this.canUse(access) && this.replica.outbox.length) {
       const pending = this.replica.outbox.length;
       const flush = this.flushNow();
       if (!flush) return false;
       await flush;
       if (this.replica.outbox.length >= pending || this.status === "offline" || this.status === "signed-out") return false;
     }
-    return owner === this.owner;
+    return this.canUse(access);
   }
   private get pullFloor() {
     return this.options.pullIntervalMs ?? 90_000;
@@ -449,7 +549,7 @@ export class BoxStore {
 
   pull(): Promise<void> {
     const owner = this.owner;
-    if (!owner || this.disposed) return Promise.resolve();
+    if (!owner || !this.canUse()) return Promise.resolve();
     if (this.pulling?.owner === owner) return this.pulling.promise;
     const since = this.replica.revision;
     const promise = this.pullReplica(owner, since).finally(() => {
@@ -460,33 +560,39 @@ export class BoxStore {
     return promise;
   }
 
-  private async pullReplica(owner: string, since: number): Promise<void> {
+  private async pullReplica(owner: string, since: number, confirmSession?: number): Promise<void> {
+    const access = this.accessVersion;
+    const current = () => confirmSession === undefined ? this.canUse(access) :
+      !this.disposed && this.accessVersion === access && this.sessionRequest === confirmSession;
     try {
       const response = await this.fetcher(
         this.boxUrl(since),
         { credentials: "same-origin", cache: "no-store", headers: { accept: "application/json", "x-haneoka-expected-user": owner } },
       );
-      if (owner !== this.owner || this.disposed) return;
+      if (!current()) return;
       if ([401, 403, 409].includes(response.status)) {
-        this.sessionCheckedAt = 0;
-        this.setStatus("signed-out");
+        this.revokeAccess();
         return;
       }
       if (!response.ok) throw new Error(`http-${response.status}`);
       const body = (await response.json()) as { revision: number; entries: Record<string, BoxEntry> };
-      if (owner !== this.owner || this.disposed) return;
+      if (!current()) return;
       const changed = this.receive(body, since);
+      if (changed) this.persist();
+      if (confirmSession !== undefined) {
+        this.storage.removeItem(this.deniedKey(owner));
+        this.useOwner(owner, true);
+      }
       const idle = !changed && this.status === "synced" && !this.replica.outbox.length;
       this.idlePullDelay = idle
         ? Math.min(4 * this.pullFloor, 2 * (this.idlePullDelay ?? this.pullFloor))
         : undefined;
       this.lastSyncedAt = Date.now();
       this.error = null;
-      if (changed) this.persist();
       this.setStatus(this.replica.outbox.length ? "pending" : "synced");
       if (this.replica.outbox.length && !this.inflight) this.scheduleFlush();
     } catch (error) {
-      if (owner !== this.owner || this.disposed) return;
+      if (confirmSession !== undefined || !this.canUse(access)) return;
       this.error = String(error);
       this.setStatus("offline");
     }

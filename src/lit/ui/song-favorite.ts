@@ -4,23 +4,28 @@
 // Pos: [Map](L2-2.md); single-song action in catalog and player.
 // Effects/Dependencies: toggles the selected team Box; consumes the action independently of row navigation.
 import { clientText } from "../../i18n/client";
+import { separator } from "../../lib/natural-text";
 import type { SongFavorites, SongFavoriteRef } from "../../lib/song-favorites";
 import { iconButton } from "./controls";
-import { icon, iconFilled } from "./icon";
+import { iconFilled } from "./icon";
 
 export function songFavoriteButton(favorites: SongFavorites, ref: SongFavoriteRef, locale: string, title: string) {
   const liked = favorites.has(ref);
+  const unavailable = favorites.unavailable;
   return iconButton({
-    icon: "favorite",
-    content: liked ? iconFilled("favorite", 24) : icon("favorite", 24),
-    label: clientText(locale, "tools.teamBuilder.favoriteSong", undefined, { song: title }),
-    pressed: liked,
-    disabled: !favorites.ready,
+    icon: unavailable ? "refresh" : "favorite",
+    content: liked ? iconFilled("favorite", 24) : undefined,
+    label: unavailable
+      ? clientText(locale, "common.actions.retry") + separator(locale) + clientText(locale, "tools.teamBuilder.favoriteSongs")
+      : clientText(locale, "tools.teamBuilder.favoriteSong", undefined, { song: title }),
+    pressed: unavailable ? undefined : liked,
+    disabled: !unavailable && !favorites.ready,
     className: "song-favorite-button",
     onClick(event) {
       event.preventDefault();
       event.stopPropagation();
-      favorites.toggle(ref);
+      if (unavailable) favorites.retry();
+      else favorites.toggle(ref);
     },
   });
 }
