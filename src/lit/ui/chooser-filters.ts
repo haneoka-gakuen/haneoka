@@ -2,6 +2,8 @@ import { html, nothing } from "lit";
 import { filterChip, iconButton } from "./controls";
 import "../../styles/components/chooser-filters.css";
 
+export type ChooserOption = { value: string; label: string; image?: string; imageOnly?: boolean };
+
 /** Shared with the stamp maker: icon chips, labelled groups, one filter drawer. */
 export function chooserGroup(label: string, content: unknown) {
   return html`<div class="chooser-facet" role="group" aria-label=${label}>
@@ -10,13 +12,27 @@ export function chooserGroup(label: string, content: unknown) {
 }
 export function chooserFacet(options: {
   label: string; allLabel: string; value: string;
-  options: readonly { value: string; label: string; image?: string; imageOnly?: boolean }[];
+  options: readonly ChooserOption[];
   change: (value: string) => void;
 }) {
   return chooserGroup(options.label, html`
     ${filterChip({ label: options.allLabel, selected: !options.value, onToggle: () => options.change("") })}
     ${options.options.map(option => filterChip({ ...option, selected: options.value === option.value,
       onToggle: () => options.change(options.value === option.value ? "" : option.value) }))}
+  `);
+}
+export function chooserMultiFacet(options: {
+  label: string; allLabel: string; values: readonly string[];
+  options: readonly ChooserOption[]; change: (values: string[]) => void;
+}) {
+  return chooserGroup(options.label, html`
+    ${filterChip({ label: options.allLabel, selected: !options.values.length, onToggle: () => options.change([]) })}
+    ${options.options.map(option => {
+      const selected = options.values.includes(option.value);
+      return filterChip({ ...option, selected, onToggle: () => options.change(selected
+        ? options.values.filter(value => value !== option.value)
+        : [...options.values, option.value]) });
+    })}
   `);
 }
 export function chooserFilters(open: boolean, content: unknown) {

@@ -102,16 +102,13 @@ export function renderArenaTiers(data: Population, ranks: readonly ArenaRank[], 
 
 export function renderArenaLineups(analysis: EventCardAnalysis, cardInfo: CardInfo, teamLabel: ArenaInsightsView["t"],
   { locale, t }: ArenaInsightsView) {
-  const { teamCount, lineups, members } = analysis.selected;
+  const { teamCount, lineups } = analysis.selected;
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
-  const fmt = new Intl.NumberFormat(locale);
   const face = (id: number) => {
     const info = cardInfo("member", id);
     return rankingCardThumbnail({ name: info.label, href: info.href, image: info.image,
       attributeIcon: info.attributeIcon, rarityIcon: info.rarityIcon });
   };
-  const lowRarity = members.filter(({ id }) => ["R", "SR"].includes(cardInfo("member", id).rarityLabel ?? ""))
-    .sort((a, b) => a.ranks[0]! - b.ranks[0]! || b.count - a.count)[0];
   return html`<section class="surface arena-insights arena-insights--lineups">
     <header class="arena-insights__header">
       ${heading(t("teamConcentration", "Lineup concentration"), "cards")}
@@ -123,11 +120,7 @@ export function renderArenaLineups(analysis: EventCardAnalysis, cardInfo: CardIn
           <strong>${percent.format(count / teamCount)}</strong>
         </li>`)}
     </ol>
-    ${lowRarity ? html`<div class="surface arena-insights__spotlight row">
-      ${face(lowRarity.id)}
-      <span><small>${t("lowRarity", "Low-rarity spotlight")}</small><strong>${cardInfo("member", lowRarity.id).label}</strong></span>
-      ${rankingPosition(lowRarity.ranks[0]!, `#${fmt.format(lowRarity.ranks[0]!)}`)}
-    </div>` : nothing}
-    <event-statistics-cards .locale=${locale} .data=${analysis} .t=${teamLabel} .cardInfo=${cardInfo}></event-statistics-cards>
+    <event-statistics-cards .locale=${locale} .data=${analysis} .t=${teamLabel} .cardInfo=${cardInfo}
+      .lineupDecks=${true}></event-statistics-cards>
   </section>`;
 }

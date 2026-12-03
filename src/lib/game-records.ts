@@ -255,11 +255,15 @@ export type RankingCardCharacter = {
   characterName: unknown;
   englishName?: unknown;
   faceImage: string;
+  bandId?: number;
 };
 
 export interface RankingCardArtwork {
   characterIds?: number[];
   cardType?: number;
+  releasedAt?: number | number[];
+  stat?: Record<string, number>;
+  resolvedSkills?: Record<string, { skillName: unknown; icon?: string }[]>;
   server: "jp" | "intl";
   name: unknown;
   image: string;
@@ -275,6 +279,7 @@ export interface RankingCardArtwork {
 
 export interface RankingCardCatalog {
   characters?: Record<string, RankingCardCharacter>;
+  bands?: Record<string, { name: unknown; icon: string }>;
   growthIcons: CardGrowthIcons;
   defaultProfileCardImages?: Record<Locale, string>;
   member: Record<string, RankingCardArtwork>;

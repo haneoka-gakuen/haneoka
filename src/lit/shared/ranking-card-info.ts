@@ -21,10 +21,15 @@ export function rankingCardInfo(catalog: RankingCardCatalog | undefined, locale:
     const character = catalog?.characters?.[id];
     return character ? [{ id, ...character }] : [];
   });
+  const bands = [...new Set(characters.map(character => character.bandId))].flatMap(id => {
+    const band = id === undefined ? undefined : catalog?.bands?.[id];
+    return id !== undefined && band ? [{ id, label: resolveLocalizedText(band.name, locale).text, image: band.icon }] : [];
+  });
   return {
     label: name.text || `#${id}`, titleLanguage: name.locale,
     image: card.image ? localizedAssetUrl(card.image, locale) : undefined,
-    characters, cardType: card.cardType, rarity: card.rarity,
+    characters, bands, cardType: card.cardType, rarity: card.rarity,
+    filterItem: { image: card.image, releasedAt: card.releasedAt, stat: card.stat, resolvedSkills: card.resolvedSkills },
     attributeLabel: color ? clientText(locale, `catalog.songs.liveTypes.${color}`, color) : "",
     attributeIcon: card.attributeIcon, rarityIcon: card.rarityIcon, rarityLabel: cardRarityName(card.rarity),
     href: resourcePath({ server: card.server, locale: locale as Locale,

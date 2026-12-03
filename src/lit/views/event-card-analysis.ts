@@ -9,12 +9,14 @@ import type { EventCardAnalysis, EventCardBoard, EventCardTier } from "../../lib
 import { normalizeSearchText } from "../../lib/search-text";
 import { catalogCardTile } from "../shared/card-tile";
 import { catalogCharacterRelationship } from "../shared/catalog-relationships";
-import { rankingCardThumbnail } from "../shared/game-records-cards";
+import { rankingCardThumbnail, rankingDeckSlot } from "../shared/game-records-cards";
 import type { RankingCardCharacter } from "../../lib/game-records";
 import { clientText } from "../../i18n/client";
 import { resolveLocalizedText } from "../../lib/localized-text";
 import { catalogQueryNames } from "../../lib/catalog-query";
-import { chooserFacet } from "../ui/chooser-filters";
+import { icon } from "../ui/icon";
+import { cardRarityName } from "../../lib/card-rarity";
+import { emptyCardPickerFacets, matchesCardPickerFacets, renderCardPickerFilters, type CardPickerFacets } from "../shared/card-picker-filters";
 import { renderDetailSectionHeading as heading } from "../shared/detail-section-heading";
 import { accordion } from "../ui/accordion";
 import { segmented } from "../ui/controls";
@@ -41,10 +43,10 @@ export type CardInfo = (kind: Kind, id: number) => {
   cardType?: number;
   attributeLabel?: string;
   characters?: ({ id: number } & RankingCardCharacter)[];
+  bands?: { id: number; label: string; image: string }[];
+  filterItem?: Record<string, unknown>;
 };
 type Card = ReturnType<CardInfo>;
-type Facets = { character: string; attribute: string; rarity: string };
-const emptyFacets = (): Facets => ({ character: "", attribute: "", rarity: "" });
 type Label = (key: string, fallback: string) => string;
 type Scope = Pick<EventCardBoard, "members" | "supports">;
 const usage = (scope: Scope, kind: Kind) => (kind === "member" ? scope.members : scope.supports);
@@ -56,6 +58,7 @@ class EventStatisticsCards extends LitElement {
     cardInfo: { attribute: false },
     t: { attribute: false },
     locale: {},
+    lineupDecks: { type: Boolean },
     tab: { state: true },
     kind: { state: true },
     card: { state: true },
@@ -71,6 +74,7 @@ class EventStatisticsCards extends LitElement {
   declare cardInfo: CardInfo;
   declare t: Label;
   declare locale: string;
+  declare lineupDecks?: boolean;
   declare private tab: Tab;
   declare private kind: Kind;
   declare private card: number;
@@ -78,7 +82,7 @@ class EventStatisticsCards extends LitElement {
   declare private second: number;
   declare private chooser: boolean;
   declare private filters: boolean;
-  declare private facets: Facets;
+  declare private facets: CardPickerFacets;
   declare private query: string;
   declare private expanded: Set<string>;
   constructor() {
@@ -90,7 +94,7 @@ class EventStatisticsCards extends LitElement {
     this.second = 1;
     this.chooser = false;
     this.filters = false;
-    this.facets = emptyFacets();
+    this.facets = emptyCardPickerFacets();
     this.query = "";
     this.expanded = new Set();
   }
@@ -136,7 +140,7 @@ class EventStatisticsCards extends LitElement {
       onSelect: (kind) => {
         this.kind = kind;
         this.card = 0;
-        this.facets = emptyFacets();
+        this.facets = emptyCardPickerFacets();
       },
     });
   }
@@ -246,13 +250,21 @@ class EventStatisticsCards extends LitElement {
               (i) => html`
                 <section class="stack stack--tight">
                   ${heading(options[i]!.label, "cards")}
-                  ${this.detailCards(
-            [t("member", "Members"), t("support", "Snapshots")],
-            list[i]!.slots.map((slot) => [
-              this.identity("member", slot.memberId),
-              slot.supportId ? this.identity("support", slot.supportId) : "—",
-            ]),
-          )}
+                  ${this.lineupDecks ? html`
+                    <div class="song-ranking__deck-cards" aria-label=${options[i]!.label}>
+                      ${list[i]!.slots.map(({ memberId, supportId }) => rankingDeckSlot(
+                        this.identity("member", memberId, true),
+                        supportId == null ? undefined : this.identity("support", supportId, true),
+                        clientText(this.locale, "catalog.rankings.songs.noSupportCard", "No support card"),
+                      ))}
+                    </div>`
+                  : this.detailCards(
+                    [t("member", "Members"), t("support", "Snapshots")],
+                    list[i]!.slots.map((slot) => [
+                      this.identity("member", slot.memberId),
+                      slot.supportId ? this.identity("support", slot.supportId) : "—",
+                    ]),
+                  )}
                 </section>
               `,
             )}
@@ -296,36 +308,37 @@ class EventStatisticsCards extends LitElement {
   private picker(ids: number[], id: number) {
     const { t } = this;
     const common = (key: string, fallback: string) => clientText(this.locale, key, fallback);
-    const options = this.chooser ? ids.map(id => ({ id, card: this.cardInfo(this.kind, id) })) : [];
+    const options = this.chooser ? ids.map(id => {
+      const card = this.cardInfo(this.kind, id);
+      return { id, card, candidate: {
+        bands: card.bands?.map(band => band.id) ?? [],
+        characters: card.characters?.map(character => character.id) ?? [],
+        attribute: card.cardType ?? 0, rarity: card.rarity ?? 0, item: card.filterItem ?? { image: card.image },
+      } };
+    }) : [];
     const terms = normalizeSearchText(this.query, this.locale).split(/\s+/u).filter(Boolean);
-    const items = options.flatMap(({ id, card }) => {
-      const characters = card.characters ?? [];
-      if (this.facets.character && !characters.some(ch => String(ch.id) === this.facets.character)
-        || this.facets.attribute && String(card.cardType) !== this.facets.attribute
-        || this.facets.rarity && String(card.rarity) !== this.facets.rarity) return [];
+    const items = options.flatMap(({ id, card, candidate }) => {
+      if (!matchesCardPickerFacets(candidate, this.kind, this.facets)) return [];
       const item = this.chooserTile(card);
-      const names = characters.flatMap(character => catalogQueryNames(character, "character"));
-      const haystack = normalizeSearchText([`#${id}`, item.label, ...names].join(" "), this.locale);
+      const names = (card.characters ?? []).flatMap(character => catalogQueryNames(character, "character"));
+      const bands = card.bands?.map(band => band.label) ?? [];
+      const haystack = normalizeSearchText([`#${id}`, item.label, ...names, ...bands].join(" "), this.locale);
       return terms.every(term => haystack.includes(term)) ? [{ ...item, value: String(id) }] : [];
     });
-    const facet = (key: keyof Facets, label: string, values: {value: string; label: string; image?: string}[]) =>
-      chooserFacet({ label, allLabel: common("common.states.all", "All"), value: this.facets[key],
-        options: [...new Map(values.map(option => [option.value, option])).values()].sort((a,b)=>Number(a.value)-Number(b.value)),
-        change: value => { this.facets = { ...this.facets, [key]: value }; } });
+    const bands = new Map(options.flatMap(({ card }) => (card.bands ?? []).map(band => [band.id, band] as const)));
+    const characters = new Map(options.flatMap(({ card }) => (card.characters ?? []).map(character => [character.id, character] as const)));
     return html`
       <div class="cluster">
         ${this.kindSwitch()}
-        <md-filled-tonal-button class="stats-card-trigger"
-          type="button"
-          @click=${() => {
-        this.chooser = true;
-        this.query = "";
-        this.filters = false;
-        this.facets = emptyFacets();
-      }}
-        >
-          ${t("pickCard", "Choose card")}
-        </md-filled-tonal-button>
+        <button class="button button--tonal stats-card-trigger" type="button" aria-haspopup="dialog"
+          ?disabled=${!ids.length} @click=${() => {
+            this.chooser = true;
+            this.query = "";
+            this.filters = false;
+            this.facets = emptyCardPickerFacets();
+          }}>
+          ${icon("cards", 18)}<span>${t("pickCard", "Choose card")}</span>
+        </button>
       </div>
       ${id ? this.identity(this.kind, id) : nothing}
       ${
@@ -347,16 +360,35 @@ class EventStatisticsCards extends LitElement {
               this.query = v;
             },
             quickFilters: this.kindSwitch(),
-            filterCount: Object.values(this.facets).filter(Boolean).length,
+            filterCount: this.facets.bands.length + this.facets.characters.length + this.facets.attributes.length +
+              this.facets.rarities.length + Object.values(this.facets.facets).reduce((sum, values) => sum + values.length, 0),
             filters: html`
-              ${facet("character", common("catalog.fields.character", "Character"),
-                options.flatMap(({card}) => (card.characters ?? []).map(ch => ({ value: String(ch.id),
-                  label: resolveLocalizedText(ch.characterName, this.locale).text || resolveLocalizedText(ch.englishName, this.locale).text,
-                  image: ch.faceImage }))))}
-              ${facet("attribute", common("catalog.fields.attribute", "Attribute"), options.flatMap(({card}) =>
-                card.cardType && card.attributeLabel ? [{value: String(card.cardType), label: card.attributeLabel, image: card.attributeIcon}] : []))}
-              ${facet("rarity", common("catalog.cards.fields.rarity", "Rarity"), options.flatMap(({card}) =>
-                card.rarity && card.rarityLabel ? [{value: String(card.rarity), label: card.rarityLabel, image: card.rarityIcon}] : []))}
+              ${renderCardPickerFilters({
+                cards: options.map(({ candidate }) => candidate), kind: this.kind, locale: this.locale,
+                filters: this.facets, change: patch => { this.facets = { ...this.facets, ...patch }; },
+                identity: {
+                  bands: id => ({ label: bands.get(id)?.label || `#${id}`, image: bands.get(id)?.image }),
+                  characters: id => {
+                    const character = characters.get(id);
+                    return {
+                      label: resolveLocalizedText(character?.characterName, this.locale).text ||
+                        resolveLocalizedText(character?.englishName, this.locale).text || `#${id}`,
+                      image: character?.faceImage,
+                    };
+                  },
+                  attributes: id => {
+                    const card = options.find(({ candidate }) => candidate.attribute === id)?.card;
+                    return { label: card?.attributeLabel || `#${id}`, image: card?.attributeIcon };
+                  },
+                  rarities: id => {
+                    const image = options.find(({ candidate }) => candidate.rarity === id)?.card.rarityIcon;
+                    return { label: cardRarityName(id), image, imageOnly: !!image };
+                  },
+                },
+              })}
+              <button class="button button--text" type="button" @click=${() => { this.facets = emptyCardPickerFacets(); }}>
+                ${common("common.actions.reset", "Reset")}
+              </button>
             `,
             filterLayout: "facets",
             kind: this.kind,

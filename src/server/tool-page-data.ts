@@ -19,17 +19,16 @@ import { rankingCardCatalog } from "../lib/ranking-card-catalog";
 import { PUBLIC_RELEASE_SERVERS, isPublicReleaseServer } from "../lib/temporary-public-routing.ts";
 import { staticBuildJson } from "./static-input-store";
 import { staticEventSongs } from "./event-song-release";
-let rankingCards:
-  | Promise<{
-      intl: Awaited<ReturnType<typeof rankingCardCatalog>>;
-      jp: Awaited<ReturnType<typeof rankingCardCatalog>>;
-    }>
-  | undefined;
-export function rankingCardsPageData() {
-  return (rankingCards ??= Promise.all([rankingCardCatalog("intl"), rankingCardCatalog("jp")]).then(([intl, jp]) => ({
-    intl,
-    jp,
-  })));
+type RankingCardsPageData = Record<"intl" | "jp", Awaited<ReturnType<typeof rankingCardCatalog>>>;
+const rankingCards = new Map<boolean, Promise<RankingCardsPageData>>();
+export function rankingCardsPageData(includeCardIdentities = false) {
+  let pending = rankingCards.get(includeCardIdentities);
+  if (!pending) {
+    pending = Promise.all([rankingCardCatalog("intl", includeCardIdentities), rankingCardCatalog("jp", includeCardIdentities)])
+      .then(([intl, jp]) => ({ intl, jp }));
+    rankingCards.set(includeCardIdentities, pending);
+  }
+  return pending;
 }
 export interface SonolusHubPageData {
   schema: "haneoka-sonolus-hub-page-v1";

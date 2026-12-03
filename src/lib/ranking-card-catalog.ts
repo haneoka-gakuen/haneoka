@@ -10,12 +10,15 @@ import type { ReleaseServer } from "./release-server";
 import type { RankingCardArtwork, RankingCardCatalog } from "./game-records";
 import { cardGrowthIcons, projectUiMarks } from "./ui-marks";
 import { cardRarityName } from "./card-rarity";
+import { CARD_SKILL_FACETS, cardSkills } from "./catalog-filters";
+import { contentPublished } from "./content-publication";
+import { staticVisibilityTime } from "../server/static-visibility";
 
 /** Compact card art and progression tables shared by the song-ranking documents. */
 export async function rankingCardCatalog(server: ReleaseServer, includeCardIdentities = false): Promise<RankingCardCatalog> {
   const source = server === "jp" || server === "jp-cbt" ? "jp" : "intl";
   const release = await staticCatalogRelease(source);
-  const [members, supports, markData, progressionData, memberLevels, supportLevels, characters] = await Promise.all(
+  const [members, supports, markData, progressionData, memberLevels, supportLevels, characters, bands] = await Promise.all(
     [
       "cards",
       "support-cards",
@@ -23,7 +26,7 @@ export async function rankingCardCatalog(server: ReleaseServer, includeCardIdent
       "progression",
       "progression/views/member-card-levels",
       "progression/views/support-card-levels",
-      ...(includeCardIdentities ? ["characters"] : []),
+      ...(includeCardIdentities ? ["characters", "bands"] : []),
     ].map((resource) => fetchStaticCatalog(resource, source, release)),
   );
   const progression = asRecord(progressionData) || {};
@@ -47,6 +50,7 @@ export async function rankingCardCatalog(server: ReleaseServer, includeCardIdent
   }
   const mark = (name: string) => (marks[name] ? `/runtime/${source}/${marks[name].replace(/^runtime\//u, "")}` : "");
   const attributeColors: Record<number, string> = { 1: "Red", 2: "Blue", 3: "Green", 4: "Yellow", 5: "Purple" };
+  const visibilityTime = staticVisibilityTime();
   const cards = (support: boolean): Record<string, RankingCardArtwork> =>
     Object.fromEntries(
       entries(support ? supports : members).map(([id, card]) => {
@@ -61,6 +65,21 @@ export async function rankingCardCatalog(server: ReleaseServer, includeCardIdent
               cardType: Number(card.cardType),
               characterIds: [...new Set((Array.isArray(card.characterIds) ? card.characterIds
                 : Array.isArray(card.characters) ? card.characters : [card.characterId]).map(Number).filter(Boolean))],
+              releasedAt: Array.isArray(card.releasedAt) ? card.releasedAt.map(Number) : Number(card.releasedAt) || undefined,
+              ...(contentPublished(card, visibilityTime) ? {
+                stat: Object.fromEntries(Object.entries({
+                  performance: "performancePowerMax", technique: "technicPowerMax", visual: "visualPowerMax",
+                }).flatMap(([key, native]) => {
+                  const value = Number(asRecord(card.stat)?.[key] ?? card[native]);
+                  return Number.isFinite(value) ? [[key, value]] : [];
+                })),
+                resolvedSkills: Object.fromEntries(CARD_SKILL_FACETS.flatMap(({ role }) => {
+                  const skills = cardSkills(card, role).map(skill => ({
+                    skillName: skill.skillName, icon: String(skill.icon ?? "") || undefined,
+                  }));
+                  return skills.length ? [[role, skills]] : [];
+                })),
+              } : {}),
             } : {}),
             avatar: String(asRecord(card.images)?.thumbnail || ""),
             attributeIcon: mark(`CardType-${attributeColors[Number(card.cardType)]}.png`),
@@ -91,6 +110,10 @@ export async function rankingCardCatalog(server: ReleaseServer, includeCardIdent
       characters: Object.fromEntries(entries(characters).map(([id, character]) => [id, {
         characterName: character.characterName, englishName: character.englishName,
         faceImage: String(character.faceImage || character.thumbnailImage || ""),
+        bandId: Number(character.bandId) || undefined,
+      }])),
+      bands: Object.fromEntries(entries(bands).map(([id, band]) => [id, {
+        name: band.bandName ?? band.name, icon: String(band.icon || band.logo || ""),
       }])),
     } : {}),
     growthIcons: cardGrowthIcons(mark),

@@ -48,7 +48,7 @@ async function loadData(kind: CatalogSystemKind, server: ReleaseServer, locale: 
     const release = await staticCatalogRelease(server);
     payload.arena = await arenaCatalog(server, release);
     payload.marks = await fetchStaticCatalog("ui-marks", server, release) as Record<string, string>;
-    payload.rankingCards = await rankingCardsPageData();
+    payload.rankingCards = await rankingCardsPageData(true);
     return payload;
   }
   if (kind === "studio") {

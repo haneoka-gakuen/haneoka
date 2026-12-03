@@ -576,6 +576,7 @@
     "src/lit/views/arena-cutoff-comparison.ts",
     "src/lit/views/ranking-cooccurrence.ts",
     "src/lit/shared/ranking-card-info.ts",
+    "src/lit/shared/card-picker-filters.ts",
     "src/lit/event-ranking-statistics.ts",
     "src/lit/views/event-ranking-statistics.ts",
     "src/lit/views/event-card-analysis.ts",

@@ -1856,7 +1856,6 @@
         "median": "中位数",
         "tierPopulation": "段位人数",
         "teamConcentration": "阵容集中度",
-        "lowRarity": "低稀有度上榜",
         "noTeams": "暂无已保存的阵容",
         "noPopulation": "暂无已保存的段位人数",
         "changeSince": "近 {time}变化"

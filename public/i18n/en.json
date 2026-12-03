@@ -1856,7 +1856,6 @@
         "median": "Median",
         "tierPopulation": "Players by rank",
         "teamConcentration": "Lineup concentration",
-        "lowRarity": "Low-rarity spotlight",
         "noTeams": "No saved teams",
         "noPopulation": "No saved population",
         "changeSince": "Change over {time}"

@@ -1856,7 +1856,6 @@
         "median": "中位數",
         "tierPopulation": "段位人數",
         "teamConcentration": "陣容集中度",
-        "lowRarity": "低稀有度上榜",
         "noTeams": "暫無已儲存的陣容",
         "noPopulation": "暫無已儲存的段位人數",
         "changeSince": "近 {time}變化"

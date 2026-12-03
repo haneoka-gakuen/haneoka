@@ -1856,7 +1856,6 @@
         "median": "中央値",
         "tierPopulation": "段位別人数",
         "teamConcentration": "編成の集中度",
-        "lowRarity": "低レアリティのランクイン",
         "noTeams": "保存された編成がありません",
         "noPopulation": "段位人数の記録がありません",
         "changeSince": "{time}の変動"

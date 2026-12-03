@@ -129,6 +129,14 @@ export function rankingCardThumbnail(options: RankingCardMedia & { name: string;
     : html`<span class="song-ranking__card" aria-label=${name}>${body}</span>`;
 }
 
+export function rankingDeckSlot(member: TemplateResult, support: TemplateResult | undefined, emptySupportLabel: string) {
+  return html`<span class="song-ranking__deck-slot">
+    ${member}
+    ${support ?? html`<span class="song-ranking__card-media song-ranking__card-media--support song-ranking__card-empty"
+      aria-label=${emptySupportLabel}></span>`}
+  </span>`;
+}
+
 /** Card artwork and native progression shared by rankings and the independent public player view. */
 export abstract class GameRecordsCardsElement extends LitElement {
   declare locale: string;
@@ -309,17 +317,11 @@ export abstract class GameRecordsCardsElement extends LitElement {
               ? html`
                   <ranking-deck class="song-ranking__deck-preview" aria-label=${this.label("cards", "Cards")}
                     .slots=${row.cards.length}
-                    .renderCards=${() => row.cards!.map(
-                      (card) => html`
-                        <span class="song-ranking__deck-slot">
-                          ${this.renderCard(card)}${
-                            card.supportCardId != null
-                              ? this.renderCard(card, true)
-                              : html`<span class="song-ranking__card-media song-ranking__card-media--support song-ranking__card-empty" aria-label=${this.label("noSupportCard", "No support card")}></span>`
-                          }
-                        </span>
-                      `,
-                    )}
+                    .renderCards=${() => row.cards!.map((card) => rankingDeckSlot(
+                      this.renderCard(card),
+                      card.supportCardId != null ? this.renderCard(card, true) : undefined,
+                      this.label("noSupportCard", "No support card"),
+                    ))}
                   ></ranking-deck>
                 `
               : nothing

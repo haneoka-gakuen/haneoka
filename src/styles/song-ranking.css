@@ -7,15 +7,18 @@
     align-items: start;
     gap: 4px;
   }
-  .event-statistics-cards .song-ranking__card {
+  .event-statistics-cards :where(:not(.song-ranking__deck-slot)) > .song-ranking__card {
     display: grid;
     align-content: center;
     flex: 0 0 auto;
     inline-size: 48px;
     min-block-size: 48px;
   }
-  .event-statistics-cards .song-ranking__card:has(> .song-ranking__card-media--support) {
+  .event-statistics-cards :where(:not(.song-ranking__deck-slot)) > .song-ranking__card:has(> .song-ranking__card-media--support) {
     inline-size: 64px;
+  }
+  .event-statistics-cards .song-ranking__deck-cards {
+    max-inline-size: 16rem;
   }
   .event-statistics-cards .data-table .detail-object {
     min-inline-size: 8rem;

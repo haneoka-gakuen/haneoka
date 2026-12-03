@@ -1856,7 +1856,6 @@
         "median": "중앙값",
         "tierPopulation": "등급별 인원",
         "teamConcentration": "편성 집중도",
-        "lowRarity": "낮은 희귀도 카드 순위 진입",
         "noTeams": "저장된 편성이 없습니다",
         "noPopulation": "저장된 인원 기록이 없습니다",
         "changeSince": "{time} 동안 변동"
