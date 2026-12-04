@@ -12,6 +12,7 @@ import type { EventTeamGrowthRequest, EventTeamSearchResult } from "../../event-
 import type { RoomSearchInput } from "../cooperative-room";
 
 export type EvaluateRequest = {
+  opponentPower?: number;
   songRules?: import("../arena").SongRules;
   sampleMetric?: "score";
   sampleOffset?: number;

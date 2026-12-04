@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: A frozen manual Free LIVE result, its card growth and the player's score for this chart.
+// Input: Displayed power and a frozen manual Free LIVE result, its card growth and the player's score for this chart.
 // Output: Nominal margins, the modeled timing maximum over all orders, and replayed-plan margins.
 // Pos: [Map](../L2-2.md); chart-level comparisons in the manual formation results.
 // Effects/Dependencies: Scores stay in this workspace session. Timing evaluation starts on request.
@@ -8,19 +8,19 @@ import { html, nothing, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import { live } from "lit/directives/live.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
-import type { EngineHit, EngineRequest, OrderTiming } from "../../lib/team-builder/engine/api";
+import type { EngineHit, EngineRequest, OrderTiming, TeamEvaluation } from "../../lib/team-builder/engine/api";
 import { resolveBox } from "../../lib/team-builder/engine/box";
 import { isAllPerfect } from "../../lib/team-builder/engine/live";
 import { separator } from "../../lib/natural-text";
 import type { TeamBuilder } from "../team-builder";
 import { accordion } from "../ui/accordion";
 import { specList } from "../ui/spec";
+import { chartScope, displayedPower, parseScore } from "./opponent-power";
 import { manualResultSource } from "./score-goal";
 import { evaluateResult } from "./result-analysis";
 import { ORDERS } from "../../lib/team-builder/engine/order-equivalence";
 
 const actualScores = new WeakMap<TeamBuilder, Map<string, { value: string; invalid: boolean }>>();
-const maxScore = 2147483647;
 const bestTimings = new WeakMap<EngineHit, "running" | "error" | { score: number; order: number }>();
 
 async function calculateBestTiming(host: TeamBuilder, hit: EngineHit, input: EngineRequest) {
@@ -52,22 +52,6 @@ async function calculateBestTiming(host: TeamBuilder, hit: EngineHit, input: Eng
   }
 }
 
-function chartScope(host: TeamBuilder, hit: EngineHit, input: EngineRequest) {
-  const song = hit.song!;
-  const identity = host.catalog!.songIdentity(song.songId);
-  return JSON.stringify([
-    host.checkpointOwner, host.server, identity.server, identity.sourceId, identity.releaseId,
-    song.songId, song.difficulty, input.songRules?.musicType ?? 0,
-  ]);
-}
-
-function parseScore(raw: string): number | null {
-  const text = raw.trim();
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(text)) return null;
-  const value = Number(text.replaceAll(",", ""));
-  return value <= maxScore ? value : null;
-}
-
 function signed(host: TeamBuilder, value: number) {
   return new Intl.NumberFormat(host.locale, { signDisplay: "exceptZero" }).format(value);
 }
@@ -97,14 +81,14 @@ function templateSkills(host: TeamBuilder, hit: EngineHit, input: EngineRequest)
   })}</ul>`;
 }
 
-export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stale: boolean, timing?: {
+export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stale: boolean, calculated: TeamEvaluation["opponent"], timing?: {
   open(order?: number): void; view(): TemplateResult | typeof nothing;
 }) {
   const source = manualResultSource(hit);
   const input = source?.input;
   const { song, score } = hit;
   if (input?.goal.kind !== "score" || input.goal.challengeEventId !== null || !song || !score) return nothing;
-  const scope = chartScope(host, hit, input);
+  const scope = chartScope(host, hit.song!, input.songRules?.musicType);
   const entry = actualScores.get(host)?.get(scope);
   const raw = entry?.value ?? "";
   const actual = parseScore(raw);
@@ -116,8 +100,12 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
   };
   const id = `tb-opponent-${song.songId}-${song.difficulty}`;
   const open = host.expanded.has(id);
-  const position = actual === null ? "—" : actual < score.min ? host.t("opponent.behind", "Below nominal range")
-    : actual > score.max ? host.t("opponent.ahead", "Above nominal range") : host.t("opponent.within", "Within nominal range");
+  const power = host.manualGoal().songs.length === 1 ? displayedPower(host, song, input.songRules?.musicType) : undefined;
+  const custom = power !== undefined;
+  const matched = calculated && calculated.power === power && calculated.orderCount === ORDERS.length && !stale ? calculated : undefined;
+  const range = custom ? matched : score;
+  const position = actual === null || !range ? "—" : actual < range.min ? host.t("opponent.behind", "Below nominal range")
+    : actual > range.max ? host.t("opponent.ahead", "Above nominal range") : host.t("opponent.within", "Within nominal range");
   const format = (value: number) => value.toLocaleString(host.locale);
   const play = input.goal.play;
   const best = bestTimings.get(hit);
@@ -128,7 +116,7 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
   ].join(separator());
   return accordion({
     id, label: host.t("opponent.title", "Compare with opponent template"), expanded: open,
-    metadata: open ? nothing : source?.unsupported?.length ? host.t("parking.unsupportedTeam", "Unsupported skill") : actual !== null ? position : nothing,
+    metadata: open ? nothing : source?.unsupported?.length ? host.t("parking.unsupportedTeam", "Unsupported skill") : actual !== null && range ? position : nothing,
     onExpandedChange: expanded => {
       if (expanded) host.expanded.add(id); else host.expanded.delete(id);
       host.requestUpdate();
@@ -151,16 +139,27 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
           if (value === "") records.delete(scope); else records.set(scope, { value, invalid: false });
           host.requestUpdate();
         }}></md-outlined-text-field>
-      ${specList([
+      ${custom && power ? html`<strong>${host.t("opponent.theirPower", "Opponent’s displayed power")}${separator()}${format(power)}</strong>` : nothing}
+      ${range ? specList([
         { label: host.t("opponent.range", "Nominal range ({count} skill orders)", { count: score.orders.length }),
-          value: `${format(score.min)} – ${format(score.max)}` },
+          value: `${format(range.min)} – ${format(range.max)}` },
         { label: host.t("opponent.position", "My result"), value: html`<span data-opponent-position>${position}</span>` },
         { label: host.t("opponent.maxGap", "My score − template maximum"),
-          value: html`<span data-opponent-gap="max">${actual === null ? "—" : signed(host, actual - score.max)}</span>` },
+          value: html`<span data-opponent-gap="max">${actual === null ? "—" : signed(host, actual - range.max)}</span>` },
         { label: host.t("opponent.minGap", "My score − template minimum"),
-          value: html`<span data-opponent-gap="min">${actual === null ? "—" : signed(host, actual - score.min)}</span>` },
-      ], { numeric: true, split: true })}
-      ${timing ? html`<div class="stack" aria-busy=${best === "running"}>
+          value: html`<span data-opponent-gap="min">${actual === null ? "—" : signed(host, actual - range.min)}</span>` },
+        ...(matched ? [
+          { label: host.t("opponent.best", "Modeled timing maximum ({count} orders)", { count: matched.orderCount }),
+            value: html`<span data-opponent-best-score>${format(matched.timingMax)}</span>` },
+          { label: host.t("opponent.verdict", "My score against the modeled maximum"),
+            value: html`<span data-opponent-verdict>${actual === null ? "—" : actual > matched.timingMax
+              ? host.t("opponent.above", "Above") : actual === matched.timingMax
+                ? host.t("opponent.tied", "Tied") : host.t("opponent.below", "Below")}</span>` },
+          { label: host.t("opponent.bestGap", "My score − modeled timing maximum"),
+            value: html`<span data-opponent-best-gap>${actual === null ? "—" : signed(host, actual - matched.timingMax)}</span>` },
+        ] : []),
+      ], { numeric: true, split: true }) : html`<span role="status">${host.t("opponent.recalculate", "Recalculate for this power")}</span>`}
+      ${!custom && timing ? html`<div class="stack" aria-busy=${best === "running"}>
         ${specList([
           { label: host.t("opponent.best", "Modeled timing maximum ({count} orders)", { count: ORDERS.length }),
             value: html`<span data-opponent-best-score>${typeof best === "object" ? format(best.score) : "—"}</span>` },
@@ -183,7 +182,7 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
         ${timing.view()}
       </div>` : nothing}
       <strong>${host.t("opponent.skills", "Template skills")}</strong>
-      <span>${accuracy}${separator()}${play.frameRate ?? 60} FPS${separator()}${host.t("power", "Power")} ${format(hit.power)}
+      <span>${accuracy}${separator()}${play.frameRate ?? 60} FPS${separator()}${custom ? host.t("opponent.templatePower", "Template power") : host.t("power", "Power")} ${format(hit.power)}
         ${unfilled ? html`${separator()}${host.t("unknownPolicy", "Growth not entered")}${separator()}${input.unknownPolicy === "max" ? host.t("unknownMax", "Count as max") : host.t("unknownMin", "Count as minimum")}` : nothing}</span>
       ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
     </div>` : nothing,
@@ -193,7 +192,8 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
 export function actualTimingGap(host: TeamBuilder, hit: EngineHit, timing: OrderTiming | undefined | null) {
   const input = manualResultSource(hit)?.input;
   if (!timing?.guideAvailable || input?.goal.kind !== "score" || input.goal.challengeEventId !== null) return nothing;
-  const actual = parseScore(actualScores.get(host)?.get(chartScope(host, hit, input))?.value ?? "");
+  if (host.manualGoal().songs.length === 1 && displayedPower(host, hit.song!, input.songRules?.musicType) !== undefined) return nothing;
+  const actual = parseScore(actualScores.get(host)?.get(chartScope(host, hit.song!, input.songRules?.musicType))?.value ?? "");
   return actual === null ? nothing : html`
     <div><dt>${host.t("opponent.planGap", "My score − selected order’s timing plan")}</dt>
       <dd data-opponent-plan-gap>${signed(host, actual - timing.best)}</dd></div>`;

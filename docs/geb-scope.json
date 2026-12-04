@@ -499,6 +499,7 @@
     "src/server/chart-rates.ts",
     "src/lit/team-builder/manual-results.ts",
     "src/lit/team-builder/opponent-score.ts",
+    "src/lit/team-builder/opponent-power.ts",
     "src/lib/team-builder/team-growth.ts",
     "src/lit/team-builder/team-growth.ts",
     "src/lib/team-builder/training-plan.ts",
