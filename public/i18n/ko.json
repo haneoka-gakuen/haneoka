@@ -7121,22 +7121,20 @@
       "noticesLink": "외부 구성 요소 고지",
       "contactLabel": "관리자에게 문의"
     },
-    "join": {
-      "eyebrow": "함께하기",
-      "title": "함께하기",
-      "heroTitle": "haneoka를 함께 만들어 가요",
-      "description": "haneoka는 커뮤니티와 함께 다듬어 갑니다. 버그를 발견했거나 새 기능이 필요하거나 아이디어가 있다면 알려 주세요.",
-      "feedbackTitle": "피드백과 제안",
-      "feedbackBody": "오류 제보와 기능 제안은 GitHub 또는 haneoka 커뮤니티에서 접수합니다.",
+    "feedback": {
+      "title": "문제 제보",
+      "description": "haneoka의 버그 제보와 기능 제안은 커뮤니티 또는 아워 노츠 공식 Discord에서 할 수 있습니다.",
+      "communityTitle": "haneoka 커뮤니티",
       "githubTitle": "GitHub",
       "githubBody": "Issue로 문제를 신고하거나 기능을 요청하세요. Pull Request로 개발에 참여하는 것도 환영합니다.",
       "githubIssues": "Issue 작성",
       "githubPulls": "Pull Request",
-      "communityTitle": "커뮤니티",
-      "communityBody": "haneoka 커뮤니티에 글을 올려 다른 플레이어와 이야기해 보세요. 저희도 이곳에서 답변합니다.",
       "forumFeedback": "피드백",
       "forumBugs": "오류 신고",
-      "forumFeatures": "기능 요청"
+      "forumFeatures": "기능 요청",
+      "discordTitle": "아워 노츠 공식 Discord",
+      "discordMention": "haneoka에 의견을 전할 때 @ksayuki를 멘션해 주세요.",
+      "discordOpen": "Discord 열기"
     },
     "sponsor": {
       "title": "후원",

@@ -7121,22 +7121,20 @@
       "noticesLink": "第三者に関する通知",
       "contactLabel": "メンテナーに連絡"
     },
-    "join": {
-      "eyebrow": "参加する",
-      "title": "参加する",
-      "heroTitle": "haneoka を一緒に育てよう",
-      "description": "haneoka はコミュニティと一緒につくっています。不具合の報告、新機能の要望、どんなアイデアでも歓迎します。",
-      "feedbackTitle": "フィードバック",
-      "feedbackBody": "不具合の報告や機能の提案は、GitHub または haneoka コミュニティへ。",
+    "feedback": {
+      "title": "問題報告",
+      "description": "haneoka の不具合報告や機能の提案は、コミュニティまたはアワーノーツ公式 Discord へ。",
+      "communityTitle": "haneoka コミュニティ",
       "githubTitle": "GitHub",
       "githubBody": "Issue で不具合や要望をお知らせください。Pull Request での開発参加も歓迎します。",
       "githubIssues": "Issue を作成",
       "githubPulls": "Pull Request",
-      "communityTitle": "コミュニティ",
-      "communityBody": "haneoka コミュニティに投稿して、ほかのプレイヤーと話し合えます。私たちもここで対応します。",
       "forumFeedback": "フィードバック",
       "forumBugs": "不具合報告",
-      "forumFeatures": "機能リクエスト"
+      "forumFeatures": "機能リクエスト",
+      "discordTitle": "アワーノーツ公式 Discord",
+      "discordMention": "haneoka への連絡は @ksayuki をメンションしてください。",
+      "discordOpen": "Discord を開く"
     },
     "sponsor": {
       "title": "支援",

@@ -166,7 +166,8 @@ export const ROUTES: RouteDefinition[] = [
   })),
   { route: "/about", kind: "legal", key: "about", page: "aboutPage", titleKey: "legal.about.title" },
   { route: "/friend-links", kind: "legal", key: "friend-links", page: "friendLinksPage", titleKey: "legal.friendLinks.title" },
-  { route: "/join", kind: "legal", key: "join", page: "joinPage", titleKey: "legal.join.title" },
+  { route: "/feedback", kind: "legal", key: "feedback", page: "feedbackPage", titleKey: "legal.feedback.title" },
+  { route: "/join", kind: "legal", key: "feedback-legacy", titleKey: "legal.feedback.title", staticRedirect: "/feedback" },
   { route: "/sponsor", kind: "legal", key: "sponsor", page: "sponsorPage", titleKey: "legal.sponsor.title" },
   // { route: "/license", kind: "legal", key: "license", page: "licensePage", titleKey: "legal.license.title" },
   { route: "/terms", kind: "legal", key: "terms", page: "termsPage", titleKey: "legal.terms.title" },
@@ -176,7 +177,7 @@ export const ROUTES: RouteDefinition[] = [
 const LEGAL_PAGE_MESSAGES: Readonly<Record<string, string>> = {
   aboutPage: "legal.about",
   friendLinksPage: "legal.friendLinks",
-  joinPage: "legal.join",
+  feedbackPage: "legal.feedback",
   sponsorPage: "legal.sponsor",
   licensePage: "legal.license",
   termsPage: "legal.terms",

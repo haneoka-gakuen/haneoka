@@ -84,7 +84,7 @@ export const INFORMATION_DESTINATIONS = [
 ] as const;
 
 export const PRIMARY_DESTINATIONS: PrimaryDestination[] = [
-  { id: "home", route: "/", icon: "home", label: "navigation.home", match: ["/", "/announcements", "/calendar", "/join", "/sponsor", "/download", "/about", ...INFORMATION_DESTINATIONS.map((page) => page.route)] },
+  { id: "home", route: "/", icon: "home", label: "navigation.home", match: ["/", "/announcements", "/calendar", "/feedback", "/sponsor", "/download", "/about", ...INFORMATION_DESTINATIONS.map((page) => page.route)] },
   {
     id: "catalog",
     route: "/catalog",
@@ -140,7 +140,7 @@ const sections: NavSection[] = [
     items: [
       { route: "/announcements", icon: "newspaper", label: "home.announcements.title" },
       { route: "/calendar", icon: "calendar_month", label: "tools.calendar.title" },
-      { route: "/join", icon: "handshake", label: "legal.join.title" },
+      { route: "/feedback", icon: "bug_report", label: "legal.feedback.title" },
       { route: "/sponsor", icon: "favorite", label: "legal.sponsor.title" },
       { route: "/download", icon: "download", label: "download.title" },
       { route: "/about", icon: "info", label: "navigation.about", children: INFORMATION_DESTINATIONS.map((page) => ({ ...page })) },

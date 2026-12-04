@@ -1,4 +1,5 @@
 ---
+import { OFFICIAL_DISCORD_INVITE } from "../../config/community";
 import { isLocale, type Locale } from "../../i18n/locales";
 import { t } from "../../i18n/messages";
 import { languageFlags } from "../../i18n/language-flags";
@@ -12,7 +13,7 @@ import Icon from "../Icon.astro";
 const { locale } = Astro.props as { locale: Locale };
 type Channel = readonly [platform: string, href: string];
 
-const discord = ["discord", "https://discord.gg/ournotes"] as const;
+const discord = ["discord", OFFICIAL_DISCORD_INVITE] as const;
 
 const officialChannels = {
   ja: [

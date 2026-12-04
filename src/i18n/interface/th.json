@@ -6127,22 +6127,20 @@
       "noticesLink": "ประกาศของบุคคลที่สาม",
       "contactLabel": "ติดต่อผู้ดูแล"
     },
-    "join": {
-      "eyebrow": "เข้าร่วมกับเรา",
-      "title": "เข้าร่วมกับเรา",
-      "heroTitle": "ช่วยให้ haneoka ดีขึ้น",
-      "description": "haneoka มีรูปแบบร่วมกับชุมชนของมัน ค้นหาข้อผิดพลาดต้องการคุณลักษณะหรือมีแนวคิดหรือไม่ เราจะชอบที่จะฟัง",
-      "feedbackTitle": "ความคิดเห็นและข้อเสนอแนะ",
-      "feedbackBody": "บัญชีข้อผิดพลาดหรือข้อเสนอแนะคุณสมบัติบน GitHub หรือในชุมชน haneoka",
+    "feedback": {
+      "title": "แจ้งปัญหา",
+      "description": "แจ้งปัญหาหรือเสนอฟีเจอร์ของ haneoka ในชุมชนหรือ Discord ทางการของ Our Notes",
+      "communityTitle": "ชุมชน haneoka",
       "githubTitle": "GitHub",
       "githubBody": "เปิดปัญหาเพื่อรายงานปัญหาหรือขอคุณสมบัติหรือส่งคําขอ pull และสร้างมันกับเรา",
       "githubIssues": "เปิดคําถาม",
       "githubPulls": "คําขอที่พับ",
-      "communityTitle": "ชุมชน",
-      "communityBody": "โพสต์ในชุมชน haneoka เพื่อพูดคุยกับผู้เล่นอื่น ๆ เราติดตามที่นี่",
       "forumFeedback": "ข้อเสนอแนะ",
       "forumBugs": "บูจรายงาน",
-      "forumFeatures": "คําขอการทํางาน"
+      "forumFeatures": "คําขอการทํางาน",
+      "discordTitle": "Discord ทางการของ Our Notes",
+      "discordMention": "กล่าวถึง @ksayuki เพื่อส่งข้อเสนอแนะเกี่ยวกับ haneoka",
+      "discordOpen": "เปิด Discord"
     },
     "sponsor": {
       "title": "ผู้สนับสนุน",

@@ -6127,22 +6127,20 @@
       "noticesLink": "Avisos de terceiros",
       "contactLabel": "Entre em contato com os mantenedores"
     },
-    "join": {
-      "eyebrow": "Junte-se a nós",
-      "title": "Junte-se a nós",
-      "heroTitle": "Ajuda a fazer haneoka melhor",
-      "description": "haneoka é formado juntamente com a sua comunidade. Encontrou um bug, quer uma função, ou tem uma ideia?",
-      "feedbackTitle": "Feedback e sugestões",
-      "feedbackBody": "Relate bugs ou sugere recursos no GitHub ou na comunidade haneoka.",
+    "feedback": {
+      "title": "Feedback",
+      "description": "Relate problemas do haneoka ou sugira recursos na comunidade ou no Discord oficial de Our Notes.",
+      "communityTitle": "Comunidade do haneoka",
       "githubTitle": "GitHub",
       "githubBody": "Abra um problema para relatar um problema ou pedir uma função, ou envie uma solicitação de pedaço e construa-o conosco.",
       "githubIssues": "Abra um assunto",
       "githubPulls": "Pull pedidos",
-      "communityTitle": "Comunidade",
-      "communityBody": "Post na comunidade haneoka para discutir com outros jogadores; nós seguimos lá.",
       "forumFeedback": "Opinião",
       "forumBugs": "Relatórios de bug",
-      "forumFeatures": "Requisitos de Função"
+      "forumFeatures": "Requisitos de Função",
+      "discordTitle": "Discord oficial de Our Notes",
+      "discordMention": "Marque @ksayuki para enviar feedback sobre o haneoka.",
+      "discordOpen": "Abrir Discord"
     },
     "sponsor": {
       "title": "Esponheiros",

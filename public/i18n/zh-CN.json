@@ -7121,22 +7121,20 @@
       "noticesLink": "第三方声明",
       "contactLabel": "联系维护者"
     },
-    "join": {
-      "eyebrow": "加入我们",
-      "title": "加入我们",
-      "heroTitle": "一起把 haneoka 做得更好",
-      "description": "haneoka 由社区一起打磨。无论是发现了问题、想要新功能，还是有任何想法，都欢迎告诉我们。",
-      "feedbackTitle": "反馈与建议",
-      "feedbackBody": "遇到问题、想要新功能或对现有设计有建议，都可以在 GitHub 或 haneoka 社区反馈。",
+    "feedback": {
+      "title": "问题反馈",
+      "description": "在站内社区或《交织的乐章》官方 Discord 反馈 haneoka 的问题和功能建议。",
+      "communityTitle": "站内社区",
       "githubTitle": "GitHub",
       "githubBody": "提交 Issue 报告问题或提出需求；也欢迎直接发起 Pull Request，一起参与开发。",
       "githubIssues": "提交 Issue",
       "githubPulls": "Pull Request",
-      "communityTitle": "社区",
-      "communityBody": "在 haneoka 社区发帖，与其他玩家一起讨论，我们会在这里跟进。",
       "forumFeedback": "意见反馈",
       "forumBugs": "错误报告",
-      "forumFeatures": "功能建议"
+      "forumFeatures": "功能建议",
+      "discordTitle": "《交织的乐章》官方 Discord",
+      "discordMention": "反馈 haneoka 的问题时，请提及 @ksayuki。",
+      "discordOpen": "打开 Discord"
     },
     "sponsor": {
       "title": "赞助",

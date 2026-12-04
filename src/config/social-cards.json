@@ -20,13 +20,6 @@
     "zh-CN": "social/zh-CN/calendar.png?v=3fb439a553",
     "ko": "social/ko/calendar.png?v=838064f688"
   },
-  "/join": {
-    "en": "social/en/join.png?v=cf653b63d0",
-    "ja": "social/ja/join.png?v=07bd514d43",
-    "zh-TW": "social/zh-TW/join.png?v=34316dc5a7",
-    "zh-CN": "social/zh-CN/join.png?v=44a1cbca09",
-    "ko": "social/ko/join.png?v=59a16ddece"
-  },
   "/sponsor": {
     "en": "social/en/sponsor.png?v=4888342ab5",
     "ja": "social/ja/sponsor.png?v=33030687f3",

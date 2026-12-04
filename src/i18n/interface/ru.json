@@ -6127,22 +6127,20 @@
       "noticesLink": "Уведомления третьих лиц",
       "contactLabel": "Свяжитесь с сопровождающими"
     },
-    "join": {
-      "eyebrow": "Присоединяйтесь",
-      "title": "Присоединяйтесь",
-      "heroTitle": "Помогите сделать haneoka лучше",
-      "description": "haneoka формируется вместе с его сообществом. Найти ошибку, хотите функции или есть идея?",
-      "feedbackTitle": "Отзывы и предложения",
-      "feedbackBody": "Ответить о ошибках или предложить функции на GitHub или в сообществе haneoka.",
+    "feedback": {
+      "title": "Обратная связь",
+      "description": "Сообщайте об ошибках haneoka и предлагайте функции в сообществе или в официальном Discord Our Notes.",
+      "communityTitle": "Сообщество haneoka",
       "githubTitle": "Гитхэб",
       "githubBody": "Откройте вопрос, чтобы сообщать о проблеме или попросить о функции, или отправьте запрос на вытяжку и сохраните его с нами.",
       "githubIssues": "Открыть вопрос",
       "githubPulls": "Пулл запросы",
-      "communityTitle": "Сообщество",
-      "communityBody": "Поставьте в сообщество haneoka для обсуждения с другими игроками; мы следим за ними.",
       "forumFeedback": "Обратная связь",
       "forumBugs": "БГД отчеты",
-      "forumFeatures": "Функциональные запросы"
+      "forumFeatures": "Функциональные запросы",
+      "discordTitle": "Официальный Discord Our Notes",
+      "discordMention": "Для обратной связи о haneoka упомяните @ksayuki.",
+      "discordOpen": "Открыть Discord"
     },
     "sponsor": {
       "title": "Спонсор",

@@ -503,7 +503,7 @@ const SERVER_DOCUMENT_ROOTS = new Set<string>([
 const LOCALE_DOCUMENT_ROOTS = new Set([
   "account", "settings", "tools", "games", "community", "search", "team-builder", "saves", "song-progress",
   "gacha-history", "song-puzzle", "song-guess", "stamp-maker", "chart-editor", "story-editor", "story-creation",
-  "admin", "download", "about", "join", "sponsor", "license", "terms", "privacy", "sonolus",
+  "admin", "download", "about", "join", "feedback", "sponsor", "license", "terms", "privacy", "sonolus",
 ]);
 
 /** Complete page prefixes without reading a catalogue or changing asset/API addresses. */
@@ -519,10 +519,12 @@ export function documentPrefixRedirectTarget(
   if (server && locale && parts[0] !== "catalog" && parts[0] !== "cards" && !LOCALE_DOCUMENT_ROOTS.has(parts[0] || ""))
     return undefined;
   if (!server && locale && isReleaseServer(parts[0])) server = parts.shift();
+  const legacyFeedback = parts.length === 1 && parts[0] === "join";
+  if (legacyFeedback) parts[0] = "feedback";
   const root = parts[0] || "";
   const native = !root || SERVER_DOCUMENT_ROOTS.has(root);
   if (!native && !LOCALE_DOCUMENT_ROOTS.has(root)) return undefined;
-  if (!server && locale && !native) return undefined;
+  if (!server && locale && !native && !legacyFeedback) return undefined;
   if (!server && !locale && ((root === "assets" && parts.length > 1) || root === "sonolus")) return undefined;
   if (!native && parts.at(-1)?.includes(".")) return undefined;
 

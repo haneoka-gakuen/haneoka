@@ -6127,22 +6127,20 @@
       "noticesLink": "Pemberitahuan pihak ketiga",
       "contactLabel": "Hubungi pengelola"
     },
-    "join": {
-      "eyebrow": "Bergabunglah dengan kami",
-      "title": "Bergabunglah dengan kami",
-      "heroTitle": "Membantu membuat haneoka lebih baik",
-      "description": "haneoka dibentuk bersama dengan komunitasnya. menemukan bug, ingin fitur, atau memiliki ide?",
-      "feedbackTitle": "Feedback dan saran",
-      "feedbackBody": "Melaporkan bug atau menyarankan fitur di GitHub atau komunitas haneoka.",
+    "feedback": {
+      "title": "Masukan",
+      "description": "Laporkan masalah haneoka atau usulkan fitur di komunitas atau Discord resmi Our Notes.",
+      "communityTitle": "Komunitas haneoka",
       "githubTitle": "GitHub",
       "githubBody": "Buka masalah untuk melaporkan masalah atau meminta fitur, atau mengirim permintaan pull dan membangunnya dengan kami.",
       "githubIssues": "Membuka Masalah",
       "githubPulls": "Pull Permintaan",
-      "communityTitle": "Masyarakat",
-      "communityBody": "Post di komunitas haneoka untuk membahas dengan pemain lain; kami mengikuti di sana.",
       "forumFeedback": "Masukan",
       "forumBugs": "Laporan Bug",
-      "forumFeatures": "Permintaan Fitur"
+      "forumFeatures": "Permintaan Fitur",
+      "discordTitle": "Discord resmi Our Notes",
+      "discordMention": "Sebut @ksayuki untuk memberikan masukan tentang haneoka.",
+      "discordOpen": "Buka Discord"
     },
     "sponsor": {
       "title": "Sponsor",

@@ -7121,22 +7121,20 @@
       "noticesLink": "Third-party notices",
       "contactLabel": "Contact the maintainers"
     },
-    "join": {
-      "eyebrow": "Join us",
-      "title": "Join us",
-      "heroTitle": "Help make haneoka better",
-      "description": "haneoka is shaped together with its community. Found a bug, want a feature, or have an idea? We'd love to hear it.",
-      "feedbackTitle": "Feedback and suggestions",
-      "feedbackBody": "Report bugs or suggest features on GitHub or in the haneoka community.",
+    "feedback": {
+      "title": "Feedback",
+      "description": "Report haneoka bugs and suggest features in the community or on the official Our Notes Discord.",
+      "communityTitle": "haneoka Community",
       "githubTitle": "GitHub",
       "githubBody": "Open an issue to report a problem or ask for a feature, or send a pull request and build it with us.",
       "githubIssues": "Open an issue",
       "githubPulls": "Pull requests",
-      "communityTitle": "Community",
-      "communityBody": "Post in the haneoka community to discuss with other players; we follow up there.",
       "forumFeedback": "Feedback",
       "forumBugs": "Bug reports",
-      "forumFeatures": "Feature requests"
+      "forumFeatures": "Feature requests",
+      "discordTitle": "Official Our Notes Discord",
+      "discordMention": "For haneoka feedback, mention @ksayuki.",
+      "discordOpen": "Open Discord"
     },
     "sponsor": {
       "title": "Sponsor",

@@ -6127,22 +6127,20 @@
       "noticesLink": "Avvisi di terzi",
       "contactLabel": "Contatta i manutentori"
     },
-    "join": {
-      "eyebrow": "Unisciti a noi",
-      "title": "Unisciti a noi",
-      "heroTitle": "Aiuta a rendere haneoka migliore",
-      "description": "haneoka è formato insieme alla sua comunità. Trova un bug, vuole una funzione, o ha un'idea?",
-      "feedbackTitle": "feedback e suggerimenti",
-      "feedbackBody": "Rapporti bug o suggerimenti di funzionalità su GitHub o nella comunità haneoka.",
+    "feedback": {
+      "title": "Segnalazioni",
+      "description": "Segnala problemi di haneoka o proponi funzionalità nella community o sul Discord ufficiale di Our Notes.",
+      "communityTitle": "Community di haneoka",
       "githubTitle": "GitHub",
       "githubBody": "Apri un problema per segnalare un problema o chiedere una funzione, oppure inviare una richiesta di pull e costruirla con noi.",
       "githubIssues": "Apri un problema",
       "githubPulls": "Pull richieste",
-      "communityTitle": "Comunità",
-      "communityBody": "Pubblicato nella comunità haneoka per discutere con altri giocatori; ci seguono lì.",
       "forumFeedback": "Il feedback",
       "forumBugs": "Il bug è",
-      "forumFeatures": "Richieste di funzionalità"
+      "forumFeatures": "Richieste di funzionalità",
+      "discordTitle": "Discord ufficiale di Our Notes",
+      "discordMention": "Menziona @ksayuki per inviare un feedback su haneoka.",
+      "discordOpen": "Apri Discord"
     },
     "sponsor": {
       "title": "Sponsor",
