@@ -3809,6 +3809,7 @@
         "regional": "查看地區實績",
         "teamMode": "組隊方式",
         "individual": "逐曲組隊，單次最高分",
+        "individualBestTiming": "逐曲組隊，最高分最佳時序",
         "shared": "共用一隊，最大化所選譜面的平均分",
         "estimated": "樂曲總榜估分",
         "verified": "已驗證所選範圍",

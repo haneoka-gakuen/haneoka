@@ -48,7 +48,7 @@ export class ChallengeController {
     if (this.unavailable) return { ...s, ...this.unavailable };
     if (s.challengeTotal) return { ...s, songs: this.total.selected ? this.total.charts(s.eventId) : [],
       aggregation: this.total.shared ? "mean" : "individual", criterion: this.total.shared ? "mean" : "max",
-      scoreTarget: "none", scoreTiming: "nominal" };
+      scoreTarget: "none", scoreTiming: this.total.mode === "best-timing" ? "best" : "nominal" };
     return s;
   }
 
@@ -196,7 +196,6 @@ export function renderChallengeTab(host: TeamBuilder) {
   const track = challenge.selectedTrack(event?.id ?? null, song?.songId, tracks);
   const total = challenge.total.selected;
   const title = host.t("challenge.title", "Challenge song ranking");
-  const max = host.t("criterionMax", "Single-run maximum (ranking)");
   const goal = scoreText(host, SCORE_GOALS[scoreGoal(s)].label);
   const unavailable = host.t("unavailable", "Unavailable");
   const region = GAME_RECORDS_REGIONS.find(option => option.value === challenge.region);
@@ -205,7 +204,7 @@ export function renderChallengeTab(host: TeamBuilder) {
     host.common(`catalog.rankings.songs.${region.key}`, region.value),
   ].join(host.locale.startsWith("zh") ? "、" : separator(host.locale));
   const compact = host.compactConditions && !host.classicLayout;
-  const summary = (total ? [event?.name, host.t("challenge.all", "All challenge songs"), host.t(challenge.total.shared ? "challenge.shared" : "challenge.individual", max)] :
+  const summary = (total ? [event?.name, host.t("challenge.all", "All challenge songs"), challenge.total.modeLabel()] :
     [scope, event?.name, track && catalog!.songTitle(track.liveMusicId), song && catalog!.difficultyLabel(song.songId, song.difficulty), goal])
     .filter(Boolean).join(separator());
   const back = challenge.returnHref;

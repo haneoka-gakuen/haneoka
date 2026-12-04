@@ -3809,6 +3809,7 @@
         "regional": "지역별 기록 보기",
         "teamMode": "편성 방식",
         "individual": "곡별 편성, 1회 최고 점수",
+        "individualBestTiming": "곡별 편성, 최선 타이밍 최고점",
         "shared": "공용 팀, 선택한 모든 채보의 평균 점수 최대화",
         "estimated": "악곡 종합 랭킹 예상 점수",
         "verified": "선택 범위 검증 완료",
