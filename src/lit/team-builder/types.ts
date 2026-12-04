@@ -12,6 +12,7 @@ export type GoalKind = "score" | "gekiso" | "power" | "event" | "potential" | "p
 export type LuckSamplingMode = "auto" | "manual";
 export interface BuildSettings {
   challengeTotal?: boolean;
+  challengeTotalMode?: "individual" | "best-timing" | "shared";
   challengeShared?: boolean;
   challengeDifficulties?: number[];
   challengeBoard?: { eventId: number; challengeId: number; region: import("../../lib/game-records").GameRecordsRegion } | null;

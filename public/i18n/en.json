@@ -3809,6 +3809,7 @@
         "regional": "View regional records",
         "teamMode": "Team selection",
         "individual": "Separate teams, best single play",
+        "individualBestTiming": "Separate teams, best-timing max",
         "shared": "One team, highest mean across all selected charts",
         "estimated": "Estimated song total",
         "verified": "Verified for the selected search",

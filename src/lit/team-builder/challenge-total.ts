@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: Event rules, regional leaderboard metadata, selected difficulties and the current engine request.
+// Input: Event rules, regional leaderboard metadata, selected difficulties, team mode and the current engine request.
 // Output: Search progress, proof status and shared result cards for the qualifying chart of each event song.
 // Pos: [Map](../L2-2.md); totals within the challenge ranking task.
 // Effects/Dependencies: Reads the regional archive; runs the normal Worker and saves device checkpoints.
@@ -17,7 +17,7 @@ import { challengeTotalRequest, countChart, countChallengeSongs, loadChallengeTo
 import { fixedGrowthRequest } from "../../lib/team-builder/team-growth";
 import { choiceField, sectionHeading } from "./catalog";
 import { cardScopeLabel } from "./card-input-controls";
-import { stoppedSearchLabel } from "./score-goal";
+import { SCORE_GOALS, scoreText, stoppedSearchLabel } from "./score-goal";
 import { hitKey, renderHit, resultCard, resultSong, saveTeam, teamFormation } from "./results";
 import { cardIdOf } from "../../lib/team-builder/sync/box-view";
 import { DEFAULT_SETTINGS, type BuildSettings } from "./types";
@@ -25,6 +25,12 @@ import { icon } from "../ui/icon";
 
 import { separator } from "../../lib/natural-text";
 const difficultyNames = ["EASY", "NORMAL", "HARD", "EXPERT", "SPECIAL"];
+type TeamMode = NonNullable<BuildSettings["challengeTotalMode"]>;
+const teamModes = {
+  individual: ["challenge.individual", "Best single play per song"],
+  "best-timing": ["challenge.individualBestTiming", "Separate teams, best-timing max"],
+  shared: ["challenge.shared", "One team, highest mean across selected charts"],
+} as const satisfies Record<TeamMode, readonly [string, string]>;
 type Checkpoint = ChallengeTotalResult<BuildSettings>;
 interface ChallengeResultSource {
   input: ChallengeTotalRequest;
@@ -65,7 +71,13 @@ export class ChallengeTotal {
   get selected() {
     return this.host.settings.challengeTotal === true && this.enabled(this.host.settings.eventId) === true;
   }
-  get shared() { return this.host.settings.challengeShared === true; }
+  get mode(): TeamMode {
+    const { challengeTotalMode, challengeShared } = this.host.settings;
+    if (challengeTotalMode && Object.hasOwn(teamModes, challengeTotalMode)) return challengeTotalMode;
+    return challengeShared === true ? "shared" : "individual";
+  }
+  get shared() { return this.mode === "shared"; }
+  modeLabel(mode = this.mode) { return scoreText(this.host, teamModes[mode]); }
   get session() { return this.result?.presentation?.session ?? this.scope; }
   get difficulties() { return this.host.settings.challengeDifficulties ?? this.host.songDifficulties; }
   pool(event: number | null) {
@@ -90,7 +102,7 @@ export class ChallengeTotal {
     const h = this.host;
     return h.tab === "challenge" && h.snapshot && this.selected
       ? JSON.stringify([h.server, h.snapshot.owner, h.gameAccount?.id, h.data?.identity.releaseId,
-        this.region, h.settings.eventId, this.shared]) : "";
+        this.region, h.settings.eventId, this.shared, ...(this.mode === "best-timing" ? ["best-timing"] : [])]) : "";
   }
   private context() {
     return JSON.stringify([this.host.calculationContext(), this.pool(this.host.settings.eventId), this.difficulties]);
@@ -104,6 +116,13 @@ export class ChallengeTotal {
   private input(record: Checkpoint) {
     if (!this.inputs.has(record)) this.inputs.set(record, challengeTotalRequest(record));
     return this.inputs.get(record) ?? null;
+  }
+
+  get resultScoreLabel() {
+    const result = this.result;
+    const timing = result && this.input(result)?.goal.play.cumulativeTiming;
+    const goal = result?.shared ? "mean" : timing === "best" ? "max-best-timing" : "max";
+    return scoreText(this.host, SCORE_GOALS[goal].metric);
   }
 
   private chartInput(record: Checkpoint, song: SongRef): ChallengeTotalRequest | null {
@@ -134,11 +153,11 @@ export class ChallengeTotal {
       maxAccountBonuses: conditions?.maxAccountBonuses ?? false,
       playMode: conditions?.playMode ?? "ap",
       scoreTarget: goal.target?.kind ?? "none",
-      scoreTiming: goal.play.cumulativeTiming ?? "nominal",
     };
     this.sources.set(hit, { record, chart, input, settings: {
       ...settings, goal: "score", route: "challenge", aggregation: "individual", eventId: goal.challengeEventId,
       challengeRules: true, challengeTotal: true, challengeShared: record.shared, criterion: goal.criterion, songs: goal.songs,
+      scoreTiming: goal.play.cumulativeTiming ?? "nominal",
     } });
     return hit;
   }
@@ -358,11 +377,11 @@ export function totalControls(host: TeamBuilder) {
         selected: total.difficulties, change: values => host.updateSettings({ challengeDifficulties: values.sort((a, b) => a - b) }),
         allLabel: host.t("allChartDifficulties", "All difficulties") })}
     </div>
-    ${choiceField({type:"select", label:host.t("challenge.teamMode", "Team selection"),
-      value:total.shared ? "shared" : "individual", options:[
-        {value:"individual", label:host.t("challenge.individual","Best single play per song")},
-        {value:"shared", label:host.t("challenge.shared","One team, highest mean across selected charts")}],
-      onSelect:value => host.updateSettings({challengeShared: value === "shared"})})}`;
+    ${choiceField({
+      type: "select", label: host.t("challenge.teamMode", "Team selection"), value: total.mode,
+      options: (Object.keys(teamModes) as TeamMode[]).map(value => ({ value, label: total.modeLabel(value) })),
+      onSelect: value => host.updateSettings({ challengeTotalMode: value, challengeShared: value === "shared" }),
+    })}`;
 }
 
 export function totalResults(host: TeamBuilder) {
@@ -419,7 +438,7 @@ export function totalResults(host: TeamBuilder) {
           ${resultCard({
             song: resultSong(host, songRef, { musicType }),
             rank: icon("emoji_events", 18),
-            label: state.shared ? host.t("expectedScore", "Average score") : host.t("bestScore", "Best-order score"),
+            label: total.resultScoreLabel,
             value: fmt(value.score), content: progress,
             formation: teamFormation(host, value.members.map((member, index) => {
               const snap = value.snaps[index];
