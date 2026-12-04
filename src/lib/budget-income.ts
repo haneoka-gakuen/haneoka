@@ -66,6 +66,10 @@ export interface StartDashPlan {
   claims: Record<number, number | null>;
 }
 
+export const START_DASH_DAYS = 7;
+export const startDashDeadline = (rule: StartDashIncome, tutorialAt: number) =>
+  Math.min(rule.endsAt ?? Infinity, tutorialAt + START_DASH_DAYS * 86_400_000 - 1);
+
 const lastCalendarTime = Date.parse("9999-12-31T23:59:59.999+09:00");
 const gameDayNumber = (at: number) => calendarDateUtc(budgetGameDay("intl", at)) / 86_400_000;
 
@@ -85,11 +89,8 @@ export function startDashIssue(rule: StartDashIncome, plan: StartDashPlan): {
     const day = Number(key), slot = rule.slots.find((row) => String(row.day) === key);
     if (!slot || !slot.amount || day <= plan.claimed) return { kind: "progress", day };
     if (time === null || !Number.isSafeInteger(time)) return { kind: "time", day };
-    if (time < at || time > last) return { kind: "window", day };
+    if (time < at || time > last || time > startDashDeadline(rule, at)) return { kind: "window", day };
     const gameDay = gameDayNumber(time);
-    // Intl notices 13 / 2251799813785253 say seven days after the tutorial,
-    // without an expiry time on the boundary date. Use the expected receipt time there.
-    if (gameDay - tutorialDay > 7) return { kind: "window", day };
     if (gameDay - previousDay < day - previousSlot) return { kind: "order", day };
     previousDay = gameDay;
     previousSlot = day;

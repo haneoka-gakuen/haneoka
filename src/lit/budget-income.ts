@@ -23,6 +23,8 @@ import {
   initialIncome,
   monthlyIncome,
   readCampaigns,
+  START_DASH_DAYS,
+  startDashDeadline,
   startDashIssue,
   type IncomeAnnouncement,
   type IncomeCatalog,
@@ -200,7 +202,7 @@ class BudgetIncome extends LitElement {
       content: html`
         <div class="stack">
           <div class="budget-entry-head">
-            <span>${this.t("tutorialWindow", { days: 7 })}</span>
+            <span>${this.t("tutorialWindow", { days: START_DASH_DAYS })}</span>
             <a class="button button--text" href=${rule.source} data-astro-reload>${this.t("source")}</a>
           </div>
           <div class="budget-claim-time">${pickerField(this.t("tutorialAt"), html`<input aria-label=${this.t("tutorialAt")} type="datetime-local" name="start-dash-tutorial" step="1"
@@ -243,7 +245,9 @@ class BudgetIncome extends LitElement {
                     <div class="budget-claim-time">${pickerField(this.t("claimAt"), html`<input type="datetime-local" name=${`start-dash-${day}-at`} step="1"
                         aria-label=${`${label} · ${this.t("claimAt")}`} required ?disabled=${!checked}
                         min=${localTime(plan.tutorialAt ?? rule.startsAt)}
-                        max=${ifDefined(rule.endsAt === undefined ? undefined : localTime(rule.endsAt))}
+                        max=${ifDefined(plan.tutorialAt === undefined
+                          ? rule.endsAt === undefined ? undefined : localTime(rule.endsAt)
+                          : localTime(startDashDeadline(rule, plan.tutorialAt)))}
                         .value=${live(at == null ? "" : localTime(at))}
                         @change=${(event: Event) => {
                           const value = (event.currentTarget as HTMLInputElement).value;
