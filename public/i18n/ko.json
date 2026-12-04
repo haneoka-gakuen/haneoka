@@ -4344,6 +4344,8 @@
         "usePool": "리그 악곡 사용",
         "mean": "전체 곡 평균 점수",
         "scoreDetails": "곡별 점수",
+        "scoreSortDefault": "기본 순서",
+        "scoreSortUpper": "점수 상한",
         "meanPower": "평균 종합력",
         "sections": {
           "target": "최적화 목표",

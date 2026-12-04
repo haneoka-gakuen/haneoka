@@ -4344,6 +4344,8 @@
         "usePool": "Use league songs",
         "mean": "Average across songs",
         "scoreDetails": "Scores by song",
+        "scoreSortDefault": "Default order",
+        "scoreSortUpper": "Upper score bound",
         "meanPower": "Average power",
         "sections": {
           "target": "Optimization target",
