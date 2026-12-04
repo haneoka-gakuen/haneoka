@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 冻结的自动／手动配队请求、结果、设置、已存编队槽位与目录。
-// Output: 排名卡片、共用编队和评分详情、技能顺序、逐键凹分方案及其与手动实绩的分差。
+// Output: 排名卡片、激奏舞台逐曲排序、共用编队和评分详情、技能顺序、逐键凹分方案及其与手动实绩的分差。
 // Pos: [Map](../L2-2.md)；配队结果视图与网页／API 图片共同的展示逻辑。
 // Effects/Dependencies: 按冻结请求隔离时间线与展开时计算的联合教程；谱面片段按操作懒加载；导出沿用原结果。结果卡面在当前页打开卡牌编辑器。
 import { evaluateResult, rankRisk } from "./result-analysis";
@@ -22,6 +22,7 @@ import { cardIdOf, engineInputs } from "../../lib/team-builder/sync/box-view";
 import { neededUpgrades } from "../../lib/team-builder/assumed-growth";
 import { downloadBlob } from "../../lib/canvas-capture";
 import { accordion } from "../ui/accordion";
+import { sortControl } from "../ui/sort-control";
 import { collectionList, collectionTable } from "../ui/collection-view";
 import { skillTimeline } from "../shared/skill-timeline";
 import { ORDERS } from "../../lib/team-builder/engine/order-equivalence";
@@ -328,11 +329,7 @@ function resultRankReach(host: TeamBuilder, hit: EngineHit) {
   const risks = charts.map(chart => rankRisk(chart, rank));
   const reach = risks.length && risks.every(risk => risk !== null)
     ? 100 * risks.reduce((sum, risk) => sum + (1 - risk), 0) / risks.length : null;
-  const label = `${scoreRankName(rank)} ${host.t("rankReachRate", "Clear rate")}`;
-  return {
-    label: hit.aggregate ? host.t("multiSong.average", "Average {metric}", { metric: label }) : label,
-    value: reach === null ? "—" : `${format(host, reach, 1)}%`,
-  };
+  return { rank, reach };
 }
 
 function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: NonNullable<ReturnType<typeof farmingResult>>): TemplateResult[] {
@@ -363,11 +360,13 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
   const rangeLabel = hit.aggregate ? host.t("averageSongScoreRanges", "Average of song score ranges")
     : luckRangeLabel(host, hit) ?? host.t("scoreRange", "Range");
   const scoreRange = hit.score ? range(hit.score.min, hit.score.max) : hit.skipScore === null ? "—" : range(hit.skipScore, hit.skipScore);
-  const rankReach = resultRankReach(host, hit);
+  const { rank, reach } = resultRankReach(host, hit);
+  const rankLabel = `${scoreRankName(rank)} ${host.t("rankReachRate", "Clear rate")}`;
+  const rankReachLabel = hit.aggregate ? host.t("multiSong.average", "Average {metric}", { metric: rankLabel }) : rankLabel;
   const summary = [
     chip(powerLabel, format(host, hit.power), icon("bolt", 16)),
     chip(rangeLabel, scoreRange),
-    chip(rankReach.label, rankReach.value, icon("workspace_premium", 16)),
+    chip(rankReachLabel, reach === null ? "—" : `${format(host, reach, 1)}%`, icon("workspace_premium", 16)),
   ];
   const out = [...summary];
   if (hit.aggregate) {
@@ -476,11 +475,11 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
             ? host.t("pointsPerPlay", "Event points per play")
             : host.t("itemsPerPlay", "Items per play"),
           hit.comboBonus != null ? host.t("comboBonus", "Base COMBO BONUS") : bonusLabel,
-          rankReach.label,
+          rankReachLabel,
         ]
       : s.goal === "gekiso"
         ? [host.t("comboBonus", "Base COMBO BONUS"), host.t("gekisoPlacements", "Placements"), host.t("power", "Power")]
-        : [powerLabel, rangeLabel, rankReach.label];
+        : [powerLabel, rangeLabel, rankReachLabel];
   const contextual = [
     ...(skipRank === undefined ? [] : out.filter((item) => labels.get(item) === skipRankLabel)),
     ...(rankingLabel ? out.filter(item => labels.get(item) === rankingLabel) : []),
@@ -1524,6 +1523,95 @@ export function resultCard(options: {
   </article>`;
 }
 
+type ArenaSongSortKey = "mean" | "upper" | "grade" | "level";
+type ArenaSongSort = { sort: "original"; order: "asc" } | { sort: ArenaSongSortKey; order: "asc" | "desc" };
+const arenaSongSorts = new WeakMap<TeamBuilder, ArenaSongSort>();
+
+function renderArenaSongSort(host: TeamBuilder, state: ArenaSongSort) {
+  const options: { value: ArenaSongSort["sort"]; label: string }[] = [
+    { value: "original", label: host.t("arena.scoreSortDefault", "Default order") },
+    { value: "mean", label: host.t("expectedScore", "Average score") },
+    { value: "upper", label: host.t("arena.scoreSortUpper", "Upper score bound") },
+    { value: "grade", label: host.common("catalog.fields.scoreRanks", "Score Ranks") },
+    { value: "level", label: host.t("difficulty", "Difficulty") },
+  ];
+  const update = (sort: ArenaSongSort) => {
+    arenaSongSorts.set(host, sort);
+    host.requestUpdate();
+  };
+  return sortControl({
+    ...state, options,
+    label: host.common("common.actions.sort", "Sort"),
+    ascendingLabel: host.common("common.layout.ascending", "Ascending"),
+    descendingLabel: host.common("common.layout.descending", "Descending"),
+    directionDisabled: state.sort === "original",
+    changeSort: value => {
+      const option = options.find(option => option.value === value);
+      if (!option) return;
+      const sort = option.value;
+      if (sort === "original") update({ sort, order: "asc" });
+      else update({ sort, order: sort === "level" ? "asc" : "desc" });
+    },
+    changeOrder: order => {
+      if (state.sort !== "original") update({ sort: state.sort, order });
+    },
+  });
+}
+
+function sortedArenaSongs(host: TeamBuilder, songs: readonly EngineHit[], state: ArenaSongSort) {
+  const { sort, order } = state;
+  if (sort === "original") return songs;
+  const direction = order === "asc" ? 1 : -1;
+  return songs.map(part => {
+    if (sort === "grade") {
+      const { rank, reach } = resultRankReach(host, part);
+      return { part, value: reach === null ? undefined : rank, tie: reach ?? 0 };
+    }
+    let value: number | undefined;
+    if (sort === "level") {
+      const { song } = part;
+      const chart = song && host.catalog!.difficultyRows(song.songId).find(row => Number(row.difficulty) === song.difficulty);
+      const level = chart?.displayLevel ?? chart?.playLevel;
+      if (typeof level === "number" || (typeof level === "string" && level.trim())) value = Number(level);
+    } else {
+      value = sort === "mean" ? part.score?.mean : part.score?.max;
+    }
+    return { part, value: Number.isFinite(value) ? value : undefined, tie: 0 };
+  }).sort((left, right) => {
+    if (left.value === undefined) return right.value === undefined ? 0 : 1;
+    if (right.value === undefined) return -1;
+    return direction * ((left.value - right.value) || (left.tie - right.tie));
+  }).map(({ part }) => part);
+}
+
+function renderAggregateSongs(host: TeamBuilder, songs: readonly EngineHit[], sortable: boolean) {
+  const settings = resultSettings(host);
+  const state: ArenaSongSort = arenaSongSorts.get(host) ?? { sort: "original", order: "asc" };
+  const parts = sortable ? sortedArenaSongs(host, songs, state) : songs;
+  return html`<div class="stack">
+    ${sortable ? renderArenaSongSort(host, state) : nothing}
+    ${parts.map(part => {
+      const metric = resultMetric(host, part, settings);
+      const showAverage = sortable && metric.id !== "mean" && scoreGoal(settings) === "mean" && part.score;
+      return html`
+        <div class="surface stack">
+          ${part.song ? resultSong(host, part.song) : nothing}
+          <div class="row row--between row--wrap">
+            <span class="supporting-text">${metric.label}</span>
+            <strong class="tabular">${format(host, metric.value, metric.digits)}</strong>
+          </div>
+          <div class="cluster">
+            ${chips(host, part, true)}
+            ${showAverage ? html`<span class="tb-chip">
+              <span class="tb-chip__label">${host.t("expectedScore", "Average score")}</span>
+              <strong class="tabular">${format(host, showAverage.mean)}</strong>
+            </span>` : nothing}
+          </div>
+        </div>`;
+    })}
+  </div>`;
+}
+
 export function renderHit(
   host: TeamBuilder,
   hit: EngineHit,
@@ -1627,21 +1715,8 @@ export function renderHit(
                 else host.expanded.delete(songsKey);
                 host.requestUpdate();
               },
-              content: cache(songsExpanded ? html`<div class="stack">
-                ${hit.aggregate.songs.map((part) => {
-                  const metric = resultMetric(host, part, resultSettings(host));
-                  return html`
-            <div class="surface stack">
-              ${part.song ? resultSong(host, part.song) : nothing}
-              <div class="row row--between row--wrap">
-                <span class="supporting-text">${metric.label}</span>
-                <strong class="tabular">${format(host, metric.value, metric.digits)}</strong>
-              </div>
-              <div class="cluster">${chips(host, part, true)}</div>
-            </div>
-          `;
-                })}
-              </div>` : nothing),
+              content: cache(songsExpanded ? renderAggregateSongs(host, hit.aggregate.songs,
+                host.tab === "arena" && !!settings.arena && hit.aggregate.songs.length > 1) : nothing),
             })
           : undefined,
     details: hit.aggregate ? undefined : accordion({

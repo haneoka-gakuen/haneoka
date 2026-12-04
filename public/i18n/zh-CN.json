@@ -4343,6 +4343,8 @@
         "usePool": "使用联赛曲",
         "mean": "跨曲平均分",
         "scoreDetails": "逐曲表现",
+        "scoreSortDefault": "默认顺序",
+        "scoreSortUpper": "分数上限",
         "meanPower": "平均综合能力",
         "sections": {
           "target": "优化目标",

@@ -4343,6 +4343,8 @@
         "usePool": "使用聯賽曲",
         "mean": "跨曲平均分",
         "scoreDetails": "各曲表現",
+        "scoreSortDefault": "預設順序",
+        "scoreSortUpper": "分數上限",
         "meanPower": "平均綜合力",
         "sections": {
           "target": "最佳化目標",

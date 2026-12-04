@@ -4343,6 +4343,8 @@
         "usePool": "リーグ楽曲を使用",
         "mean": "楽曲全体の平均スコア",
         "scoreDetails": "楽曲ごとのスコア",
+        "scoreSortDefault": "既定の順序",
+        "scoreSortUpper": "スコア上限",
         "meanPower": "平均総合力",
         "sections": {
           "target": "最適化目標",
