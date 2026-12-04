@@ -3929,7 +3929,7 @@
       "timingLateExact": "{ms} ms 늦게",
       "timingNoteNumber": "노트 {number}",
       "timingChartOrder": "악보 시간순",
-      "timingKeepOtherNotes": "나머지 노트는 평소대로",
+      "timingKeepOtherNotes": "표시 없는 노트는 정박에 맞추세요. 스킬 발동 직전 두 노트도 정박에 맞추고, 표시된 노트는 안내된 타이밍에 입력하세요.",
       "timingCombinedScore": "통합 공략 점수",
       "timingComboGain": "격주 COMBO +{count}",
       "timingOrderNoGain": "이 순서에서는 추가 점수 없음",

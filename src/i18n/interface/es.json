@@ -3371,7 +3371,7 @@
       "timingLateExact": "{ms} ms tarde",
       "timingNoteNumber": "Título: {number}",
       "timingChartOrder": "En orden de carta",
-      "timingKeepOtherNotes": "Juega todas las otras notas como siempre",
+      "timingKeepOtherNotes": "Toca a tiempo las notas sin marcar, sobre todo las dos anteriores a la habilidad. Sigue el tiempo indicado en las notas marcadas.",
       "timingCombinedScore": "Combinado plan de puntuación",
       "timingComboGain": "Gekiso COMBO +{count}",
       "timingOrderNoGain": "No hay ganancias adicionales en esta orden",

@@ -935,6 +935,11 @@ function guideAction(host: TeamBuilder, hit: EngineHit, order: number, action: T
     </div>
   </li>`;
 }
+function timingInputHint(host: TeamBuilder) {
+  return html`<small class="tb-timing__hint">${host.t("timingKeepOtherNotes",
+    "Play unmarked notes on time, especially the last two notes before a skill starts. Follow the shown timing for marked notes.")}</small>`;
+}
+
 function timingDetails(host: TeamBuilder, hit: EngineHit, order: number, timing: OrderTiming | null | undefined, guide: TimingGuide | null | undefined, coverage?: Timeline["windowProfile"]) {
   const actions = guide?.actions ?? guideActions(timing);
   const unavailable = timing?.guideAvailable === false || timing === null || guide === null;
@@ -972,7 +977,7 @@ function timingDetails(host: TeamBuilder, hit: EngineHit, order: number, timing:
       .label=${host.t("timingFullChart", "Annotated full chart")} .errorLabel=${host.t("timingChartFailed", "Chart could not be loaded")}></timing-chart-preview>
     <div class="row row--between row--wrap"><strong class="tb-subtitle">${host.t("timingChartOrder", "In chart order")}</strong>
       <span>${host.t("timingMarkedNotes", "{count} marked notes", { count: notes.size })}</span></div>
-    <small class="tb-timing__hint">${host.t("timingKeepOtherNotes", "Play all other notes as usual")}</small>
+    ${timingInputHint(host)}
     <ol class="tb-timing__windows" role="list">${actions.map(action => guideAction(host, hit, order, action, labels, chartId))}</ol>
   </section>`;
 }
@@ -1011,13 +1016,13 @@ export function manualTimingTools(host: TeamBuilder, hit: EngineHit) {
           ${actualTimingGap(host, hit, timing)}
           <div><dt>${host.t("timingFrameOrigin", "Plan frame origin")}</dt><dd>${format(host, timing.frameOriginMs ?? 0, 2)} ms</dd></div>
         </dl>
-        ${actions.length ? collectionTable(host.t("timingGuide", "Timing guide"), [
+        ${actions.length ? html`${timingInputHint(host)}${collectionTable(host.t("timingGuide", "Timing guide"), [
           host.t("timingInputNote", "Note"), host.t("timingInputAction", "Input"), host.t("timingActualInputTime", "Input time"),
         ], actions.flatMap(action => action.noteIndices.map((note, i) => [
           `${host.t("timingNoteNumber", "Note {number}", { number: note + 1 })}${separator()}${chartClock(action.noteTimesMs[i]!)}`,
           timingInputLabel(host, action.inputTimesMs[i]!, action.noteTimesMs[i]!, action.inputKinds?.[i]),
           chartClock(action.inputTimesMs[i]!),
-        ]))) : host.t("timingOrderNoGain", "No extra gain in this order")}`
+        ])))}` : host.t("timingOrderNoGain", "No extra gain in this order")}`
           : host.t("timingPlanUnavailable", "Early-input plan unavailable")}
       </section>`;
     },

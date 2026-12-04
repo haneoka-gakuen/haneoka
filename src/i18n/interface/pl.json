@@ -3371,7 +3371,7 @@
       "timingLateExact": "{ms} ms późno",
       "timingNoteNumber": "Uwaga {number}",
       "timingChartOrder": "w porządku wykresowym",
-      "timingKeepOtherNotes": "Zagraj wszystkie inne notatki jak zwykle",
+      "timingKeepOtherNotes": "Graj nieoznaczone nuty w rytmie, zwłaszcza dwie ostatnie przed aktywacją umiejętności. Przy oznaczonych nutach stosuj się do podanego czasu.",
       "timingCombinedScore": "Poziom planu kombinowanego",
       "timingComboGain": "Gniew COMBO + {count}",
       "timingOrderNoGain": "Nie ma dodatkowych zysków w tym porządku",

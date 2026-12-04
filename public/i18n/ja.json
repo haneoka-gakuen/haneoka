@@ -3929,7 +3929,7 @@
       "timingLateExact": "{ms} ms遅押し",
       "timingNoteNumber": "ノーツ {number}",
       "timingChartOrder": "譜面の時刻順",
-      "timingKeepOtherNotes": "他のノーツは通常どおり",
+      "timingKeepOtherNotes": "印のないノーツは譜面どおりに叩きます。スキル発動直前の2ノーツも同じです。印のあるノーツは表示されたタイミングに合わせます。",
       "timingCombinedScore": "まとめた手順のスコア",
       "timingComboGain": "撃奏COMBO +{count}",
       "timingOrderNoGain": "この順番では加点なし",
