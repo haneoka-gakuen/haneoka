@@ -17,7 +17,7 @@ import { actionMenu } from "../ui/action-menu";
 import { improvementPercent } from "../../lib/team-builder/engine/execution";
 /** Search results: ranked team cards, per-song rankings, plan summary, comparison. */
 import { html, nothing, render, type TemplateResult } from "lit";
-import type { EngineHit, EngineResponse, OrderTiming, SongRef, SongResult, Timeline, TimingGuide, TimingGuideAction, TimingWindow } from "../../lib/team-builder/engine/api";
+import type { EngineHit, EngineResponse, OrderTiming, SongRef, SongResult, Timeline, TimingGuideAction, TimingWindow } from "../../lib/team-builder/engine/api";
 import { cardIdOf, engineInputs } from "../../lib/team-builder/sync/box-view";
 import { neededUpgrades } from "../../lib/team-builder/assumed-growth";
 import { downloadBlob } from "../../lib/canvas-capture";
@@ -935,15 +935,13 @@ function guideAction(host: TeamBuilder, hit: EngineHit, order: number, action: T
     </div>
   </li>`;
 }
-function timingInputHint(host: TeamBuilder) {
-  return html`<small class="tb-timing__hint">${host.t("timingKeepOtherNotes",
-    "Play unmarked notes on time, especially the last two notes before a skill starts. Follow the shown timing for marked notes.")}</small>`;
-}
-
-function timingDetails(host: TeamBuilder, hit: EngineHit, order: number, timing: OrderTiming | null | undefined, guide: TimingGuide | null | undefined, coverage?: Timeline["windowProfile"]) {
+function timingDetails(host: TeamBuilder, hit: EngineHit, order: number, timeline: Timeline | undefined, variant = "order") {
+  const { timing, guide, windowProfile, windows } = timeline ?? {};
+  const coverage = windowProfile ?? undefined;
+  const skillStarts = windows?.map(({ startMs }) => startMs) ?? [];
   const actions = guide?.actions ?? guideActions(timing);
   const unavailable = timing?.guideAvailable === false || timing === null || guide === null;
-  if (!actions.length && !coverage) return html`<div class="row row--between row--wrap"><strong>${host.t("timingGuide", "Timing guide")}</strong>
+  if (!actions.length && !coverage && !skillStarts.length) return html`<div class="row row--between row--wrap"><strong>${host.t("timingGuide", "Timing guide")}</strong>
     <span>${unavailable ? host.t("timingPlanUnavailable", "Early-input plan unavailable")
       : timing ? !timing.planIsOptimal && timing.optimal > timing.score ? host.t("timingPlanNoGain", "No gain with this plan") : host.t("timingOrderNoGain", "No extra gain in this order")
       : guide ? host.t("timingPlanNoGain", "No gain with this plan") : nothing}</span></div>`;
@@ -961,7 +959,7 @@ function timingDetails(host: TeamBuilder, hit: EngineHit, order: number, timing:
   const annotations = new Map(sorted.map(([, note], index) => [index + 1, note.instruction]));
   const window: TimingWindow = { event: 0, startMs: 0, endMs: 0, notes: sorted.map(([, note]) => note.timeMs), unit: 1,
     steps: sorted.map(([note, mark], index) => ({ step: index + 1, timeMs: mark.timeMs, notes: 1, noteIndices: [note], gain: 0 })) };
-  const chartId = `tb-guide-chart-${timelineKey(host, hit).replace(/[^a-z0-9]/giu, "-")}-${order}`;
+  const chartId = `tb-guide-chart-${timelineKey(host, hit).replace(/[^a-z0-9]/giu, "-")}-${order}-${variant}`;
   const catalog = host.catalog!, song = hit.song!;
   const difficulty = dataRows(catalog.data.songs[String(song.songId)]!.difficulty).find(row => Number(row.difficulty) === song.difficulty)!;
   const present = new Set(kinds.values());
@@ -973,12 +971,12 @@ function timingDetails(host: TeamBuilder, hit: EngineHit, order: number, timing:
       <span class="tb-timing__advance" data-kind=${kind}>${kind === "combo" ? host.t("timingLegendCombo", "COMBO inputs")
         : kind === "skill" ? host.t("timingLegendSkill", "Skill inputs") : host.t("timingLegendBoth", "COMBO and skill inputs")}</span>`)}</div>
     <timing-chart-preview id=${chartId} .source=${{ identity: catalog.songIdentity(song.songId), file: difficulty.file as string }}
-      .window=${window} .kinds=${kinds} .annotations=${annotations} .coverage=${coverage} .numberNotes=${true} .whole=${true} .active=${true} .locale=${host.locale}
+      .window=${window} .kinds=${kinds} .annotations=${annotations} .coverage=${coverage} .skillStarts=${skillStarts} .numberNotes=${true} .whole=${true} .active=${true} .locale=${host.locale}
       .label=${host.t("timingFullChart", "Annotated full chart")} .errorLabel=${host.t("timingChartFailed", "Chart could not be loaded")}></timing-chart-preview>
-    <div class="row row--between row--wrap"><strong class="tb-subtitle">${host.t("timingChartOrder", "In chart order")}</strong>
-      <span>${host.t("timingMarkedNotes", "{count} marked notes", { count: notes.size })}</span></div>
-    ${timingInputHint(host)}
-    <ol class="tb-timing__windows" role="list">${actions.map(action => guideAction(host, hit, order, action, labels, chartId))}</ol>
+    ${actions.length ? html`
+      <div class="row row--between row--wrap"><strong class="tb-subtitle">${host.t("timingChartOrder", "In chart order")}</strong>
+        <span>${host.t("timingMarkedNotes", "{count} marked notes", { count: notes.size })}</span></div>
+      <ol class="tb-timing__windows" role="list">${actions.map(action => guideAction(host, hit, order, action, labels, chartId))}</ol>` : nothing}
   </section>`;
 }
 
@@ -1007,7 +1005,6 @@ export function manualTimingTools(host: TeamBuilder, hit: EngineHit) {
         ? host.common("common.states.loading", "Loading") : host.t("timingFailed", "Timing could not be calculated")}</span>`;
       const timing = replay.timing;
       const firing = [...replay.windows].sort((a, b) => a.startMs - b.startMs || a.event - b.event).map(row => row.event);
-      const actions = timing?.guideAvailable ? replay.guide?.actions ?? guideActions(timing) : [];
       return html`<section class="stack" aria-label=${host.t("timingGuide", "Timing guide")}>
         <strong>${host.t("skillOrder", "Skill order")}</strong>
         ${orderFaces(host, hit, order, firing)}
@@ -1016,13 +1013,7 @@ export function manualTimingTools(host: TeamBuilder, hit: EngineHit) {
           ${actualTimingGap(host, hit, timing)}
           <div><dt>${host.t("timingFrameOrigin", "Plan frame origin")}</dt><dd>${format(host, timing.frameOriginMs ?? 0, 2)} ms</dd></div>
         </dl>
-        ${actions.length ? html`${timingInputHint(host)}${collectionTable(host.t("timingGuide", "Timing guide"), [
-          host.t("timingInputNote", "Note"), host.t("timingInputAction", "Input"), host.t("timingActualInputTime", "Input time"),
-        ], actions.flatMap(action => action.noteIndices.map((note, i) => [
-          `${host.t("timingNoteNumber", "Note {number}", { number: note + 1 })}${separator()}${chartClock(action.noteTimesMs[i]!)}`,
-          timingInputLabel(host, action.inputTimesMs[i]!, action.noteTimesMs[i]!, action.inputKinds?.[i]),
-          chartClock(action.inputTimesMs[i]!),
-        ])))}` : host.t("timingOrderNoGain", "No extra gain in this order")}`
+        ${timingDetails(host, hit, order, replay, "comparison")}`
           : host.t("timingPlanUnavailable", "Early-input plan unavailable")}
       </section>`;
     },
@@ -1164,7 +1155,7 @@ function skillOrderView(host: TeamBuilder, hit: EngineHit): TemplateResult {
                 <span class="tb-delta" data-sign="up">+${format(host, guide.best - guide.score)}</span></dd></div>` : nothing
               : timingRow(host, timing, true, value, Math.ceil(1000 / (resultSettings(host, hit).frameRate ?? 60)))}
           </dl>
-          ${timingDetails(host, hit, current, timing, guide, typeof timingResult === "object" ? timingResult.windowProfile : undefined)}
+          ${timingDetails(host, hit, current, typeof timingResult === "object" ? timingResult : undefined)}
         </div>`,
       }) : nothing}
       <div class="tb-order__timeline" aria-busy=${String(typeof requested !== "object")}>

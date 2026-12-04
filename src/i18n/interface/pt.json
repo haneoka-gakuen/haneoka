@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} ms tarde",
       "timingNoteNumber": "Notícia do {number}",
       "timingChartOrder": "Em ordem de carta",
-      "timingKeepOtherNotes": "Toque no tempo as notas sem marcação, principalmente as duas últimas antes da habilidade. Siga o tempo indicado nas notas marcadas.",
       "timingCombinedScore": "Combinação de planos",
       "timingComboGain": "Gênesis COMBO + {count}",
       "timingOrderNoGain": "Não há ganhos adicionais nesta ordem",

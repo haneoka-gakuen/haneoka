@@ -170,6 +170,7 @@ export function drawDetailedChartOverview(
     endMs: number;
     highlights: readonly { timeMs: number; step: number; targets: readonly { timeMs: number; pos: number; size: number }[]; color?: string; selected?: boolean; label?: string }[];
     labelEachTarget?: boolean;
+    leadIn?: { targets: readonly { timeMs: number; pos: number; size: number }[]; color: string; foreground: string };
     bands?: readonly { startMs: number; endMs: number; label: string; color: string; active: boolean }[];
     zoom?: number;
     color: string;
@@ -369,6 +370,32 @@ export function drawDetailedChartOverview(
     }
     context.restore();
     if (excerpt) {
+      if (excerpt.leadIn) {
+        const { targets, color, foreground } = excerpt.leadIn;
+        const radius = Math.max(5, presentation.laneWidth * 0.36);
+        context.save();
+        context.beginPath(); context.rect(left, 0, right - left, height); context.clip();
+        for (const note of targets) {
+          if (note.timeMs < panelStart || note.timeMs >= panelEnd) continue;
+          const box = bounds(note);
+          const y = yAt(note.timeMs, panel);
+          const x = Math.min(right - radius, Math.max(left + radius, box.left - radius - 3));
+          const badgeY = Math.min(height - radius, Math.max(radius, y + radius));
+          context.strokeStyle = color;
+          context.lineWidth = 2;
+          context.setLineDash([3, 2]);
+          context.strokeRect(box.left - 4, y - presentation.laneWidth / 2 - 4,
+            box.right - box.left + 8, presentation.laneWidth + 8);
+          context.setLineDash([]);
+          context.fillStyle = color;
+          context.beginPath(); context.arc(x, badgeY, radius, 0, Math.PI * 2); context.fill();
+          context.strokeStyle = foreground;
+          const span = radius * 0.43;
+          context.beginPath(); context.moveTo(x - span, badgeY + span);
+          context.lineTo(x + span, badgeY - span); context.stroke();
+        }
+        context.restore();
+      }
       context.strokeStyle = excerpt.color;
       context.fillStyle = excerpt.color;
       context.lineWidth = 2;

@@ -597,6 +597,21 @@ export function runtimeChart(root: unknown, includeGeometry = false): ChartSourc
   };
 }
 
+/** Canonical indices of the last two active inputs before each skill cue. */
+export function skillLeadInNotes(notes: ChartSource["notes"], starts: readonly number[], adjusted: ReadonlySet<number>) {
+  const inputs = notes.filter(({ judged }) => judged).flatMap(({ timeMs, operateType }, index) =>
+    [1, 20, 40, 41, 42, 101, 102].includes(operateType) ? [{ timeMs, index }] : []);
+  const marked = new Set<number>();
+  for (const start of starts) {
+    const last = inputs.findLastIndex(({ timeMs }) => timeMs < start);
+    for (let index = Math.max(0, last - 1); index <= last; index++) {
+      const { index: note } = inputs[index]!;
+      if (!adjusted.has(note)) marked.add(note);
+    }
+  }
+  return [...marked].sort((a, b) => a - b);
+}
+
 /** Raw `.bytes` chart (gzip or plain JSON) → runtime chart. */
 export async function runtimeChartFromBytes(bytes: Uint8Array): Promise<ReturnType<typeof runtimeChart>> {
   let data = bytes;

@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} ms ละลาย",
       "timingNoteNumber": "หมายเหตุ {number}",
       "timingChartOrder": "ในแผนที่คําสั่ง",
-      "timingKeepOtherNotes": "แตะโน้ตที่ไม่มีเครื่องหมายให้ตรงจังหวะ โดยเฉพาะสองโน้ตสุดท้ายก่อนสกิลทำงาน ส่วนโน้ตที่มีเครื่องหมายให้ทำตามจังหวะที่ระบุ",
       "timingCombinedScore": "หมายเลขแผนรวม",
       "timingComboGain": "Gekiso COMBO +{count}",
       "timingOrderNoGain": "ไม่มีผลประโยชน์เพิ่มเติมในคําสั่งนี้",

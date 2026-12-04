@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} ms ritardo",
       "timingNoteNumber": "Il segnale {number}",
       "timingChartOrder": "In ordine di carta",
-      "timingKeepOtherNotes": "Tocca a tempo le note senza indicazioni, soprattutto le ultime due prima dell’abilità. Segui il tempo indicato per le note segnate.",
       "timingCombinedScore": "Il piano combinato scorrere",
       "timingComboGain": "Giglio COMBO +{count}",
       "timingOrderNoGain": "Nessun vantaggio in questo ordine",

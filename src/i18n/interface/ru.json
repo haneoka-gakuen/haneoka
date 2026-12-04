@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} мс поздно",
       "timingNoteNumber": "Запись {number}",
       "timingChartOrder": "В распоряжении",
-      "timingKeepOtherNotes": "Играйте неотмеченные ноты точно в ритм, особенно две последние перед навыком. Для отмеченных нот соблюдайте указанное время.",
       "timingCombinedScore": "Комбинированный план счетов",
       "timingComboGain": "ГИМ COMBO +{count}",
       "timingOrderNoGain": "В этом порядке не будет дополнительных выгод",

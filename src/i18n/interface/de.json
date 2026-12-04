@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} ms spät",
       "timingNoteNumber": "Anmerkung {number}",
       "timingChartOrder": "in der Chart Ordnung",
-      "timingKeepOtherNotes": "Spiele unmarkierte Noten genau im Takt, besonders die letzten beiden vor einem Skill. Halte dich bei markierten Noten an das angezeigte Timing.",
       "timingCombinedScore": "Kombinierte Plan-Score",
       "timingComboGain": "Gärten COMBO +{count}",
       "timingOrderNoGain": "Keine zusätzliche Gewinne in dieser Ordnung",

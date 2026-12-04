@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Frozen chart source and the selected order's marked input window.
-// Output: A lazy excerpt or full chart with per-note timing labels and viewport-sized canvas rendering.
+// Output: A lazy excerpt or full chart with per-note timing labels, pre-skill note markers and viewport-sized canvas rendering.
 // Pos: [Map](L2-2.md); team-builder timing details reuse the chart overview renderer.
 // Effects/Dependencies: Loads the pinned chart and bundled native note atlas on expansion, without stage/HUD source discovery; abort releases the atlas.
 import { LitElement, html, nothing } from "lit";
@@ -10,7 +10,7 @@ import type { EngineChartSources } from "../../lib/team-builder/engine/protocol"
 import type { ChartCanvasSkin } from "@haneoka/cassiopeia-ui-vue/overview";
 import { uiText } from "../shared/catalog";
 import { loadingState, errorState } from "../ui/state";
-import { runtimeChart } from "../../lib/team-builder/engine/runtime-chart";
+import { runtimeChart, skillLeadInNotes } from "../../lib/team-builder/engine/runtime-chart";
 import { icon } from "../ui/icon";
 
 export type TimingMarkerKind = "combo" | "skill" | "both";
@@ -23,6 +23,7 @@ class TimingChartPreview extends LitElement {
     currentNote: { state: true },
     coverage: { attribute: false },
     annotations: { attribute: false },
+    skillStarts: { attribute: false },
   };
   declare source: EngineChartSources[string];
   declare window: TimingWindow;
@@ -35,12 +36,14 @@ class TimingChartPreview extends LitElement {
   declare kinds: ReadonlyMap<number, TimingMarkerKind>;
   declare annotations: ReadonlyMap<number, string>;
   declare coverage?: JustWindowProfile;
+  declare skillStarts?: readonly number[];
   declare private currentNote: number;
   declare private phase: "idle" | "loading" | "ready" | "error";
   private sourceKey = "";
   private controller?: AbortController;
   private chart?: ChartDocument;
-  private geometry?: ReturnType<typeof runtimeChart>["geometry"];
+  private runtime?: ReturnType<typeof runtimeChart>;
+  private leadIn: NonNullable<ReturnType<typeof runtimeChart>["geometry"]> = [];
   private skin?: ChartCanvasSkin;
   private renderer?: typeof import("./chart-overview-renderer");
   private observer?: ResizeObserver;
@@ -70,16 +73,18 @@ class TimingChartPreview extends LitElement {
     this.drawFrame = 0;
     this.sourceKey = "";
     this.chart = undefined;
-    this.geometry = undefined;
+    this.runtime = undefined;
+    this.leadIn = [];
     this.skin = undefined;
     this.phase = "idle";
     this.marksKey = "";
     super.disconnectedCallback();
   }
   protected willUpdate() {
-    const marksKey = JSON.stringify([this.window.steps.map(step => [step.step, step.timeMs, step.noteIndices]), [...this.annotations], this.coverage]);
+    const marksKey = JSON.stringify([this.window.steps.map(step => [step.step, step.timeMs, step.noteIndices]), [...this.annotations], this.coverage, this.skillStarts]);
     if (marksKey !== this.marksKey) {
       this.marksKey = marksKey;
+      this.markLeadIn();
       this.currentNote = 0;
       this.needsFocus = true;
     }
@@ -88,13 +93,24 @@ class TimingChartPreview extends LitElement {
       this.controller?.abort();
       this.sourceKey = key;
       this.chart = undefined;
-      this.geometry = undefined;
+      this.runtime = undefined;
+      this.leadIn = [];
       this.skin = undefined;
       this.phase = "idle";
       this.needsFocus = true;
     }
     if (this.active && this.phase === "idle") void this.load();
   }
+  private markLeadIn() {
+    const runtime = this.runtime;
+    if (!runtime?.geometry || !this.skillStarts?.length) {
+      this.leadIn = [];
+      return;
+    }
+    const adjusted = new Set(this.window.steps.flatMap(({ noteIndices }) => noteIndices));
+    this.leadIn = skillLeadInNotes(runtime.notes, this.skillStarts, adjusted).map((index) => runtime.geometry![index]!);
+  }
+
   private async load() {
     this.controller?.abort();
     const controller = this.controller = new AbortController();
@@ -117,7 +133,8 @@ class TimingChartPreview extends LitElement {
       signal.throwIfAborted();
       const score = parseScore(raw);
       this.chart = buildChart(score);
-      this.geometry = runtimeChart(raw, true).geometry;
+      this.runtime = runtimeChart(raw, true);
+      this.markLeadIn();
       this.skin = skin;
       this.renderer = renderer;
       this.phase = "ready";
@@ -152,10 +169,10 @@ class TimingChartPreview extends LitElement {
     const startMs = this.whole ? 0 : Math.max(0, this.window.startMs - 750);
     const endMs = this.whole ? this.chart!.durationMs : Math.min(this.chart!.durationMs, this.window.endMs + 750);
     const layout = this.renderer!.chartOverviewLayout(endMs - startMs, 360, zoom);
-    if (this.whole && this.needsFocus && this.window.steps.length) {
+    const focusMs = this.window.steps[this.currentNote]?.timeMs ?? this.leadIn[0]?.timeMs;
+    if (this.whole && this.needsFocus && focusMs !== undefined) {
       if (region.scrollWidth + 1 < layout.width) { this.queueDraw(); return; }
-      const step = this.window.steps[this.currentNote]!;
-      const column = Math.floor(step.timeMs / layout.panelDuration);
+      const column = Math.floor(focusMs / layout.panelDuration);
       const left = Math.max(0, Math.min(region.scrollWidth - region.clientWidth,
         column * layout.panelWidth - (region.clientWidth - layout.panelWidth) / 2));
       region.scrollLeft = left;
@@ -176,13 +193,18 @@ class TimingChartPreview extends LitElement {
     this.renderer!.drawDetailedChartOverview(canvas, this.chart!, this.skin!, 360, {
       startMs, endMs,
       highlights: this.window.steps.map(step => ({
-        ...step, targets: step.noteIndices.map(index => this.geometry![index]!),
+        ...step, targets: step.noteIndices.map(index => this.runtime!.geometry![index]!),
         color: colors[this.kinds.get(step.step) ?? "combo"],
         selected: this.whole && step.step === this.window.steps[this.currentNote]?.step,
         label: this.annotations.get(step.step),
       })),
       color: colors.combo,
       labelEachTarget: this.numberNotes,
+      leadIn: this.leadIn.length ? {
+        targets: this.leadIn,
+        color: styles.getPropertyValue("--md-sys-color-error").trim(),
+        foreground: styles.getPropertyValue("--md-sys-color-on-error").trim(),
+      } : undefined,
       bands: this.coverage?.segments.map(segment => ({ startMs: segment.startMs, endMs: segment.endMs,
         label: segment.beforeMs === segment.afterMs ? `±${segment.beforeMs} ms` : `−${segment.beforeMs} / +${segment.afterMs} ms`,
         color: colors.combo, active: Math.min(segment.beforeMs, segment.afterMs) >= this.coverage!.window.coverage!.targetMs })),

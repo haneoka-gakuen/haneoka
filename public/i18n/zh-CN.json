@@ -3945,7 +3945,6 @@
       "timingLateExact": "延后 {ms} ms",
       "timingNoteNumber": "第 {number} 键",
       "timingChartOrder": "按谱面时间",
-      "timingKeepOtherNotes": "未标注的音符按原拍，技能启动前的两键尤其别抢按。标注了提前或延后的音符按提示操作。",
       "timingCombinedScore": "合并方案分数",
       "timingComboGain": "激奏 COMBO +{count}",
       "timingOrderNoGain": "当前顺序无额外收益",

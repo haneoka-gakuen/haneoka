@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} Mn trễ",
       "timingNoteNumber": "Thông số kỹ thuật {number}",
       "timingChartOrder": "Chart Order Đề",
-      "timingKeepOtherNotes": "Bấm đúng nhịp các nốt không đánh dấu, nhất là hai nốt ngay trước khi kỹ năng kích hoạt. Với nốt đã đánh dấu, hãy theo thời điểm hiển thị.",
       "timingCombinedScore": "Kết hợp kế hoạch điểm",
       "timingComboGain": "Gioan COMBO +{count}",
       "timingOrderNoGain": "Không có lợi nhuận thêm trong thứ tự này",

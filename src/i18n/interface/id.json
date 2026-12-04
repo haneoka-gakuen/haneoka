@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} ms terlambat",
       "timingNoteNumber": "Tanda-tanda yang menarik {number}",
       "timingChartOrder": "Dalam urutan",
-      "timingKeepOtherNotes": "Tekan not tanpa tanda tepat waktu, terutama dua not terakhir sebelum skill aktif. Untuk not bertanda, ikuti waktu yang ditampilkan.",
       "timingCombinedScore": "Hasil dari kombinasi plan score",
       "timingComboGain": "Gini COMBO + {count}",
       "timingOrderNoGain": "Tidak ada keuntungan tambahan dalam perintah ini",

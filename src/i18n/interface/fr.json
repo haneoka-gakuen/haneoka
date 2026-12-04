@@ -3371,7 +3371,6 @@
       "timingLateExact": "{ms} Mme Late",
       "timingNoteNumber": "Étiquette : {number}",
       "timingChartOrder": "Dans l'ordre du charte",
-      "timingKeepOtherNotes": "Jouez à temps les notes sans repère, surtout les deux dernières avant la compétence. Suivez le timing affiché pour les notes repérées.",
       "timingCombinedScore": "Le score du plan combiné",
       "timingComboGain": "Gérie COMBO + {count}",
       "timingOrderNoGain": "Pas de gain supplémentaire dans cette commande",

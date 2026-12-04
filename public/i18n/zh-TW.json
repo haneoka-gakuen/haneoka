@@ -3945,7 +3945,6 @@
       "timingLateExact": "延後 {ms} ms",
       "timingNoteNumber": "第 {number} 鍵",
       "timingChartOrder": "按譜面時間",
-      "timingKeepOtherNotes": "未標註的音符按原拍，技能發動前兩鍵尤其別搶按。標註提早或延後的音符依提示操作。",
       "timingCombinedScore": "合併方案分數",
       "timingComboGain": "激奏 COMBO +{count}",
       "timingOrderNoGain": "目前順序無額外收益",

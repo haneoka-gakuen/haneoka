@@ -3945,7 +3945,6 @@
       "timingLateExact": "{ms} ms late",
       "timingNoteNumber": "Note {number}",
       "timingChartOrder": "In chart order",
-      "timingKeepOtherNotes": "Play unmarked notes on time, especially the last two notes before a skill starts. Follow the shown timing for marked notes.",
       "timingCombinedScore": "Combined plan score",
       "timingComboGain": "Gekiso COMBO +{count}",
       "timingOrderNoGain": "No extra gain in this order",
