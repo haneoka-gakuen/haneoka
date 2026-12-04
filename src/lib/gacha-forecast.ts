@@ -22,6 +22,8 @@ const birthdayPickSources = new Map([
   ["r-b603f13ae156ed1b0c78", "v104-c3ca45666d84-8eac7a90c7b8-m4c54a6ed0035-n5c77f3eb"],
 ]);
 const verifiedPickSources = new Set(birthdayPickSources.values());
+// In this master, bonuses 9/10 grant item 3000002. Exchange 38 grants items and stickers.
+const verifiedBirthday25Source = "v104-c3ca45666d84-4e05435a7a03-m1a0fa78040a5-n5c77f3eb";
 const birthdayProducts = [["4", 1], ["5", 10], ["21", 1], ["3", 10]] as const;
 const birthdayPickPools = new Map<string, { target: string; groups: number[] }>([
   ["11", { target: "member:64", groups: [1, 2, 1, 2] }],
@@ -36,7 +38,8 @@ function supportsBonuses(item: Row, option: Row, targets: readonly ForecastTarge
   if (!Array.isArray(groups) || source?.server !== "intl" || !source.release) return false;
   const historicalSource = birthdayPickSources.get(source.release);
   const sourceId = source.sourceId ?? historicalSource;
-  if (!sourceId || !verifiedPickSources.has(sourceId)) return false;
+  if (!sourceId || (!verifiedPickSources.has(sourceId) &&
+      !(String(item.id) === "25" && sourceId === verifiedBirthday25Source))) return false;
   if (historicalSource && sourceId !== historicalSource) return false;
   const products = item.drawOptions;
   if (!Array.isArray(products) || products.length !== birthdayProducts.length) return false;
