@@ -72,7 +72,7 @@ const namespaceRootKeys: Readonly<Record<MainI18nNamespace, readonly string[]>> 
   home: ["home"],
   download: ["download"],
   calendar: ["tools.calendar"],
-  spendingBudget: ["tools.spendingBudget", "tools.teamBuilder.opponent.title"],
+  spendingBudget: ["tools.spendingBudget", "tools.teamBuilder.opponent.title", "catalog.items.ruleStamp"],
   story: ["story"],
   voice: ["media.voice", "media.audio"],
   media: ["media"],

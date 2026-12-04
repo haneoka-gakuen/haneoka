@@ -4,7 +4,7 @@
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Pure. Reads the selected server's budget catalogue.
 import { budgetGameDay } from "./budget-gacha-goal";
-import { calendarDateUtc } from "./calendar-model";
+import { calendarDateUtc, calendarDayAt } from "./calendar-model";
 
 type DailyId = "regularLogin" | "dailyMissions" | "dailyLb";
 export type IncomeCategory = "fixed" | "announced" | "estimate";
@@ -24,6 +24,14 @@ interface DatedAmount {
   at?: number;
 }
 
+export interface StampReceipt {
+  id: string;
+  step: number;
+  at: number;
+  amount: number;
+  claimed: boolean;
+}
+
 export interface IncomeAnnouncement {
   id: string;
   title: string;
@@ -39,7 +47,7 @@ export interface IncomeAnnouncement {
 export interface IncomeCatalog {
   daily: DailyIncome[];
   startDash?: StartDashIncome;
-  stamps?: { startDay: string; steps: number[]; source: string };
+  stamps?: { slots: { step: number; amount: number; optional: boolean }[]; source: string };
   campaigns: IncomeAnnouncement[];
   legacyIds: Record<string, string>;
 }
@@ -109,6 +117,7 @@ export interface IncomeSettings {
   dailyLb: boolean;
   liveStamps: boolean;
   stampStars: boolean;
+  stampReceipts: StampReceipt[];
   dailyClaimTimes: Record<string, number>;
   campaigns: Record<string, IncomeChoice>;
   startDash?: StartDashPlan;
@@ -127,6 +136,7 @@ export const initialIncome = (server = "jp"): IncomeSettings => ({
   dailyLb: server === "jp",
   liveStamps: server === "jp",
   stampStars: true,
+  stampReceipts: [],
   dailyClaimTimes: {},
   campaigns: {},
   estimates: [],
@@ -177,11 +187,12 @@ export function monthlyIncome(
   catalog = emptyIncomeCatalog,
   campaigns = settings?.campaigns,
   startDash = settings?.startDash,
+  stampReceipts: readonly StampReceipt[] = settings?.stampReceipts ?? [],
 ) {
   const dates = budgetDays(month);
   const first = dates[0]!, last = dates.at(-1)!;
   const recurring = catalog.daily.filter((rule) => rule.startDay <= last && (!rule.endDay || rule.endDay >= first));
-  const stamps = catalog.stamps && catalog.stamps.startDay <= last ? catalog.stamps : undefined;
+  const stamps = Array.isArray(catalog.stamps?.slots) ? catalog.stamps : undefined;
   const announcements = catalog.campaigns.filter((rule) =>
     budgetGameDay(server, rule.startsAt) <= last && (rule.endsAt === undefined || budgetGameDay(server, rule.endsAt) >= first));
   const rows: IncomeReceipt[] = [];
@@ -193,13 +204,15 @@ export function monthlyIncome(
           rows.push({ date, id: rule.id, amount: rule.amount, category: "fixed", at });
         }
       }
-      if (settings.liveStamps && stamps && date >= stamps.startDay) {
-        const weekday = new Date(date + "T00:00:00Z").getUTCDay();
-        const step = (weekday + 6) % 7;
-        const amount = settings.stampStars || step !== 4 ? stamps.steps[step] : 0;
-        if (amount) rows.push({ date, id: "liveStamps", amount, category: "fixed" });
-      }
     }
+  }
+  // Receipts are saved by calendar month. The last game day can extend into the following month.
+  const seenStamps = new Set<string>();
+  for (const { id, at, amount, claimed } of stampReceipts) {
+    if (seenStamps.has(id)) continue;
+    seenStamps.add(id);
+    const date = budgetGameDay(server, at);
+    if (date.startsWith(month + "-")) rows.push({ date, at, amount, id: "liveStamps", category: claimed ? "fixed" : "estimate" });
   }
   for (const rule of announcements) {
     const choice = timedChoice(rule, campaigns?.[rule.id]);
@@ -236,6 +249,77 @@ export function monthlyIncome(
 
 function withinGameDay(server: string, date: string, at: number | undefined): at is number {
   return at !== undefined && Number.isSafeInteger(at) && budgetGameDay(server, at) === date;
+}
+
+export function followingBudgetMonth(month: string) {
+  const first = new Date(month + "-01T00:00:00Z");
+  first.setUTCMonth(first.getUTCMonth() + 1);
+  return first.toISOString().slice(0, 7);
+}
+
+export function readStampReceipts(value: unknown, month: string): StampReceipt[] {
+  if (!Array.isArray(value) || !value.length) return [];
+  const start = Date.parse(month + "-01T00:00:00+09:00");
+  const end = Date.parse(followingBudgetMonth(month) + "-01T00:00:00+09:00");
+  const seen = new Set<string>();
+  const receipts: StampReceipt[] = [];
+  for (const entry of value) {
+    if (!entry || !Number.isSafeInteger(entry.at) || entry.at < start || entry.at >= end ||
+        !Number.isSafeInteger(entry.amount) || entry.amount <= 0 ||
+        !Number.isSafeInteger(entry.step) || entry.step <= 0) continue;
+    const id = typeof entry.id === "string" && entry.id ? entry.id : `legacy:${entry.step}:${entry.at}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    receipts.push({ id, at: entry.at, step: entry.step, amount: entry.amount, claimed: entry.claimed === true });
+  }
+  return receipts;
+}
+
+export type StampMonths = Record<string, StampReceipt[]>;
+
+export function matchesStampSlot(server: string, entry: StampReceipt, step: number, at: number, claimed: boolean) {
+  return entry.step === step && (entry.at === at || ((!entry.claimed || !claimed) &&
+    budgetGameDay(server, entry.at) === budgetGameDay(server, at)));
+}
+
+/** Apply only this editor's changes to the latest history, including moves between calendar months. */
+export function updateStampMonths(server: string, months: StampMonths, before: StampReceipt[], after: StampReceipt[]): StampMonths {
+  if (before === after) return months;
+  const latest = new Map(Object.values(months).flat().map((entry) => [entry.id, entry]));
+  const original = new Map(before.map((entry) => [entry.id, entry]));
+  const desired = new Map(after.map((entry) => [entry.id, entry]));
+  const unchanged = (a: StampReceipt, b: StampReceipt) =>
+    a.at === b.at && a.claimed === b.claimed && a.amount === b.amount && a.step === b.step;
+  for (const row of before) {
+    const saved = latest.get(row.id);
+    if (!desired.has(row.id) && saved && unchanged(saved, row)) latest.delete(row.id);
+  }
+  for (const row of after) {
+    const base = original.get(row.id), saved = latest.get(row.id);
+    if (base && (unchanged(base, row) || !saved || !unchanged(saved, base))) continue;
+    // A second tab can independently add or confirm the same slot before seeing this edit.
+    const duplicate = [...latest.values()].find((entry) =>
+      entry.id !== row.id && matchesStampSlot(server, entry, row.step, row.at, row.claimed));
+    if (duplicate) {
+      if (duplicate.claimed) {
+        if (!saved?.claimed) latest.delete(row.id);
+        continue;
+      }
+      if (!base) {
+        latest.set(duplicate.id, { ...row, id: duplicate.id });
+        continue;
+      }
+      latest.delete(duplicate.id);
+    }
+    latest.set(row.id, row);
+  }
+  const result: StampMonths = Object.fromEntries(Object.keys(months).map((month) => [month, []]));
+  for (const entry of latest.values()) {
+    const month = calendarDayAt(entry.at, "Asia/Tokyo").slice(0, 7);
+    (result[month] ??= []).push(entry);
+  }
+  for (const rows of Object.values(result)) rows.sort((a, b) => a.at - b.at || a.step - b.step);
+  return result;
 }
 
 export function readIncome(value: unknown, server: string, month: string, catalog: IncomeCatalog): IncomeSettings | null {

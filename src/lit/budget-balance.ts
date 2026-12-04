@@ -17,7 +17,11 @@ import type { Locale } from "../i18n/locales";
 import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
 import { budgetGameDay } from "../lib/budget-gacha-goal";
 import { calendarDayAt } from "../lib/calendar-model";
-import { emptyIncomeCatalog, monthlyIncome, readIncome, readCampaigns, readStartDash, type IncomeCatalog, type IncomeCategory, type IncomeChoice, type IncomeReceipt, type IncomeSettings, type StartDashPlan } from "../lib/budget-income";
+import {
+  emptyIncomeCatalog, followingBudgetMonth, initialIncome, monthlyIncome, readIncome, readCampaigns, readStampReceipts, readStartDash, updateStampMonths,
+  type IncomeCatalog, type IncomeCategory, type IncomeChoice, type IncomeReceipt, type IncomeSettings,
+  type StampMonths, type StampReceipt, type StartDashPlan,
+} from "../lib/budget-income";
 import type { BudgetEntry, BudgetPlan } from "../lib/spending-budget";
 import { accordion } from "./ui/accordion";
 import "../styles/components/table.css";
@@ -26,12 +30,13 @@ import "./budget-income";
 type OpeningAmounts = Pick<BalanceSettings, "paid" | "free">;
 
 interface IncomeStorage {
-  months?: Record<string, IncomeSettings | null>;
+  months?: Record<string, (Omit<IncomeSettings, "stampReceipts"> & { stampReceipts?: StampReceipt[] }) | null>;
   campaigns?: Record<string, IncomeChoice>;
   startDash?: StartDashPlan;
 }
 
 const recruitmentOpeningKey = "haneoka.budget.recruitment-opening.v1.intl";
+const noStamps: StampReceipt[] = [];
 const initial = (): BalanceSettings => ({ paid: 0, free: 0, order: "freeFirst" });
 const validBalance = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 
@@ -66,6 +71,7 @@ class BudgetBalance extends LitElement {
   private appliedIncome: IncomeSettings | null = null;
   declare incomeCatalog?: IncomeCatalog;
   private incomeStorage: IncomeStorage = {};
+  private stampMonths: StampMonths = {};
   private recruitmentOpenings: Record<string, OpeningAmounts> = {};
   private readonly openingEditors = new Set<string>();
   private dailyOpen = false;
@@ -97,11 +103,36 @@ class BudgetBalance extends LitElement {
     return JSON.parse(localStorage.getItem(this.savedIncomeKey) ?? "null");
   }
 
-  private loadIncomeStorage(saved = this.storedIncome()) {
+  private get stampKey() {
+    return `haneoka.budget.live-stamps.v1.${this.server}`;
+  }
+
+  private readStampMonths(legacy: IncomeStorage["months"], raw: string | null) {
+    // Older budget clients replace the entire income record on save. Keep receipt history independently.
+    const saved: Record<string, unknown> = JSON.parse(raw ?? "null") ?? {};
+    const months: StampMonths = {};
+    let imported = false;
+    for (const month of new Set([...Object.keys(saved), ...Object.keys(legacy ?? {})])) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+      if (Object.hasOwn(saved, month)) months[month] = readStampReceipts(saved[month], month);
+      else if (legacy?.[month]?.stampReceipts?.length) {
+        months[month] = readStampReceipts(legacy[month]?.stampReceipts, month);
+        imported = true;
+      }
+    }
+    return { months, imported };
+  }
+
+  private budgetIncome(month: string, settings: IncomeSettings | null) {
+    const stamps = [...(this.stampMonths[month] ?? []), ...(this.stampMonths[followingBudgetMonth(month)] ?? [])];
+    return monthlyIncome(this.server, month, settings, this.incomeCatalog, this.campaigns(settings), this.incomeStorage.startDash, stamps);
+  }
+
+  private loadIncomeStorage(saved = this.storedIncome(), catalog = this.incomeCatalog) {
     return {
       months: saved?.months,
-      campaigns: readCampaigns(saved?.campaigns, this.incomeCatalog ?? emptyIncomeCatalog),
-      startDash: readStartDash(saved?.startDash, this.incomeCatalog?.startDash),
+      campaigns: readCampaigns(saved?.campaigns, catalog ?? emptyIncomeCatalog),
+      startDash: readStartDash(saved?.startDash, catalog?.startDash),
     };
   }
 
@@ -141,53 +172,88 @@ class BudgetBalance extends LitElement {
     this.opening = initial();
     this.appliedIncome = null;
     this.incomeStorage = {};
+    this.stampMonths = {};
     this.recruitmentOpenings = {};
     try {
       this.opening = readOpening(localStorage.getItem(this.balanceKey()));
       this.incomeStorage = this.loadIncomeStorage();
+      const stamps = this.readStampMonths(this.incomeStorage.months, localStorage.getItem(this.stampKey));
+      this.stampMonths = stamps.months;
       if (this.server === "intl") this.recruitmentOpenings = this.loadRecruitmentOpenings();
       this.appliedIncome = this.savedIncome(this.month);
+      if (stamps.imported) localStorage.setItem(this.stampKey, JSON.stringify(stamps.months));
     } catch {
       snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
   }
-  private applyIncome(settings: IncomeSettings | null) {
-    try {
-      const saved = this.storedIncome();
-      const latest = this.loadIncomeStorage(saved);
-      const campaigns = latest.campaigns;
+  private async applyIncome(settings: IncomeSettings | null) {
+    const { server, month, incomeCatalog, savedIncomeKey, stampKey, appliedIncome, incomeStorage } = this;
+    const previous = this.campaigns(appliedIncome);
+    const previousStamps = this.stampMonths[month] ?? noStamps;
+    const save = () => {
+      const saved: IncomeStorage | null = JSON.parse(localStorage.getItem(savedIncomeKey) ?? "null");
+      const latest = this.loadIncomeStorage(saved, incomeCatalog);
+      const oldStampText = localStorage.getItem(stampKey);
+      const { months: savedStamps, imported } = this.readStampMonths(latest.months, oldStampText);
+      const desiredStamps = settings?.stampReceipts ?? previousStamps.filter((entry) => entry.claimed);
+      const stampMonths = updateStampMonths(server, savedStamps, previousStamps, desiredStamps);
+      const campaigns = { ...saved?.campaigns };
       let startDash = latest.startDash;
       if (settings) {
-        const previous = this.campaigns(this.appliedIncome);
-        const desired = readCampaigns(settings.campaigns, this.incomeCatalog ?? emptyIncomeCatalog);
+        const desired = readCampaigns(settings.campaigns, incomeCatalog ?? emptyIncomeCatalog);
         for (const id of new Set([...Object.keys(previous), ...Object.keys(desired)])) {
-          if (JSON.stringify(previous[id]) === JSON.stringify(desired[id]) && !this.appliedIncome?.campaigns[id]) continue;
+          if (JSON.stringify(previous[id]) === JSON.stringify(desired[id]) && !appliedIncome?.campaigns[id]) continue;
           if (desired[id]) campaigns[id] = desired[id];
           else delete campaigns[id];
         }
-        if (JSON.stringify(settings.startDash) !== JSON.stringify(this.incomeStorage.startDash))
-          startDash = readStartDash(settings.startDash, this.incomeCatalog?.startDash);
+        if (JSON.stringify(settings.startDash) !== JSON.stringify(incomeStorage.startDash))
+          startDash = readStartDash(settings.startDash, incomeCatalog?.startDash);
       } else {
-        for (const [id, choice] of Object.entries(campaigns)) {
-          if (budgetGameDay(this.server, choice.at!).startsWith(this.month + "-")) delete campaigns[id];
+        for (const [id, choice] of Object.entries(latest.campaigns)) {
+          if (budgetGameDay(server, choice.at!).startsWith(month + "-")) delete campaigns[id];
         }
         if (startDash) {
           const claims = { ...startDash.claims };
           for (const [day, at] of Object.entries(claims))
-            if (at !== null && budgetGameDay(this.server, at).startsWith(this.month + "-")) delete claims[Number(day)];
+            if (at !== null && budgetGameDay(server, at).startsWith(month + "-")) delete claims[Number(day)];
           startDash = { ...startDash, claims };
         }
       }
-      const applied = settings ? { ...settings, campaigns: {}, startDash: undefined } : null;
-      const next = { months: { ...latest.months, [this.month]: applied }, campaigns, startDash };
-      const stored = this.incomeCatalog?.startDash ? next : { ...next, startDash: saved?.startDash };
-      localStorage.setItem(this.savedIncomeKey, JSON.stringify(stored));
-      this.appliedIncome = applied;
-      this.incomeStorage = next;
+      const monthPlan = (plan: IncomeSettings | null) => plan && { ...plan, stampReceipts: undefined, campaigns: {}, startDash: undefined };
+      const applied = monthPlan(settings);
+      const monthChanged = !settings || !Object.hasOwn(latest.months ?? {}, month) ||
+        JSON.stringify(applied) !== JSON.stringify(monthPlan(appliedIncome ?? initialIncome(server)));
+      const next = { months: monthChanged ? { ...latest.months, [month]: applied } : latest.months, campaigns, startDash };
+      const stored = { ...saved, ...next, startDash: incomeCatalog?.startDash ? startDash : saved?.startDash };
+      const stampText = JSON.stringify(stampMonths);
+      const incomeText = JSON.stringify(stored);
+      const writeStamps = imported || stampText !== JSON.stringify(savedStamps);
+      const writeIncome = incomeText !== JSON.stringify(saved);
+      if (writeStamps) localStorage.setItem(stampKey, stampText);
+      if (writeIncome) {
+        try {
+          localStorage.setItem(savedIncomeKey, incomeText);
+        } catch (error) {
+          if (writeStamps) {
+            if (oldStampText === null) localStorage.removeItem(stampKey);
+            else localStorage.setItem(stampKey, oldStampText);
+          }
+          throw error;
+        }
+      }
+      if (server === this.server && month === this.month) {
+        this.stampMonths = stampMonths;
+        this.incomeStorage = this.loadIncomeStorage(stored);
+        this.appliedIncome = this.savedIncome(month);
+        this.requestUpdate();
+      }
+    };
+    try {
+      if (navigator.locks) await navigator.locks.request(savedIncomeKey, save);
+      else save();
     } catch {
       snackbar(clientText(this.locale, "tools.spendingBudget.storageError"), { error: true });
     }
-    this.requestUpdate();
   }
   private setOpening(value: Partial<BalanceSettings>) {
     this.opening = { ...this.opening, ...value };
@@ -219,7 +285,7 @@ class BudgetBalance extends LitElement {
       const cursor = new Date(startMonth + "-01T00:00:00Z");
       for (let month = startMonth; month <= endMonth; month = cursor.toISOString().slice(0, 7)) {
         const applied = month === this.month ? this.appliedIncome : this.savedIncome(month);
-        const income = monthlyIncome(this.server, month, applied, this.incomeCatalog, this.campaigns(applied), this.incomeStorage.startDash);
+        const income = this.budgetIncome(month, applied);
         for (const [day, totals] of income.byDate) receipts.set(day, totals);
         rows.push(...income.rows);
         cursor.setUTCMonth(cursor.getUTCMonth() + 1);
@@ -328,8 +394,7 @@ class BudgetBalance extends LitElement {
 
   render() {
     if (!this.month) return nothing;
-    const { byDate, hasIncome } = monthlyIncome(this.server, this.month, this.appliedIncome, this.incomeCatalog,
-      this.campaigns(this.appliedIncome), this.incomeStorage.startDash);
+    const { byDate, hasIncome } = this.budgetIncome(this.month, this.appliedIncome);
     const { days, first } = monthlyBalance(
       this.opening,
       this.entries ?? [],
@@ -352,6 +417,8 @@ class BudgetBalance extends LitElement {
           .catalog=${this.incomeCatalog}
           .appliedCampaigns=${this.incomeStorage.campaigns}
           .appliedStartDash=${this.incomeStorage.startDash}
+          .appliedStampReceipts=${this.stampMonths[this.month] ?? noStamps}
+          .followingStampReceipts=${this.stampMonths[followingBudgetMonth(this.month)] ?? noStamps}
           @budget-income-apply=${(event: CustomEvent<IncomeSettings | null>) => this.applyIncome(event.detail)}
         ></budget-income>
       </section>

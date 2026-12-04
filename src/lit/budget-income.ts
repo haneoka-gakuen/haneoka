@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: The server’s published reward catalog, game month and saved income choices.
-// Output: Editable reward conditions, login progress and claim times, manual income and daily totals.
+// Output: Editable login progress, planned and claimed LIVE Stamp rewards, manual income and daily totals.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Emits the chosen scenario to the balance component for persistence.
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
@@ -19,19 +19,23 @@ import { labelled, separator } from "../lib/natural-text";
 import type { Locale } from "../i18n/locales";
 import {
   emptyIncomeCatalog,
+  followingBudgetMonth,
   incomeCategories,
   initialIncome,
+  matchesStampSlot,
   monthlyIncome,
   readCampaigns,
   START_DASH_DAYS,
   startDashDeadline,
   startDashIssue,
+  updateStampMonths,
   type IncomeAnnouncement,
   type IncomeCatalog,
   type IncomeChoice,
   type IncomeSettings,
   type StartDashIncome,
   type StartDashPlan,
+  type StampReceipt,
 } from "../lib/budget-income";
 import { budgetDayStart, budgetGameDay } from "../lib/budget-gacha-goal";
 import { accordion } from "./ui/accordion";
@@ -47,6 +51,8 @@ class BudgetIncome extends LitElement {
     applied: { attribute: false },
     appliedCampaigns: { attribute: false },
     appliedStartDash: { attribute: false },
+    appliedStampReceipts: { attribute: false },
+    followingStampReceipts: { attribute: false },
   };
 
   declare locale: Locale;
@@ -56,10 +62,14 @@ class BudgetIncome extends LitElement {
   declare applied: IncomeSettings | null;
   declare appliedCampaigns?: Record<string, IncomeChoice>;
   declare appliedStartDash?: StartDashPlan;
+  declare appliedStampReceipts?: StampReceipt[];
+  declare followingStampReceipts?: StampReceipt[];
 
   private draft = initialIncome();
   private open = false;
   private dailyOpen = false;
+  private stampsOpen = false;
+  private editingStamp?: { id: string; claimed: boolean };
   private campaignsOpen = false;
   private startDashOpen = false;
   private storiesOpen = false;
@@ -81,8 +91,10 @@ class BudgetIncome extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues) {
-    if (["server", "month", "catalog", "applied", "appliedCampaigns", "appliedStartDash"].some((key) => changed.has(key))) {
+    if (["server", "month", "catalog", "applied", "appliedCampaigns", "appliedStartDash", "appliedStampReceipts"]
+      .some((key) => changed.has(key))) {
       this.draft = this.currentSettings();
+      this.editingStamp = undefined;
     }
   }
 
@@ -91,6 +103,7 @@ class BudgetIncome extends LitElement {
       ...(this.applied ?? initialIncome(this.server)),
       campaigns: { ...this.applied?.campaigns, ...this.appliedCampaigns },
       startDash: this.appliedStartDash,
+      stampReceipts: this.appliedStampReceipts ?? [],
     };
   }
 
@@ -316,6 +329,126 @@ class BudgetIncome extends LitElement {
     `;
   }
 
+  private async editStamp(receipt: StampReceipt, claimed: boolean) {
+    this.editingStamp = { id: receipt.id, claimed };
+    this.requestUpdate();
+    await this.updateComplete;
+    this.querySelector<HTMLInputElement>('[name="stamp-confirm-at"]')?.focus();
+  }
+
+  private recordStamp(input: HTMLInputElement, step: number, amount: number, claimed: boolean, previous?: StampReceipt) {
+    const at = Date.parse(input.value + "+09:00");
+    const receipts = this.draft.stampReceipts;
+    const existing = receipts.find((entry) =>
+      entry.id !== previous?.id && matchesStampSlot(this.server, entry, step, at, claimed));
+    const error = claimed && at > Date.now() ? "stampFutureClaim"
+      : previous?.claimed && existing?.claimed ? "stampAlreadyRecorded" : undefined;
+    if (error) {
+      input.setCustomValidity(this.t(error));
+      input.reportValidity();
+      input.setCustomValidity("");
+      return false;
+    }
+    const receipt: StampReceipt = existing?.claimed ? existing : {
+      id: previous?.id ?? existing?.id ?? crypto.randomUUID(),
+      step, at, amount: previous?.amount ?? existing?.amount ?? amount, claimed,
+    };
+    this.editingStamp = undefined;
+    this.updateDraft({
+      stampReceipts: [...receipts.filter((entry) => entry !== previous && entry !== existing), receipt]
+        .sort((a, b) => a.at - b.at || a.step - b.step),
+    });
+    return true;
+  }
+
+  private stampReceipts(stamps: IncomeCatalog["stamps"], dates: string[]) {
+    const stepLabel = (step: number) => this.t("stampStep", { step });
+    const amountLabel = (amount: number) => `${this.num(amount)} ${this.t("freeStars")}`;
+    const monthTotal = this.draft.stampReceipts.reduce((sum, { amount, at, claimed }) =>
+      sum + (claimed && localTime(at).startsWith(this.month + "-") ? amount : 0), 0);
+    return html`
+      <div class="stack">
+        <div class="budget-entry-head">
+          <strong>${this.t("stampMonthTotal")}</strong>
+          <span data-stamp-month-total>${this.num(monthTotal)}</span>
+        </div>
+        ${stamps ? html`
+          <div class="cluster"><a class="button button--text" href=${stamps.source} data-astro-reload>${this.t("source")}</a></div>
+          <form class="cluster" data-stamp-form @submit=${(event: SubmitEvent) => {
+            event.preventDefault();
+            const form = event.currentTarget as HTMLFormElement;
+            const values = new FormData(form);
+            const slot = stamps.slots.find(({ step }) => step === Number(values.get("stamp-step")));
+            const input = form.elements.namedItem("stamp-at") as HTMLInputElement;
+            if (slot && this.recordStamp(input, slot.step, slot.amount, values.get("stamp-status") === "claimed")) form.reset();
+          }}>
+            <md-outlined-select label=${this.t("stampReward")} name="stamp-step" required>
+              <md-select-option value="" selected><span slot="headline">—</span></md-select-option>
+              ${stamps.slots.map(({ step, amount, optional }) => html`
+                <md-select-option value=${step}><span slot="headline">${stepLabel(step)} · ${amountLabel(amount)}${optional ? " · " + this.t("stampStars") : ""}</span></md-select-option>
+              `)}
+            </md-outlined-select>
+            ${pickerField(this.t("claimAt"), html`<input aria-label=${this.t("claimAt")} type="datetime-local" name="stamp-at" required step="1"
+                min=${dates[0] + "T00:00:00"} max=${dates.at(-1) + "T23:59:59"} />`, { required: true })}
+            <md-outlined-select label=${this.t("stampStatus")} name="stamp-status">
+              <md-select-option value="planned" selected><span slot="headline">${this.t("stampPlanned")}</span></md-select-option>
+              <md-select-option value="claimed"><span slot="headline">${this.t("alreadyClaimed")}</span></md-select-option>
+            </md-outlined-select>
+            <button type="submit" class="button button--tonal">${this.t("setEstimate")}</button>
+          </form>
+        ` : nothing}
+        ${this.draft.stampReceipts.length ? html`
+          <ul class="budget-entries">
+            ${this.draft.stampReceipts.map((receipt) => html`
+              <li data-stamp-receipt data-stamp-id=${receipt.id} data-stamp-status=${receipt.claimed ? "claimed" : "planned"}>
+                <div class="budget-entry-head">
+                  <span>${stepLabel(receipt.step)} · ${amountLabel(receipt.amount)} ·
+                    <time datetime=${new Date(receipt.at).toISOString()}>${localTime(receipt.at).replace("T", " ")} UTC+9</time> ·
+                    ${this.t(receipt.claimed ? "alreadyClaimed" : "stampPlanned")}</span>
+                  ${this.editingStamp?.id !== receipt.id ? html`
+                    <button type="button" class="button button--text" data-stamp-edit
+                      @click=${() => this.editStamp(receipt, receipt.claimed)}>${this.t("stampAdjustTime")}</button>
+                    ${!receipt.claimed ? html`
+                      <button type="button" class="button button--text" data-stamp-confirm
+                        @click=${() => this.editStamp(receipt, true)}>${this.t("stampConfirm")}</button>
+                    ` : nothing}
+                  ` : nothing}
+                  <button type="button" class="button button--text" data-stamp-remove
+                    aria-label=${`${this.t("remove")} · ${stepLabel(receipt.step)} · ${localTime(receipt.at).replace("T", " ")} UTC+9`}
+                    @click=${() => this.updateDraft({ stampReceipts: this.draft.stampReceipts.filter((entry) => entry !== receipt) })}>
+                    ${this.t("remove")}
+                  </button>
+                </div>
+                ${this.editingStamp?.id === receipt.id ? html`
+                  <form class="cluster" data-stamp-edit-form data-stamp-confirm-form @submit=${(event: SubmitEvent) => {
+                    event.preventDefault();
+                    const form = event.currentTarget as HTMLFormElement;
+                    const input = form.elements.namedItem("stamp-confirm-at") as HTMLInputElement;
+                    const claimed = receipt.claimed || new FormData(form).get("stamp-edit-status") === "claimed";
+                    this.recordStamp(input, receipt.step, receipt.amount, claimed, receipt);
+                  }}>
+                    ${pickerField(this.t("claimAt"), html`<input aria-label=${this.t("claimAt")} name="stamp-confirm-at" type="datetime-local" required step="1"
+                        .value=${localTime(receipt.at)} />`, { required: true })}
+                    <md-outlined-select label=${this.t("stampStatus")} name="stamp-edit-status" ?disabled=${receipt.claimed}
+                      .value=${this.editingStamp.claimed ? "claimed" : "planned"}>
+                      <md-select-option value="planned"><span slot="headline">${this.t("stampPlanned")}</span></md-select-option>
+                      <md-select-option value="claimed"><span slot="headline">${this.t("alreadyClaimed")}</span></md-select-option>
+                    </md-outlined-select>
+                    <button class="button button--tonal" type="submit">${clientText(this.locale, "common.actions.done")}</button>
+                    <button class="button button--text" type="button" @click=${() => {
+                      this.editingStamp = undefined;
+                      this.requestUpdate();
+                    }}>${clientText(this.locale, "common.actions.cancel")}</button>
+                  </form>
+                ` : nothing}
+              </li>
+            `)}
+          </ul>
+        ` : nothing}
+      </div>
+    `;
+  }
+
   private estimates(dates: string[]) {
     return html`
       <form class="cluster" @submit=${(event: SubmitEvent) => {
@@ -366,15 +499,22 @@ class BudgetIncome extends LitElement {
     if (!this.month) return nothing;
     const catalog = this.catalog ?? emptyIncomeCatalog;
     const campaigns = readCampaigns(this.draft.campaigns, catalog);
-    const income = monthlyIncome(this.server, this.month, this.draft, catalog, campaigns);
+    const appliedStamps = this.appliedStampReceipts ?? [];
+    const stampMonths = updateStampMonths(this.server, {
+      [this.month]: appliedStamps,
+      [followingBudgetMonth(this.month)]: this.followingStampReceipts ?? [],
+    }, appliedStamps, this.draft.stampReceipts);
+    const income = monthlyIncome(this.server, this.month, this.draft, catalog, campaigns, this.draft.startDash, Object.values(stampMonths).flat());
     const { recurring, stamps, announcements, byDate, bySource, totals } = income;
+    const dates = [...byDate.keys()];
     const regular = monthlyIncome(this.server, this.month, {
-      ...initialIncome(this.server), regularLogin: true, dailyMissions: true, dailyLb: true, liveStamps: true,
+      ...initialIncome(this.server), regularLogin: true, dailyMissions: true, dailyLb: true,
     }, catalog);
     const total = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
     const selected = { ...this.draft, campaigns };
     const startDash = this.server === "intl" ? catalog.startDash : undefined;
     const loginChanged = JSON.stringify(this.draft.startDash) !== JSON.stringify(this.appliedStartDash);
+    const stampsChanged = JSON.stringify(this.draft.stampReceipts) !== JSON.stringify(this.appliedStampReceipts ?? []);
     const missingClaimTime = announcements.some(({ id }) => {
       const choice = this.draft.campaigns[id];
       return choice && choice.target > choice.previous && !campaigns[id];
@@ -382,15 +522,17 @@ class BudgetIncome extends LitElement {
     const thisMonth = (at: number | null | undefined) =>
       at != null && budgetGameDay(this.server, at).startsWith(this.month + "-");
     const hasApplied = !!this.applied || Object.values(this.appliedCampaigns ?? {}).some((choice) => thisMonth(choice.at)) ||
-      Object.values(this.appliedStartDash?.claims ?? {}).some(thisMonth);
+      Object.values(this.appliedStartDash?.claims ?? {}).some(thisMonth) || this.appliedStampReceipts?.some((entry) => !entry.claimed);
     const campaignChanged = JSON.stringify(campaigns) !== JSON.stringify(this.currentSettings().campaigns);
-    const canApply = !missingClaimTime && (loginChanged || campaignChanged || (this.applied
+    const canApply = !missingClaimTime && (loginChanged || campaignChanged || stampsChanged || (this.applied
       ? JSON.stringify(selected) !== JSON.stringify(this.currentSettings())
-      : totals.fixed > 0 || totals.estimate > 0));
+      : income.rows.some((row) => row.id !== "liveStamps" && (row.category === "fixed" || row.category === "estimate"))));
     const limited = announcements.filter((rule) => !rule.story);
     const stories = Map.groupBy(announcements.filter((rule) => rule.story), (rule) => rule.source);
     const storySource = stories.has(this.storySource) ? this.storySource : stories.keys().next().value;
     const daily = [...Map.groupBy(recurring, (rule) => rule.id).values()].map((rules) => rules.at(-1)!);
+    const stampTotal = bySource.get("liveStamps") ?? 0;
+    const showStamps = !!stamps || this.draft.stampReceipts.length > 0 || stampTotal > 0;
 
     return accordion({
       id: "budget-income-terms",
@@ -408,7 +550,7 @@ class BudgetIncome extends LitElement {
             <div class="budget-total"><span>${this.t("known")}</span><strong data-income-known>${this.num(totals.fixed + totals.announced)}</strong></div>
             <div class="budget-total"><span>${this.t("estimate")}</span><strong data-income-estimated>${this.num(totals.estimate)}</strong></div>
           </div>
-          ${daily.length || stamps ? html`
+          ${daily.length || showStamps ? html`
             <div class="budget-breakdown">
               <div class="budget-entry-head"><strong>${this.t("fixed")}</strong><span data-income-fixed>${this.num(regular.totals.fixed)}</span></div>
               <div class="table-scroll" tabindex="0" role="region" aria-label=${this.t("fixed")}>
@@ -426,24 +568,34 @@ class BudgetIncome extends LitElement {
                         <td class="is-numeric">${this.num(bySource.get(id) ?? 0)}</td>
                       </tr>
                     `)}
-                    ${stamps ? html`
+                    ${showStamps ? html`
                       <tr>
-                        <th scope="row">
-                          ${this.check("liveStamps", this.t("liveStamps"), this.draft.liveStamps, (checked) => this.updateDraft({ liveStamps: checked }))}
-                          ${this.check("stampStars", this.t("stampStars"), this.draft.stampStars, (checked) =>
-                            this.updateDraft({ stampStars: checked }), !this.draft.liveStamps)}
-                        </th>
-                        <td class="is-numeric"><a class="button button--text" href=${stamps.source} data-astro-reload
-                          aria-label=${this.t("source") + " " + this.t("liveStamps")}>${this.num(regular.bySource.get("liveStamps") ?? 0)}</a></td>
-                        <td class="is-numeric">${this.num(bySource.get("liveStamps") ?? 0)}</td>
+                        <th scope="row">${stamps ? html`
+                          <a class="button button--text" href=${stamps.source} data-astro-reload
+                            aria-label=${this.t("source") + " " + this.t("liveStamps")}>${this.t("liveStamps")}</a>
+                        ` : this.t("liveStamps")}</th>
+                        <td class="is-numeric">—</td>
+                        <td class="is-numeric">${this.num(stampTotal)}</td>
                       </tr>
                     ` : nothing}
                   </tbody>
                 </table>
               </div>
-              ${daily.length ? this.recurringTimes([...byDate.keys()]) : nothing}
+              ${daily.length ? this.recurringTimes(dates) : nothing}
             </div>
           ` : nothing}
+          ${showStamps ? accordion({
+            id: "budget-income-live-stamps",
+            label: clientText(this.locale, "catalog.items.ruleStamp"),
+            metadata: this.num(stampTotal),
+            expanded: this.stampsOpen,
+            headingLevel: 4,
+            onExpandedChange: (open) => {
+              this.stampsOpen = open;
+              this.requestUpdate();
+            },
+            content: this.stampReceipts(stamps, dates),
+          }) : nothing}
           ${startDash ? this.startDash(startDash, startDash.slots.reduce(
             (sum, slot) => sum + (bySource.get(`login:2:day:${slot.day}`) ?? 0), 0,
           )) : nothing}
@@ -485,7 +637,7 @@ class BudgetIncome extends LitElement {
           }) : nothing}
           <div class="budget-breakdown">
             <strong>${this.t("estimate")}</strong>
-            ${this.estimates([...byDate.keys()])}
+            ${this.estimates(dates)}
           </div>
           <div class="cluster">
             <button type="button" class="button button--filled" ?disabled=${!canApply}
