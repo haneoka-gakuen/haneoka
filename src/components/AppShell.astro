@@ -302,12 +302,11 @@ const publicForumsDataId = "shell-public-forums";
       <slot name="search" />
       <!-- The trailing row fills the rest of the bar and packs its controls
            to the end, so controls that arrive after hydration never move the
-           row's box. Compact windows have no rail: the collapsed player's
-           now-playing button sits at the start of this row. -->
+           row's box. -->
       <div class="top-app-bar__actions" data-top-app-bar-actions>
         {appBar && <Fragment set:html={appBar.search} />}
         {entity?.menuFirst && <div class="top-app-bar__group" data-entity-menu-first-group><button class="icon-button top-app-bar__menu" type="button" data-entity-menu-first data-nav-toggle aria-controls="global-navigation" aria-expanded="false" aria-label={t(locale, "navigation.menu", "Menu")} data-i18n-aria-label="navigation.menu" data-i18n-aria-label-fallback="Menu"><Icon name="menu" /></button></div>}
-        <div class="top-app-bar__player" data-app-bar-player></div>
+        <div data-app-bar-leading-actions hidden></div>
         {appBar && <Fragment set:html={appBar.actions} />}
         {locale === "en" && (
           <button class="icon-button" type="button" data-interface-share hidden>
@@ -638,8 +637,6 @@ const publicForumsDataId = "shell-public-forums";
       const mutationObserver = new MutationObserver(syncActionOverflow);
       resizeObserver.observe(bar);
       resizeObserver.observe(actions);
-      const playerSlot = bar.querySelector<HTMLElement>("[data-app-bar-player]");
-      if (playerSlot) resizeObserver.observe(playerSlot);
       mutationObserver.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "data-aria-label", "title", "data-search-expanded"] });
       actions.addEventListener("scroll", syncActionOverflow, { passive: true });
       releaseActionObservers = () => {

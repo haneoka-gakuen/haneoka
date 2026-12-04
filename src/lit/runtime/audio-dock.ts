@@ -1,9 +1,12 @@
 // L3 — GEB
-// Input: 歌曲与社区谱面的音轨、队列和播放操作。
+// Input: 歌曲与社区谱面的音轨、歌曲来源、队列和播放操作。
 // Output: 全站持久音频播放器与统一队列。
 // Pos: [Map](L2-2.md)；音频播放及 ensure 单例入口。
-// Effects/Dependencies: 浏览器 Audio／MediaSession 或移动 App 音乐桥接；关闭清空队列并释放播放。
+// Effects/Dependencies: 浏览器 Audio／MediaSession 或移动 App 音乐桥接；按来源读写 Box 歌曲收藏，窄屏可将当前曲目加入歌单；关闭清空队列并释放播放。
 import { audioTrackKey } from "../../lib/audio-track-key";
+import { isSongFavoriteRef, SongFavorites, type SongFavoriteRef } from "../../lib/song-favorites";
+import { parseResourceRoute } from "../../lib/resource-route";
+import { songFavoriteButton } from "../ui/song-favorite";
 import { audioTrackDetailPath } from "../../lib/audio-track-link";
 import { observeSongDisplay, songTitle } from "../../lib/song-display";
 import { resolveLocalizedText } from "../../lib/localized-text";
@@ -13,7 +16,7 @@ import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { wavyProgress } from "../ui/wavy-progress";
 import { trapFocus } from "../../lib/overlay";
-import { preferredLocale, uiText } from "../shared/catalog";
+import { currentReleaseServer, preferredLocale, uiText } from "../shared/catalog";
 import { contentRequestUrl } from "../../lib/content-request";
 import { appCall, appSupports, type AppAudioCommand, type AppAudioState, type AudioPlaybackMode } from "../../lib/app-bridge";
 import { snackbar } from "../../lib/snackbar";
@@ -21,6 +24,7 @@ import { snackbar } from "../../lib/snackbar";
 import { separator } from "../../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
+  "addToPlaylist": "community.page.playlistPage.addToPlaylist",
   "close": "common.actions.close",
   "closePlayerAndClearQueue": "media.audio.closePlayerAndClearQueue",
   "collapse": "common.actions.collapse",
@@ -51,6 +55,7 @@ const uiLabelPaths: Readonly<Record<string, string>> = {
 export interface AudioTrack {
   id: string;
   songKey?: string;
+  favoriteRef?: SongFavoriteRef;
   queueId?: string;
   title: string;
   titleSource?: unknown;
@@ -77,12 +82,22 @@ const STORAGE_KEY = "haneoka:audio:v2";
 const compactQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 599px)") : ({ matches: false } as MediaQueryList);
 const MODES: readonly PlaybackMode[] = ["sequential", "repeat-all", "repeat-one", "shuffle"];
 const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(maximum, value));
+function trackFavoriteRef(track: AudioTrack): SongFavoriteRef | undefined {
+  if (isSongFavoriteRef(track.favoriteRef)) return track.favoriteRef;
+  // Queues saved before song hearts retain the source in their catalogue detail route.
+  const route = typeof track.detailPath === "string" && parseResourceRoute(track.detailPath.split(/[?#]/u)[0]!);
+  if (!route || route.kind !== "songs") return;
+  const ref = { server: route.server, musicId: route.id };
+  return isSongFavoriteRef(ref) ? ref : undefined;
+}
+
 const normalizedTrack = (value: AudioTrack, occurrence = 0): AudioTrack | null => {
   const id = String(value?.id || "");
   const url = String(value?.url || "");
   if (!id || !url) return null;
   return {
     id,
+    favoriteRef: trackFavoriteRef(value),
     songKey: audioTrackKey({ id, url, songKey: typeof value.songKey === "string" ? value.songKey : undefined }),
     queueId: value.queueId || `${id}:${occurrence}:${url}`,
     title: String(value.title || id),
@@ -108,6 +123,9 @@ export class AudioDock extends LitElement {
   }
 
   private uiLanguage = preferredLocale();
+  private pageServer?: string;
+  private readonly favorites = new SongFavorites(this, () =>
+    this.track?.favoriteRef ? this.pageServer : undefined);
   private readonly onLocale = () => {
     this.uiLanguage = preferredLocale();
     this.refreshLabels();
@@ -196,9 +214,9 @@ export class AudioDock extends LitElement {
       this.focusAfterToggle(pending.expanded, true);
   };
   private afterNavigation = () => {
+    this.pageServer = currentReleaseServer();
     this.observedDock = undefined;
-    // The shell (and the rail/app-bar slots the collapsed player lives in)
-    // is swapped on every page.
+    // The rail slot belongs to the incoming shell.
     queueMicrotask(() => this.syncCollapsedSlots());
     // The compact full player is a sheet over the page it was opened on;
     // arriving somewhere new (often through its own title link) folds it.
@@ -268,6 +286,7 @@ export class AudioDock extends LitElement {
   }
 
   connectedCallback() {
+    this.pageServer = currentReleaseServer();
     super.connectedCallback();
     this.disposeSongDisplay = observeSongDisplay(() => this.refreshLabels());
     void import("@material/web/slider/slider.js");
@@ -320,7 +339,7 @@ export class AudioDock extends LitElement {
     this.observedDock = undefined;
     document.documentElement.style.removeProperty("--audio-dock-height");
     document.documentElement.style.removeProperty("--audio-dock-clearance");
-    for (const slot of document.querySelectorAll<HTMLElement>("[data-nav-player], [data-app-bar-player]"))
+    for (const slot of document.querySelectorAll<HTMLElement>("[data-nav-player]"))
       render(nothing, slot);
     this.persist();
     super.disconnectedCallback();
@@ -345,19 +364,12 @@ export class AudioDock extends LitElement {
       document.documentElement.style.removeProperty("--audio-dock-clearance");
       return;
     }
-    // The pane reserves room for the docked player so it never covers the
-    // last row of a page. The compact expanded player is a sheet over the
-    // page, so there only the mini player's height is reserved.
-    // The full player is docked: the pane reserves its height so it never
-    // covers the page. Collapsed, the player is not at the bottom at all (it
-    // lives in the rail / app bar), and the compact full player is a sheet
-    // over the page, so neither reserves anything.
     const publishHeight = () => {
       if (dock !== this.observedDock || !this.track) return;
       const root = document.documentElement.style;
-      const docked = dock.dataset.state === "full" && !compactQuery.matches;
-      root.setProperty("--audio-dock-height", docked ? `${Math.ceil(dock.offsetHeight) + 16}px` : "0px");
-      root.setProperty("--audio-dock-clearance", "0px");
+      const mini = dock.dataset.state === "mini";
+      const docked = dock.offsetHeight > 0 && mini === compactQuery.matches;
+      root.setProperty("--audio-dock-height", docked ? `${Math.ceil(dock.offsetHeight) + (mini ? 8 : 16)}px` : "0px");
     };
     publishHeight();
     this.dockObserver = new ResizeObserver(publishHeight);
@@ -421,6 +433,7 @@ export class AudioDock extends LitElement {
     this.queue = [...this.queue, requested];
     if (this.index < 0) {
       this.index = 0;
+      this.collapsed = compactQuery.matches;
       await this.prepare(true, playAdded);
     } else if (playAdded) {
       this.index = this.queue.length - 1;
@@ -480,7 +493,7 @@ export class AudioDock extends LitElement {
   private nativeQueueCommand(index?: number, position?: number, playing?: boolean): AppAudioCommand {
     return {
       action: "configure",
-      queue: this.queue.map(({ titleSource: _titleSource, artistSource: _artistSource, ...track }) => {
+      queue: this.queue.map(({ titleSource: _titleSource, artistSource: _artistSource, favoriteRef: _favoriteRef, ...track }) => {
         const source = new URL(contentRequestUrl(track.url), location.href);
         const cover = track.cover ? new URL(contentRequestUrl(track.cover), location.href) : undefined;
         return {
@@ -536,7 +549,10 @@ export class AudioDock extends LitElement {
     const queueChanged = this.displayedNativeRevision !== state.queueRevision;
     if (queueChanged) {
       const previous = new Map(this.queue.map((track) => [track.queueId, track]));
-      this.queue = this.nativeQueue.map((track) => ({ ...previous.get(track.queueId), ...track }));
+      this.queue = this.nativeQueue.map((track) => {
+        const entry = { ...previous.get(track.queueId), ...track };
+        return { ...entry, favoriteRef: trackFavoriteRef(entry) };
+      });
       this.displayedNativeRevision = state.queueRevision;
     }
     this.index = state.index;
@@ -688,7 +704,7 @@ export class AudioDock extends LitElement {
   private clearQueue() {
     const returnFocus =
       this.contains(document.activeElement) ||
-      Boolean(document.activeElement?.closest("[data-nav-player], [data-app-bar-player]"));
+      Boolean(document.activeElement?.closest("[data-nav-player]"));
     if (history.state?.__haneoka_audio_overlay) {
       const { __haneoka_audio_overlay: _overlay, ...state } = history.state;
       history.replaceState(state, "", location.href);
@@ -823,7 +839,7 @@ export class AudioDock extends LitElement {
     if (this.collapsed === !expanded) return;
     const moveFocus =
       this.contains(document.activeElement) ||
-      Boolean(document.activeElement?.closest("[data-nav-player], [data-app-bar-player]")) ||
+      Boolean(document.activeElement?.closest("[data-nav-player]")) ||
       (expanded && compactQuery.matches);
     if (!expanded && this.queueOpen) {
       if (moveFocus && history.state?.__haneoka_audio_overlay)
@@ -851,17 +867,18 @@ export class AudioDock extends LitElement {
   private focusAfterToggle(expanded: boolean, moveFocus: boolean) {
     if (!moveFocus) return;
     const target = expanded
-      ? this.querySelector<HTMLElement>(".player__collapse")
-      : document.querySelector<HTMLElement>(
-          compactQuery.matches ? "[data-app-bar-player] .now-playing" : "[data-nav-player] .now-playing__expand",
-        );
+      ? this.querySelector<HTMLElement>(compactQuery.matches ? ".player__handle" : ".player__collapse")
+      : compactQuery.matches
+        ? this.querySelector<HTMLElement>(".player__expand")
+        : document.querySelector<HTMLElement>("[data-nav-player] .now-playing__expand");
     target?.focus({ preventScroll: true });
   }
   private collapsePlayer() {
     this.setExpanded(false);
   }
   private onKeydown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || this.collapsed || this.queueOpen || !compactQuery.matches || !this.track) return;
+    if (event.key !== "Escape" || this.collapsed || this.queueOpen || !compactQuery.matches || !this.track
+      || document.querySelector("dialog[open]")) return;
     event.preventDefault();
     this.setExpanded(false);
   };
@@ -1009,16 +1026,17 @@ export class AudioDock extends LitElement {
     `;
   }
 
-  /**
-   * One surface in two states (Material 3 Expressive media player):
-   *   mini  — a 64dp floating bar: cover, title and artist (tap to expand),
-   *           play/pause, next and an explicit expand button, with a thin
-   *           progress line along its foot;
-   *   full  — on medium and wider windows a docked player bar (identity,
-   *           transport, actions, then the seek row); on compact windows a
-   *           bottom sheet with large artwork and large transport controls,
-   *           dismissed by its handle, a downward drag, the scrim or Escape.
-   */
+  private async addCurrentTrackToPlaylist(track: AudioTrack, ref: SongFavoriteRef) {
+    const href = location.href;
+    const { openPlayerPlaylistPicker } = await import("../ui/playlist-add");
+    if (!this.isConnected || this.collapsed || location.href !== href) return;
+    await openPlayerPlaylistPicker({
+      ref: { provider: "our-notes", server: ref.server, musicId: String(ref.musicId) },
+      title: track.title,
+      language: track.titleLanguage || this.uiLanguage,
+    }, this.uiLanguage);
+  }
+
   render() {
     const track = this.track;
     if (!track) return nothing;
@@ -1042,7 +1060,22 @@ export class AudioDock extends LitElement {
         ${this.playing ? icon("pause", full ? 32 : 24) : icon("play_arrow", full ? 32 : 24)}
       </button>
     `;
-    if (!full) return this.renderQueue();
+    if (!full) return html`
+      <aside class="player" data-state="mini" aria-label=${this.t("musicPlayer")}>
+        <button class="player__identity player__expand state-layer" type="button"
+          aria-label=${`${this.t("expandPlayer")}${separator()}${track.title}`}
+          @click=${() => this.setExpanded(true)}>
+          ${this.renderCover(track, 44)}
+          <span class="player__copy"><strong lang=${track.titleLanguage || this.uiLanguage}>${track.title}</strong></span>
+        </button>
+        ${play}
+        <span class="player__mini-progress" aria-hidden="true">
+          ${wavyProgress({ value: progress, thickness: 2, amplitude: 1, still: true })}
+        </span>
+      </aside>
+      ${this.renderQueue()}
+    `;
+    const favoriteRef = track.favoriteRef;
     return html`
       <button class="player-scrim" type="button" tabindex="-1" aria-label=${this.t("collapse")} @click=${() => this.setExpanded(false)}></button>
       <aside class="player" data-state="full" aria-label=${this.t("musicPlayer")}>
@@ -1088,6 +1121,15 @@ export class AudioDock extends LitElement {
           <span class="player__time tabular">${this.format(this.duration)}</span>
         </div>
         <div class="player__actions">
+          ${favoriteRef ? html`
+            ${songFavoriteButton(this.favorites, favoriteRef, this.uiLanguage, track.title)}
+            ${iconButton({
+              label: this.t("addToPlaylist"),
+              icon: "playlist_add",
+              className: "player__add-to-playlist",
+              onClick: () => void this.addCurrentTrackToPlaylist(track, favoriteRef),
+            })}
+          ` : nothing}
           ${iconButton({
             label: this.modeLabel(),
             icon: this.modeIconName(),
@@ -1139,22 +1181,11 @@ export class AudioDock extends LitElement {
     `;
   }
 
-  /**
-   * Collapsed, the player leaves the bottom of the screen and lives in the
-   * navigation: a now-playing item in the rail (cover with a wavy progress
-   * ring, play/pause; in the expanded rail also title, artist and next), or,
-   * on compact windows that have no rail, a now-playing button at the start
-   * of the top app bar's actions. Either one expands the full player, and
-   * shares its view-transition name, so expanding and collapsing are one
-   * container transform between the rail and the bottom bar.
-   */
   private syncCollapsedSlots() {
     const track = this.track;
     const collapsed = Boolean(track) && this.collapsed;
     const rail = document.querySelector<HTMLElement>("[data-nav-player]");
-    const bar = document.querySelector<HTMLElement>("[data-app-bar-player]");
     if (rail) render(collapsed && track ? this.renderRailPlayer(track) : nothing, rail);
-    if (bar) render(collapsed && track ? this.renderBarPlayer(track) : nothing, bar);
   }
   private progressRatio() {
     return this.duration > 0 ? clamp(this.currentTime / this.duration, 0, 1) : 0;
@@ -1203,29 +1234,6 @@ export class AudioDock extends LitElement {
       </section>
     `;
   }
-  private renderBarPlayer(track: AudioTrack) {
-    const progress = this.progressRatio();
-    return html`
-      <button
-        class="now-playing"
-        type="button"
-        data-playing=${String(this.playing)}
-        aria-label=${`${this.t("expandPlayer")}${separator()}${track.title}${separator()}${track.artist}`}
-        title=${`${track.title}${separator()}${track.artist}`}
-        style=${`--player-progress:${progress}`}
-        @click=${() => this.setExpanded(true)}
-      >
-        <span class="now-playing__cover">
-          ${
-            track.cover
-              ? html`<img src=${track.cover} alt="" width="32" height="32" decoding="async" />`
-              : icon("queue_music", 18)
-          }
-        </span>
-      </button>
-    `;
-  }
-
   private modeLabel() {
     return this.t(
       { sequential: "playInOrder", "repeat-all": "repeatQueue", "repeat-one": "repeatTrack", shuffle: "shuffle" }[

@@ -2,11 +2,8 @@
    Music player — Material 3 Expressive
    One surface, two states (audio-dock.ts):
 
-     collapsed  no bottom presence at all. The player folds into the
-            navigation: a now-playing item in the rail (cover with a
-            progress ring, play/pause; the expanded rail adds title,
-            artist, a wavy progress line and next), or on compact windows
-            a now-playing button at the start of the app bar's actions.
+     collapsed  now-playing item in the rail, or a bottom mini player with
+                separate title and play/pause targets on compact windows.
      full   medium+  a docked bar: identity · transport · actions, seek row
             compact  a bottom sheet: drag handle, large artwork, title,
                      seek row with times, 96dp play (ButtonLargeTokens),
@@ -14,7 +11,7 @@
 
    The change between the two is a container transform: the collapsed
    item and the full player share one view-transition name, so the player
-   visibly grows out of the rail (or the app bar) and folds back into it.
+   visibly grows out of the rail or mini player and folds back into it.
    ========================================================================== */
 @layer pages {
   .player {
@@ -182,6 +179,8 @@
   .player__volume-slider {
     width: 120px;
   }
+  .player[data-state="mini"],
+  .player__add-to-playlist,
   .player__handle,
   .player-scrim {
     display: none;
@@ -195,7 +194,7 @@
       calc(var(--shell-width) + 16px);
     max-width: 1040px;
     margin-inline: auto;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     grid-template-areas:
       "identity transport actions"
       "timeline timeline timeline";
@@ -236,6 +235,26 @@
 
   /* ---------- Full: bottom sheet (compact) ---------- */
   @media (max-width: 599px) {
+    .player[data-state="mini"] {
+      --player-cover: 40px;
+      inset: auto max(8px, env(safe-area-inset-right)) calc(var(--shell-bottom-inset, 0px) + 8px)
+        max(8px, env(safe-area-inset-left));
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 6px 8px 4px;
+      border-radius: var(--md-sys-shape-corner-large);
+    }
+    .player[data-state="mini"] .player__identity {
+      min-height: 48px;
+      border-radius: var(--md-sys-shape-corner-medium);
+    }
+    .player__mini-progress {
+      display: grid;
+      grid-column: 1 / -1;
+      margin-inline: 6px;
+    }
     .player[data-state="full"] {
       --player-cover: min(72vw, 36dvh, 320px);
       --player-play: 96px;
@@ -263,8 +282,9 @@
     .player[data-state="full"] .player__handle {
       display: grid;
       grid-area: handle;
-      width: 100%;
+      width: min(160px, 100%);
       height: 56px;
+      justify-self: center;
       place-items: center;
       padding: 0;
       border: 0;
@@ -302,6 +322,16 @@
     .player[data-state="full"] .player__copy > strong {
       font: var(--md-sys-typescale-title-large-weight) var(--md-sys-typescale-title-large-size) /
         var(--md-sys-typescale-title-large-line-height) var(--app-font);
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    .player[data-state="mini"] .player__copy > strong {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .player[data-state="full"] .player__copy > small {
       font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) /
@@ -335,6 +365,18 @@
     .player[data-state="full"] .player__actions {
       justify-content: space-between;
       padding-top: 8px;
+    }
+    .player__actions .icon-button {
+      --icon-button-size: 48px;
+    }
+    .player__actions .song-favorite-button {
+      --icon-size: 24px;
+    }
+    .player__actions .player__add-to-playlist {
+      display: inline-grid;
+    }
+    .player__actions .player__collapse {
+      display: none;
     }
     .player[data-state="full"] .player__volume {
       flex: 1 1 auto;
@@ -543,8 +585,7 @@
 /* ==========================================================================
    Collapsed player in the navigation (audio-dock.ts syncCollapsedSlots)
    ========================================================================== */
-.nav__player:empty,
-.top-app-bar__player:empty {
+.nav__player:empty {
   display: none;
 }
 .nav__player {
@@ -726,18 +767,7 @@
   }
 }
 
-/* Compact: the now-playing button in the app bar — the cover in a 40dp
- * progress ring. */
-.top-app-bar__player {
-  display: none;
-}
 @media (max-width: 599px) {
-  .top-app-bar__player {
-    display: flex;
-    flex: none;
-    align-items: center;
-    order: 0;
-  }
   .nav__player {
     display: none;
   }
@@ -745,52 +775,11 @@
     display: block;
   }
 }
-.now-playing {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  padding: 0;
-  border-radius: var(--md-sys-shape-corner-full);
-  background: transparent;
-  cursor: pointer;
-  animation: motion-fade var(--motion-effects) backwards;
-}
-.now-playing > .now-playing__cover {
-  --ring: 2.5px;
-  width: 38px;
-  height: 38px;
-}
-.now-playing > .now-playing__cover > .material-icon {
-  padding: 7px;
-}
-.now-playing[data-playing="true"] > .now-playing__cover > img {
-  animation: now-playing-turn 12s linear infinite;
-}
-@keyframes now-playing-turn {
-  to {
-    rotate: 1turn;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .now-playing[data-playing="true"] > .now-playing__cover > img {
-    animation: none;
-  }
-}
-.now-playing:focus-visible {
-  outline: 3px solid var(--md-sys-color-secondary);
-  outline-offset: 2px;
-}
 
 /* One view-transition name per state: the full player, or the collapsed
  * item that is actually on screen at this window size. */
 @media (min-width: 600px) {
   .now-playing-rail {
-    view-transition-name: audio-player;
-  }
-}
-@media (max-width: 599px) {
-  .now-playing {
     view-transition-name: audio-player;
   }
 }

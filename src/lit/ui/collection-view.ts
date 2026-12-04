@@ -30,6 +30,8 @@ export interface CollectionListEntry {
   image?: string;
   media?: unknown;
   trailing?: unknown;
+  /** Independent control beside the entity link. */
+  action?: unknown;
   /** A row that opens a page is a link to it. */
   href?: string;
   onOpen?(): void;
@@ -58,7 +60,7 @@ export function collectionList(entries: readonly CollectionListEntry[]) {
           <span class="list-item__trailing">${entry.trailing ?? nothing}${entry.static ? nothing : icon("chevron_right", 20)}</span>
         `;
         return html`
-          <li>
+          <li class=${entry.action && entry.action !== nothing ? "collection-list__with-action" : nothing}>
             ${
               entry.static
                 ? html`<div class=${layout}>${body}</div>`
@@ -84,6 +86,7 @@ export function collectionList(entries: readonly CollectionListEntry[]) {
                     </button>
                   `
             }
+            ${entry.action ?? nothing}
           </li>
         `;
       })}

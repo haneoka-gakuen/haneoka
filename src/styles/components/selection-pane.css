@@ -119,6 +119,23 @@
     margin: var(--md-sys-spacing-1);
     pointer-events: auto;
   }
+  @media (min-width: 600px) {
+    .selection-pane__media-action .song-favorite-button > .material-icon {
+      box-sizing: content-box;
+      padding: var(--md-sys-spacing-1);
+      border-radius: var(--md-sys-shape-corner-full);
+      background: color-mix(in srgb, var(--md-sys-color-surface) 90%, transparent);
+    }
+  }
+  @media (min-width: 600px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .selection-pane__choice-with-action:not(:hover, :has(:focus-visible)) > .selection-pane__media-action > .song-favorite-button {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .selection-pane__media-action > .song-favorite-button:disabled {
+      pointer-events: none;
+    }
+  }
   .selection-pane__choice-media {
     position: relative;
     display: grid;

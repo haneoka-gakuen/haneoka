@@ -124,6 +124,13 @@
   color: var(--md-sys-color-on-secondary-container);
   background: var(--md-sys-color-secondary-container);
 }
+.song-favorite-button {
+  --icon-button-size: var(--md-comp-control-height-touch);
+  --icon-size: 18px;
+}
+.song-favorite-button::before {
+  inset: var(--md-sys-spacing-2);
+}
 .icon-button[aria-pressed="true"]:not(.icon-button--toggle, .icon-button--filled) {
   color: var(--md-sys-color-primary);
 }
