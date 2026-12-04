@@ -563,7 +563,7 @@
     max-inline-size: 8rem;
     white-space: normal;
   }
-  catalog-screen [data-shop-comparison] .table-sort .truncate {
+  catalog-screen [data-shop-comparison] .table-sort :is(.truncate, .shop-comparison__metric) {
     white-space: normal;
   }
   catalog-screen [data-shop-comparison] .is-sticky {

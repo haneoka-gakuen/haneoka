@@ -398,7 +398,7 @@ export class CatalogTable extends LitElement {
         aria-sort=${active ? (c.order === "asc" ? "ascending" : "descending") : nothing}
       >
         <button class="table-sort" type="button" @click=${() => shopMetric ? c.requestShopMetricSort(shopMetric) : c.requestSort(entry.sort)}>
-          <span class="truncate">${label}</span>
+          <span class=${shopMetric ? "shop-comparison__metric" : "truncate"}>${label}</span>
           ${icon("arrow_upward", 18)}
         </button>
       </th>
