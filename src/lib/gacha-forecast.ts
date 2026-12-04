@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: Pool and release identity, repeated product, desired/owned card counts and remaining exchange prices.
+// Input: Pool and game-data source identity, repeated product, desired/owned card counts and remaining exchange prices.
 // Output: Unconditional mean and first 95% stopping point at product boundaries, in draws and product currency.
 // Pos: [Map](L2-2.md); recruitment target forecasts.
 // Effects/Dependencies: Pure calculation over the simulator's ordinary and guaranteed lot tables.
@@ -12,11 +12,19 @@ type DrawTables = ReturnType<typeof gachaDrawTables>;
 export interface ForecastSource {
   server: string;
   release?: string;
+  sourceId?: string;
 }
 
-// On these verified Intl releases the two groups give birthday picks for singles/tens.
-// Their event shops sell stickers and upgrade materials. Member copies use separate gacha points.
-const birthdayPickReleases = new Set(["r-4d2c0092692b9c499e95", "r-b603f13ae156ed1b0c78"]);
+// Rebuilding a catalog can create another release of the same game master. These sources award
+// birthday picks for stickers/materials; member copies use the separate gacha points.
+const birthdayPickSources = new Map([
+  ["r-4d2c0092692b9c499e95", "v104-c3ca45666d84-16db79ec5c9f-m2bd250492443-n5c77f3eb"],
+  ["r-b603f13ae156ed1b0c78", "v104-c3ca45666d84-8eac7a90c7b8-m4c54a6ed0035-n5c77f3eb"],
+]);
+const verifiedPickSources = new Set(birthdayPickSources.values());
+// In this master, bonuses 9/10 grant item 3000002. Exchange 38 grants items and stickers.
+const verifiedBirthday25Source = "v104-c3ca45666d84-4e05435a7a03-m1a0fa78040a5-n5c77f3eb";
+const birthdayProducts = [["4", 1], ["5", 10], ["21", 1], ["3", 10]] as const;
 const birthdayPickPools = new Map<string, { target: string; groups: number[] }>([
   ["11", { target: "member:64", groups: [1, 2, 1, 2] }],
   ["15", { target: "member:71", groups: [3, 4, 3, 4] }],
@@ -24,14 +32,25 @@ const birthdayPickPools = new Map<string, { target: string; groups: number[] }>(
   ["25", { target: "member:82", groups: [9, 10, 9, 10] }],
 ]);
 
-function supportsBonuses(item: Row, targets: readonly ForecastTarget[], source?: ForecastSource) {
+function supportsBonuses(item: Row, option: Row, targets: readonly ForecastTarget[], source?: ForecastSource) {
   const groups = item.bonuses;
   if (groups === undefined || (Array.isArray(groups) && !groups.length)) return true;
-  if (!Array.isArray(groups) || source?.server !== "intl") return false;
-  if (!source.release || !birthdayPickReleases.has(source.release)) return false;
+  if (!Array.isArray(groups) || source?.server !== "intl" || !source.release) return false;
+  const historicalSource = birthdayPickSources.get(source.release);
+  const sourceId = source.sourceId ?? historicalSource;
+  if (!sourceId || (!verifiedPickSources.has(sourceId) &&
+      !(String(item.id) === "25" && sourceId === verifiedBirthday25Source))) return false;
+  if (historicalSource && sourceId !== historicalSource) return false;
+  const products = item.drawOptions;
+  if (!Array.isArray(products) || products.length !== birthdayProducts.length) return false;
+  const index = products.findIndex((product) => product.id === option.id && product.drawCount === option.drawCount);
+  const product = birthdayProducts[index];
   const pool = birthdayPickPools.get(String(item.id));
   return (
     pool !== undefined &&
+    product !== undefined &&
+    product[0] === option.id &&
+    product[1] === option.drawCount &&
     groups.length === pool.groups.length &&
     pool.groups.every((group, index) => group === groups[index]) &&
     targets.every((target) => target.key === pool.target)
@@ -222,7 +241,7 @@ export function forecastGacha(
     !tables.ordinary.length ||
     option.guaranteedNew ||
     Number(item.pickUpSelectCount) > 0 ||
-    !supportsBonuses(item, targets, source) ||
+    !supportsBonuses(item, option, targets, source) ||
     (Array.isArray(item.ceilings) && item.ceilings.length > 0) ||
     (Number(option.guaranteedCount) > 0 &&
       (!tables.guarantee || !tables.ensured.length || !["slot", "redraw"].includes(String(item.guaranteeRule))))

@@ -35,12 +35,14 @@ class GachaForecastPanel extends LitElement {
     exchanges: { attribute: false },
     server: { attribute: false },
     release: { attribute: false },
+    sourceId: { attribute: false },
   };
   declare item: Row;
   declare locale: string;
   declare exchanges?: ForecastExchanges;
   declare server: string;
   declare release?: string;
+  declare sourceId?: string;
   private plan = "";
   private basis: GoalBasis = "mean";
   private copies = new Map<string, Copies>();
@@ -132,10 +134,10 @@ class GachaForecastPanel extends LitElement {
         this.clearResult();
         this.failed = true;
       };
-      const { id, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses } = this.item;
+      const { id, drawOptions, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses } = this.item;
       worker.postMessage({
-        source: { server: this.server, release: this.release },
-        item: { id, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses },
+        source: { server: this.server, release: this.release, sourceId: this.sourceId },
+        item: { id, drawOptions, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses },
         option,
         targets,
         exchanges: this.redeem ? this.exchanges : undefined,

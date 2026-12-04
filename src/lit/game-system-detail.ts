@@ -1760,7 +1760,11 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
     case "gacha": {
       const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
       const payload = c.payload?.server === server && String(c.payload.id) === String(item.id) ? c.payload : undefined;
-      const scope = [server, payload?.releaseId ?? c.nativeCatalogPin?.releaseId, payload?.sourceId ?? c.nativeCatalogPin?.sourceId, item.id].join("/");
+      const pin = c.unionDetail?.identity ?? payload ??
+        (c.nativeCatalogPin?.server === server ? c.nativeCatalogPin : undefined);
+      const exchanges = payload && payload.releaseId === pin?.releaseId &&
+        (!payload.sourceId || payload.sourceId === pin.sourceId) ? payload.aux?.forecastExchanges : undefined;
+      const scope = [server, pin?.releaseId, pin?.sourceId, item.id].join("/");
       return html`
         ${renderRotatingOverview(c, item)}
         ${keyed(scope, html`
@@ -1768,8 +1772,9 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
             .item=${item}
             .locale=${c.settings.locale}
             .server=${server}
-            .release=${payload?.releaseId ?? c.nativeCatalogPin?.releaseId}
-            .exchanges=${payload?.aux?.forecastExchanges}
+            .release=${pin?.releaseId}
+            .sourceId=${pin?.sourceId}
+            .exchanges=${exchanges}
           ></gacha-forecast-panel>
         `)}
         ${renderSimulator(c, item)}
