@@ -4,7 +4,7 @@
 // Pos: [Map](../../L2.md); Arena chart staging and bounded archive import.
 // Effects/Dependencies: Writes disposable local pages, publishes changed compressed shards and releases staged pages after acknowledgement.
 import type { DatabaseSync } from "node:sqlite";
-import { ARENA_HISTORY_RANKS, ARENA_PLAYER_HISTORY_SHARDS, arenaPlayerHistoryKey, arenaPlayerHistoryShard, type ArenaHistoryBoard,
+import { ARENA_PLAYER_HISTORY_SHARDS, arenaHistoryCutoffs, arenaHistoryRows, arenaPlayerHistoryKey, arenaPlayerHistoryShard, type ArenaHistoryBoard,
   type ArenaPlayerPoint } from "../../../src/lib/arena-history.ts";
 import type { OfficialArenaObservation } from "../../../src/lib/official-ranking.ts";
 import { EVENT_RANK_DAY_MS, EVENT_RANK_JST_MS } from "../../../worker/event-rank-archive";
@@ -49,24 +49,12 @@ export class ArenaHistory {
     if (!observation.players) return;
     const board: ArenaHistoryBoard = [observation.region, observation.seasonId, observation.bandId];
     const { observedAtMs: at, startRank: start } = observation;
-    const players = observation.players.map((row, index) => {
-      const profile = (row.profile ?? row.player_data ?? row.playerData) as Record<string, unknown> | undefined;
-      const rawId = profile?.profile_id ?? profile?.profileId;
-      const rawPoint = row.point ?? row.score;
-      const id = typeof rawId === "string" && /^[1-9][0-9]{10}$/u.test(rawId) ? rawId : "";
-      const point = Number(rawPoint);
-      const rank = Number(row.rank ?? start + index);
-      return Number.isSafeInteger(point) && point >= 0 && Number.isSafeInteger(rank) && rank > 0
-        ? [id, rank, point] as const : null;
-    });
-    if (start === 1) {
-      const cuts = new Map(players.flatMap((row) => row ? [[row[1], String(row[2])] as const] : []));
-      this.head(board, at, ARENA_HISTORY_RANKS.map((rank) => cuts.get(rank) ?? null));
-    }
+    const players = arenaHistoryRows(observation.players, start);
+    if (start === 1) this.head(board, at, arenaHistoryCutoffs(players));
     this.db.prepare(`INSERT INTO _arena_history_pages(region,season,band,day,start,at,body) VALUES(?,?,?,?,?,?,?)
       ON CONFLICT(region,season,band,day,start) DO UPDATE SET at=excluded.at,body=excluded.body
       WHERE excluded.at>_arena_history_pages.at`)
-      .run(...board, day, start, at, JSON.stringify(players.filter((row) => row?.[0])));
+      .run(...board, day, start, at, JSON.stringify(players.filter(([id]) => id)));
   }
 
   read(board: ArenaHistoryBoard, profileId?: string): ArenaPlayerPoint[] {

@@ -3,6 +3,7 @@
 // Output: Authenticated host reads and the public ranking projection applied to D1 and R2.
 // Pos: [Map](L2.md); the boundary between the Worker and the self-hosted collector.
 // Effects/Dependencies: HTTPS to OFFICIAL_HOST_ORIGIN; D1 batches and R2 operations on the host's behalf; bearer-token checks.
+import type { ArenaHistoryBoard, ArenaPlayerPoint } from "../src/lib/arena-history";
 import type { GameRecordsRegion } from "../src/lib/game-records";
 import type { OfficialRankingCollector } from "./official-ranking-collector";
 import { AccountVaultUnavailable } from "./official-platform-accounts";
@@ -61,6 +62,14 @@ export async function readStagedOfficialPayload(env: CollectorBindings, key: str
 
 export function readOfficialHotEventRank(env: CollectorBindings, identity: EventRankIdentity, before: number, importLegacy: boolean) {
   return hostCall<EventRankPoint[]>(env, { module: "history", method: "eventRankBuffer", args: [identity, before, importLegacy] }, 2_500);
+}
+
+export function readOfficialHotArenaHistory(env: CollectorBindings, board: ArenaHistoryBoard): Promise<{ cutoffs: EventRankPoint[] }>;
+export function readOfficialHotArenaHistory(env: CollectorBindings, board: ArenaHistoryBoard, id: string): Promise<ArenaPlayerPoint[]>;
+export function readOfficialHotArenaHistory(env: CollectorBindings, board: ArenaHistoryBoard, id?: string) {
+  return hostCall<{ cutoffs: EventRankPoint[] } | ArenaPlayerPoint[]>(
+    env, { module: "history", method: "arenaHistory", args: id ? [board, id] : [board] }, 2_500,
+  );
 }
 
 /** A regional collector on the collector host. */

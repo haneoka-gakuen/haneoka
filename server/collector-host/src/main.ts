@@ -205,7 +205,9 @@ async function rpc(body: { object?: string; module?: string; method: string; arg
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://host");
   try {
-    if (url.pathname === "/health") return send(response, 200, { ok: true, outbox: outboxSize(), replicatedAt: lastReplication, clientVersions });
+    if (url.pathname === "/health") return send(response, 200, {
+      ok: true, outbox: outboxSize(), replicatedAt: lastReplication, clientVersions, arenaHistory: true,
+    });
     if (url.pathname === "/client-version" && request.method === "POST") {
       if (!authorized(request, clientVersionToken)) return send(response, 401, { error: "unauthorized" });
       const notice = JSON.parse((await readBody(request, 1024)).toString()) as { resource?: unknown; version?: unknown } | null;

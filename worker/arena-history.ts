@@ -2,21 +2,64 @@
 // Input: Arena board, profile lookup or requested analysis panel.
 // Output: Cacheable board and player history, score samples, teams and population.
 // Pos: [Map](L2.md); read-only Arena analysis API.
-// Effects/Dependencies: Reuses the shared index, staged history and stored payloads. Never requests game collection.
-import { ARENA_HISTORY_RANKS, arenaPlayerHistoryKey, arenaPlayerHistoryShard, type ArenaHistoryBoard,
-  type ArenaPlayerPoint, type ArenaTimelineDto } from "../src/lib/arena-history";
+// Effects/Dependencies: Reads compact history and bounded daily snapshots. Caches the daily projection per ranking window.
+import { ARENA_HISTORY_RANKS, arenaHistoryCutoffs, arenaHistoryRows, arenaPlayerHistoryKey, arenaPlayerHistoryShard,
+  type ArenaHistoryBoard, type ArenaHistoryRow, type ArenaPlayerPoint, type ArenaTimelineDto } from "../src/lib/arena-history";
 import { profileRegion, type ArenaRankingRowDto, type GameRecordsRegion } from "../src/lib/game-records";
 import { analyzeEventCards } from "../src/lib/event-card-analysis";
-import { readEventRankArchive, type EventRankPoint } from "./event-rank-archive";
-import { officialHostModule } from "./official-host";
-import { readOfficialArenaLatest, readOfficialArenaPopulation, type OfficialRankingStoreBindings } from "./official-ranking-store";
+import type { OfficialArenaObservation } from "../src/lib/official-ranking";
+import { EVENT_RANK_DAY_MS, EVENT_RANK_JST_MS, readEventRankArchive } from "./event-rank-archive";
+import { readOfficialHotArenaHistory } from "./official-host";
+import { readOfficialArenaLatest, readOfficialArenaPopulation, readOfficialPayload, type OfficialRankingStoreBindings } from "./official-ranking-store";
 import { findRankingProfileWindow, readIndexedRankingPlayers } from "./ranking-search";
 
-async function playerHistory(env: OfficialRankingStoreBindings, board: ArenaHistoryBoard, id: string): Promise<ArenaTimelineDto> {
+type ArenaDailyWindow = { at: number; rows: ArenaHistoryRow[] };
+type ArenaDailyReference = { at: number; key: string; hash: string; snapshotId: string };
+const dayOf = (at: number) => Math.floor((at + EVENT_RANK_JST_MS) / EVENT_RANK_DAY_MS);
+const DAILY_INDEX_LIMIT = 36;
+const DAILY_PAYLOAD_LIMIT = 12;
+
+async function dailyWindows(env: OfficialRankingStoreBindings, ctx: ExecutionContext,
+  origin: string, [region, seasonId, bandId]: ArenaHistoryBoard, startRank: number, coveredDays = new Set<number>()): Promise<ArenaDailyWindow[]> {
+  if (!env.OFFICIAL_RANKING_DATA) return [];
+  const day = dayOf(Date.now());
+  const key = new URL(`/__cache/arena-daily/v1/${region}/${seasonId}/${bandId}/${startRank}/${day}`, origin);
+  const covered = [...coveredDays].filter((value) => value < day).sort((a, b) => a - b);
+  if (covered.length) key.searchParams.set("covered", covered.join(","));
+  const cached = await caches.default.match(key.href).catch(() => undefined);
+  if (cached) return cached.json<ArenaDailyWindow[]>();
+
+  const { results } = await env.DB!.prepare(`SELECT observed_at_ms AS at,payload_key AS key,payload_hash AS hash,snapshot_id AS snapshotId
+    FROM official_ranking_daily WHERE region=? AND board_key=? AND day<? ORDER BY day DESC LIMIT ?`)
+    .bind(region, `arena/${seasonId}/${bandId}/${startRank}`, day, DAILY_INDEX_LIMIT).all<ArenaDailyReference>();
+  const missing = results.filter(({ at }) => !coveredDays.has(dayOf(at)));
+  const distinct = [...new Map(missing.map((row) => [row.snapshotId, row])).values()];
+  // Keep both ends of the retained season while limiting payload reads on a cold cache.
+  const selected = distinct.length <= DAILY_PAYLOAD_LIMIT ? distinct
+    : Array.from({ length: DAILY_PAYLOAD_LIMIT }, (_, index) =>
+      distinct[Math.round(index * (distinct.length - 1) / (DAILY_PAYLOAD_LIMIT - 1))]!);
+  const samples: ArenaDailyWindow[] = [];
+  const batches = new Map<string, Record<string, string>>();
+  for (const { at, key: payloadKey, hash, snapshotId } of selected) {
+    const observation = await readOfficialPayload<OfficialArenaObservation>(env, payloadKey, hash, batches).catch(() => null);
+    if (observation?.players && !observation.error && observation.snapshotId === snapshotId &&
+        observation.region === region && observation.seasonId === seasonId &&
+        observation.bandId === bandId && observation.startRank === startRank) {
+      samples.push({ at, rows: arenaHistoryRows(observation.players, startRank) });
+    }
+  }
+  const maxAge = samples.length === selected.length ? 3600 : 180;
+  ctx.waitUntil(caches.default.put(key.href, Response.json(samples, {
+    headers: { "Cache-Control": `public, max-age=${maxAge}` },
+  })).catch(() => undefined));
+  return samples;
+}
+
+async function playerHistory(env: OfficialRankingStoreBindings, ctx: ExecutionContext, origin: string, board: ArenaHistoryBoard, id: string): Promise<ArenaTimelineDto> {
   const [region, seasonId, bandId] = board;
   const [archive, hot, latest] = await Promise.all([
     env.OFFICIAL_RANKING_DATA?.get(arenaPlayerHistoryKey(board, arenaPlayerHistoryShard(id))),
-    officialHostModule<ArenaPlayerPoint[]>(env, "history", "arenaHistory", board, id).catch(() => []),
+    readOfficialHotArenaHistory(env, board, id).catch(() => []),
     findRankingProfileWindow(env.DB!, region, { seasonId, bandId }, id),
   ]);
   if (archive && archive.size > 8 * 1024 * 1024) throw new Error("arena_player_archive_size");
@@ -26,21 +69,31 @@ async function playerHistory(env: OfficialRankingStoreBindings, board: ArenaHist
   const saved = payload ? (await new Response(payload).json<Record<string, ArenaPlayerPoint[]>>())[id] ?? [] : [];
   const points = new Map<number, ArenaPlayerPoint>();
   for (const sample of [...saved, ...hot]) points.set(sample[0], sample);
+  if (latest && points.size < 2) {
+    for (const { at, rows } of await dailyWindows(env, ctx, origin, board, latest.startRank)) {
+      const player = rows.find(([profileId]) => profileId === id);
+      if (player && !points.has(at)) points.set(at, [at, player[1], player[2]]);
+    }
+  }
   if (indexed && latest) points.set(latest.observedAtMs, [latest.observedAtMs, indexed.rank, indexed.point]);
   return { player: [...points.values()].sort(([a], [b]) => a - b) };
 }
 
-async function boardHistory(env: OfficialRankingStoreBindings, board: ArenaHistoryBoard): Promise<ArenaTimelineDto> {
+async function boardHistory(env: OfficialRankingStoreBindings, ctx: ExecutionContext, origin: string, board: ArenaHistoryBoard): Promise<ArenaTimelineDto> {
   const [region, season, band] = board;
   const [saved, hot, latest] = await Promise.all([
     env.OFFICIAL_RANKING_DATA ? readEventRankArchive(env.OFFICIAL_RANKING_DATA, [region, season, "arena", band, 1]) : null,
-    officialHostModule<{ cutoffs: EventRankPoint[] }>(env, "history", "arenaHistory", board).catch(() => null),
+    readOfficialHotArenaHistory(env, board).catch(() => null),
     env.DB!.prepare(`SELECT observed_at_ms AS at,players_json AS players FROM official_ranking_search_windows
       WHERE region=? AND board_key=? AND start_rank=1`).bind(region, `arena/${season}/${band}`)
       .first<{ at: number; players: string }>(),
   ]);
   const points = new Map<number, (string | null)[]>();
   for (const [at, scores] of [...saved?.archive.points ?? [], ...hot?.cutoffs ?? []]) points.set(at, scores);
+  const compactDays = new Set([...points.keys()].map(dayOf));
+  for (const { at, rows } of await dailyWindows(env, ctx, origin, board, 1, compactDays)) {
+    if (rows.length) points.set(at, arenaHistoryCutoffs(rows));
+  }
   const rows = latest ? JSON.parse(latest.players) as { rank: number; point: number }[] : [];
   if (latest && !points.has(latest.at)) {
     const index = new Map(rows.map(({ rank, point }) => [rank, point]));
@@ -101,12 +154,13 @@ export async function arenaHistoryResponse(request: Request, ctx: ExecutionConte
   if (!(await env.DB.prepare(`SELECT 1 AS present FROM official_arena_window_metadata
     WHERE region=? AND season_id=? AND band_id=? AND start_rank=1
     UNION ALL SELECT 1 FROM official_arena_finals WHERE region=? AND board_key=? AND snapshot_id IS NOT NULL
-    LIMIT 1`).bind(region, season, band, region, `arena/${season}/${band}/1`).first()))
+    UNION ALL SELECT 1 FROM official_ranking_daily WHERE region=? AND board_key=?
+    LIMIT 1`).bind(region, season, band, region, `arena/${season}/${band}/1`, region, `arena/${season}/${band}/1`).first()))
     return reply({ cutoffs: [], player: [], matches: [] }, 200, 60);
   const data = detail ? await boardDetail(env, board, detail, arenaRow) : query
     ? { matches: (await readIndexedRankingPlayers(env.DB, region, `arena/${season}/${band}`,
       Number.MAX_SAFE_INTEGER, query, 0, profileRegion(query) !== null, 24)).matches }
-    : profileId ? await playerHistory(env, board, profileId) : await boardHistory(env, board);
+    : profileId ? await playerHistory(env, ctx, url.origin, board, profileId) : await boardHistory(env, ctx, url.origin, board);
   const maxAge = detail ? 300 : profileId || query ? 120 : 180;
   if (request.method === "HEAD") return reply(data, 200, maxAge);
   const response = reply(data, 200, maxAge);
