@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: 当前区服和版本、招募的 UP 卡、商品与同版兑换资料、玩家输入的份数。
+// Input: 当前区服和版本、招募的 UP 卡、商品与同版兑换资料、玩家勾选的目标和份数。
 // Output: 可停抽节点的平均／95% 抽数、消耗与求解状态。
 // Pos: [Map](L2-2.md)；招募实体详情。
 // Effects/Dependencies: 参数变化或离开卡池时终止预测 Worker。
@@ -74,7 +74,11 @@ class GachaForecastPanel extends LitElement {
     const options = (this.item.drawOptions ?? []) as Row[];
     const index = options.findIndex((option) => String(option.id) === transfer.goal.product);
     if (index >= 0) this.productIndex = index;
-    this.copies = new Map(transfer.goal.targets.map((t) => [t.key, { wanted: t.wanted, owned: t.owned }]));
+    const saved = new Map(transfer.goal.targets.map((t) => [t.key, t]));
+    this.copies = new Map([...pickupCards(this.item).keys()].map((key) => {
+      const { wanted, owned } = saved.get(key) ?? { wanted: 0, owned: 0 };
+      return [key, { wanted, owned }];
+    }));
     this.redeem = transfer.goal.redeem;
   }
 
@@ -148,8 +152,7 @@ class GachaForecastPanel extends LitElement {
     }
   }
 
-  private renderCard(key: string, card: Row, initial: Copies) {
-    const copies = this.copies.get(key) ?? initial;
+  private renderCard(key: string, card: Row, copies: Copies) {
     const name = localizedText(card.name, this.locale) || `#${card.resourceId}`;
     const secondary = localizedText(card.secondary, this.locale);
     const kind = this.message(prizeKind(card) === "member" ? "navigation.memberCards" : "navigation.supportCards");
@@ -159,13 +162,12 @@ class GachaForecastPanel extends LitElement {
         label: this.t(what),
         ariaLabel: `${name} · ${this.t(what)}`,
         value: copies[what],
-        nullable: true,
+        disabled: copies.wanted === 0,
         min: 0,
         max: Number.MAX_SAFE_INTEGER,
         step: 1,
         invalid: !Number.isInteger(copies[what]),
-        onInput: (value) => {
-          const count = value ?? 0;
+        onInput: (count) => {
           if (copies[what] === count) return;
           this.copies.set(key, { ...copies, [what]: count });
           this.clearResult();
@@ -173,7 +175,12 @@ class GachaForecastPanel extends LitElement {
       });
     return html`
       <li class="gacha-forecast__card" data-card=${key}>
-        <div class="detail-object">
+        <label class="detail-object">
+          <input type="checkbox" .checked=${copies.wanted > 0} aria-label=${`${kind} · ${name}`}
+            @change=${(event: Event) => {
+              this.copies.set(key, { ...copies, wanted: (event.currentTarget as HTMLInputElement).checked ? 1 : 0 });
+              this.clearResult();
+            }} />
           ${
           card.image
             ? html`
@@ -207,7 +214,7 @@ class GachaForecastPanel extends LitElement {
               : nothing
           }
           </span>
-        </div>
+        </label>
         <div class="gacha-forecast__quantities">${field("wanted")}${field("owned")}</div>
       </li>
     `;
@@ -294,12 +301,13 @@ class GachaForecastPanel extends LitElement {
     const targets: ForecastTarget[] = [];
     const rows = [...cards].map(([key, card]) => {
       const kind = prizeKind(card);
-      const initial = { wanted: initialKinds.has(kind) ? 0 : 1, owned: 0 };
+      const copies = this.copies.get(key) ?? { wanted: initialKinds.has(kind) ? 0 : 1, owned: 0 };
       initialKinds.add(kind);
-      targets.push({ key, ...(this.copies.get(key) ?? initial) });
-      return this.renderCard(key, card, initial);
+      if (copies.wanted > 0) targets.push({ key, ...copies });
+      return this.renderCard(key, card, copies);
     });
-    const valid = targets.every(({ wanted, owned }) => Number.isSafeInteger(wanted) && Number.isSafeInteger(owned));
+    const valid = targets.length > 0 && targets.every(({ wanted, owned }) =>
+      Number.isSafeInteger(wanted) && Number.isSafeInteger(owned));
     const price = Number(option.firstPrice);
     const points = Number(option.gachaPoint) || 0;
     const limit = useLimitOf(option);
