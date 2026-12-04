@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: The server’s published reward catalog, game month and saved income choices.
-// Output: Editable reward conditions, manual income and daily totals.
+// Output: Editable reward conditions, login progress and claim times, manual income and daily totals.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Emits the chosen scenario to the balance component for persistence.
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
@@ -23,10 +23,13 @@ import {
   initialIncome,
   monthlyIncome,
   readCampaigns,
+  startDashIssue,
   type IncomeAnnouncement,
   type IncomeCatalog,
   type IncomeChoice,
   type IncomeSettings,
+  type StartDashIncome,
+  type StartDashPlan,
 } from "../lib/budget-income";
 import { budgetDayStart, budgetGameDay } from "../lib/budget-gacha-goal";
 import { accordion } from "./ui/accordion";
@@ -41,6 +44,7 @@ class BudgetIncome extends LitElement {
     catalog: { attribute: false },
     applied: { attribute: false },
     appliedCampaigns: { attribute: false },
+    appliedStartDash: { attribute: false },
   };
 
   declare locale: Locale;
@@ -49,11 +53,13 @@ class BudgetIncome extends LitElement {
   declare catalog?: IncomeCatalog;
   declare applied: IncomeSettings | null;
   declare appliedCampaigns?: Record<string, IncomeChoice>;
+  declare appliedStartDash?: StartDashPlan;
 
   private draft = initialIncome();
   private open = false;
   private dailyOpen = false;
   private campaignsOpen = false;
+  private startDashOpen = false;
   private storiesOpen = false;
   private storySource = "";
   private readonly localeReady = () => this.requestUpdate();
@@ -73,7 +79,7 @@ class BudgetIncome extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues) {
-    if (["server", "month", "catalog", "applied", "appliedCampaigns"].some((key) => changed.has(key))) {
+    if (["server", "month", "catalog", "applied", "appliedCampaigns", "appliedStartDash"].some((key) => changed.has(key))) {
       this.draft = this.currentSettings();
     }
   }
@@ -82,11 +88,12 @@ class BudgetIncome extends LitElement {
     return {
       ...(this.applied ?? initialIncome(this.server)),
       campaigns: { ...this.applied?.campaigns, ...this.appliedCampaigns },
+      startDash: this.appliedStartDash,
     };
   }
 
-  private t(key: string) {
-    return clientText(this.locale, `tools.spendingBudget.income.${key}`);
+  private t(key: string, params?: Record<string, string | number>) {
+    return clientText(this.locale, `tools.spendingBudget.income.${key}`, undefined, params);
   }
 
   private num(value: number) {
@@ -172,6 +179,104 @@ class BudgetIncome extends LitElement {
         </div>
       `)}
     </div>`;
+  }
+
+  private startDash(rule: StartDashIncome, monthlyAmount: number) {
+    const plan: StartDashPlan = this.draft.startDash ?? { claimed: 0, claims: {} };
+    const update = (patch: Partial<StartDashPlan>) => {
+      const next = { ...plan, ...patch };
+      this.updateDraft({ startDash: next.tutorialAt !== undefined || next.claimed || Object.keys(next.claims).length ? next : undefined });
+    };
+    return accordion({
+      id: "budget-income-start-dash",
+      label: rule.title,
+      metadata: this.num(monthlyAmount),
+      expanded: this.startDashOpen,
+      headingLevel: 4,
+      onExpandedChange: (open) => {
+        this.startDashOpen = open;
+        this.requestUpdate();
+      },
+      content: html`
+        <div class="stack">
+          <div class="budget-entry-head">
+            <span>${this.t("tutorialWindow", { days: 7 })}</span>
+            <a class="button button--text" href=${rule.source} data-astro-reload>${this.t("source")}</a>
+          </div>
+          <div class="budget-claim-time">${pickerField(this.t("tutorialAt"), html`<input aria-label=${this.t("tutorialAt")} type="datetime-local" name="start-dash-tutorial" step="1"
+              ?required=${Object.keys(plan.claims).length > 0}
+              min=${localTime(rule.startsAt)} max=${ifDefined(rule.endsAt === undefined ? undefined : localTime(rule.endsAt))}
+              .value=${live(plan.tutorialAt === undefined ? "" : localTime(plan.tutorialAt))}
+              @change=${(event: Event) => {
+                const value = (event.currentTarget as HTMLInputElement).value;
+                const at = Date.parse(value + "+09:00");
+                update({ tutorialAt: Number.isFinite(at) ? at : undefined });
+              }} />`, { required: Object.keys(plan.claims).length > 0 })}</div>
+          <md-outlined-select label=${this.t("claimedDays")} .value=${String(plan.claimed)} name="start-dash-claimed"
+              @change=${(event: Event) => {
+                const claimed = Number((event.currentTarget as MdOutlinedSelect).value);
+                const claims = Object.fromEntries(Object.entries(plan.claims).filter(([day]) => Number(day) > claimed));
+                update({ claimed, claims });
+              }}>
+              ${[0, ...rule.slots.map((slot) => slot.day)].map((day) => html`
+                <md-select-option value=${day}><span slot="headline">${this.num(day)}</span></md-select-option>
+              `)}
+            </md-outlined-select>
+          <ul class="budget-entries">
+            ${rule.slots.filter((slot) => slot.amount > 0).map(({ day, amount }) => {
+              const checked = Object.hasOwn(plan.claims, day);
+              const at = plan.claims[day];
+              const label = this.t("loginDay", { day });
+              const claimed = day <= plan.claimed;
+              return html`
+                <li>
+                  <div class="budget-entry-head">
+                    ${this.check(`start-dash-${day}`, label, checked, (enabled) => {
+                      const claims = { ...plan.claims };
+                      if (enabled) claims[day] = null;
+                      else delete claims[day];
+                      update({ claims });
+                    }, claimed)}
+                    <strong>${this.num(amount)} ${this.t("freeStars")}</strong>
+                  </div>
+                  ${claimed ? html`<span class="md-body-small">${this.t("alreadyClaimed")}</span>` : html`
+                    <div class="budget-claim-time">${pickerField(this.t("claimAt"), html`<input type="datetime-local" name=${`start-dash-${day}-at`} step="1"
+                        aria-label=${`${label} · ${this.t("claimAt")}`} required ?disabled=${!checked}
+                        min=${localTime(plan.tutorialAt ?? rule.startsAt)}
+                        max=${ifDefined(rule.endsAt === undefined ? undefined : localTime(rule.endsAt))}
+                        .value=${live(at == null ? "" : localTime(at))}
+                        @change=${(event: Event) => {
+                          const value = (event.currentTarget as HTMLInputElement).value;
+                          const at = Date.parse(value + "+09:00");
+                          update({ claims: { ...plan.claims, [day]: Number.isFinite(at) ? at : null } });
+                        }} />`, { disabled: !checked, required: true })}</div>
+                  `}
+                </li>
+              `;
+            })}
+          </ul>
+        </div>`,
+    });
+  }
+
+  private async applyDraft(selected: IncomeSettings, rule?: StartDashIncome) {
+    const issue = rule && selected.startDash && startDashIssue(rule, selected.startDash);
+    if (!issue) {
+      this.apply(selected);
+      return;
+    }
+    this.startDashOpen = true;
+    this.requestUpdate();
+    await this.updateComplete;
+    const name = issue.day ? `start-dash-${issue.day}-at`
+      : issue.kind === "tutorial" ? "start-dash-tutorial" : "start-dash-claimed";
+    const field = this.querySelector<HTMLInputElement | MdOutlinedSelect>(`[name="${name}"]`);
+    if (field) {
+      if (issue.kind === "order") field.setCustomValidity(this.t("loginOrder"));
+      if (issue.kind === "window") field.setCustomValidity(this.t("loginWindowError"));
+      field.reportValidity();
+      field.setCustomValidity("");
+    }
   }
 
   private recurringTimes(dates: string[]) {
@@ -264,16 +369,20 @@ class BudgetIncome extends LitElement {
     }, catalog);
     const total = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
     const selected = { ...this.draft, campaigns };
+    const startDash = this.server === "intl" ? catalog.startDash : undefined;
+    const loginChanged = JSON.stringify(this.draft.startDash) !== JSON.stringify(this.appliedStartDash);
     const missingClaimTime = announcements.some(({ id }) => {
       const choice = this.draft.campaigns[id];
       return choice && choice.target > choice.previous && !campaigns[id];
     });
-    const hasApplied = !!this.applied || Object.values(this.appliedCampaigns ?? {}).some((choice) =>
-      choice.at !== undefined && budgetGameDay(this.server, choice.at).startsWith(this.month + "-"));
+    const thisMonth = (at: number | null | undefined) =>
+      at != null && budgetGameDay(this.server, at).startsWith(this.month + "-");
+    const hasApplied = !!this.applied || Object.values(this.appliedCampaigns ?? {}).some((choice) => thisMonth(choice.at)) ||
+      Object.values(this.appliedStartDash?.claims ?? {}).some(thisMonth);
     const campaignChanged = JSON.stringify(campaigns) !== JSON.stringify(this.currentSettings().campaigns);
-    const canApply = !missingClaimTime && (campaignChanged || (this.applied
+    const canApply = !missingClaimTime && (loginChanged || campaignChanged || (this.applied
       ? JSON.stringify(selected) !== JSON.stringify(this.currentSettings())
-      : income.hasIncome));
+      : totals.fixed > 0 || totals.estimate > 0));
     const limited = announcements.filter((rule) => !rule.story);
     const stories = Map.groupBy(announcements.filter((rule) => rule.story), (rule) => rule.source);
     const storySource = stories.has(this.storySource) ? this.storySource : stories.keys().next().value;
@@ -331,6 +440,9 @@ class BudgetIncome extends LitElement {
               ${daily.length ? this.recurringTimes([...byDate.keys()]) : nothing}
             </div>
           ` : nothing}
+          ${startDash ? this.startDash(startDash, startDash.slots.reduce(
+            (sum, slot) => sum + (bySource.get(`login:2:day:${slot.day}`) ?? 0), 0,
+          )) : nothing}
           ${limited.length ? accordion({
             id: "budget-income-campaigns",
             label: this.t("announced"),
@@ -373,7 +485,7 @@ class BudgetIncome extends LitElement {
           </div>
           <div class="cluster">
             <button type="button" class="button button--filled" ?disabled=${!canApply}
-              @click=${() => this.apply(selected)}>${this.t("apply")}</button>
+              @click=${() => this.applyDraft(selected, startDash)}>${this.t("apply")}</button>
             ${hasApplied ? html`
               <button type="button" class="button button--text" @click=${() => this.apply(null)}>${this.t("undo")}</button>
             ` : nothing}

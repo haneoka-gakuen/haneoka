@@ -2,7 +2,7 @@
 // Input: The budget month's ledger, selected income conditions and same-server grants.
 // Output: Opening balances, the first underfunded purchase, daily reconciliation and dated birthday goal affordability.
 // Pos: [Map](L2-2.md)
-// Effects/Dependencies: Saves opening balances, spending order and applied income by server and month.
+// Effects/Dependencies: Saves monthly balances and income; one-time reward plans are shared across months of one server.
 import "@material/web/textfield/outlined-text-field.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import "@material/web/select/select-option.js";
@@ -17,7 +17,7 @@ import type { Locale } from "../i18n/locales";
 import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
 import { budgetGameDay } from "../lib/budget-gacha-goal";
 import { calendarDayAt } from "../lib/calendar-model";
-import { emptyIncomeCatalog, monthlyIncome, readIncome, readCampaigns, type IncomeCatalog, type IncomeCategory, type IncomeChoice, type IncomeReceipt, type IncomeSettings } from "../lib/budget-income";
+import { emptyIncomeCatalog, monthlyIncome, readIncome, readCampaigns, readStartDash, type IncomeCatalog, type IncomeCategory, type IncomeChoice, type IncomeReceipt, type IncomeSettings, type StartDashPlan } from "../lib/budget-income";
 import type { BudgetEntry, BudgetPlan } from "../lib/spending-budget";
 import { accordion } from "./ui/accordion";
 import "../styles/components/table.css";
@@ -28,6 +28,7 @@ type OpeningAmounts = Pick<BalanceSettings, "paid" | "free">;
 interface IncomeStorage {
   months?: Record<string, IncomeSettings | null>;
   campaigns?: Record<string, IncomeChoice>;
+  startDash?: StartDashPlan;
 }
 
 const recruitmentOpeningKey = "haneoka.budget.recruitment-opening.v1.intl";
@@ -92,9 +93,16 @@ class BudgetBalance extends LitElement {
     return `haneoka.budget.income.v2.${this.server}`;
   }
 
-  private loadIncomeStorage() {
-    const saved = JSON.parse(localStorage.getItem(this.savedIncomeKey) ?? "null") as IncomeStorage | null;
-    return { months: saved?.months, campaigns: readCampaigns(saved?.campaigns, this.incomeCatalog ?? emptyIncomeCatalog) };
+  private storedIncome(): IncomeStorage | null {
+    return JSON.parse(localStorage.getItem(this.savedIncomeKey) ?? "null");
+  }
+
+  private loadIncomeStorage(saved = this.storedIncome()) {
+    return {
+      months: saved?.months,
+      campaigns: readCampaigns(saved?.campaigns, this.incomeCatalog ?? emptyIncomeCatalog),
+      startDash: readStartDash(saved?.startDash, this.incomeCatalog?.startDash),
+    };
   }
 
   private campaigns(monthSettings: IncomeSettings | null) {
@@ -145,8 +153,10 @@ class BudgetBalance extends LitElement {
   }
   private applyIncome(settings: IncomeSettings | null) {
     try {
-      const latest = this.loadIncomeStorage();
+      const saved = this.storedIncome();
+      const latest = this.loadIncomeStorage(saved);
       const campaigns = latest.campaigns;
+      let startDash = latest.startDash;
       if (settings) {
         const previous = this.campaigns(this.appliedIncome);
         const desired = readCampaigns(settings.campaigns, this.incomeCatalog ?? emptyIncomeCatalog);
@@ -155,14 +165,23 @@ class BudgetBalance extends LitElement {
           if (desired[id]) campaigns[id] = desired[id];
           else delete campaigns[id];
         }
+        if (JSON.stringify(settings.startDash) !== JSON.stringify(this.incomeStorage.startDash))
+          startDash = readStartDash(settings.startDash, this.incomeCatalog?.startDash);
       } else {
         for (const [id, choice] of Object.entries(campaigns)) {
           if (budgetGameDay(this.server, choice.at!).startsWith(this.month + "-")) delete campaigns[id];
         }
+        if (startDash) {
+          const claims = { ...startDash.claims };
+          for (const [day, at] of Object.entries(claims))
+            if (at !== null && budgetGameDay(this.server, at).startsWith(this.month + "-")) delete claims[Number(day)];
+          startDash = { ...startDash, claims };
+        }
       }
-      const applied = settings ? { ...settings, campaigns: {} } : null;
-      const next = { months: { ...latest.months, [this.month]: applied }, campaigns };
-      localStorage.setItem(this.savedIncomeKey, JSON.stringify(next));
+      const applied = settings ? { ...settings, campaigns: {}, startDash: undefined } : null;
+      const next = { months: { ...latest.months, [this.month]: applied }, campaigns, startDash };
+      const stored = this.incomeCatalog?.startDash ? next : { ...next, startDash: saved?.startDash };
+      localStorage.setItem(this.savedIncomeKey, JSON.stringify(stored));
       this.appliedIncome = applied;
       this.incomeStorage = next;
     } catch {
@@ -200,7 +219,7 @@ class BudgetBalance extends LitElement {
       const cursor = new Date(startMonth + "-01T00:00:00Z");
       for (let month = startMonth; month <= endMonth; month = cursor.toISOString().slice(0, 7)) {
         const applied = month === this.month ? this.appliedIncome : this.savedIncome(month);
-        const income = monthlyIncome(this.server, month, applied, this.incomeCatalog, this.campaigns(applied));
+        const income = monthlyIncome(this.server, month, applied, this.incomeCatalog, this.campaigns(applied), this.incomeStorage.startDash);
         for (const [day, totals] of income.byDate) receipts.set(day, totals);
         rows.push(...income.rows);
         cursor.setUTCMonth(cursor.getUTCMonth() + 1);
@@ -309,7 +328,8 @@ class BudgetBalance extends LitElement {
 
   render() {
     if (!this.month) return nothing;
-    const { byDate, hasIncome } = monthlyIncome(this.server, this.month, this.appliedIncome, this.incomeCatalog, this.campaigns(this.appliedIncome));
+    const { byDate, hasIncome } = monthlyIncome(this.server, this.month, this.appliedIncome, this.incomeCatalog,
+      this.campaigns(this.appliedIncome), this.incomeStorage.startDash);
     const { days, first } = monthlyBalance(
       this.opening,
       this.entries ?? [],
@@ -331,6 +351,7 @@ class BudgetBalance extends LitElement {
           .applied=${this.appliedIncome}
           .catalog=${this.incomeCatalog}
           .appliedCampaigns=${this.incomeStorage.campaigns}
+          .appliedStartDash=${this.incomeStorage.startDash}
           @budget-income-apply=${(event: CustomEvent<IncomeSettings | null>) => this.applyIncome(event.detail)}
         ></budget-income>
       </section>
