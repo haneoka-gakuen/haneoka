@@ -13,7 +13,7 @@ import { tileMedia } from "../ui/tile";
 import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
 import { songRulesControl } from "./song-rules";
-import { formation, manualTimingTools, renderResultDetails, resultCard, resultSong, saveTeam, teamFormation } from "./results";
+import { formation, manualTimingTools, renderResultDetails, resultCard, resultSong, saveFormation, saveFormationCopyButton, teamFormation } from "./results";
 import { renderOpponentComparison } from "./opponent-score";
 import { accordion } from "../ui/accordion";
 import { attachManualResults, clearManualOrders, manualOrderScore, manualResultHit, manualResultRequest, manualResultSettings, snapshotManualResults } from "./manual-results";
@@ -48,10 +48,6 @@ function teamSpec(host: TeamBuilder, team = host.manual) {
     snaps: snaps.map((id) => (id === null ? null : `s${id}`)),
     leader: `m${members[leader]}`,
   };
-}
-function saveFormation(host: TeamBuilder, team: TeamBuilder["manual"], song: TeamBuilder["settings"]["songs"][number] | null, name?: string) {
-  const order = [team.leader, ...team.members.map((_, i) => i).filter(i => i !== team.leader)];
-  saveTeam(host, order.map(i => team.members[i]!), order.map(i => team.snaps[i] ?? null), song, name);
 }
 function manualSamplingReady(host: TeamBuilder): boolean {
   const goal = host.manualGoal();
@@ -612,10 +608,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
           ${host.t("liveFormation.use", "Use this lineup")}
         </button>
         <div class="cluster">
-          <button class="button button--tonal" type="button" data-tb-save-team ?disabled=${!ready}
-            @click=${() => saveFormation(host, host.manual, songs[0]!)}>
-            ${icon("bookmark_add", 18)}${host.t("liveFormation.saveAs", "Save as a new team")}
-          </button>
+          ${saveFormationCopyButton(host, () => saveFormation(host, host.manual, songs[0]!), !ready)}
           <button class="button button--text" type="button" @click=${() => host.closeLiveTeamEditor()}>
             ${host.common("common.actions.cancel", "Cancel")}
           </button>

@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Private game profiles, active tool account and locale.
-// Output: Shared compact switcher and account management cards.
+// Output: Shared account labels, compact switcher and account management cards.
 // Pos: [Map](L2-2.md); account control for the three game tools.
 // Effects/Dependencies: Native dialog, owner-scoped account directory, and public card imagery.
 import { LitElement, html, nothing } from "lit";
@@ -53,6 +53,16 @@ const releaseIcon = (account: GameToolAccount) => {
   return account.server === "jp" ? jpIcon : intlIcon;
 };
 const appBarOwner = (tool: GameTool) => `game-tool-account-${tool}`;
+export function gameToolAccountName(account: GameToolAccount, locale: string, displayed: PublicReleaseServer[] = []) {
+  const label = (key: string, fallback: string) => clientText(locale, `account.page.toolAccounts.${key}`, fallback);
+  if (account.settings?.alias) return account.settings.alias;
+  if (!isGameToolAccountId(account.id)) {
+    if (!displayed.includes(account.server) && !legacyGameToolAccountsWithData(account.tool).includes(account.server))
+      return label("temporary", "Temporary profile");
+    return account.server === "jp" ? label("legacyJp", "Original JP") : label("legacyGlobal", "Original Global");
+  }
+  return account.name || account.uid || label("temporary", "Temporary profile");
+}
 export function setGameToolAccountAction(
   options: {
     tool: GameTool;
@@ -132,16 +142,7 @@ export class GameToolAccountPicker extends LitElement {
     return clientText(this.locale, `account.page.toolAccounts.${key}`, fallback);
   }
   private name(account: GameToolAccount) {
-    if (account.settings?.alias) return account.settings.alias;
-    if (!isGameToolAccountId(account.id)) {
-      if (
-        !this.legacyServers.includes(account.server) &&
-        !legacyGameToolAccountsWithData(this.tool).includes(account.server)
-      )
-        return this.t("temporary", "Temporary profile");
-      return account.server === "jp" ? this.t("legacyJp", "Original JP") : this.t("legacyGlobal", "Original Global");
-    }
-    return account.name || account.uid || this.t("temporary", "Temporary profile");
+    return gameToolAccountName(account, this.locale, this.legacyServers);
   }
   private close() {
     this.opened = this.creating = this.manage = false;

@@ -1,11 +1,11 @@
 // L3 — GEB
 // Input: Same-origin /api/gekiso-rooms/:id requests with a per-seat bearer secret.
-// Output: Seat status and last submitted difficulty, results, the caller’s submission or host solver inputs.
+// Output: Current round, seat readiness, caller submission, results and host inputs in occupied-seat order.
 // Pos: [Map](L2.md); one SQLite Durable Object owns each room and expires it after 24 idle hours.
 // Effects/Dependencies: Reads bounded JSON bodies, persists seats and results in Durable Object storage, and schedules expiry.
 import { DurableObject } from "cloudflare:workers";
 import { readTeamBody, teamSameOrigin } from "./team-inventory";
-import { validRoomPlayer, validRoomResult, validRoomSettings } from "./gekiso-room-payload";
+import { validRoomDifficulties, validRoomMissions, validRoomSong, validRoomPlayer, validRoomResult, validRoomSettings } from "./gekiso-room-payload";
 
 const DAY = 24 * 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -16,6 +16,7 @@ const METHODS: Record<string, string> = {
   seat: "PUT",
   submission: "GET",
   inputs: "GET",
+  "next-round": "POST",
   start: "POST",
   progress: "PUT",
   leave: "POST",
@@ -57,6 +58,8 @@ export async function handleGekisoRoom(request: Request, env: Env): Promise<Resp
 
 type RoomRow = {
   settings: string;
+  round: number;
+  difficulties: string | null;
   revision: number;
   expires: number;
   closed: number;
@@ -85,20 +88,29 @@ export class GekisoRoom extends DurableObject<Env> {
       expires INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0,
       run TEXT, work INTEGER NOT NULL DEFAULT 0, complete INTEGER NOT NULL DEFAULT 0, result TEXT)`);
     this.sql.exec(
-      "CREATE TABLE IF NOT EXISTS seats (id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, version INTEGER NOT NULL DEFAULT 0, player TEXT)",
+      "CREATE TABLE IF NOT EXISTS seats (id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, version INTEGER NOT NULL DEFAULT 0, player TEXT, needs_confirmation INTEGER NOT NULL DEFAULT 0)",
     );
     this.sql.exec("CREATE TABLE IF NOT EXISTS departed (digest TEXT PRIMARY KEY, left_at INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS round_config (id INTEGER PRIMARY KEY CHECK(id=1), number INTEGER NOT NULL, difficulties TEXT NOT NULL)");
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('seats') WHERE name='needs_confirmation'").toArray().length) {
+      this.sql.exec("ALTER TABLE seats ADD COLUMN needs_confirmation INTEGER NOT NULL DEFAULT 0");
+      this.sql.exec("DROP INDEX IF EXISTS seats_status");
+    }
     // Poll the submitted difficulty without reading or parsing up to five full inventories each time.
-    this.sql.exec("CREATE INDEX IF NOT EXISTS seats_status ON seats(id, version, json_extract(player, '$.difficulty'))");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS seats_status ON seats(id, version, json_extract(player, '$.difficulty'), needs_confirmation)");
     this.schemaReady = true;
     return true;
   }
 
   private room() {
-    return this.sql.exec<RoomRow>("SELECT * FROM room").toArray()[0];
+    return this.sql.exec<RoomRow>(
+      "SELECT room.*, COALESCE(round_config.number, 1) AS round, round_config.difficulties FROM room LEFT JOIN round_config USING(id)",
+    ).toArray()[0];
   }
   private seats() {
-    return this.sql.exec<SeatRow>("SELECT id, version FROM seats ORDER BY id").toArray();
+    return this.sql.exec<SeatRow & { difficulty: number | null; ready: number }>(
+      "SELECT id, version, json_extract(player, '$.difficulty') AS difficulty, version > 0 AND needs_confirmation=0 AS ready FROM seats INDEXED BY seats_status ORDER BY id",
+    ).toArray();
   }
   private invalidate() {
     this.sql.exec("UPDATE room SET revision=revision+1, run=NULL, work=0, complete=0, result=NULL");
@@ -107,19 +119,18 @@ export class GekisoRoom extends DurableObject<Env> {
     this.sql.exec("DELETE FROM room");
     this.sql.exec("DELETE FROM seats");
     this.sql.exec("DELETE FROM departed");
+    this.sql.exec("DELETE FROM round_config");
   }
   private view(roomId: string, seatId: number) {
     const row = this.room()!;
-    const seats = this.sql.exec<SeatRow & { difficulty: number | null }>(
-      "SELECT id, version, json_extract(player, '$.difficulty') AS difficulty FROM seats INDEXED BY seats_status ORDER BY id",
-    ).toArray();
     return json({
       roomId,
       settings: JSON.parse(row.settings),
       seatId,
       host: seatId === 1,
       revision: row.revision,
-      seats: seats.map(({ id, version, difficulty }) => ({ id, version, difficulty, ready: version > 0 })),
+      round: row.round,
+      seats: this.seats().map(({ id, version, difficulty, ready }) => ({ id, version, difficulty, ready: !!ready })),
       run: row.run
         ? {
             id: row.run,
@@ -207,15 +218,38 @@ export class GekisoRoom extends DurableObject<Env> {
       const row = this.sql.exec<{ player: string | null }>("SELECT player FROM seats WHERE id=?", seat.id).one();
       return json({ version: seat.version, player: row.player === null ? null : JSON.parse(row.player) });
     }
-    const event = Object.hasOwn(JSON.parse(room.settings), "event");
+    const settings = JSON.parse(room.settings);
+    const event = settings.event !== undefined;
+    if (action === "next-round") {
+      if (seat.id !== 1) return fail(403, "host_required", "Only the host can open the next round");
+      if (!room.run || body.revision !== room.revision) return staleRun();
+      const { song, availableDifficulties, availableSkillRoleMissions } = body;
+      if (!only(body, "revision", "song", "availableDifficulties", "availableSkillRoleMissions") ||
+          !validRoomSong(song) || !validRoomDifficulties(availableDifficulties) || !validRoomMissions(availableSkillRoleMissions) ||
+          !availableDifficulties.includes(song.difficulty)) return invalid();
+      this.sql.exec(
+        `UPDATE seats SET needs_confirmation=1, version=version+1 WHERE player IS NOT NULL AND
+         (json_extract(player, '$.difficulty') NOT IN (SELECT value FROM json_each(?))
+          OR json_extract(player, '$.constraints.skillRoleMissions') != ?)`,
+        JSON.stringify(availableDifficulties), JSON.stringify(availableSkillRoleMissions),
+      );
+      this.sql.exec("UPDATE room SET settings=?", JSON.stringify({ ...settings, song }));
+      this.sql.exec("INSERT OR REPLACE INTO round_config(id,number,difficulties) VALUES(1,?,?)",
+        room.round + 1, JSON.stringify(availableDifficulties));
+      this.invalidate();
+      return this.view(roomId, seat.id);
+    }
     if (action === "seat") {
-      if (!only(body, "version", "player") || !Number.isSafeInteger(body.version) || !validRoomPlayer(body.player, event))
+      if (!only(body, "round", "version", "player") && !only(body, "version", "player")) return invalid();
+      if ((Object.hasOwn(body, "round") ? body.round : 1) !== room.round) return staleRun();
+      if (!Number.isSafeInteger(body.version) || !validRoomPlayer(body.player, event) ||
+          (room.difficulties !== null && !(JSON.parse(room.difficulties) as number[]).includes(body.player.difficulty)))
         return invalid();
       const value = JSON.stringify(body.player);
-      const same = this.sql.exec("SELECT 1 FROM seats WHERE id=? AND player=?", seat.id, value).toArray().length > 0;
+      const same = this.sql.exec("SELECT 1 FROM seats WHERE id=? AND player=? AND needs_confirmation=0", seat.id, value).toArray().length > 0;
       if (!same) {
         if (body.version !== seat.version) return fail(409, "stale_seat", "Seat submission changed");
-        this.sql.exec("UPDATE seats SET version=version+1, player=? WHERE id=?", value, seat.id);
+        this.sql.exec("UPDATE seats SET version=version+1, player=?, needs_confirmation=0 WHERE id=?", value, seat.id);
         this.invalidate();
       }
     }
@@ -234,7 +268,7 @@ export class GekisoRoom extends DurableObject<Env> {
       const seats = this.seats();
       if (action === "start") {
         if (!only(body, "revision", "runId")) return invalid();
-        if (seats.length < 2 || seats.some((s) => s.version === 0))
+        if (seats.length < 2 || seats.some((s) => !s.ready))
           return fail(409, "seats_not_ready", "At least two submitted seats are required");
         if (!room.run) this.sql.exec("UPDATE room SET run=?", body.runId);
       } else {
