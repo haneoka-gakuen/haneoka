@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: The budget month's ledger, selected income conditions and same-server grants.
-// Output: Opening balances, the first underfunded purchase, daily reconciliation and dated birthday goal affordability.
+// Output: Opening balances, the first underfunded purchase, daily reconciliation and dated birthday goal affordability, including results based on known spending.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Saves monthly balances and income; one-time reward plans are shared across months of one server.
 import "@material/web/textfield/outlined-text-field.js";
@@ -11,7 +11,7 @@ import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { clientText } from "../i18n/client";
-import { joinNatural, separator } from "../lib/natural-text";
+import { joinNatural } from "../lib/natural-text";
 import { snackbar } from "../lib/snackbar";
 import type { Locale } from "../i18n/locales";
 import { monthlyBalance, recruitmentBalance, type BalanceSettings, type BudgetGrant, type RecruitmentBudget } from "../lib/budget-balance";
@@ -308,10 +308,12 @@ class BudgetBalance extends LitElement {
       hourCycle: "h23", timeZone: "Asia/Tokyo",
     });
     const currency = clientText(this.locale, `tools.spendingBudget.${target.product.currency}`);
-    const margin = (value: number) => {
-      if (!value) return t("exact");
+    const margin = (value: number, dependsOnPending: boolean) => {
+      if (value === 0) return joinNatural([t("exact"), dependsOnPending && t("knownSpending")], this.locale);
       const amount = Math.abs(value).toLocaleString(this.locale, { maximumFractionDigits: Math.abs(value) < 0.01 ? 8 : 2 });
-      return `${t(value > 0 ? "left" : "short")} ${amount} ${currency}`;
+      const label = value > 0 ? "left" : dependsOnPending ? "minimumShort" : "short";
+      const result = `${t(label)} ${amount} ${currency}`;
+      return joinNatural([result, value > 0 && dependsOnPending && t("knownSpending")], this.locale);
     };
     return html`
       <section class="stack" id=${`budget-recruitment-${target.id}`} data-recruitment-budget>
@@ -320,15 +322,18 @@ class BudgetBalance extends LitElement {
           <div><dt>${t("cost")}</dt><dd>${clientText(this.locale, `tools.spendingBudget.${target.basis}`)} ${this.num(target.forecast.cost)} ${currency}</dd></div>
           <div><dt>${t("window")}<br />UTC+9</dt><dd><time datetime=${new Date(opens).toISOString()}>${clock.format(opens)}</time> – <time datetime=${new Date(closes).toISOString()}>${clock.format(closes)}</time></dd></div>
           <div><dt>${t("first")}</dt><dd data-recruitment-first=${status.status === "owned" ? "owned" : status.first ?? "none"}>
-            ${status.status === "owned" ? t("owned") : status.first ?? t("noDay")}
-            ${status.status === "budget" && status.first === openingDay && opensBeforeReset
-              ? html`<span>${separator(this.locale)}${t("overnightOpening")}</span>` : nothing}
-            ${status.status === "budget" && status.firstRequiresReceipts ? html`<span>${separator(this.locale)}${t("afterClaim")}</span>` : nothing}
+            ${status.status === "owned" ? t("owned") : joinNatural([
+              status.first ?? t("noDay"),
+              status.first === openingDay && opensBeforeReset && t("overnightOpening"),
+              status.firstRequiresReceipts && t("afterClaim"),
+              status.firstDependsOnPending && t("knownSpending"),
+            ], this.locale)}
           </dd></div>
           <div><dt>${t("close")}</dt><dd data-recruitment-close=${status.status === "owned" ? "owned" : status.atClose ?? "unavailable"}>
-            ${status.status === "owned" ? t("noPulls") : status.atClose === undefined ? t("unavailable") : margin(status.atClose)}
-            ${status.status === "budget" && status.beforeReceipts !== undefined && status.beforeReceipts !== status.atClose
-              ? html`<div>${t("beforeClaim")} ${margin(status.beforeReceipts)}</div>` : nothing}
+            ${status.status === "owned" ? t("noPulls") : status.atClose === undefined ? t("unavailable") : margin(status.atClose, status.closeDependsOnPending)}
+            ${status.status === "budget" && status.beforeReceipts !== undefined &&
+              (status.beforeReceipts !== status.atClose || status.beforeReceiptsDependsOnPending !== status.closeDependsOnPending)
+              ? html`<div>${t("beforeClaim")} ${margin(status.beforeReceipts, status.beforeReceiptsDependsOnPending)}</div>` : nothing}
           </dd></div>
           ${status.status === "budget" && target.exchangeThrough && target.exchangeThrough > closes
             ? html`<div><dt>${t("exchange")}<br />UTC+9</dt><dd data-recruitment-exchange><time datetime=${new Date(target.exchangeThrough).toISOString()}>${clock.format(target.exchangeThrough)}</time></dd></div>`

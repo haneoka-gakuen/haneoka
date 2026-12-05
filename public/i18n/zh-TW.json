@@ -2361,6 +2361,8 @@
         "exact": "剛好足夠",
         "left": "剩餘",
         "short": "尚缺",
+        "minimumShort": "至少還缺",
+        "knownSpending": "按已知支出",
         "beforeClaim": "尚未入帳時",
         "exchange": "轉蛋點數兌換截止",
         "opening": "起始餘額月份"

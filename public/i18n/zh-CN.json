@@ -2361,6 +2361,8 @@
         "exact": "刚好够",
         "left": "剩余",
         "short": "还缺",
+        "minimumShort": "至少还缺",
+        "knownSpending": "按已知开支",
         "beforeClaim": "未到账时",
         "exchange": "招募积分兑换截止",
         "opening": "起始余额月份"
