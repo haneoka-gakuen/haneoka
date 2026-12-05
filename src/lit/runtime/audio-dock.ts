@@ -190,8 +190,8 @@ export class AudioDock extends LitElement {
   declare draggedIndex: number;
   declare dropIndex: number;
   private readonly nativePlayback = appSupports("audioPlaybackV1");
-  private nativeReady = Promise.resolve();
-  private nativeOperations = Promise.resolve();
+  private nativeReady: Promise<unknown> = Promise.resolve();
+  private nativeOperations = Promise.resolve(true);
   private nativeRequestId = 0;
   private nativeRevision?: string;
   private nativeQueue: NonNullable<AppAudioState["queue"]> = [];
@@ -380,8 +380,11 @@ export class AudioDock extends LitElement {
     return this.queue[this.index];
   }
 
-  async playTrack(track: AudioTrack, queue: AudioTrack[]) {
-    if (this.nativePlayback) await this.nativeReady;
+  playTrack(track: AudioTrack, queue: AudioTrack[]) {
+    return this.editQueue(() => this.playQueue(track, queue));
+  }
+
+  private async playQueue(track: AudioTrack, queue: AudioTrack[]) {
     const normalizedQueue = (queue.length ? queue : [track]).flatMap((entry, occurrence) => {
       const normalized = normalizedTrack(entry, occurrence);
       return normalized ? [normalized] : [];
@@ -394,15 +397,19 @@ export class AudioDock extends LitElement {
         entry.id === normalizedQueue[index]!.id && entry.url === normalizedQueue[index]!.url,
       );
     if (sameQueue && this.track?.id === requested.id && this.track.url === requested.url) {
-      await this.togglePlayback();
+      if (this.nativePlayback) await this.requestNative({ action: "toggle" });
+      else await this.togglePlayback();
       return;
     }
-    if (!this.nativePlayback) this.audio.pause();
+    const index = Math.max(0, normalizedQueue.findIndex((entry) => entry.id === requested.id && entry.url === requested.url));
+    if (this.nativePlayback) {
+      if (await this.editNativeQueue(normalizedQueue, index, 0, true))
+        this.collapsed = compactQuery.matches;
+      return;
+    }
+    this.audio.pause();
     this.queue = normalizedQueue;
-    this.index = Math.max(
-      0,
-      this.queue.findIndex((entry) => entry.id === requested.id && entry.url === requested.url),
-    );
+    this.index = index;
     // A new track always surfaces the player: the docked bar on wider
     // windows, the mini player on compact ones (the full sheet would cover
     // the list the reader is choosing from).
@@ -411,24 +418,55 @@ export class AudioDock extends LitElement {
     await this.prepare(true);
   }
 
-  async enqueueTrack(track: AudioTrack, playAdded = false) {
-    if (this.nativePlayback) await this.nativeReady;
+  private editQueue<T>(edit: () => T | Promise<T>): Promise<T> {
+    if (!this.nativePlayback) return Promise.resolve(edit());
+    const operation = this.nativeReady.then(edit);
+    this.nativeReady = operation.catch(() => undefined);
+    return operation;
+  }
+
+  enqueueTrack(track: AudioTrack, playAdded = false) {
+    return this.editQueue(() => this.enqueue(track, playAdded));
+  }
+
+  private async enqueue(track: AudioTrack, playAdded: boolean): Promise<"added" | "existing" | "failed"> {
     const requested = normalizedTrack(track, this.queue.length);
-    if (!requested) return;
+    if (!requested) return "failed";
     const key = audioTrackKey(requested);
     const existing =
       this.track && audioTrackKey(this.track) === key
         ? this.index
         : this.queue.findIndex((entry) => audioTrackKey(entry) === key);
     if (existing >= 0) {
+      if (!playAdded) return "existing";
       const changed = this.index !== existing;
-      this.queue = this.queue.map((entry, index) =>
+      const queue = this.queue.map((entry, index) =>
         index === existing ? { ...requested, queueId: entry.queueId } : entry,
       );
+      if (this.nativePlayback) {
+        if (await this.editNativeQueue(queue, existing, changed ? 0 : undefined, true))
+          return "existing";
+        return "failed";
+      }
+      this.queue = queue;
       this.index = existing;
       await this.prepare(changed, true);
       this.emitState();
-      return;
+      return "existing";
+    }
+    if (this.nativePlayback) {
+      const queue = [...this.queue, requested];
+      const empty = this.index < 0;
+      const command = empty || playAdded
+        ? this.nativeQueueCommand(queue.length - 1, 0, playAdded, queue)
+        : this.nativeQueueCommand(undefined, undefined, undefined, queue);
+      const accepted = await this.requestNative(command, queue);
+      if (!accepted) {
+        if (playAdded) snackbar(this.t("errors.service_unavailable"));
+        return "failed";
+      }
+      if (empty) this.collapsed = compactQuery.matches;
+      return "added";
     }
     this.queue = [...this.queue, requested];
     if (this.index < 0) {
@@ -438,9 +476,9 @@ export class AudioDock extends LitElement {
     } else if (playAdded) {
       this.index = this.queue.length - 1;
       await this.prepare(true, true);
-    } else if (this.nativePlayback) await this.configureNative();
-    else this.persist();
+    } else this.persist();
     this.emitState();
+    return "added";
   }
 
   private restore() {
@@ -490,10 +528,17 @@ export class AudioDock extends LitElement {
     return this.requestNative(this.nativeQueueCommand(index, position, playing));
   }
 
-  private nativeQueueCommand(index?: number, position?: number, playing?: boolean): AppAudioCommand {
+  private async editNativeQueue(tracks: AudioTrack[], index?: number, position?: number, playing?: boolean) {
+    const command = tracks.length ? this.nativeQueueCommand(index, position, playing, tracks) : { action: "clear" } as const;
+    const accepted = await this.requestNative(command, tracks);
+    if (!accepted) snackbar(this.t("errors.service_unavailable"));
+    return accepted;
+  }
+
+  private nativeQueueCommand(index?: number, position?: number, playing?: boolean, tracks = this.queue): AppAudioCommand {
     return {
       action: "configure",
-      queue: this.queue.map(({ titleSource: _titleSource, artistSource: _artistSource, favoriteRef: _favoriteRef, ...track }) => {
+      queue: tracks.map(({ titleSource: _titleSource, artistSource: _artistSource, favoriteRef: _favoriteRef, ...track }) => {
         const source = new URL(contentRequestUrl(track.url), location.href);
         const cover = track.cover ? new URL(contentRequestUrl(track.cover), location.href) : undefined;
         return {
@@ -511,7 +556,7 @@ export class AudioDock extends LitElement {
     };
   }
 
-  private requestNative(command: AppAudioCommand) {
+  private requestNative(command: AppAudioCommand, tracks?: AudioTrack[]) {
     window.clearTimeout(this.nativePoll);
     const requestId = ++this.nativeRequestId;
     this.nativeOperations = this.nativeOperations.then(async () => {
@@ -523,11 +568,20 @@ export class AudioDock extends LitElement {
         }
         if (state.queue) this.nativeQueue = state.queue;
         this.nativeRevision = state.queueRevision;
-        if (requestId === this.nativeRequestId && this.isConnected) this.applyNativeState(state);
+        if (requestId === this.nativeRequestId && this.isConnected) this.applyNativeState(state, tracks);
+        else if (tracks && this.isConnected && state.queueRevision !== "empty") {
+          this.syncNativeQueue(state, tracks);
+          this.index = state.index;
+        }
+        if (!tracks) return true;
+        if (!tracks.length) return state.index < 0 && (state.queueRevision === "empty" || !this.nativeQueue.length);
+        return state.queueRevision !== "empty" && this.nativeQueue.length === tracks.length &&
+          tracks.every((track, index) => this.nativeQueue[index]?.queueId === track.queueId);
       } catch {
         this.displayedNativeRevision = undefined;
-        if (command.action !== "state" && requestId === this.nativeRequestId && this.isConnected)
+        if (!tracks && command.action !== "state" && requestId === this.nativeRequestId && this.isConnected)
           snackbar(this.t("errors.service_unavailable"));
+        return false;
       } finally {
         if (requestId === this.nativeRequestId && this.isConnected && this.track && !document.hidden) {
           this.nativePoll = window.setTimeout(this.refreshNative, this.playing ? 500 : 1_000);
@@ -542,19 +596,21 @@ export class AudioDock extends LitElement {
     else window.clearTimeout(this.nativePoll);
   };
 
-  private applyNativeState(state: AppAudioState) {
+  private syncNativeQueue(state: AppAudioState, tracks: AudioTrack[]) {
+    const previous = new Map([...this.queue, ...tracks].map((track) => [track.queueId, track]));
+    this.queue = this.nativeQueue.map((track) => {
+      const entry = { ...previous.get(track.queueId), ...track };
+      return { ...entry, favoriteRef: trackFavoriteRef(entry) };
+    });
+    this.displayedNativeRevision = state.queueRevision;
+  }
+
+  private applyNativeState(state: AppAudioState, tracks = this.queue) {
     if (state.queueRevision === "empty") return;
     const current = this.track?.queueId;
     const wasPlaying = this.playing;
     const queueChanged = this.displayedNativeRevision !== state.queueRevision;
-    if (queueChanged) {
-      const previous = new Map(this.queue.map((track) => [track.queueId, track]));
-      this.queue = this.nativeQueue.map((track) => {
-        const entry = { ...previous.get(track.queueId), ...track };
-        return { ...entry, favoriteRef: trackFavoriteRef(entry) };
-      });
-      this.displayedNativeRevision = state.queueRevision;
-    }
+    if (queueChanged) this.syncNativeQueue(state, tracks);
     this.index = state.index;
     this.currentTime = state.position;
     this.duration = state.duration;
@@ -669,42 +725,61 @@ export class AudioDock extends LitElement {
   }
 
   private removeQueueItem(index: number) {
+    const id = this.queue[index]?.queueId;
+    if (id) void this.editQueue<void | boolean>(() => this.removeAt(this.queue.findIndex(track => track.queueId === id)));
+  }
+
+  private removeAt(index: number) {
     if (index < 0 || index >= this.queue.length) return;
     const removingCurrent = index === this.index;
     const resume = removingCurrent && this.playing;
     const next = this.queue.filter((_, itemIndex) => itemIndex !== index);
     if (!next.length) {
-      this.clearQueue();
-      return;
+      return this.clearPlayback();
     }
+    if (this.nativePlayback) return this.editNativeQueue(next);
     this.queue = next;
     if (index < this.index) this.index -= 1;
     else if (removingCurrent) this.index = Math.min(index, next.length - 1);
-    if (this.nativePlayback) void this.configureNative();
-    else if (removingCurrent) void this.prepare(true, resume);
     this.persist();
+    if (removingCurrent) void this.prepare(true, resume);
   }
 
   private moveQueueItem(from: number, to: number) {
+    const source = this.queue[from]?.queueId;
+    const target = this.queue[to]?.queueId;
+    if (source && target) void this.editQueue<void | boolean>(() => this.moveBetween(
+      this.queue.findIndex(track => track.queueId === source),
+      this.queue.findIndex(track => track.queueId === target),
+    ));
+  }
+
+  private moveBetween(from: number, to: number) {
     if (from < 0 || to < 0 || from >= this.queue.length || to >= this.queue.length || from === to) return;
     const current = this.track?.queueId;
     const next = [...this.queue];
     const [item] = next.splice(from, 1);
     if (!item) return;
     next.splice(to, 0, item);
+    if (this.nativePlayback) return this.editNativeQueue(next);
     this.queue = next;
     this.index = Math.max(
       0,
       next.findIndex((entry) => entry.queueId === current),
     );
-    if (this.nativePlayback) void this.configureNative();
     this.persist();
   }
 
   private clearQueue() {
+    void this.editQueue(() => this.clearPlayback());
+  }
+
+  private async clearPlayback() {
     const returnFocus =
       this.contains(document.activeElement) ||
       Boolean(document.activeElement?.closest("[data-nav-player]"));
+    if (this.nativePlayback && !await this.editNativeQueue([])) return;
+    window.clearTimeout(this.nativePoll);
     if (history.state?.__haneoka_audio_overlay) {
       const { __haneoka_audio_overlay: _overlay, ...state } = history.state;
       history.replaceState(state, "", location.href);
@@ -712,8 +787,7 @@ export class AudioDock extends LitElement {
     ++this.playbackGeneration;
     // Retire the old element so its queued events and play promises cannot
     // change a player that is closed or has already started another track.
-    if (this.nativePlayback) void this.requestNative({ action: "clear" });
-    else {
+    if (!this.nativePlayback) {
       const audio = this.audio;
       this.audio = new Audio();
       this.audio.preload = "metadata";
