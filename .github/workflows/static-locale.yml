@@ -116,6 +116,7 @@ jobs:
         if: steps.checkpoint.outputs.complete == ''
         with:
           fetch-depth: 0
+          submodules: recursive
       - run: corepack enable
         if: steps.checkpoint.outputs.complete == ''
       - uses: actions/setup-node@v7
@@ -124,7 +125,7 @@ jobs:
           node-version: ${{ inputs.node_version }}
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
-      - run: node scripts/external-repositories.mjs checkout
+      - run: node scripts/external-repositories.mjs verify
         if: steps.checkpoint.outputs.complete == ''
       - run: pnpm install --frozen-lockfile
         if: steps.checkpoint.outputs.complete == ''
