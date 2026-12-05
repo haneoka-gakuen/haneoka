@@ -71,7 +71,8 @@ async function waitEventGrowth(id: number) {
   while (eventGrowthPaused.get(id)) await new Promise<void>(resolve => eventGrowthResumes.set(id, resolve));
 }
 
-const readString = (pointer: number) => {
+const readString = (address: number) => {
+  const pointer = address >>> 0;
   const bytes = new Uint8Array(engine!.memory.buffer);
   let end = pointer;
   while (bytes[end]) end++;
@@ -95,7 +96,7 @@ async function invoke(input: Doc | string | Uint8Array | Uint8Array[], stream = 
   const parts = Array.isArray(input) ? input
     : [input instanceof Uint8Array ? input : encoder.encode(typeof input === "string" ? input : JSON.stringify(input))];
   const length = parts.reduce((sum, part) => sum + part.length, 0);
-  const pointer = e.haneoka_buffer_alloc(length + 1);
+  const pointer = e.haneoka_buffer_alloc(length + 1) >>> 0;
   const target = new Uint8Array(e.memory.buffer, pointer, length + 1);
   let offset = 0;
   for (const part of parts) {
