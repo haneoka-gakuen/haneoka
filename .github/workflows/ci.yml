@@ -47,8 +47,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Install pnpm
         run: corepack enable
@@ -71,8 +69,8 @@ jobs:
           node scripts/verify/frozen-entity-projection.mjs
           node scripts/verify/catalog-page-snapshot.mjs
 
-      - name: Verify locked external repositories
-        run: node scripts/external-repositories.mjs verify
+      - name: Check out locked external repositories
+        run: node scripts/external-repositories.mjs checkout
 
       - name: Set up the locked Vega Rust and WASM toolchain
         if: needs.frontend.result != 'success'
