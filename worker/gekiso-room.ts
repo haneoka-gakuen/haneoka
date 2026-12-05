@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Same-origin /api/gekiso-rooms/:id requests with a per-seat bearer secret.
-// Output: Current round, seat readiness, caller submission, results and host inputs in occupied-seat order.
+// Output: Current round, seat readiness, caller submission, results, caller's previous recommendation and host inputs in occupied-seat order.
 // Pos: [Map](L2.md); one SQLite Durable Object owns each room and expires it after 24 idle hours.
 // Effects/Dependencies: Reads bounded JSON bodies, persists seats and results in Durable Object storage, and schedules expiry.
 import { DurableObject } from "cloudflare:workers";
@@ -92,6 +92,7 @@ export class GekisoRoom extends DurableObject<Env> {
     );
     this.sql.exec("CREATE TABLE IF NOT EXISTS departed (digest TEXT PRIMARY KEY, left_at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS round_config (id INTEGER PRIMARY KEY CHECK(id=1), number INTEGER NOT NULL, difficulties TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS previous_recommendations (digest TEXT PRIMARY KEY, recommendation TEXT NOT NULL)");
     if (!this.sql.exec("SELECT 1 FROM pragma_table_info('seats') WHERE name='needs_confirmation'").toArray().length) {
       this.sql.exec("ALTER TABLE seats ADD COLUMN needs_confirmation INTEGER NOT NULL DEFAULT 0");
       this.sql.exec("DROP INDEX IF EXISTS seats_status");
@@ -120,9 +121,14 @@ export class GekisoRoom extends DurableObject<Env> {
     this.sql.exec("DELETE FROM seats");
     this.sql.exec("DELETE FROM departed");
     this.sql.exec("DELETE FROM round_config");
+    this.sql.exec("DELETE FROM previous_recommendations");
   }
   private view(roomId: string, seatId: number) {
     const row = this.room()!;
+    const previous = this.sql.exec<{ recommendation: string }>(
+      "SELECT recommendation FROM previous_recommendations JOIN seats USING(digest) WHERE seats.id=?",
+      seatId,
+    ).toArray()[0];
     return json({
       roomId,
       settings: JSON.parse(row.settings),
@@ -140,6 +146,7 @@ export class GekisoRoom extends DurableObject<Env> {
             result: row.result ? JSON.parse(row.result) : null,
           }
         : null,
+      previousRecommendation: previous ? JSON.parse(previous.recommendation) : null,
       expiresAt: row.expires,
     });
   }
@@ -206,8 +213,10 @@ export class GekisoRoom extends DurableObject<Env> {
       if (seat.id === 1) {
         this.sql.exec("DELETE FROM seats");
         this.sql.exec("DELETE FROM departed");
+        this.sql.exec("DELETE FROM previous_recommendations");
         this.sql.exec("UPDATE room SET closed=1, run=NULL, result=NULL");
       } else {
+        this.sql.exec("DELETE FROM previous_recommendations WHERE digest=?", digest);
         this.sql.exec("DELETE FROM seats WHERE id=?", seat.id);
         this.sql.exec("INSERT INTO departed VALUES(?,?)", digest, now);
         this.invalidate();
@@ -227,6 +236,19 @@ export class GekisoRoom extends DurableObject<Env> {
       if (!only(body, "revision", "song", "availableDifficulties", "availableSkillRoleMissions") ||
           !validRoomSong(song) || !validRoomDifficulties(availableDifficulties) || !validRoomMissions(availableSkillRoleMissions) ||
           !availableDifficulties.includes(song.difficulty)) return invalid();
+      this.sql.exec("DELETE FROM previous_recommendations");
+      this.sql.exec(
+        `INSERT INTO previous_recommendations (digest, recommendation)
+         SELECT digest, json_object('runId', ?, 'seatVersion', version, 'song',
+           json_object('songId', ?, 'difficulty', difficulty),
+           'team', json_object('leader', json_extract(team.value, '$.leader'),
+             'members', json_extract(team.value, '$.members'), 'snaps', json_extract(team.value, '$.snaps')))
+         FROM (SELECT digest, version, json_extract(player, '$.difficulty') AS difficulty,
+                      row_number() OVER (ORDER BY id) - 1 AS team_index FROM seats) AS ordered_seats
+         JOIN json_each(?, '$.teams') AS team ON team.key = ordered_seats.team_index
+         WHERE difficulty IS NOT NULL`,
+        room.run, settings.song.songId, room.result,
+      );
       this.sql.exec(
         `UPDATE seats SET needs_confirmation=1, version=version+1 WHERE player IS NOT NULL AND
          (json_extract(player, '$.difficulty') NOT IN (SELECT value FROM json_each(?))

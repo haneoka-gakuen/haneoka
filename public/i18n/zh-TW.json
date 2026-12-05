@@ -2613,6 +2613,7 @@
         "advanced": "進階設定",
         "targetSS": "保 SS",
         "nextRoundSettings": "下一局設定",
+        "previousRound": "上一局",
         "openNextRound": "開啟下一局",
         "hostRequired": "只有房主可以更改房間設定。",
         "ssHits": "SS 達成次數",

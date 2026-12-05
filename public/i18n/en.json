@@ -2613,6 +2613,7 @@
         "advanced": "Advanced settings",
         "targetSS": "Secure SS",
         "nextRoundSettings": "Next-round settings",
+        "previousRound": "Previous round",
         "openNextRound": "Open next round",
         "hostRequired": "Only the host can change room settings.",
         "ssHits": "SS hits",
