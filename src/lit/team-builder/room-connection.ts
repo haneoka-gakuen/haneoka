@@ -2,7 +2,7 @@
 // Input: Room URL, this browser's seat token and the room service responses.
 // Output: Current round including each seat’s readiness and submitted difficulty, the caller’s input and host checkpoints.
 // Pos: [Map](../L2-2.md); network and recovery state for the co-op room panel.
-// Effects/Dependencies: Stores seat credentials locally; polls the service and coordinates same-origin host searches with Web Locks.
+// Effects/Dependencies: Stores seat credentials locally, polls the service and queues same-origin host searches with Web Locks.
 import type { RoomSettings, RoomPlayer, RoomCheckpoint } from "../../lib/team-builder/cooperative-room";
 
 export interface RoomView {
@@ -213,15 +213,9 @@ export class RoomConnection {
         current.run?.complete || (view.run && view.run.id !== current.run?.id)) return;
       await calculate(current);
     };
-    if (!navigator.locks) {
-      await resume();
-      return true;
-    }
-    return navigator.locks.request(`haneoka.gekiso-room.search.${view.roomId}.${view.revision}`, { ifAvailable: true }, async lock => {
-      if (!lock) return false;
-      await resume();
-      return true;
-    });
+    const locks = navigator.locks;
+    if (!locks) return resume();
+    await locks.request(`haneoka.gekiso-room.search.${view.roomId}.${view.revision}`, { signal }, resume);
   }
   inputs(signal: AbortSignal) {
     return this.request<{ revision: number; runId: string; players: RoomPlayer[] }>(

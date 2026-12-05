@@ -462,10 +462,7 @@ class OnlineRoom extends LitElement {
   }
   private async run(view: RoomView) {
     if (this.seatStatus(view) !== "ready") return;
-    await this.action(async scope => {
-      const acquired = await this.room.withHostSearch(view, scope, current => this.calculate(current, scope));
-      if (!acquired && !scope.aborted) snackbar(this.t("searchInOtherTab", "Another tab is calculating this room."));
-    });
+    await this.action(scope => this.room.withHostSearch(view, scope, current => this.calculate(current, scope)));
   }
   private async calculate(view: RoomView, scope: AbortSignal) {
     if (this.seatStatus(view) !== "ready") return;
