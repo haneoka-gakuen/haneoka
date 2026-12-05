@@ -611,6 +611,30 @@ export class PlaylistHub extends LitElement {
 
   /* ---------- Playback ---------- */
 
+  private audioTrack(song: LibrarySong) {
+    if (song.bgm)
+      return { id: song.key, title: this.songName(song), artist: this.artistOf(song), artistSource: song.bandName, cover: song.thumb, url: song.audio };
+    const title = songTitle(song.row, this.locale);
+    return {
+      id: song.key,
+      title: title.text,
+      titleSource: song.title,
+      titleLanguage: title.locale,
+      artistSource: song.bandName,
+      artist: this.artistOf(song),
+      cover: song.thumb,
+      url: song.audio,
+      ...(song.ref.provider === "our-notes" ? { favoriteRef: song.ref } : {}),
+      detailPath: songDetailPath(song, this.locale),
+    };
+  }
+
+  private async queueSong(song: LibrarySong) {
+    const { AudioDock } = await import("./runtime/audio-dock");
+    const added = await AudioDock.ensure().enqueueTrack(this.audioTrack(song));
+    this.notify(added ? this.t("queuedTrack", "Added to queue") : this.t("alreadyQueued", "Already in queue"));
+  }
+
   private async play(rows: TrackRow[], start?: LibrarySong) {
     const songs = rows.flatMap(({ song }) => (song?.audio ? [song] : []));
     if (!songs.length) {
@@ -619,23 +643,8 @@ export class PlaylistHub extends LitElement {
     }
     const { AudioDock } = await import("./runtime/audio-dock");
     const dock = AudioDock.ensure();
-    const queue = songs.map((song) => {
-      if (song.bgm)
-        return { id: song.key, title: this.songName(song), artist: this.artistOf(song), artistSource: song.bandName, cover: song.thumb, url: song.audio };
-      const title = songTitle(song.row, this.locale);
-      return {
-        id: song.key,
-        title: title.text,
-        titleSource: song.title,
-        titleLanguage: title.locale,
-        artistSource: song.bandName,
-        artist: this.artistOf(song),
-        cover: song.thumb,
-        url: song.audio,
-        ...(song.ref.provider === "our-notes" ? { favoriteRef: song.ref } : {}),
-        detailPath: songDetailPath(song, this.locale),
-      };
-    });
+    const queue = songs.map((song) => this.audioTrack(song));
+
     const first = (start && queue.find((entry) => entry.id === start.key)) || queue[0]!;
     await dock.playTrack(first, queue);
   }
@@ -1515,26 +1524,34 @@ export class PlaylistHub extends LitElement {
             </span>
           </span>
         </button>
-        ${song.bgm ? nothing : html`<span class="playlist-song__actions">
-          ${inFavorites ? songFavoriteButton(this.favorites, ref, this.locale, this.songName(song)) : nothing}
+        <span class="playlist-song__actions">
           ${iconButton({
-            icon: "add",
-            label: this.t("addToPlaylist", "Add to playlist"),
-            onClick: () => {
-              if (!this.requireSignIn()) return;
-              this.addTarget = song;
-              this.requestUpdate();
-            },
+            icon: "queue_music",
+            label: this.t("addToQueue", "Add to end of queue"),
+            disabled: !song.audio,
+            onClick: () => void this.queueSong(song),
           })}
-          <a
-            class="icon-button"
-            href=${songDetailPath(song, this.locale)}
-            aria-label=${this.t("songDetails", "Song details")}
-            title=${this.t("songDetails", "Song details")}
-          >
-            ${icon("chevron_right", 24)}
-          </a>
-        </span>`}
+          ${song.bgm ? nothing : html`
+            ${inFavorites ? songFavoriteButton(this.favorites, ref, this.locale, this.songName(song)) : nothing}
+            ${iconButton({
+              icon: "add",
+              label: this.t("addToPlaylist", "Add to playlist"),
+              onClick: () => {
+                if (!this.requireSignIn()) return;
+                this.addTarget = song;
+                this.requestUpdate();
+              },
+            })}
+            <a
+              class="icon-button"
+              href=${songDetailPath(song, this.locale)}
+              aria-label=${this.t("songDetails", "Song details")}
+              title=${this.t("songDetails", "Song details")}
+            >
+              ${icon("chevron_right", 24)}
+            </a>
+          `}
+        </span>
       </li>
     `;
   }

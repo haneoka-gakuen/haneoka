@@ -414,13 +414,14 @@ export class AudioDock extends LitElement {
   async enqueueTrack(track: AudioTrack, playAdded = false) {
     if (this.nativePlayback) await this.nativeReady;
     const requested = normalizedTrack(track, this.queue.length);
-    if (!requested) return;
+    if (!requested) return false;
     const key = audioTrackKey(requested);
     const existing =
       this.track && audioTrackKey(this.track) === key
         ? this.index
         : this.queue.findIndex((entry) => audioTrackKey(entry) === key);
     if (existing >= 0) {
+      if (!playAdded) return false;
       const changed = this.index !== existing;
       this.queue = this.queue.map((entry, index) =>
         index === existing ? { ...requested, queueId: entry.queueId } : entry,
@@ -428,7 +429,7 @@ export class AudioDock extends LitElement {
       this.index = existing;
       await this.prepare(changed, true);
       this.emitState();
-      return;
+      return false;
     }
     this.queue = [...this.queue, requested];
     if (this.index < 0) {
@@ -441,6 +442,7 @@ export class AudioDock extends LitElement {
     } else if (this.nativePlayback) await this.configureNative();
     else this.persist();
     this.emitState();
+    return true;
   }
 
   private restore() {
