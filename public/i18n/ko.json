@@ -6023,6 +6023,7 @@
         "addSongs": "곡 추가",
         "addToQueue": "대기열 끝에 추가",
         "queuedTrack": "대기열에 추가했어요",
+        "queueFailed": "대기열에 추가하지 못했어요",
         "alreadyQueued": "이미 대기열에 있어요",
         "addToPlaylist": "플레이리스트에 추가",
         "addedToPlaylist": "'{title}'에 추가했습니다",

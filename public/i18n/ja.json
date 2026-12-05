@@ -6023,6 +6023,7 @@
         "addSongs": "曲を追加",
         "addToQueue": "キューの末尾に追加",
         "queuedTrack": "キューに追加しました",
+        "queueFailed": "キューに追加できませんでした",
         "alreadyQueued": "すでにキューにあります",
         "addToPlaylist": "プレイリストに追加",
         "addedToPlaylist": "「{title}」に追加しました",

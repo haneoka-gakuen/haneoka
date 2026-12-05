@@ -6023,6 +6023,7 @@
         "addSongs": "Add songs",
         "addToQueue": "Add to end of queue",
         "queuedTrack": "Added to queue",
+        "queueFailed": "Could not add to queue",
         "alreadyQueued": "Already in queue",
         "addToPlaylist": "Add to playlist",
         "addedToPlaylist": "Added to {title}",

@@ -6023,6 +6023,7 @@
         "addSongs": "新增歌曲",
         "addToQueue": "加入播放佇列末端",
         "queuedTrack": "已加入播放佇列末端",
+        "queueFailed": "無法加入播放佇列",
         "alreadyQueued": "已在播放佇列中",
         "addToPlaylist": "加入歌單",
         "addedToPlaylist": "已加入「{title}」",

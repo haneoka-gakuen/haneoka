@@ -631,8 +631,12 @@ export class PlaylistHub extends LitElement {
 
   private async queueSong(song: LibrarySong) {
     const { AudioDock } = await import("./runtime/audio-dock");
-    const added = await AudioDock.ensure().enqueueTrack(this.audioTrack(song));
-    this.notify(added ? this.t("queuedTrack", "Added to queue") : this.t("alreadyQueued", "Already in queue"));
+    const result = await AudioDock.ensure().enqueueTrack(this.audioTrack(song));
+    if (result === "failed") {
+      this.notify(this.t("queueFailed", "Could not add to queue"));
+      return;
+    }
+    this.notify(result === "added" ? this.t("queuedTrack", "Added to queue") : this.t("alreadyQueued", "Already in queue"));
   }
 
   private async play(rows: TrackRow[], start?: LibrarySong) {
