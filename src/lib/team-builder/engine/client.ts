@@ -2,7 +2,7 @@
 // Input: 配队资料、Engine 请求及进度／快照／单 Worker 最终结果回调、联机房各席谱面与步进预算；私有分片可返回待补分候选。
 // Output: 共享计算模型版本、EngineClient、搜索／成长／活动养成分页／评价／批量评价／区间点数分布／单顺序样例／解释结果、五人 SS 参考分、证明进度及当前 Worker 阶段。
 // Pos: [Map](L2-2.md)；主线程到当前引擎 Worker 的生命周期与分片协调。
-// Effects/Dependencies: 在现有池中调度分区和联合证明，大型激奏竞技场的部分区间 JUST 分数搜索可使用单 Worker；首个候选即时发布、节流结束补发最新候选；共享 WASM 编译、UTF-8 计算资料和固定谱面缓存，多曲载荷只编码一次，与引擎初始化并行加载；复用同输入已证明的自动 CP 校准；条件上限最多读取四张固定谱面且不启动 Worker；排队、初始化和请求应答有独立收尾，故障或取消时替换对应实例；沿用现有计算预算与证明完成条件。
+// Effects/Dependencies: 在现有池中调度分区和联合证明，大型激奏竞技场的部分区间 JUST 分数搜索可使用单 Worker；符合条件的纯 LUCK 样本搜索会并行复算完整预览候选；首个候选即时发布、节流结束补发最新候选；共享 WASM 编译、UTF-8 计算资料和固定谱面缓存，多曲载荷只编码一次，与引擎初始化并行加载；复用同输入已证明的自动 CP 校准；条件上限最多读取四张固定谱面且不启动 Worker；排队、初始化和请求应答有独立收尾，故障或取消时替换对应实例；沿用现有计算预算与证明完成条件。
 import type { RoomSsReference, SampleRequest, PlaySample, SectionMetricDistribution } from "./protocol";
 import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 /** Main-thread handle on the engine Worker. Cancelling replaces the Worker, so a long search never blocks. */
