@@ -1043,16 +1043,20 @@ export class EngineClient {
           && goal.songs.length >= 8 && goal.seeds === 0 && goal.accuracy.great === 0 && !goal.accuracy.missEvery
           && !goal.justWindow && (goal.minComboBonus ?? 1) <= 1
           && goal.songs.every(song => requestMissions(this.data, request, song).every(type => type === 3));
+        const sampledLuckSeed = goal.kind === "gekiso" && goal.arena?.mode === "shared" && goal.seeds >= 8 && !goal.justWindow && !goal.opponents
+          && memory > 4 && maximum >= 4 && goal.songs.length >= 48 && !Number.isFinite(deadline)
+          && !!snapshot && !onFinalResult && !request.floors
+          && goal.songs.every(song => requestMissions(this.data, request, song).every(type => type === 2));
         const powerSeed = goal.kind === "gekiso" && goal.criterion === "mean" && goal.songs.length >= 8 && pool.length > 1
           && request.k === 1 && !request.noFloor && !request.seedOnly && !request.seeded && !request.shard
           && !request.seeds?.length && !request.completed?.length && !justWindow
-          && !goal.seeds && !goal.accuracy.great && !goal.accuracy.missEvery
+          && (!goal.seeds || sampledLuckSeed) && !goal.accuracy.great && !goal.accuracy.missEvery
           && (goal.minComboBonus ?? 1) <= 1 && request.constraints.minBonusPercent == null;
         const overlapSeed = powerSeed && !singleSongSeed && memory > 4 && maximum >= 4 && goal.songs.length >= 48;
         const concurrentSeed = overlapSeed && remaining(deadline) >= 1800;
         const count = maximum;
         const workers = pool.slice(0, count);
-        const seedWorkers = concurrentSeed ? workers.slice(-2) : [];
+        const seedWorkers = !concurrentSeed ? [] : sampledLuckSeed ? workers.slice(0, -1) : workers.slice(-2);
         if (maximum > 1) for (const worker of pool.slice(0, maximum)) void worker.warm().catch(() => {});
         const loadedCharts = await workers[0]!.preload(request.goal.songs);
         if (stopped) return latest;
@@ -1064,14 +1068,29 @@ export class EngineClient {
             request: { ...request, deadline: scoutDeadline, aggregation: undefined, noFloor: true,
               members: goal.arena ? request.members.filter(member => this.data.members[member.cardId]?.bandId === goal.arena!.bandId) : request.members,
               goal: { kind: "power", song: goal.songs[0]!, challengeEventId: null } } },
-            undefined, undefined, 80);
+            undefined, undefined, sampledLuckSeed ? 750 : 80);
           if (stopped || !alive()) return;
           const team = warm.overall[0];
-          sharedUnknown = warm.unknownCards;
-          if (team?.members.length !== 5 || team.snaps.length !== 5) return;
+          if (!sampledLuckSeed) sharedUnknown = warm.unknownCards;
+          if (warm.error || team?.members.length !== 5 || team.snaps.length !== 5) return;
+          if (sampledLuckSeed && (!request.constraints.requiredMembers.every(member => team.members.includes(member))
+            || !request.constraints.bindings.every(([member, snap]) => team.snaps[team.members.indexOf(member)] === snap))) return;
+          const roster = { ...request.constraints, leader: team.members[0]!, requiredMembers: team.members };
+          let snaps = team.snaps;
+          if (sampledLuckSeed && !roster.noSnaps && request.snaps.length && roster.bindings.length < 5) {
+            const sample = await scorers[0]!.send<EngineResponse>({ type: "run", id: 0, loadedCharts,
+              request: { ...request, deadline: scoutDeadline, noFloor: true, constraints: roster,
+                goal: { ...goal, songs: goal.songs.slice(0, 2) } } }, undefined, undefined, 4_000).catch(() => null);
+            if (stopped || !alive()) return;
+            const hit = sample?.overall[0];
+            if (!sample?.error && hit?.members[0] === roster.leader && hit.members.length === 5 && hit.snaps.length === 5
+              && team.members.every(member => hit.members.includes(member))
+              && roster.bindings.every(([member, snap]) => hit.snaps[hit.members.indexOf(member)] === snap)) {
+              snaps = team.members.map(member => hit.snaps[hit.members.indexOf(member)]!);
+            }
+          }
           const fixed: EngineRequest = { ...request, deadline: scoutDeadline, noFloor: true, constraints: {
-            ...request.constraints, leader: team.members[0]!, requiredMembers: team.members,
-            bindings: team.members.map((member, index) => [member, team.snaps[index]!] as [string, string | null]),
+            ...roster, bindings: team.members.map((member, index) => [member, snaps[index]!] as [string, string | null]),
           } };
           const locked = await scoreLockedCharts(fixed, goal, loadedCharts, scorers);
           if (stopped || !alive() || !locked) return;
@@ -1153,7 +1172,7 @@ export class EngineClient {
             for (const worker of seedWorkers) if (worker.load) worker.cancel();
             done();
           };
-          const scoutBudget = Math.min(1200, remaining(deadline) / 4);
+          const scoutBudget = sampledLuckSeed ? 30_000 : Math.min(1200, remaining(deadline) / 4);
           const timer = setTimeout(finishSeed, scoutBudget + 32);
           void scorePowerSeed(seedWorkers, () => active, clock() + scoutBudget).then(() => {
             if (!stopped && active && sharedSeed) publishShared();
@@ -1165,8 +1184,9 @@ export class EngineClient {
             if (seedReady && seedWorkers.includes(worker)) await seedReady;
             if (stopped) return;
             const part = { ...request, ...(count > 1 ? { shard: { index, count } } : {}),
-              ...(overlapSeed && index > 0 ? { deferWarmStart: true } : {}),
-              ...(sharedSeed ? { seeded: true, seeds: [sharedSeed], floors: { [chartKey(request.goal.kind === "gekiso" ? request.goal.songs[0]! : requestChartSongs(request)[0]!)]: sharedSeed.key } } : {}) };
+              ...(overlapSeed && !sampledLuckSeed && index > 0 ? { deferWarmStart: true } : {}),
+              ...(sharedSeed && !sampledLuckSeed ? { seeded: true, seeds: [sharedSeed] } : {}),
+              ...(sharedSeed ? { floors: { [chartKey(request.goal.kind === "gekiso" ? request.goal.songs[0]! : requestChartSongs(request)[0]!)]: sharedSeed.key } } : {}) };
             parts[index] = await worker.send<EngineResponse>(
               { type: "run", id: 0, request: part, loadedCharts },
               undefined,
@@ -1174,6 +1194,7 @@ export class EngineClient {
                 if (stopped || scoutEmpty || value.requestId !== request.requestId || value.contextKey !== request.contextKey) return;
                 parts[index] = value.response;
                 publishShared();
+                if (sampledLuckSeed && latest.overall.length) finishSeed?.();
               },
               undefined, undefined, rankChecksForCall(),
             );
