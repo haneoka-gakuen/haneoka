@@ -2615,6 +2615,7 @@
         "advanced": "詳細設定",
         "targetSS": "SS 達成優先",
         "nextRoundSettings": "次のラウンドの設定",
+        "previousRound": "前のラウンド",
         "openNextRound": "次のラウンドを開く",
         "hostRequired": "ルームの設定はホストのみ変更できます。",
         "ssHits": "SS達成回数",

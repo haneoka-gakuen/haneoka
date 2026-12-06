@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Persistent local Box, release data, seat conditions and authenticated room state.
-// Output: Same-room rounds, seat submissions and personal team saves from shared results.
+// Output: Same-room rounds, seat submissions and personal team saves from current and previous results.
 // Pos: [Map](../L2-2.md); GEKISO section of the team builder.
 // Effects/Dependencies: Shares explicit submissions and saves selected results into the local account.
 import "@material/web/textfield/outlined-text-field.js";
@@ -26,7 +26,7 @@ import { availableOnServer, type Formation } from "../../lib/team-builder/song-c
 import type { BoxView } from "../../lib/team-builder/sync/box-view";
 import { assertRoomRelease, exportRoomPlayer, type EventRoomDraft, type RoomPlayer, type RoomResult, type RoomSettings } from "../../lib/team-builder/cooperative-room";
 import type { TeamBuilder } from "../team-builder";
-import { RoomConnection, RoomRequestError, lastRoomId, roomIdValid, type RoomView } from "./room-connection";
+import { RoomConnection, RoomRequestError, lastRoomId, roomIdValid, type RoomRecommendation, type RoomView } from "./room-connection";
 import { toolLayout } from "./tool-layout";
 import { specList } from "../ui/spec";
 
@@ -34,7 +34,15 @@ import { separator } from "../../lib/natural-text";
 type SeatStatus = "waiting" | "checking" | "pending" | "ready";
 type SeatDraft = { difficulty: number | null; just: number; great: number; missEvery: number; team: string; boost?: number };
 type NextRoundDraft = { song: SongRef; expanded: boolean };
-type RoomTeamSave = { view: RoomView; owner: string; formation: Formation; song: SongRef };
+type RoomTeamSave = {
+  roomId: string;
+  seatId: number;
+  round: number;
+  source: "current" | "previous";
+  owner: string;
+  recommendation: RoomRecommendation;
+};
+type SubmissionOwners = Partial<Record<number, string>>;
 const freshDraft = (h: TeamBuilder): SeatDraft => {
   const live = h.buildDrafts.live;
   return {
@@ -47,6 +55,27 @@ const freshDraft = (h: TeamBuilder): SeatDraft => {
 };
 const draftKey = (id: string) => "haneoka.gekiso-room.conditions." + id;
 const submittedBoxKey = (id: string) => "haneoka.gekiso-room.submitted-box." + id;
+const submissionOwnersKey = (id: string) => "haneoka.gekiso-room.submission-owners." + id;
+
+function submissionOwner(roomId: string, version: number): string | undefined {
+  const key = submissionOwnersKey(roomId);
+  const owner = localStorage.getItem(key + "." + version);
+  if (owner !== null) return owner;
+
+  const legacyOwners = localStorage.getItem(key);
+  if (legacyOwners !== null) {
+    try {
+      const previous: SubmissionOwners | null = JSON.parse(legacyOwners);
+      const legacyOwner = previous?.[version];
+      if (typeof legacyOwner === "string") return legacyOwner;
+    } catch {
+      // Recover the legacy current submission from its separate key.
+    }
+  }
+  const latest = localStorage.getItem(submittedBoxKey(roomId));
+  const prefix = version + ":";
+  return latest?.startsWith(prefix) ? latest.slice(prefix.length) : undefined;
+}
 
 class OnlineRoom extends LitElement {
   private readonly images = new LazyImages();
@@ -75,6 +104,7 @@ class OnlineRoom extends LitElement {
       this.seatEditor = undefined;
       this.cardDetails.clear();
       this.otherTeamsOpen = false;
+      this.previousOpen = false;
       this.confirmSave = undefined;
     }
     if (this.search && (run?.id !== this.search.id || run.revision !== this.search.revision || run.complete))
@@ -98,6 +128,7 @@ class OnlineRoom extends LitElement {
   private playOpen = false;
   private cardDetails = new Set<number>();
   private otherTeamsOpen = false;
+  private previousOpen = false;
   private confirmLeave = false;
   private confirmSave?: { save: RoomTeamSave; accountName: string };
   private workspace?: HTMLElement;
@@ -142,6 +173,7 @@ class OnlineRoom extends LitElement {
       this.seatEditor = undefined;
       this.cardDetails.clear();
       this.otherTeamsOpen = false;
+      this.previousOpen = false;
       this.confirmLeave = false;
       this.confirmSave = undefined;
       this.submitted = undefined;
@@ -384,6 +416,30 @@ class OnlineRoom extends LitElement {
     return view.seats.find((row) => row.id === view.seatId)!;
   }
 
+  private rememberSubmissionOwner(view: RoomView, version: number, owner: string) {
+    const active = this.ownSeat(view).version;
+    const previous = view.previousRecommendation?.seatVersion;
+    if (version !== active && version !== previous) return;
+    const prefix = submissionOwnersKey(view.roomId) + ".";
+    const key = prefix + version;
+    const stored = submissionOwner(view.roomId, version);
+    if (stored !== undefined && stored !== owner) return;
+    localStorage.setItem(key, owner);
+    if (previous !== undefined && previous !== version) {
+      const previousOwner = submissionOwner(view.roomId, previous);
+      if (previousOwner !== undefined) localStorage.setItem(prefix + previous, previousOwner);
+    }
+    for (const entry of Object.keys(localStorage)) {
+      if (!entry.startsWith(prefix)) continue;
+      const older = Number(entry.slice(prefix.length));
+      if (older < active && older !== previous) localStorage.removeItem(entry);
+    }
+    const latestKey = submittedBoxKey(view.roomId);
+    const latest = localStorage.getItem(latestKey);
+    if (version === active && (latest === null || Number.parseInt(latest, 10) < version))
+      localStorage.setItem(latestKey, version + ":" + owner);
+  }
+
   private rememberSubmission(version: number, player: RoomPlayer) {
     const { boost, ...input } = player;
     this.submitted = {
@@ -445,6 +501,8 @@ class OnlineRoom extends LitElement {
       }, signal);
       const version = this.ownSeat(response).version;
       const current = this.room.view;
+      if (!signal.aborted && current?.roomId === response.roomId && current.seatId === response.seatId)
+        this.rememberSubmissionOwner(current, version, owner);
       if (!signal.aborted && current?.round === response.round && this.ownSeat(current).version === version) {
         const key = draftKey(response.roomId);
         if (this.draft === draft && draft.difficulty !== null && draft.difficulty !== player.difficulty) {
@@ -453,7 +511,6 @@ class OnlineRoom extends LitElement {
         } else if (localStorage.getItem(key) === null) {
           localStorage.setItem(key, JSON.stringify(draft));
         }
-        localStorage.setItem(submittedBoxKey(response.roomId), version + ":" + owner);
         this.rememberSubmission(version, player);
         this.seatEditor = undefined;
         this.requestUpdate();
@@ -530,6 +587,10 @@ class OnlineRoom extends LitElement {
   private clearRoom() {
     localStorage.removeItem(draftKey(this.room.id));
     localStorage.removeItem(submittedBoxKey(this.room.id));
+    const ownersKey = submissionOwnersKey(this.room.id);
+    for (const entry of Object.keys(localStorage)) {
+      if (entry === ownersKey || entry.startsWith(ownersKey + ".")) localStorage.removeItem(entry);
+    }
     this.room.forget();
     this.navigate("");
   }
@@ -790,26 +851,27 @@ class OnlineRoom extends LitElement {
     `;
   }
 
-  private saveRecommendation(view: RoomView, team: NonNullable<RoomResult["teams"]>[number]) {
+  private saveCurrentRecommendation(view: RoomView, runId: string, team: RoomRecommendation["team"]) {
     const { difficulty, version } = this.ownSeat(view);
+    if (difficulty == null) {
+      snackbar(this.builder.t("saveRejected", "That value cannot be saved."), { error: true });
+      return;
+    }
+    this.saveRecommendation(view, {
+      runId, seatVersion: version, song: { songId: view.settings.song.songId, difficulty }, team,
+    }, "current");
+  }
+
+  private saveRecommendation(view: RoomView, recommendation: RoomRecommendation, source: RoomTeamSave["source"]) {
     const { builder } = this;
-    const stored = localStorage.getItem(submittedBoxKey(view.roomId));
-    const prefix = version + ":";
+    const stored = submissionOwner(view.roomId, recommendation.seatVersion);
     const owner = builder.checkpointOwner;
-    if (view.settings.server !== builder.server || stored?.startsWith(prefix) && stored !== prefix + owner) {
+    if (view.settings.server !== builder.server || stored !== undefined && stored !== owner) {
       this.saveAccountMismatch();
       return;
     }
-    const leader = team.members.indexOf(team.leader);
-    if (leader < 0 || difficulty == null) {
-      snackbar(builder.t("saveRejected", "That value cannot be saved."), { error: true });
-      return;
-    }
-    const save = {
-      view, owner, formation: { members: team.members, snaps: team.snaps, leader },
-      song: { songId: view.settings.song.songId, difficulty },
-    };
-    if (stored === prefix + owner) {
+    const save = { roomId: view.roomId, seatId: view.seatId, round: view.round, source, owner, recommendation };
+    if (stored === owner) {
       this.writeRecommendation(save);
       return;
     }
@@ -821,22 +883,29 @@ class OnlineRoom extends LitElement {
     snackbar(this.builder.common("catalog.gachaHistory.cloudAccountMismatch", "Select the matching game account."), { error: true });
   }
 
-  private writeRecommendation({ view, owner, formation, song }: RoomTeamSave) {
+  private writeRecommendation({ roomId, seatId, round, source, owner, recommendation }: RoomTeamSave) {
     const { builder } = this;
     const current = this.room.view;
-    const { version } = this.ownSeat(view);
-    if (current?.roomId !== view.roomId || current.run?.id !== view.run?.id || this.ownSeat(current).version !== version) {
+    const { runId, seatVersion, song, team } = recommendation;
+    const matchesRun = current && (source === "current"
+      ? current.run?.id === runId && this.ownSeat(current).version === seatVersion
+      : current.previousRecommendation?.runId === runId && current.previousRecommendation.seatVersion === seatVersion);
+    if (!current || current.roomId !== roomId || current.seatId !== seatId || current.round !== round || !matchesRun) {
       snackbar(this.failure("stale_run"), { error: true });
       return;
     }
-    const key = submittedBoxKey(view.roomId);
-    const prefix = version + ":";
-    const stored = localStorage.getItem(key);
-    if (builder.checkpointOwner !== owner || stored?.startsWith(prefix) && stored !== prefix + owner) {
+    const stored = submissionOwner(roomId, seatVersion);
+    if (current.settings.server !== builder.server || builder.checkpointOwner !== owner || stored !== undefined && stored !== owner) {
       this.saveAccountMismatch();
       return;
     }
-    localStorage.setItem(key, prefix + owner);
+    const leader = team.members.indexOf(team.leader);
+    if (leader < 0) {
+      snackbar(builder.t("saveRejected", "That value cannot be saved."), { error: true });
+      return;
+    }
+    const formation: Formation = { members: team.members, snaps: team.snaps, leader };
+    if (stored === undefined) this.rememberSubmissionOwner(current, seatVersion, owner);
     saveFormation(builder, formation, song);
   }
 
@@ -958,7 +1027,7 @@ class OnlineRoom extends LitElement {
             <div><dt>${this.t("threshold", "Room SS threshold")}</dt><dd data-room-metric="ss-threshold">${result.ssThreshold === null ? "—" : format(result.ssThreshold)}</dd></div>
           </dl>` : html`<p>${run.complete ? this.t("none", "No legal room formation was found.") : phase}</p>`}
         ${roomReward ? html`<div data-room-rewards>${rewardRow(roomReward)}</div>` : nothing}
-        ${myTeam ? this.resultTeam(myTeam, view.seatId, true, format(myTeam.meanScore), myTeam.reward ? rewardRow(myTeam.reward, view.seatId) : undefined, () => this.saveRecommendation(view, myTeam)) : nothing}
+        ${myTeam ? this.resultTeam(myTeam, view.seatId, true, format(myTeam.meanScore), myTeam.reward ? rewardRow(myTeam.reward, view.seatId) : undefined, () => this.saveCurrentRecommendation(view, run.id, myTeam)) : nothing}
         ${!run.complete && run.work > 0 ? html`<span class="muted">${this.t("workDone", "{count} work units saved", { count: format(run.work) })}</span>` : nothing}
         ${myTeam && result?.teams && result.teams.length > 1 ? accordion({
           id: "tb-room-other-teams",
@@ -976,6 +1045,32 @@ class OnlineRoom extends LitElement {
       </section>
     `;
   }
+  private previousRound(view: RoomView) {
+    const recommendation = view.previousRecommendation;
+    if (!recommendation) return nothing;
+    const { song, team } = recommendation;
+    const catalog = this.builder.catalog!;
+    return html`<section class="surface stack tb-room-panel" data-room-previous>
+      ${accordion({
+        id: "tb-room-previous-round",
+        label: this.t("previousRound", "Previous round"),
+        headingLevel: 2,
+        supportingText: html`<span lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</span>
+          ${separator()}${catalog.difficultyLabel(song.songId, song.difficulty)}`,
+        expanded: this.previousOpen,
+        onExpandedChange: open => {
+          this.previousOpen = open;
+          this.requestUpdate();
+        },
+        content: html`<div class="stack">
+          ${teamFormation(this.builder, team.members.map((member, i) => ({ member, snap: team.snaps[i] ?? null })),
+            team.members.indexOf(team.leader), false)}
+          <div class="cluster">${saveFormationCopyButton(this.builder, () => this.saveRecommendation(view, recommendation, "previous"))}</div>
+        </div>`,
+      })}
+    </section>`;
+  }
+
   private async copyInvite(href: string) {
     const signal = this.room.signal;
     try {
@@ -1104,7 +1199,7 @@ class OnlineRoom extends LitElement {
       <div class="tb-room-active">
         ${this.roomHeader(view)}
         ${toolLayout(this.builder, html`${seat}${running ? overview : nothing}`, nothing,
-          running ? this.result(view, status) : overview,
+          html`${running ? this.result(view, status) : overview}${this.previousRound(view)}`,
           { inlineConditions: order, validate: false })}
       </div>
     `;
