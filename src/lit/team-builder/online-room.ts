@@ -62,10 +62,19 @@ function submissionOwner(roomId: string, version: number): string | undefined {
   const owner = localStorage.getItem(key + "." + version);
   if (owner !== null) return owner;
 
-  const previous: SubmissionOwners = JSON.parse(localStorage.getItem(key) ?? "{}");
+  const legacyOwners = localStorage.getItem(key);
+  if (legacyOwners !== null) {
+    try {
+      const previous: SubmissionOwners | null = JSON.parse(legacyOwners);
+      const legacyOwner = previous?.[version];
+      if (typeof legacyOwner === "string") return legacyOwner;
+    } catch {
+      // Recover the legacy current submission from its separate key.
+    }
+  }
   const latest = localStorage.getItem(submittedBoxKey(roomId));
   const prefix = version + ":";
-  return previous[version] ?? (latest?.startsWith(prefix) ? latest.slice(prefix.length) : undefined);
+  return latest?.startsWith(prefix) ? latest.slice(prefix.length) : undefined;
 }
 
 class OnlineRoom extends LitElement {
