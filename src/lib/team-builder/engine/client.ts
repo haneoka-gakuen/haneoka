@@ -2,7 +2,7 @@
 // Input: 配队资料、Engine 请求及进度／快照／单 Worker 最终结果回调、联机房各席谱面与步进预算；私有分片可返回待补分候选。
 // Output: 共享计算模型版本、EngineClient、搜索／成长／活动养成分页／评价／批量评价／区间点数分布／单顺序样例／解释结果、五人 SS 参考分、证明进度及当前 Worker 阶段。
 // Pos: [Map](L2-2.md)；主线程到当前引擎 Worker 的生命周期与分片协调。
-// Effects/Dependencies: 在现有池中调度分区和联合证明，大型激奏竞技场的部分区间 JUST 分数搜索可使用单 Worker；首个候选即时发布、节流结束补发最新候选；共享 WASM 编译、UTF-8 计算资料和固定谱面缓存，多曲载荷只编码一次，与引擎初始化并行加载；复用同输入已证明的自动 CP 校准；条件上限最多读取四张固定谱面且不启动 Worker；排队、初始化和请求应答有独立收尾，故障或取消时替换对应实例；沿用现有计算预算与证明完成条件。
+// Effects/Dependencies: 在现有池中调度分区和联合证明，大型激奏竞技场的部分区间 JUST 分数搜索可使用单 Worker；符合条件的纯 LUCK 样本搜索会并行复算完整预览候选；首个候选即时发布、节流结束补发最新候选；共享 WASM 编译、UTF-8 计算资料和固定谱面缓存，多曲载荷只编码一次，与引擎初始化并行加载；复用同输入已证明的自动 CP 校准；条件上限最多读取四张固定谱面且不启动 Worker；排队、初始化和请求应答有独立收尾，故障或取消时替换对应实例；沿用现有计算预算与证明完成条件。
 import type { RoomSsReference, SampleRequest, PlaySample, SectionMetricDistribution } from "./protocol";
 import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 /** Main-thread handle on the engine Worker. Cancelling replaces the Worker, so a long search never blocks. */
@@ -1048,16 +1048,20 @@ export class EngineClient {
           && goal.songs.length >= 8 && goal.seeds === 0 && goal.accuracy.great === 0 && !goal.accuracy.missEvery
           && !goal.justWindow && (goal.minComboBonus ?? 1) <= 1
           && goal.songs.every(song => requestMissions(this.data, request, song).every(type => type === 3));
+        const sampledLuckSeed = goal.kind === "gekiso" && goal.arena?.mode === "shared" && goal.seeds >= 8 && !goal.justWindow && !goal.opponents
+          && memory > 4 && maximum >= 4 && goal.songs.length >= 48 && !Number.isFinite(deadline)
+          && !!snapshot && !onFinalResult && !request.floors
+          && goal.songs.every(song => requestMissions(this.data, request, song).every(type => type === 2));
         const powerSeed = goal.kind === "gekiso" && goal.criterion === "mean" && goal.songs.length >= 8 && pool.length > 1
           && request.k === 1 && !request.noFloor && !request.seedOnly && !request.seeded && !request.shard
           && !request.seeds?.length && !request.completed?.length && !justWindow
-          && !goal.seeds && !goal.accuracy.great && !goal.accuracy.missEvery
+          && (!goal.seeds || sampledLuckSeed) && !goal.accuracy.great && !goal.accuracy.missEvery
           && (goal.minComboBonus ?? 1) <= 1 && request.constraints.minBonusPercent == null;
         const overlapSeed = powerSeed && !singleSongSeed && memory > 4 && maximum >= 4 && goal.songs.length >= 48;
         const concurrentSeed = overlapSeed && remaining(deadline) >= 1800;
         const count = maximum;
         const workers = pool.slice(0, count);
-        const seedWorkers = concurrentSeed ? workers.slice(-2) : [];
+        const seedWorkers = !concurrentSeed ? [] : sampledLuckSeed ? workers.slice(0, -1) : workers.slice(-2);
         if (maximum > 1) for (const worker of pool.slice(0, maximum)) void worker.warm().catch(() => {});
         const loadedCharts = await workers[0]!.preload(request.goal.songs);
         if (stopped) return latest;
@@ -1069,14 +1073,29 @@ export class EngineClient {
             request: { ...request, deadline: scoutDeadline, aggregation: undefined, noFloor: true,
               members: goal.arena ? request.members.filter(member => this.data.members[member.cardId]?.bandId === goal.arena!.bandId) : request.members,
               goal: { kind: "power", song: goal.songs[0]!, challengeEventId: null } } },
-            undefined, undefined, 80);
+            undefined, undefined, sampledLuckSeed ? 750 : 80);
           if (stopped || !alive()) return;
           const team = warm.overall[0];
-          sharedUnknown = warm.unknownCards;
-          if (team?.members.length !== 5 || team.snaps.length !== 5) return;
+          if (!sampledLuckSeed) sharedUnknown = warm.unknownCards;
+          if (warm.error || team?.members.length !== 5 || team.snaps.length !== 5) return;
+          if (sampledLuckSeed && (!request.constraints.requiredMembers.every(member => team.members.includes(member))
+            || !request.constraints.bindings.every(([member, snap]) => team.snaps[team.members.indexOf(member)] === snap))) return;
+          const roster = { ...request.constraints, leader: team.members[0]!, requiredMembers: team.members };
+          let snaps = team.snaps;
+          if (sampledLuckSeed && !roster.noSnaps && request.snaps.length && roster.bindings.length < 5) {
+            const sample = await scorers[0]!.send<EngineResponse>({ type: "run", id: 0, loadedCharts,
+              request: { ...request, deadline: scoutDeadline, noFloor: true, constraints: roster,
+                goal: { ...goal, songs: goal.songs.slice(0, 2) } } }, undefined, undefined, 4_000).catch(() => null);
+            if (stopped || !alive()) return;
+            const hit = sample?.overall[0];
+            if (!sample?.error && hit?.members[0] === roster.leader && hit.members.length === 5 && hit.snaps.length === 5
+              && team.members.every(member => hit.members.includes(member))
+              && roster.bindings.every(([member, snap]) => hit.snaps[hit.members.indexOf(member)] === snap)) {
+              snaps = team.members.map(member => hit.snaps[hit.members.indexOf(member)]!);
+            }
+          }
           const fixed: EngineRequest = { ...request, deadline: scoutDeadline, noFloor: true, constraints: {
-            ...request.constraints, leader: team.members[0]!, requiredMembers: team.members,
-            bindings: team.members.map((member, index) => [member, team.snaps[index]!] as [string, string | null]),
+            ...roster, bindings: team.members.map((member, index) => [member, snaps[index]!] as [string, string | null]),
           } };
           const locked = await scoreLockedCharts(fixed, goal, loadedCharts, scorers);
           if (stopped || !alive() || !locked) return;
@@ -1158,7 +1177,7 @@ export class EngineClient {
             for (const worker of seedWorkers) if (worker.load) worker.cancel();
             done();
           };
-          const scoutBudget = Math.min(1200, remaining(deadline) / 4);
+          const scoutBudget = sampledLuckSeed ? 30_000 : Math.min(1200, remaining(deadline) / 4);
           const timer = setTimeout(finishSeed, scoutBudget + 32);
           void scorePowerSeed(seedWorkers, () => active, clock() + scoutBudget).then(() => {
             if (!stopped && active && sharedSeed) publishShared();
@@ -1170,8 +1189,9 @@ export class EngineClient {
             if (seedReady && seedWorkers.includes(worker)) await seedReady;
             if (stopped) return;
             const part = { ...request, ...(count > 1 ? { shard: { index, count } } : {}),
-              ...(overlapSeed && index > 0 ? { deferWarmStart: true } : {}),
-              ...(sharedSeed ? { seeded: true, seeds: [sharedSeed], floors: { [chartKey(request.goal.kind === "gekiso" ? request.goal.songs[0]! : requestChartSongs(request)[0]!)]: sharedSeed.key } } : {}) };
+              ...(overlapSeed && !sampledLuckSeed && index > 0 ? { deferWarmStart: true } : {}),
+              ...(sharedSeed && !sampledLuckSeed ? { seeded: true, seeds: [sharedSeed] } : {}),
+              ...(sharedSeed ? { floors: { [chartKey(request.goal.kind === "gekiso" ? request.goal.songs[0]! : requestChartSongs(request)[0]!)]: sharedSeed.key } } : {}) };
             parts[index] = await worker.send<EngineResponse>(
               { type: "run", id: 0, request: part, loadedCharts },
               undefined,
@@ -1179,6 +1199,7 @@ export class EngineClient {
                 if (stopped || scoutEmpty || value.requestId !== request.requestId || value.contextKey !== request.contextKey) return;
                 parts[index] = value.response;
                 publishShared();
+                if (sampledLuckSeed && latest.overall.length) finishSeed?.();
               },
               undefined, undefined, rankChecksForCall(),
             );
