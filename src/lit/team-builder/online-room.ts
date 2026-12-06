@@ -57,11 +57,15 @@ const draftKey = (id: string) => "haneoka.gekiso-room.conditions." + id;
 const submittedBoxKey = (id: string) => "haneoka.gekiso-room.submitted-box." + id;
 const submissionOwnersKey = (id: string) => "haneoka.gekiso-room.submission-owners." + id;
 
-function submissionOwners(roomId: string): SubmissionOwners {
-  const owners: SubmissionOwners = JSON.parse(localStorage.getItem(submissionOwnersKey(roomId)) ?? "{}");
-  const latest = /^(\d+):(.+)$/u.exec(localStorage.getItem(submittedBoxKey(roomId)) ?? "");
-  if (latest) owners[Number(latest[1])] ??= latest[2]!;
-  return owners;
+function submissionOwner(roomId: string, version: number): string | undefined {
+  const key = submissionOwnersKey(roomId);
+  const owner = localStorage.getItem(key + "." + version);
+  if (owner !== null) return owner;
+
+  const previous: SubmissionOwners = JSON.parse(localStorage.getItem(key) ?? "{}");
+  const latest = localStorage.getItem(submittedBoxKey(roomId));
+  const prefix = version + ":";
+  return previous[version] ?? (latest?.startsWith(prefix) ? latest.slice(prefix.length) : undefined);
 }
 
 class OnlineRoom extends LitElement {
@@ -407,13 +411,24 @@ class OnlineRoom extends LitElement {
     const active = this.ownSeat(view).version;
     const previous = view.previousRecommendation?.seatVersion;
     if (version !== active && version !== previous) return;
-    const owners = submissionOwners(view.roomId);
-    owners[version] ??= owner;
-    localStorage.setItem(submissionOwnersKey(view.roomId), JSON.stringify({
-      [active]: owners[active],
-      ...(previous === undefined ? {} : { [previous]: owners[previous] }),
-    }));
-    if (version === active) localStorage.setItem(submittedBoxKey(view.roomId), version + ":" + owners[version]);
+    const prefix = submissionOwnersKey(view.roomId) + ".";
+    const key = prefix + version;
+    const stored = submissionOwner(view.roomId, version);
+    if (stored !== undefined && stored !== owner) return;
+    localStorage.setItem(key, owner);
+    if (previous !== undefined && previous !== version) {
+      const previousOwner = submissionOwner(view.roomId, previous);
+      if (previousOwner !== undefined) localStorage.setItem(prefix + previous, previousOwner);
+    }
+    for (const entry of Object.keys(localStorage)) {
+      if (!entry.startsWith(prefix)) continue;
+      const older = Number(entry.slice(prefix.length));
+      if (older < active && older !== previous) localStorage.removeItem(entry);
+    }
+    const latestKey = submittedBoxKey(view.roomId);
+    const latest = localStorage.getItem(latestKey);
+    if (version === active && (latest === null || Number.parseInt(latest, 10) < version))
+      localStorage.setItem(latestKey, version + ":" + owner);
   }
 
   private rememberSubmission(version: number, player: RoomPlayer) {
@@ -563,7 +578,10 @@ class OnlineRoom extends LitElement {
   private clearRoom() {
     localStorage.removeItem(draftKey(this.room.id));
     localStorage.removeItem(submittedBoxKey(this.room.id));
-    localStorage.removeItem(submissionOwnersKey(this.room.id));
+    const ownersKey = submissionOwnersKey(this.room.id);
+    for (const entry of Object.keys(localStorage)) {
+      if (entry === ownersKey || entry.startsWith(ownersKey + ".")) localStorage.removeItem(entry);
+    }
     this.room.forget();
     this.navigate("");
   }
@@ -837,7 +855,7 @@ class OnlineRoom extends LitElement {
 
   private saveRecommendation(view: RoomView, recommendation: RoomRecommendation, source: RoomTeamSave["source"]) {
     const { builder } = this;
-    const stored = submissionOwners(view.roomId)[recommendation.seatVersion];
+    const stored = submissionOwner(view.roomId, recommendation.seatVersion);
     const owner = builder.checkpointOwner;
     if (view.settings.server !== builder.server || stored !== undefined && stored !== owner) {
       this.saveAccountMismatch();
@@ -867,7 +885,7 @@ class OnlineRoom extends LitElement {
       snackbar(this.failure("stale_run"), { error: true });
       return;
     }
-    const stored = submissionOwners(roomId)[seatVersion];
+    const stored = submissionOwner(roomId, seatVersion);
     if (current.settings.server !== builder.server || builder.checkpointOwner !== owner || stored !== undefined && stored !== owner) {
       this.saveAccountMismatch();
       return;
@@ -878,7 +896,7 @@ class OnlineRoom extends LitElement {
       return;
     }
     const formation: Formation = { members: team.members, snaps: team.snaps, leader };
-    this.rememberSubmissionOwner(current, seatVersion, owner);
+    if (stored === undefined) this.rememberSubmissionOwner(current, seatVersion, owner);
     saveFormation(builder, formation, song);
   }
 
