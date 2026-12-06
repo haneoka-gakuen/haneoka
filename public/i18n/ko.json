@@ -2361,6 +2361,8 @@
         "exact": "정확히 충족",
         "left": "남음",
         "short": "부족",
+        "minimumShort": "최소 부족",
+        "knownSpending": "확인된 지출 기준",
         "beforeClaim": "수령 전",
         "exchange": "뽑기 포인트 교환 마감",
         "opening": "시작 잔액 기준 월"

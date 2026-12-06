@@ -2361,6 +2361,8 @@
         "exact": "ちょうど足りる",
         "left": "残り",
         "short": "不足",
+        "minimumShort": "少なくとも不足",
+        "knownSpending": "判明済みの支出で計算",
         "beforeClaim": "受取前",
         "exchange": "ガチャポイント交換期限",
         "opening": "開始残高の月"

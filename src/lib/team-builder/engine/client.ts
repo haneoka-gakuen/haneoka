@@ -2,7 +2,7 @@
 // Input: 配队资料、Engine 请求及进度／快照／单 Worker 最终结果回调、联机房各席谱面与步进预算；私有分片可返回待补分候选。
 // Output: 共享计算模型版本、EngineClient、搜索／成长／活动养成分页／评价／批量评价／区间点数分布／单顺序样例／解释结果、五人 SS 参考分、证明进度及当前 Worker 阶段。
 // Pos: [Map](L2-2.md)；主线程到当前引擎 Worker 的生命周期与分片协调。
-// Effects/Dependencies: 在现有池中调度普通演出各曲分区和联合收益证明；首个候选即时发布、节流结束补发最新候选；共享 WASM 编译、UTF-8 计算资料和固定谱面缓存，多曲载荷只编码一次，与引擎初始化并行加载；复用同输入已证明的自动 CP 校准；条件上限最多读取四张固定谱面且不启动 Worker；排队、初始化和请求应答有独立收尾，故障或取消时替换对应实例；沿用现有计算预算与证明完成条件。
+// Effects/Dependencies: 在现有池中调度分区和联合证明，大型激奏竞技场的部分区间 JUST 分数搜索可使用单 Worker；首个候选即时发布、节流结束补发最新候选；共享 WASM 编译、UTF-8 计算资料和固定谱面缓存，多曲载荷只编码一次，与引擎初始化并行加载；复用同输入已证明的自动 CP 校准；条件上限最多读取四张固定谱面且不启动 Worker；排队、初始化和请求应答有独立收尾，故障或取消时替换对应实例；沿用现有计算预算与证明完成条件。
 import type { RoomSsReference, SampleRequest, PlaySample, SectionMetricDistribution } from "./protocol";
 import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 /** Main-thread handle on the engine Worker. Cancelling replaces the Worker, so a long search never blocks. */
@@ -1037,8 +1037,13 @@ export class EngineClient {
           }
         }
         const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
-        const compactArena = request.goal.kind === "gekiso" && request.goal.arena?.mode === "shared" && request.goal.songs.length <= 32;
-        const maximum = request.constraints.leader !== null ? 1 : Math.min(pool.length, memory <= 4 ? compactArena ? 2 : 1 : goal.kind === "gekiso" ? 6 : 2);
+        const sharedArena = goal.kind === "gekiso" && goal.arena?.mode === "shared";
+        const compactArena = sharedArena && goal.songs.length <= 32;
+        const largePartialArena = sharedArena && !compactArena && goal.criterion === "mean" && !!goal.justWindow
+          && goal.seeds === 0 && goal.accuracy.great === 0 && !goal.accuracy.missEvery && request.k === 1;
+        const maximum = request.constraints.leader !== null || largePartialArena
+          ? 1
+          : Math.min(pool.length, memory <= 4 ? compactArena ? 2 : 1 : goal.kind === "gekiso" ? 6 : 2);
         const singleSongSeed = goal.kind === "gekiso" && !request.noFloor && maximum > 1 && request.k === 1
           && goal.songs.length >= 8 && goal.seeds === 0 && goal.accuracy.great === 0 && !goal.accuracy.missEvery
           && !goal.justWindow && (goal.minComboBonus ?? 1) <= 1
