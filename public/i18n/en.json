@@ -2361,6 +2361,8 @@
         "exact": "Exact amount",
         "left": "Remaining",
         "short": "Short by",
+        "minimumShort": "Short by at least",
+        "knownSpending": "Based on known spending",
         "beforeClaim": "Before receipt",
         "exchange": "Gacha point exchange deadline",
         "opening": "Opening balance month"
