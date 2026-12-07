@@ -604,7 +604,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
               boostControl(host, s.boosts, (boosts) => host.updateSettings({ boosts })),
             )
       }
-      ${!host.classicLayout && s.route === "live" && !s.manualEventEnabled && event
+      ${!host.classicLayout && f.play === "gekiso" && s.route === "live" && !s.manualEventEnabled && event && !plan.bonus
         && (plan.primary === "points" ? event.livePoints.size : plan.primary === "items" && event.liveRewards.length)
         && host.publicData?.events[String(event.id)]?.kind === "game-event" ? html`
           <button class="button button--tonal button--full" type="button" ?disabled=${host.running || host.manualBusy}
