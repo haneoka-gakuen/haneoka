@@ -688,8 +688,35 @@ export class StoryCreationWorkspace extends LitElement {
       "post-effect",
     ];
     const query = normalizeSearchText(this.assetQuery.trim());
-    const nodes = (this.assetCatalogue?.nodes ?? []).filter((node) =>
-      normalizeSearchText(`${node.title} ${node.name}`).includes(query),
+    const choices = (this.assetCatalogue?.nodes ?? []).map((node) => ({
+      node,
+      item: {
+        value: node.id,
+        label: node.title,
+        title: node.title,
+        subtitle: node.name,
+        image: node.image,
+        referrerPolicy: "no-referrer" as const,
+        placeholder:
+          node.type === "directory"
+            ? icon("folder", 32)
+            : node.displayKind === "audio"
+              ? icon("audio_file", 32)
+              : node.displayKind === "video"
+                ? icon("movie", 32)
+                : icon("image", 32),
+        ...(node.presentation
+          ? (node.presentation.kind === "live2d" ? modelTileOptions : spineTileOptions)({
+              model: { ...node.presentation.data },
+              locale: this.locale,
+              referrerPolicy: "no-referrer",
+            })
+          : {}),
+      },
+    })).filter(({ node, item }) =>
+      [node.name, node.title, item.title, item.subtitle].some(
+        (value) => typeof value === "string" && normalizeSearchText(value).includes(query),
+      ),
     );
     const selected = this.assetCatalogue?.nodes.find((node) => node.id === this.assetSelected);
     const load = () => {
@@ -701,7 +728,7 @@ export class StoryCreationWorkspace extends LitElement {
     const models = ["model", "spine"].includes(this.assetCategory);
     const selectAsset = (id: string) => {
       if (this.assetLibraryBusy) return;
-      const node = nodes.find((node) => node.id === id);
+      const node = choices.find(({ item }) => item.value === id)?.node;
       if (node?.type === "directory")
         void this.loadAssetCatalogue({
           mode: "catalog",
@@ -829,47 +856,24 @@ export class StoryCreationWorkspace extends LitElement {
       collectionClass: models ? undefined : "asset-manager__contents asset-manager__contents--grid",
       renderItem: models
         ? undefined
-        : (item, index) =>
-            assetItem({
-              name: item.subtitle as string,
+        : (item, index, tab) => {
+            const { node } = choices[index]!;
+            return assetItem({
+              ...tab,
+              name: node.name,
               image: item.image,
-              meta: assetKindText(nodes[index]?.displayKind ?? "other", this.locale),
-              icon: nodes[index]?.type === "directory" ? "folder" : assetKindIcon(nodes[index]?.displayKind ?? "other"),
-              selected: item.value === this.assetSelected,
+              meta: node.type === "file" ? assetKindText(node.displayKind, this.locale) : nothing,
+              icon: node.type === "directory" ? "folder" : assetKindIcon(node.displayKind),
               referrerPolicy: "no-referrer",
-              role: "tab",
-              controls: "story-server-assets-preview",
-              tabIndex: item.value === this.assetSelected || (!this.assetSelected && index === 0) ? 0 : -1,
               onOpen: () => selectAsset(item.value),
-            }),
-      items: nodes.map((node) => ({
-        value: node.id,
-        label: node.title,
-        title: node.title,
-        subtitle: node.name,
-        image: node.image,
-        referrerPolicy: "no-referrer" as const,
-        placeholder:
-          node.type === "directory"
-            ? icon("folder", 32)
-            : node.displayKind === "audio"
-              ? icon("audio_file", 32)
-              : node.displayKind === "video"
-                ? icon("movie", 32)
-                : icon("image", 32),
-        ...(node.presentation
-          ? (node.presentation.kind === "live2d" ? modelTileOptions : spineTileOptions)({
-              model: { ...node.presentation.data },
-              locale: this.locale,
-              referrerPolicy: "no-referrer",
-            })
-          : {}),
-      })),
+            });
+          },
+      items: choices.map(({ item }) => item),
       selected: this.assetSelected,
       select: selectAsset,
       countLabel: this.assetLibraryBusy
         ? this.t("loading")
-        : this.assetCatalogue ? this.t("assetCount").replace("{count}", String(nodes.length)) : "",
+        : this.assetCatalogue ? this.t("assetCount").replace("{count}", String(choices.length)) : "",
       emptyLabel: this.assetLibraryBusy || !this.assetCatalogue ? "" : this.t("assetEmpty"),
       preview: html`
         ${this.assetLibraryBusy ? loadingState(this.t("loading"), { local: true }) : nothing}

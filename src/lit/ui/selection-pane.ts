@@ -8,6 +8,13 @@ import { rovingKeydown } from "./controls";
 import { chooserHeader, chooserFilters } from "./chooser-filters";
 import { backdropPress, isBackdropClick, modal } from "./modal";
 
+type SelectionPaneTab = {
+  selected: boolean;
+  role: "tab";
+  controls: string;
+  tabIndex: number;
+};
+
 /** Native chooser dialog, matching the stamp selector above the app shell. */
 export function selectionPane(options: {
   id: string;
@@ -32,7 +39,7 @@ export function selectionPane(options: {
   collectionClass?: string;
   groups?: readonly { title: string; values: ReadonlySet<string> }[];
   renderGroup?: (title: string, count: number, content: unknown) => unknown;
-  renderItem?: (item: TileOptions & { value: string; disabled?: boolean }, index: number) => unknown;
+  renderItem?: (item: TileOptions & { value: string; disabled?: boolean }, index: number, tab: SelectionPaneTab) => unknown;
   items: ReadonlyArray<TileOptions & { value: string; disabled?: boolean; mediaAction?: unknown }>;
   /** Keeps unavailable choices visible with the native disabled state. */
   disabled?: boolean;
@@ -54,7 +61,7 @@ export function selectionPane(options: {
       ? options.groups.flatMap((group) => options.items.filter((item) => group.values.has(item.value)))
       : options.items;
   const indexes = new Map(orderedItems.map((item, index) => [item, index]));
-  const selectedVisible = options.items.some((item) => item.value === options.selected);
+  const selectedVisible = orderedItems.some((item) => item.value === options.selected);
   const collection = (items: typeof options.items, grouped = false) => html`
     <div
       class=${options.collectionClass ?? `collection collection--${options.kind}`}
@@ -72,6 +79,13 @@ export function selectionPane(options: {
     >
       ${items.map((item) => {
             const index = indexes.get(item)!;
+            const selected = item.value === options.selected;
+            const tab: SelectionPaneTab = {
+              selected,
+              role: "tab",
+              controls: previewId,
+              tabIndex: selected || (!selectedVisible && index === 0) ? 0 : -1,
+            };
             const choice = options.selectedValues
               ? html`
                   <label
@@ -107,13 +121,10 @@ export function selectionPane(options: {
                   </label>
                 `
               : options.renderItem
-                ? options.renderItem(item, index)
+                ? options.renderItem(item, index, tab)
                 : tile({
                     ...item,
-                    selected: item.value === options.selected,
-                    role: "tab",
-                    controls: previewId,
-                    tabIndex: item.value === options.selected || (!selectedVisible && index === 0) ? 0 : -1,
+                    ...tab,
                     onOpen: () => options.select(item.value),
                   });
             return item.mediaAction ? html`

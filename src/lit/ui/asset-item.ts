@@ -12,14 +12,14 @@ export function assetKindIcon(kind: string) {
         ? "movie"
         : kind === "model"
           ? "view_in_ar"
-          : kind === "text"
+          : kind === "text" || kind === "data"
             ? "code"
             : "draft";
 }
 export function assetKindText(kind: string, locale: string) {
   return uiText(
     locale,
-    `navigation.asset${({ image: "Images", audio: "Audio", video: "Video", model: "Models", text: "Data" } as Record<string, string>)[kind] ?? "Other"}`,
+    `navigation.asset${({ image: "Images", audio: "Audio", video: "Video", model: "Models", text: "Data", data: "Data" } as Record<string, string>)[kind] ?? "Other"}`,
   );
 }
 
