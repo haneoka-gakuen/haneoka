@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 网页账户、Altair 同源宿主会话、工程模板来源与社区故事版本。
-// Output: 网站内故事制作、导入导出、云保存和发布；应用栏集中工程文件、编辑工具与发布操作，向制作器同步主题、字体与 Material 图标。
+// Output: 网站内故事制作、导入导出、云保存和发布；服务器素材库复用图鉴模型卡片、筛选字段和筛选组件；应用栏集中工程文件、编辑工具与发布操作，向制作器同步主题、字体与 Material 图标。
 // Pos: [Map](L2-2.md)；AppShell 与 Altair 制作器的网页接入。
 // Effects/Dependencies: 初始化后开放操作；延迟加载 iframe、账户与云 API，销毁时释放消息通道、请求和应用栏。
 import "@material/web/checkbox/checkbox.js";
@@ -64,9 +64,28 @@ import { chooserGroup } from "./ui/chooser-filters";
 import { filterChip } from "./ui/controls";
 import { LazyImages } from "./ui/lazy-images";
 import { tile, tileMedia } from "./ui/tile";
-import { modelTileOptions, spineTileOptions } from "./ui/model-tile";
+import {
+  MODEL_METADATA_FACETS, modelTileOptions, spineTileOptions, modelFacetValue, live2dModelTypeLabel,
+  live2dCharacterFacetValue, spineModelFamily, subCharacterLabel,
+} from "./ui/model-tile";
+import { facet, type FacetOption } from "./ui/facet";
+import { localizedText, uiText } from "./shared/catalog";
 import { assetItem, assetKindText, assetKindIcon } from "./ui/asset-item";
 import { separator } from "../lib/natural-text";
+type AssetNode = StudioAssetCatalogue["nodes"][number];
+const assetFacetLabels = {
+  character: "catalog.fields.character",
+  modelType: "catalog.fields.type",
+  family: "media.models.labels.family",
+  spineVersion: "media.models.labels.version",
+  quality: "media.models.labels.quality",
+  costumeId: "media.models.labels.costumeId",
+  subCharacter: "media.models.labels.subCharacter",
+  preview: "common.actions.preview",
+} as const;
+type AssetFacet = keyof typeof assetFacetLabels;
+const assetFacetValue = (model: Readonly<Record<string, unknown>>, key: AssetFacet) =>
+  key === "character" ? live2dCharacterFacetValue(model) : modelFacetValue(model, key);
 let workspaceId = 0;
 export class StoryCreationWorkspace extends LitElement {
   static properties = {
@@ -94,6 +113,7 @@ export class StoryCreationWorkspace extends LitElement {
     assetQuery: { state: true },
     assetSelected: { state: true },
     assetFiltersOpen: { state: true },
+    assetModelFilters: { state: true },
   };
   declare studioEntry: string;
   declare resourceOrigin: string;
@@ -119,6 +139,7 @@ export class StoryCreationWorkspace extends LitElement {
   declare private assetQuery: string;
   declare private assetSelected: string;
   declare private assetFiltersOpen: boolean;
+  declare private assetModelFilters: Partial<Record<AssetFacet, string>>;
   private storyPickerRequest?: StudioStoryPickerRequest;
   private assetPath = "";
   private assetGeneration = 0;
@@ -154,6 +175,7 @@ export class StoryCreationWorkspace extends LitElement {
     this.assetQuery = "";
     this.assetSelected = "";
     this.assetFiltersOpen = false;
+    this.assetModelFilters = {};
   }
   createRenderRoot() {
     return this;
@@ -634,6 +656,7 @@ export class StoryCreationWorkspace extends LitElement {
     this.assetLibraryBusy = true;
     this.assetLibraryError = "";
     this.assetSelected = "";
+    this.assetModelFilters = {};
     try {
       const result = await this.client.request<StudioAssetCatalogue>(
         "assets",
@@ -672,6 +695,50 @@ export class StoryCreationWorkspace extends LitElement {
       if (generation === this.assetGeneration) this.assetLibraryBusy = false;
     }
   }
+  private renderAssetModelFacets(nodes: readonly AssetNode[]) {
+    if (this.assetSource?.provider !== "haneoka" || this.assetCatalogue?.layout !== "grid") return nothing;
+    const kind = this.assetCategory === "model" ? "live2d" : this.assetCategory === "spine" ? "spine" : "";
+    if (!kind) return nothing;
+    const keys: readonly AssetFacet[] = kind === "live2d"
+      ? ["character", "modelType", ...MODEL_METADATA_FACETS]
+      : ["family", "spineVersion", ...MODEL_METADATA_FACETS];
+    return keys.map((key) => {
+      const counts = new Map<string, FacetOption>();
+      for (const node of nodes) {
+        if (node.presentation?.kind !== kind) continue;
+        const model = node.presentation.data;
+        const value = assetFacetValue(model, key);
+        if (!value) continue;
+        const existing = counts.get(value);
+        const name = key === "character" ? localizedText(model.characterName, this.locale) : "";
+        const label = key === "character"
+          ? name || (value.startsWith("key:") ? subCharacterLabel(value.slice(4)) : value)
+          : key === "modelType" ? live2dModelTypeLabel(value, this.locale)
+          : key === "family" ? spineModelFamily(value, this.locale)
+          : key === "preview" || typeof model[key] === "boolean" ? uiText(this.locale, `common.states.${value}`)
+          : value;
+        const image = key === "character" ? String(model.faceImage || "") : "";
+        counts.set(value, {
+          value,
+          label: name || existing?.label || label,
+          image: existing?.image || image,
+          referrerPolicy: "no-referrer",
+          count: (existing?.count ?? 0) + 1,
+        });
+      }
+      if (!counts.size || (MODEL_METADATA_FACETS.some((field) => field === key) && counts.size < 2)) return nothing;
+      const selected = this.assetModelFilters[key];
+      return facet(
+        uiText(this.locale, assetFacetLabels[key]), this.locale, [...counts.values()], selected ? [selected] : [],
+        (value) => {
+          const filters = { ...this.assetModelFilters };
+          if (filters[key] === value) delete filters[key];
+          else filters[key] = value;
+          this.assetModelFilters = filters;
+        },
+      );
+    });
+  }
   private renderAssetLibrary() {
     if (!this.assetLibraryOpen || !this.assetSource) return nothing;
     const categories = [
@@ -688,7 +755,11 @@ export class StoryCreationWorkspace extends LitElement {
       "post-effect",
     ];
     const query = normalizeSearchText(this.assetQuery.trim());
-    const choices = (this.assetCatalogue?.nodes ?? []).map((node) => ({
+    const nodes = this.assetCatalogue?.nodes ?? [];
+    const filters = Object.entries(this.assetModelFilters) as [AssetFacet, string][];
+    const choices = nodes.filter((node) =>
+      filters.every(([key, value]) => node.presentation && assetFacetValue(node.presentation.data, key) === value),
+    ).map((node) => ({
       node,
       item: {
         value: node.id,
@@ -715,11 +786,15 @@ export class StoryCreationWorkspace extends LitElement {
       },
     })).filter(({ node, item }) =>
       normalizeSearchText(
-        [...new Set([node.title, node.name, item.title, item.subtitle, node.detail]
+        [...new Set([
+          node.title, node.name, item.title, item.subtitle, node.detail,
+          node.presentation?.data.live2dKey, node.presentation?.data.characterKey,
+          node.presentation?.data.sourcePathKey, node.presentation?.data.family, node.presentation?.data.spineVersion,
+        ]
           .filter((value): value is string => typeof value === "string" && Boolean(value.trim())))].join(" "),
       ).includes(query),
     );
-    const selected = this.assetCatalogue?.nodes.find((node) => node.id === this.assetSelected);
+    const selected = choices.find(({ node }) => node.id === this.assetSelected)?.node;
     const load = () => {
       this.assetQuery = "";
       this.assetCatalogue = undefined;
@@ -806,6 +881,7 @@ export class StoryCreationWorkspace extends LitElement {
             )}
           `,
         )}
+        ${this.renderAssetModelFacets(nodes)}
         <details class="fold">
           <summary>${this.t("assetConnections")}</summary>
           <div class="stack">
@@ -872,7 +948,7 @@ export class StoryCreationWorkspace extends LitElement {
             });
           },
       items: choices.map(({ item }) => item),
-      selected: this.assetSelected,
+      selected: selected?.id ?? "",
       select: selectAsset,
       countLabel: this.assetLibraryBusy
         ? this.t("loading")

@@ -18,7 +18,7 @@ import { catalogUrl, fetchJson, preferredLocale, uiText } from "./shared/catalog
 import { collectionSkeleton, filterGroup, renderBrowse } from "./ui/browse";
 import { segmented } from "./ui/controls";
 import { tile } from "./ui/tile";
-import { spineTileOptions, spineModelTitle, spineModelFamily } from "./ui/model-tile";
+import { spineTileOptions, spineModelTitle, spineModelFamily, modelFacetValue, MODEL_METADATA_FACETS } from "./ui/model-tile";
 import { EXPANDED, matches, watchMedia } from "./ui/media";
 import { LazyImages } from "./ui/lazy-images";
 import { PaneFocus } from "./ui/pane";
@@ -540,16 +540,11 @@ export class SpineWorkspace extends LitElement {
     }
     history.replaceState(history.state, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
   }
-  private modelFacetValue(model: Value, key: string): string {
-    if (key === "preview") return (model.preview as Value | undefined)?.url ? "yes" : "no";
-    if (typeof model[key] === "boolean") return model[key] ? "yes" : "no";
-    return model[key] == null ? "" : String(model[key]);
-  }
   private renderMetadataFilters() {
-    return ["quality", "costumeId", "subCharacter", "preview"].map((key) => {
+    return MODEL_METADATA_FACETS.map((key) => {
       const counts = new Map<string, number>();
       for (const model of this.models) {
-        const value = this.modelFacetValue(model, key);
+        const value = modelFacetValue(model, key);
         if (value) counts.set(value, (counts.get(value) || 0) + 1);
       }
       if (counts.size < 2) return nothing;
@@ -575,7 +570,7 @@ export class SpineWorkspace extends LitElement {
     return this.models
       .filter((model) => isContentListed("spine", model, String(model.id)))
       .filter((model) =>
-        Object.entries(this.metaFilters).every(([key, value]) => !value || this.modelFacetValue(model, key) === value),
+        Object.entries(this.metaFilters).every(([key, value]) => !value || modelFacetValue(model, key) === value),
       )
       .filter(
         (model) =>

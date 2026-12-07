@@ -1,11 +1,10 @@
 import { html } from "lit";
 import { resolveLocalizedText } from "../../lib/localized-text";
 import { live2dModelName } from "../../lib/model-name";
-import { localizedText } from "../shared/catalog";
+import { localizedText, uiText } from "../shared/catalog";
 import { modelPreviewSources } from "../../lib/model-artwork";
 export { modelPreviewSources } from "../../lib/model-artwork";
 import { tile, type TileOptions } from "./tile";
-import { uiText } from "../shared/catalog";
 import { icon } from "./icon";
 import { nextImageCandidate } from "./lazy-images";
 import "../../styles/model-tile.css";
@@ -21,6 +20,22 @@ export function subCharacterLabel(key: string) {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+export function live2dModelTypeLabel(value: string, locale: string) {
+  if (value === "adv") return uiText(locale, "navigation.story");
+  if (value === "live") return uiText(locale, "catalog.songs.fields.live");
+  return value || "—";
+}
+export const MODEL_METADATA_FACETS = ["quality", "costumeId", "subCharacter", "preview"] as const;
+export function modelFacetValue(model: Model, key: string): string {
+  if (key === "preview") return (model.preview as Model | undefined)?.url ? "yes" : "no";
+  if (typeof model[key] === "boolean") return model[key] ? "yes" : "no";
+  return model[key] == null ? "" : String(model[key]);
+}
+export function live2dCharacterFacetValue(model: Model): string {
+  const id = Number(model.characterId);
+  if (id > 0) return String(id);
+  return model.characterKey ? `key:${String(model.characterKey)}` : "";
 }
 interface ModelTileOptions {
   model: Model;

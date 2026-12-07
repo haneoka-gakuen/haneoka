@@ -15,6 +15,7 @@ export interface FacetOption {
   label: string;
   language?: string;
   image?: string;
+  referrerPolicy?: ReferrerPolicy;
   imageOnly?: boolean;
   count?: number;
 }
@@ -103,6 +104,7 @@ export class FilterFacet extends LitElement {
                       ? html`
                           <img
                             src=${option.image}
+                            referrerpolicy=${option.referrerPolicy || nothing}
                             alt=""
                             loading="lazy"
                             @error=${(event: Event) => {

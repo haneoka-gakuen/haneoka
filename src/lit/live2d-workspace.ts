@@ -17,7 +17,7 @@ import { LitElement, html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { catalogUrl, fetchJson, localizedText, preferredLocale, readPath, uiText } from "./shared/catalog";
 import { collectionSkeleton, filterGroup, renderBrowse } from "./ui/browse";
-import { modelTile, modelTitle, modelPreviewSources, subCharacterLabel } from "./ui/model-tile";
+import { modelTile, modelTitle, modelPreviewSources, subCharacterLabel, modelFacetValue, MODEL_METADATA_FACETS, live2dModelTypeLabel } from "./ui/model-tile";
 
 import { EXPANDED, matches, watchMedia } from "./ui/media";
 import { LazyImages } from "./ui/lazy-images";
@@ -1217,10 +1217,7 @@ export class Live2DWorkspace extends LitElement {
     return this.text(this.band(Number(model.bandId || 0))?.bandName);
   }
   private modelType(model: Value) {
-    const value = String(model.modelType || "");
-    if (value === "adv") return uiText(this.locale, "navigation.story");
-    if (value === "live") return uiText(this.locale, "catalog.songs.fields.live");
-    return value || "—";
+    return live2dModelTypeLabel(String(model.modelType || ""), this.locale);
   }
   private sync() {
     const params = new URLSearchParams();
@@ -1238,16 +1235,11 @@ export class Live2DWorkspace extends LitElement {
     }
     history.replaceState(history.state, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
   }
-  private modelFacetValue(model: Value, key: string): string {
-    if (key === "preview") return (model.preview as Value | undefined)?.url ? "yes" : "no";
-    if (typeof model[key] === "boolean") return model[key] ? "yes" : "no";
-    return model[key] == null ? "" : String(model[key]);
-  }
   private renderMetadataFilters() {
-    return ["quality", "costumeId", "subCharacter", "preview"].map((key) => {
+    return MODEL_METADATA_FACETS.map((key) => {
       const counts = new Map<string, number>();
       for (const model of this.models) {
-        const value = this.modelFacetValue(model, key);
+        const value = modelFacetValue(model, key);
         if (value) counts.set(value, (counts.get(value) || 0) + 1);
       }
       if (counts.size < 2) return nothing;
@@ -1293,7 +1285,7 @@ export class Live2DWorkspace extends LitElement {
     return this.models
       .filter((model) => isContentListed("live2d", model, this.key(model)))
       .filter((model) =>
-        Object.entries(this.metaFilters).every(([key, value]) => !value || this.modelFacetValue(model, key) === value),
+        Object.entries(this.metaFilters).every(([key, value]) => !value || modelFacetValue(model, key) === value),
       )
       .filter((model) => {
         if (this.bandFilter && Number(model.bandId) !== this.bandFilter) return false;
