@@ -544,7 +544,7 @@ export class SpineWorkspace extends LitElement {
     return MODEL_METADATA_FACETS.map((key) => {
       const counts = new Map<string, number>();
       for (const model of this.models) {
-        const value = modelFacetValue(model, key);
+        const value = modelFacetValue(model, key, "spine");
         if (value) counts.set(value, (counts.get(value) || 0) + 1);
       }
       if (counts.size < 2) return nothing;
@@ -570,7 +570,7 @@ export class SpineWorkspace extends LitElement {
     return this.models
       .filter((model) => isContentListed("spine", model, String(model.id)))
       .filter((model) =>
-        Object.entries(this.metaFilters).every(([key, value]) => !value || modelFacetValue(model, key) === value),
+        Object.entries(this.metaFilters).every(([key, value]) => !value || modelFacetValue(model, key, "spine") === value),
       )
       .filter(
         (model) =>

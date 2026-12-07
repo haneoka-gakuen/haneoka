@@ -2,7 +2,7 @@ import { html } from "lit";
 import { resolveLocalizedText } from "../../lib/localized-text";
 import { live2dModelName } from "../../lib/model-name";
 import { localizedText, uiText } from "../shared/catalog";
-import { modelPreviewSources } from "../../lib/model-artwork";
+import { modelPreviewImageSources, modelPreviewSources, type ModelPreviewKind } from "../../lib/model-artwork";
 export { modelPreviewSources } from "../../lib/model-artwork";
 import { tile, type TileOptions } from "./tile";
 import { icon } from "./icon";
@@ -27,8 +27,8 @@ export function live2dModelTypeLabel(value: string, locale: string) {
   return value || "—";
 }
 export const MODEL_METADATA_FACETS = ["quality", "costumeId", "subCharacter", "preview"] as const;
-export function modelFacetValue(model: Model, key: string): string {
-  if (key === "preview") return (model.preview as Model | undefined)?.url ? "yes" : "no";
+export function modelFacetValue(model: Model, key: string, kind: ModelPreviewKind): string {
+  if (key === "preview") return modelPreviewImageSources(model, kind).length ? "yes" : "no";
   if (typeof model[key] === "boolean") return model[key] ? "yes" : "no";
   return model[key] == null ? "" : String(model[key]);
 }
@@ -108,7 +108,7 @@ export function spineTileOptions(options: ModelTileOptions): TileOptions {
     title,
     subtitle: spineModelFamily(model.family || model.spineVersion || "Spine", locale),
     label: title,
-    image: String((model.preview as Model | undefined)?.url || ""),
+    image: modelPreviewImageSources(model, "spine")[0] || "",
     placeholder: icon("animation", 32),
     fit: "contain",
     serverMark: options.serverMark,

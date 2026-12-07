@@ -85,10 +85,10 @@ const assetFacetLabels = {
   preview: "common.actions.preview",
 } as const;
 type AssetFacet = keyof typeof assetFacetLabels;
-const assetFacetValue = (model: Readonly<Record<string, unknown>>, key: AssetFacet) =>
+const assetFacetValue = (model: Readonly<Record<string, unknown>>, key: AssetFacet, kind: "live2d" | "spine") =>
   key === "character" ? live2dCharacterFacetValue(model)
   : key === "bandId" ? (Number(model.bandId) > 0 ? String(Number(model.bandId)) : "")
-  : modelFacetValue(model, key);
+  : modelFacetValue(model, key, kind);
 let workspaceId = 0;
 export class StoryCreationWorkspace extends LitElement {
   static properties = {
@@ -710,7 +710,7 @@ export class StoryCreationWorkspace extends LitElement {
       for (const node of nodes) {
         if (node.presentation?.kind !== kind) continue;
         const model = node.presentation.data;
-        const value = assetFacetValue(model, key);
+        const value = assetFacetValue(model, key, kind);
         if (!value) continue;
         const existing = counts.get(value);
         const name = key === "character" ? localizedText(model.characterName, this.locale)
@@ -765,7 +765,7 @@ export class StoryCreationWorkspace extends LitElement {
     const nodes = this.assetCatalogue?.nodes ?? [];
     const filters = Object.entries(this.assetModelFilters) as [AssetFacet, string][];
     const choices = nodes.filter((node) =>
-      filters.every(([key, value]) => node.presentation && assetFacetValue(node.presentation.data, key) === value),
+      filters.every(([key, value]) => node.presentation && assetFacetValue(node.presentation.data, key, node.presentation.kind) === value),
     ).map((node) => ({
       node,
       item: {
