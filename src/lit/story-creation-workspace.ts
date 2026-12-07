@@ -75,6 +75,7 @@ import { separator } from "../lib/natural-text";
 type AssetNode = StudioAssetCatalogue["nodes"][number];
 const assetFacetLabels = {
   character: "catalog.fields.character",
+  bandId: "catalog.fields.band",
   modelType: "catalog.fields.type",
   family: "media.models.labels.family",
   spineVersion: "media.models.labels.version",
@@ -85,7 +86,9 @@ const assetFacetLabels = {
 } as const;
 type AssetFacet = keyof typeof assetFacetLabels;
 const assetFacetValue = (model: Readonly<Record<string, unknown>>, key: AssetFacet) =>
-  key === "character" ? live2dCharacterFacetValue(model) : modelFacetValue(model, key);
+  key === "character" ? live2dCharacterFacetValue(model)
+  : key === "bandId" ? (Number(model.bandId) > 0 ? String(Number(model.bandId)) : "")
+  : modelFacetValue(model, key);
 let workspaceId = 0;
 export class StoryCreationWorkspace extends LitElement {
   static properties = {
@@ -700,7 +703,7 @@ export class StoryCreationWorkspace extends LitElement {
     const kind = this.assetCategory === "model" ? "live2d" : this.assetCategory === "spine" ? "spine" : "";
     if (!kind) return nothing;
     const keys: readonly AssetFacet[] = kind === "live2d"
-      ? ["character", "modelType", ...MODEL_METADATA_FACETS]
+      ? ["bandId", "character", "modelType", ...MODEL_METADATA_FACETS]
       : ["family", "spineVersion", ...MODEL_METADATA_FACETS];
     return keys.map((key) => {
       const counts = new Map<string, FacetOption>();
@@ -710,14 +713,17 @@ export class StoryCreationWorkspace extends LitElement {
         const value = assetFacetValue(model, key);
         if (!value) continue;
         const existing = counts.get(value);
-        const name = key === "character" ? localizedText(model.characterName, this.locale) : "";
+        const name = key === "character" ? localizedText(model.characterName, this.locale)
+          : key === "bandId" ? localizedText(model.bandName, this.locale) : "";
         const label = key === "character"
           ? name || (value.startsWith("key:") ? subCharacterLabel(value.slice(4)) : value)
+          : key === "bandId" ? name
           : key === "modelType" ? live2dModelTypeLabel(value, this.locale)
           : key === "family" ? spineModelFamily(value, this.locale)
           : key === "preview" || typeof model[key] === "boolean" ? uiText(this.locale, `common.states.${value}`)
           : value;
-        const image = key === "character" ? String(model.faceImage || "") : "";
+        const image = key === "character" ? String(model.faceImage || "")
+          : key === "bandId" ? String(model.bandImage || "") : "";
         counts.set(value, {
           value,
           label: name || existing?.label || label,
@@ -726,10 +732,11 @@ export class StoryCreationWorkspace extends LitElement {
           count: (existing?.count ?? 0) + 1,
         });
       }
-      if (!counts.size || (MODEL_METADATA_FACETS.some((field) => field === key) && counts.size < 2)) return nothing;
+      const options = [...counts.values()].filter((option) => option.label);
+      if (!options.length || (MODEL_METADATA_FACETS.some((field) => field === key) && options.length < 2)) return nothing;
       const selected = this.assetModelFilters[key];
       return facet(
-        uiText(this.locale, assetFacetLabels[key]), this.locale, [...counts.values()], selected ? [selected] : [],
+        uiText(this.locale, assetFacetLabels[key]), this.locale, options, selected ? [selected] : [],
         (value) => {
           const filters = { ...this.assetModelFilters };
           if (filters[key] === value) delete filters[key];
@@ -789,6 +796,7 @@ export class StoryCreationWorkspace extends LitElement {
         [...new Set([
           node.title, node.name, item.title, item.subtitle, node.detail,
           node.presentation?.data.live2dKey, node.presentation?.data.characterKey,
+          localizedText(node.presentation?.data.bandName, this.locale),
           node.presentation?.data.sourcePathKey, node.presentation?.data.family, node.presentation?.data.spineVersion,
         ]
           .filter((value): value is string => typeof value === "string" && Boolean(value.trim())))].join(" "),
