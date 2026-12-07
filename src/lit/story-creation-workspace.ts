@@ -714,9 +714,10 @@ export class StoryCreationWorkspace extends LitElement {
           : {}),
       },
     })).filter(({ node, item }) =>
-      [node.name, node.title, item.title, item.subtitle].some(
-        (value) => typeof value === "string" && normalizeSearchText(value).includes(query),
-      ),
+      normalizeSearchText(
+        [...new Set([node.title, node.name, item.title, item.subtitle, node.detail]
+          .filter((value): value is string => typeof value === "string" && Boolean(value.trim())))].join(" "),
+      ).includes(query),
     );
     const selected = this.assetCatalogue?.nodes.find((node) => node.id === this.assetSelected);
     const load = () => {
@@ -862,7 +863,9 @@ export class StoryCreationWorkspace extends LitElement {
               ...tab,
               name: node.name,
               image: item.image,
-              meta: node.type === "file" ? assetKindText(node.displayKind, this.locale) : nothing,
+              meta: node.type === "file"
+                ? [assetKindText(node.displayKind, this.locale), node.detail].filter(Boolean).join(separator())
+                : nothing,
               icon: node.type === "directory" ? "folder" : assetKindIcon(node.displayKind),
               referrerPolicy: "no-referrer",
               onOpen: () => selectAsset(item.value),
