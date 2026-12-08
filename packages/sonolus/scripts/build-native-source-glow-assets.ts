@@ -42,6 +42,23 @@ interface GlowCapture {
   effects: { name: string; frames: GlowFrame[]; keepExistingFromFrame?: number }[];
 }
 
+// W8 at 150 ms, excluding clipped cores: the 90th percentile red/blue
+// and median green/blue ratios bound the broad tap light. Inverting a nearly
+// opaque blue foreground can otherwise leave a red or white patch behind it.
+function tapGlowPixels(profile: "standard" | "light", source: number[]) {
+  const pixels = Uint8Array.from(source);
+  const redLimit = profile === "standard" ? 0.29 : 0.20;
+  const greenFloor = profile === "standard" ? 0.53 : 0.44;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (!pixels[i + 3]) continue;
+    const peak = Math.max(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!);
+    pixels[i] = Math.min(pixels[i]!, Math.round(peak * redLimit));
+    pixels[i + 1] = Math.max(pixels[i + 1]!, Math.round(peak * greenFloor));
+    pixels[i + 2] = peak;
+  }
+  return pixels;
+}
+
 export function buildNativeSourceGlowAssets(directory: string, capture: GlowCapture) {
   const { profile, width, height, frameCount } = capture;
   const effects = capture.effects.map((effect) => ({
@@ -85,7 +102,11 @@ export function buildNativeSourceGlowAssets(directory: string, capture: GlowCapt
         }
         const tile = downsamplePremultipliedTile({
           key: key(name, frame),
-          image: { width, height, pixels: Uint8Array.from(pixels) },
+          image: {
+            width, height,
+            pixels: profile !== "simple" && / Normal W\d+ B0$/u.test(name)
+              ? tapGlowPixels(profile, pixels) : Uint8Array.from(pixels),
+          },
           expand: [1, 1],
           offset: [0, 0],
           response: new Float32Array(0),

@@ -11,6 +11,24 @@ export interface RgbaImage {
   pixels: Uint8Array;
 }
 
+export function downsamplePremultipliedImage(source: RgbaImage, width: number, height: number): RgbaImage {
+  const pixels = new Uint8Array(width * height * 4), sx = source.width / width, sy = source.height / height;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const totals = [0, 0, 0, 0], x0 = x * sx, x1 = (x + 1) * sx, y0 = y * sy, y1 = (y + 1) * sy;
+    for (let py = Math.floor(y0); py < Math.ceil(y1) && py < source.height; py++)
+      for (let px = Math.floor(x0); px < Math.ceil(x1) && px < source.width; px++) {
+        const weight = (Math.min(x1, px + 1) - Math.max(x0, px)) * (Math.min(y1, py + 1) - Math.max(y0, py));
+        const p = (py * source.width + px) * 4, alpha = source.pixels[p + 3]! / 255;
+        totals[3]! += alpha * weight;
+        for (let c = 0; c < 3; c++) totals[c]! += source.pixels[p + c]! * alpha * weight;
+      }
+    const p = (y * width + x) * 4;
+    pixels[p + 3] = Math.round(totals[3]! / (sx * sy) * 255);
+    for (let c = 0; c < 3; c++) pixels[p + c] = totals[3]! > 0 ? Math.round(totals[c]! / totals[3]!) : 0;
+  }
+  return { width, height, pixels };
+}
+
 function crc32(buffer: Uint8Array): number {
   let crc = 0xffffffff;
   for (let index = 0; index < buffer.length; index += 1) {

@@ -1,5 +1,6 @@
 {
   "schema": "our-notes-source-star-scene-response-v1",
+  "footprintCalibration": "After material fitting, scale the moving star quads about their own centers. Compare bright widths at 1920x1080, W8, frames 5 through 13 against multiple effect001 and effect001Light emission seeds.",
   "method": "Source shader scene response, RGB nucleus within one LDR; per-phase black/default-stage non-regression; fixed geometry/birth/stages; positive R-only response variant for short Normal nucleus interval",
   "source": {
     "seed": 4660,
@@ -33,6 +34,8 @@
   },
   "profiles": {
     "standard": {
+      "footprintScale": 0.67,
+      "haloGain": 3.4,
       "groups": [
         {
           "effect": "Our Notes Native Normal W4 P0",
@@ -5189,6 +5192,8 @@
       ]
     },
     "light": {
+      "footprintScale": 0.73,
+      "haloGain": 1.45,
       "groups": [
         {
           "effect": "Our Notes Native Normal W4 P0",
