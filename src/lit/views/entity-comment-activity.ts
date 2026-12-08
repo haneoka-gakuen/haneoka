@@ -6,6 +6,7 @@ import "../../styles/detail-comments.css";
 export interface EntityCommentActivityView {
   contextLabel: string;
   targetTitle: string;
+  targetLanguage?: string;
   targetHref: string;
   targetIcon?: string;
   referenceLabel?: string;
@@ -20,8 +21,8 @@ export function renderEntityCommentActivity(view: EntityCommentActivityView) {
       <div class="entity-comment-context">
         <span>${view.contextLabel}</span>
         ${view.targetHref
-          ? html`<a href=${view.targetHref}>${view.targetIcon ? icon(view.targetIcon, 16) : nothing}${view.targetTitle}</a>`
-          : html`<span>${view.targetTitle}</span>`}
+          ? html`<a lang=${view.targetLanguage || nothing} href=${view.targetHref}>${view.targetIcon ? icon(view.targetIcon, 16) : nothing}${view.targetTitle}</a>`
+          : html`<span lang=${view.targetLanguage || nothing}>${view.targetTitle}</span>`}
         ${
           view.privateLabel
             ? html`

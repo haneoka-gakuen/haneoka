@@ -3,6 +3,7 @@
 // Output: Overview or Best 20 PNG with player identity, song marks and site branding.
 // Pos: [Map](L2-2.md); song-progress image export.
 // Effects/Dependencies: Loads only report artwork with bounded concurrency and renders locally to Canvas.
+import { languageFontFamily } from "./language-font";
 import { drawExportBrand, HANEOKA_EXPORT_BRAND } from "./export-brand";
 
 export interface SongProgressImageReport {
@@ -28,6 +29,7 @@ export interface SongProgressImageReport {
   countHeaders: [string, string, string];
   songs: {
     title: string;
+    titleLanguage: string;
     level: string;
     image: string;
     attributeIcon: string;
@@ -250,6 +252,8 @@ export async function renderSongProgressImage(report: SongProgressImageReport, d
   const theme = captureTheme();
 
   const songs = report.songs.slice(0, detailed ? DETAILED_SONGS_LIMIT : MAIN_SONGS_LIMIT);
+  const titleFonts = new Map([...new Set(songs.map(song => song.titleLanguage))].map(language => [language, languageFontFamily(language)]));
+  await Promise.allSettled(songs.map(song => document.fonts.load(`600 20px ${titleFonts.get(song.titleLanguage)}`, song.title)));
   const metrics = report.metrics.slice(0, METRICS_LIMIT);
   const counts = report.counts.slice(0, COUNTS_LIMIT);
   const brandLogoUrl = getBrandLogoUrl();
@@ -415,7 +419,7 @@ export async function renderSongProgressImage(report: SongProgressImageReport, d
     const textMaxW = x + songCardW - 16 - textX;
     ctx.textBaseline = "top";
     ctx.fillStyle = theme.onSurface;
-    ctx.font = `600 ${detailed ? 20 : 18}px ${theme.font}`;
+    ctx.font = `600 ${detailed ? 20 : 18}px ${titleFonts.get(song.titleLanguage)}`;
     const titleY = y + (detailed ? 18 : 28);
     const attribute = images.get(song.attributeIcon);
     if (attribute) ctx.drawImage(attribute, textX, titleY, 20, 20);

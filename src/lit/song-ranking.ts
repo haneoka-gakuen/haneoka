@@ -236,7 +236,7 @@ export class SongRanking extends GameRecordsCardsElement {
   }
   protected update(changed: PropertyValues) {
     if (this.hasAttribute("data-prerendered")) {
-      hydrateWorkspace(this.render(), this, this.renderOptions);
+      hydrateWorkspace(this.render(), this, this.renderOptions, { dates: true });
       this.removeAttribute("data-prerendered");
     }
     super.update(changed);

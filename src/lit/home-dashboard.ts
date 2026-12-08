@@ -55,7 +55,7 @@ import { setAppBarActions } from "../lib/app-bar";
 // import { variants as githubVariants } from "@thesvg/icons/github";
 // import { unsafeSVG } from "lit/directives/unsafe-svg.js";
 import { sonolusServerLink } from "../config/sonolus";
-import { observeSongDisplay, songTitle } from "../lib/song-display";
+import { entityDisplayTitle, observeSongDisplay, songTitle } from "../lib/song-display";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { RequestScope } from "../lib/request-scope";
@@ -1110,8 +1110,8 @@ export class HomeDashboard extends LitElement {
   }
 
   /* ---------- derived ---------- */
-  private formatDate(value: number | string, short = false, timeZone?: string) {
-    return formatDate(this.locale, value, { timeZone, year: short ? "never" : "auto" }) || "—";
+  private formatDate(value: number | string, timeZone?: string) {
+    return formatDate(this.locale, value, { timeZone }) || "—";
   }
   private songTitle(song: JsonRecord) {
     return songTitle(song, this.locale).text;
@@ -2178,7 +2178,7 @@ export class HomeDashboard extends LitElement {
                         this.locale,
                       )
                     : "",
-                  this.formatDate(item.nextAt, true, "Asia/Tokyo"),
+                  this.formatDate(item.nextAt, "Asia/Tokyo"),
                   this.birthdayCountdown(item),
                 ]
                   .filter(Boolean)
@@ -2649,7 +2649,7 @@ export class HomeDashboard extends LitElement {
             <span class="list-item__body">
               <strong class="list-item__headline">${entry.title}</strong>
               <span class="list-item__supporting">
-                ${this.fanSummary(entry)}${entry.publishedAt ? `${separator()}${announcementText(this.locale, "published", "Published")} ${this.formatDate(entry.publishedAt, true)}` : ""}
+                ${this.fanSummary(entry)}${entry.publishedAt ? `${separator()}${announcementText(this.locale, "published", "Published")} ${this.formatDate(entry.publishedAt)}` : ""}
               </span>
             </span>
             <span class="list-item__trailing">${icon("open_in_new", 18)}</span>
@@ -2899,10 +2899,7 @@ export class HomeDashboard extends LitElement {
     return renderLazyEntityCommentActivity(
       {
         contextLabel: this.communityLabel("comments", "Comments"),
-        targetTitle:
-          entry.entityRef.titles[this.locale] ||
-          Object.values(entry.entityRef.titles).find(Boolean) ||
-          entry.entityRef.originalId,
+        ...entityDisplayTitle(entry.entityRef, this.locale),
         targetHref: href,
         privateLabel: entry.adminOnlyContext ? this.communityLabel("visibilityPrivate", "Private") : undefined,
         comment: {

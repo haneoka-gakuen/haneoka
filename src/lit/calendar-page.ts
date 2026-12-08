@@ -36,7 +36,7 @@ import {
   type CalendarKind,
   type CalendarOccurrence,
 } from "../lib/calendar-model";
-import { formatDate, formatDateRange } from "../lib/date-format";
+import { datePreferences, displayDayKey, displayTimeZone, formatCalendarMonth, formatDate, formatDateRange, formatDayNumber, formatWeekday } from "../lib/date-format";
 
 import { separator } from "../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
@@ -228,8 +228,8 @@ export class CalendarPage extends LitElement {
   private itemTitle(item: CalendarOccurrence) {
     return resolveLocalizedText(item.title, this.locale);
   }
-  private dateLabel(date: CalendarDate, weekday = false) {
-    return formatDate(this.locale, calendarDateUtc(date), { timeZone: "UTC", weekday });
+  private dateLabel(date: CalendarDate) {
+    return formatDate(this.locale, calendarDateUtc(date), { timeZone: "UTC" });
   }
   private select(date: CalendarDate, focus = false) {
     this.selected = date;
@@ -336,10 +336,13 @@ export class CalendarPage extends LitElement {
     }
   }
   private timedRange(startAtMs: number, endAtMs?: number) {
-    const options = { time: true, timeZone: this.zone };
-    return endAtMs
-      ? formatDateRange(this.locale, startAtMs, endAtMs, options)
-      : formatDate(this.locale, startAtMs, options);
+    const range = endAtMs
+      ? formatDateRange(this.locale, startAtMs, endAtMs, { time: true })
+      : formatDate(this.locale, startAtMs, { time: true });
+    const zone = displayTimeZone();
+    const differentDay = (at: number) => calendarDayAt(at, this.zone) !== displayDayKey(at);
+    return zone !== this.zone && datePreferences().zoneName === "none" && (differentDay(startAtMs) || (endAtMs && differentDay(endAtMs)))
+      ? `${range} (${zone})` : range;
   }
   private gameRange(item: CalendarOccurrence) {
     const window = item.gameWindow;
@@ -411,7 +414,7 @@ export class CalendarPage extends LitElement {
     </md-list>`;
   }
   private get monthName() {
-    return new Intl.DateTimeFormat(this.locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(calendarDateUtc(this.selected));
+    return formatCalendarMonth(this.locale, this.selected.slice(0, 7));
   }
   private get arenaShown() {
     return Boolean(this.data?.arena) && this.categories.has("arena") && isContentVisible("arena", this.data?.arena);
@@ -476,7 +479,7 @@ export class CalendarPage extends LitElement {
     return html`
       <div class="calendar-week" role="row">
         ${days.map((date, column) => {
-          const label = [this.dateLabel(date, true), this.arenaDescription(date)].filter(Boolean).join(", ");
+          const label = [this.dateLabel(date), this.arenaDescription(date)].filter(Boolean).join(", ");
           return html`
             <button
               type="button"
@@ -492,7 +495,7 @@ export class CalendarPage extends LitElement {
               @click=${() => this.select(date)}
               @keydown=${(event: KeyboardEvent) => this.key(event, date)}
             >
-              <span class="calendar-day__number">${Number(date.slice(-2))}</span>
+              <span class="calendar-day__number">${formatDayNumber(this.locale, Number(date.slice(-2)))}</span>
               ${overflow[column] ? html`<span class="calendar-day__more">+${overflow[column]}</span>` : nothing}
             </button>
           `;
@@ -529,7 +532,7 @@ export class CalendarPage extends LitElement {
         <div class="calendar-weekdays" role="row">
           ${days.slice(0, 7).map(
             (date) => html`
-              <span role="columnheader">${new Intl.DateTimeFormat(this.locale, { weekday: "short", timeZone: "UTC" }).format(calendarDateUtc(date))}</span>
+              <span role="columnheader" aria-label=${formatWeekday(this.locale, calendarDateUtc(date), "long")}>${formatWeekday(this.locale, calendarDateUtc(date))}</span>
             `,
           )}
         </div>
@@ -586,7 +589,7 @@ export class CalendarPage extends LitElement {
     return html`
       <aside class="calendar-detail surface" aria-live="polite">
         <header>
-          <h2>${this.dateLabel(this.selected, true)}</h2>
+          <h2>${this.dateLabel(this.selected)}</h2>
           <small>${this.zone}</small>
         </header>
         ${this.dayArenaPanel(this.selected)}
@@ -610,13 +613,13 @@ export class CalendarPage extends LitElement {
         ${rows.map(
           ({ date, changes, rules }) => html`
             <li class="calendar-agenda__day surface" ?data-today=${date === this.today}>
-              <button type="button" class="calendar-agenda__date" aria-label=${this.dateLabel(date, true)} @click=${() => {
+              <button type="button" class="calendar-agenda__date" aria-label=${this.dateLabel(date)} @click=${() => {
                 this.selected = date;
                 this.view = "month";
                 this.sync();
               }}>
-                <small>${new Intl.DateTimeFormat(this.locale, { weekday: "short", timeZone: "UTC" }).format(calendarDateUtc(date))}</small>
-                <strong>${Number(date.slice(-2))}</strong>
+                <small>${formatWeekday(this.locale, calendarDateUtc(date))}</small>
+                <strong>${formatDayNumber(this.locale, Number(date.slice(-2)))}</strong>
               </button>
               <div>
                 ${

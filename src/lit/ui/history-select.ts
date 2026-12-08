@@ -1,11 +1,12 @@
 import "@material/web/select/outlined-select.js";
 import "@material/web/select/select-option.js";
 import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 
 export interface HistorySelectOption {
   value: string;
   label: string;
+  language?: string;
 }
 
 export function historySelect(
@@ -16,6 +17,7 @@ export function historySelect(
   settings: { disabled?: boolean } = {},
 ): TemplateResult {
   return html`<md-outlined-select
+    lang=${options.find(option => option.value === value)?.language || nothing}
     label=${label}
     .value=${value}
     ?disabled=${settings.disabled}
@@ -27,7 +29,7 @@ export function historySelect(
         .value=${option.value}
         .selected=${option.value === value}
       >
-        <div slot="headline">${option.label}</div>
+        <div slot="headline" lang=${option.language || nothing}>${option.label}</div>
       </md-select-option>`,
     )}
   </md-outlined-select>`;

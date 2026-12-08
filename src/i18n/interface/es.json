@@ -6904,7 +6904,7 @@
       "archives": {
         "final": "Archivos finales",
         "target": "Evento / Sesión",
-        "due": "Disponible (Tempo de Japón)",
+        "due": "Disponible",
         "waiting": "No debido",
         "pending": "Pendiente",
         "archived": "Archivado",

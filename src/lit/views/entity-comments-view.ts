@@ -123,7 +123,7 @@ function dialogView(props: Props, actions: Actions) {
           <span>${icon(reporting ? "flag" : appealing ? "gavel" : "delete", 22)}</span>
           <div>
             <h2>${title}</h2>
-            <small>${props.title}</small>
+            <small lang=${props.titleLanguage || nothing}>${props.title}</small>
           </div>
           <button
             class="icon-button"

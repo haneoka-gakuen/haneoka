@@ -437,8 +437,8 @@ export class EventTracker extends LitElement {
   private historyBoards(event: TrackedEventDto): HistoryBoard[] {
     const route = (entry: TrackedEventDto, board: string) => `/api/v2/game/records/${this.region}/events/${entry.id}/${board}/timeline`;
     const otherEvents = this.archive.filter((entry) => entry.id !== event.id && entry.startAtMs != null);
-    const make = (value: string, label: string, startAtMs: number, otherBoard: (entry: TrackedEventDto) => { value: string; startAtMs?: number | null } | null): HistoryBoard => ({
-      value, label, startAtMs,
+    const make = (value: string, title: string | { text: string; locale: string }, startAtMs: number, otherBoard: (entry: TrackedEventDto) => { value: string; startAtMs?: number | null } | null): HistoryBoard => ({
+      value, label: typeof title === "string" ? title : title.text, language: typeof title === "string" ? undefined : title.locale, startAtMs,
       comparisons: otherEvents.flatMap((entry) => {
         const target = otherBoard(entry);
         if (!target) return [];
@@ -498,16 +498,16 @@ export class EventTracker extends LitElement {
     const title = resolveLocalizedText(this.info?.title ?? listed?.title, this.locale);
     return { ...title, text: title.text || this.label("eventName", "Event #{id}").replace("{id}", this.shownId()) };
   }
-  private challengeSongName(challenge: EventChallengeDto): string {
+  private challengeSongName(challenge: EventChallengeDto) {
     const song = this.songs[challenge.musicId];
     const source = this.sourceServer();
     const title = song?.musicTitle || song?.title || song?.name
       || this.songTitles[source]?.[challenge.musicId]
       || this.songTitles[source === "jp" ? "intl" : "jp"]?.[challenge.musicId];
-    return title ? songTitle({ musicTitle: title }, this.locale).text : "";
+    return title ? songTitle({ musicTitle: title }, this.locale) : undefined;
   }
   private challengeTitle(challenge: EventChallengeDto) {
-    return this.challengeSongName(challenge) || this.label("songName", "Song #{id}").replace("{id}", challenge.musicId);
+    return this.challengeSongName(challenge) ?? { text: this.label("songName", "Song #{id}").replace("{id}", challenge.musicId), locale: this.locale };
   }
   private countdown() {
     const event = this.shownEvent();
@@ -627,7 +627,10 @@ export class EventTracker extends LitElement {
     if (!boards.length || boards[0] === "pace") boards.unshift("challenge");
     const activeBoard = this.rankingView && boards.includes(this.rankingView) ? this.rankingView : boards[0];
     const statsSongs = activeBoard === "stats" ? event.challenges.filter((row) => row.enabled)
-      .map(row => ({ value: `challenges/${row.id}`, label: this.challengeSongName(row) })) : [];
+      .map(row => {
+        const title = this.challengeSongName(row);
+        return { value: `challenges/${row.id}`, label: title?.text, language: title?.locale };
+      }) : [];
     const statsNamesPending = this.catalogLoading && statsSongs.some(({ label }) => !label);
     const boardLabels: Record<RankingView, string> = {
       total: this.label("totalTab", "Total"),
@@ -717,7 +720,6 @@ export class EventTracker extends LitElement {
                     items: event.challenges.map((row) => {
                       const song = this.songs[row.musicId] || {
                         musicId: row.musicId,
-                        musicTitle: [this.challengeTitle(row)],
                       };
                       const registry = this.songPerformers.get(String(song.catalogSourceServer ?? this.infoServer));
                       const performer = registry ? resolveSongPerformer(song, registry) : undefined;
@@ -730,7 +732,7 @@ export class EventTracker extends LitElement {
                         song,
                         {
                           locale: this.locale,
-                          title: (entry) => songTitle(entry, this.locale),
+                          title: () => this.challengeTitle(row),
                           image: (entry) => String(entry.jacketThumbUrl || entry.jacketUrl || entry.image || ""),
                           artist: (entry) => performer ? resolveRelationshipText(performer.names, this.locale).text : resolveLocalizedText(entry.artistName || entry.bandName || entry.secondary, this.locale).text,
                           bandIcon: () => band,
@@ -871,8 +873,8 @@ export class EventTracker extends LitElement {
                 .cardCatalog=${this.cards[this.sourceServer()]}
                 .endAtMs=${event.endAtMs}
                 .boards=${[
-                  ...statsSongs.map(({ value, label }, index) => ({
-                    value, label: label || this.label("stats.unnamedSong", "Challenge song {index}").replace("{index}", String(index + 1)),
+                  ...statsSongs.map(({ value, label, language }, index) => ({
+                    value, language, label: label || this.label("stats.unnamedSong", "Challenge song {index}").replace("{index}", String(index + 1)),
                   })),
                   ...(event.totalRankingEnabled ? [{ value: "total", label: this.label("totalRanking", "Total song ranking") }] : []),
                   ...(event.pointRankingEnabled ? [{ value: "points", label: this.label("pointRanking", "Event point ranking") }] : []),

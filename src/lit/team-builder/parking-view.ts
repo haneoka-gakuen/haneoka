@@ -248,7 +248,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         { label: t("current", "Current PT"), value: format(input.current) }, { label: t("target", "Target PT"), value: format(input.target) },
         { label: t("finish", "Final PT"), value: format(total + plan.points) }, { label: t("difference", "Difference from target"), value: format(total + plan.points - input.target) },
         { label: t("conditions", "Conditions"), value: t(d.resultSignature === signature ? "currentConditions" : "changedConditions", d.resultSignature === signature ? "Current conditions" : "Conditions changed") },
-        { label: t("song", "Song"), value: `${host.catalog!.songTitle(input.songId)}${separator()}${host.catalog!.difficultyLabel(input.songId, input.difficulty)}` },
+        { label: t("song", "Song"), value: html`${host.catalog!.songTitleContent(input.songId)}${separator()}${host.catalog!.difficultyLabel(input.songId, input.difficulty)}` },
         { label: t("route", "Live type"), value: input.challenge ? host.t("routeChallenge", "Challenge live") : t("solo", "Normal live (solo)") },
         { label: t("plays", "Plays"), value: format(plan.plays) }, { label: t("boostsTotal", "LIVE BOOST required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.boosts, 0)) },
         { label: t("cpCost", "CP required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.cpCost, 0)) }, { label: t("cpGain", "CP gained"), value: gainMin === gainMax ? format(gainMin) : `${format(gainMin)} – ${format(gainMax)}` },

@@ -1067,6 +1067,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
       .charts=${referenceCharts.map(song => ({
         song,
         identity: catalog.songIdentity(song.songId),
+        language: catalog.songTitleLanguage(song.songId),
         label: `${catalog.songTitle(song.songId)}${separator(host.locale)}${catalog.difficultyLabel(song.songId, song.difficulty)}`,
       }))}
       .sources=${host.releaseSources}

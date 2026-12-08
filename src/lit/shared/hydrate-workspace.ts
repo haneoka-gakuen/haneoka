@@ -5,9 +5,19 @@
 // Effects/Dependencies: 暂存并改写嵌套标记，调用 hydrate 后在 finally 恢复；依赖 DOM。
 import { hydrate } from "@lit-labs/ssr-client";
 import type { RenderOptions } from "lit";
+import { usesCustomDateDisplay } from "../../lib/date-format";
+import { defaultJapaneseSongTitles, japaneseSongTitles } from "../../lib/song-display";
 
 /** Each light DOM workspace owns its own SSR parts, like a shadow root owns its parts. */
-export function hydrateWorkspace(value: unknown, container: Element, options: RenderOptions): void {
+export function hydrateWorkspace(value: unknown, container: Element, options: RenderOptions,
+  display: { dates?: boolean; songs?: string } = {},
+): void {
+  // Lit adopts the client value as committed even when the server rendered different text.
+  if ((display.dates && usesCustomDateDisplay()) ||
+      (display.songs && japaneseSongTitles(display.songs) !== defaultJapaneseSongTitles(display.songs))) {
+    container.replaceChildren();
+    return;
+  }
   const markers = new Map<Comment, string>();
   for (const child of container.querySelectorAll("[data-prerendered]")) {
     if (child.parentElement?.closest("[data-prerendered]") !== container) continue;

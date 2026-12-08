@@ -1,4 +1,5 @@
 ---
+import { formatCalendarDay } from "../lib/date-format";
 import Base from "../layouts/Base.astro";
 import AppShell from "./AppShell.astro";
 import type { Locale } from "../i18n/locales";
@@ -19,7 +20,7 @@ const { locale, entries } = Astro.props;
 const route = "/changelog";
 const titleKey = "navigation.changelog";
 const title = t(locale, titleKey, "Changelog");
-const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" });
+
 
 const groups = new Map<string, Entry[]>();
 for (const entry of entries) {
@@ -32,7 +33,7 @@ for (const entry of entries) {
 
 <Base locale={locale} route={route} title={title} titleKey={titleKey}>
   <AppShell locale={locale} route={route} title={title} titleKey={titleKey}>
-    <div class="page stack">
+    <div class="page stack" data-commit-history>
       {
         groups.size === 0 ? (
           <p>{t(locale, "legal.changelog.empty", "No commits available")}</p>
@@ -40,11 +41,11 @@ for (const entry of entries) {
           [...groups].map(([day, commits]) => (
             <section class="surface stack" aria-labelledby={`changelog-${day}`}>
               <h2 class="detail-section-title" id={`changelog-${day}`}>
-                <time datetime={day}>{dayFormat.format(new Date(`${day}T00:00:00Z`))}</time>
+                <time datetime={day}>{formatCalendarDay(locale, day)}</time>
               </h2>
               <ol class="list list--divided">
                 {commits.map((commit) => (
-                  <li>
+                  <li data-committed-at={commit.date}>
                     {/*
                     <a class="list-item list-item--three-line list-item--interactive" href={`https://github.com/haneoka-gakuen/haneoka/commit/${commit.sha}`}>
                     */}
@@ -70,3 +71,35 @@ for (const entry of entries) {
     </div>
   </AppShell>
 </Base>
+
+
+<script>
+  import { DATE_FORMAT_EVENT, displayDayKey, formatCalendarDay } from "../lib/date-format";
+
+  function groupCommits() {
+    const root = document.querySelector<HTMLElement>("[data-commit-history]");
+    const sample = root?.querySelector("section");
+    if (!root || !sample) return;
+    const sections = new Map<string, HTMLElement>();
+    for (const commit of root.querySelectorAll<HTMLElement>("[data-committed-at]")) {
+      const day = displayDayKey(commit.dataset.committedAt);
+      if (!day) continue;
+      let section = sections.get(day);
+      if (!section) {
+        section = sample.cloneNode(false) as HTMLElement;
+        const heading = sample.querySelector("h2")!.cloneNode(true) as HTMLElement;
+        heading.id = `changelog-${day}`;
+        const time = heading.querySelector("time")!;
+        time.dateTime = day;
+        time.textContent = formatCalendarDay(document.documentElement.lang, day);
+        section.setAttribute("aria-labelledby", heading.id);
+        section.append(heading, sample.querySelector("ol")!.cloneNode(false));
+        sections.set(day, section);
+      }
+      section.querySelector("ol")!.append(commit);
+    }
+    root.replaceChildren(...sections.values());
+  }
+  document.addEventListener("astro:page-load", groupCommits);
+  window.addEventListener(DATE_FORMAT_EVENT, groupCommits);
+</script>

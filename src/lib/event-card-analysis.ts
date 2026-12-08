@@ -22,6 +22,7 @@ export type EventCardTier = TeamStatistics & { from: number; to: number };
 export type EventCardBoard = TeamStatistics & {
   value: string;
   label: string;
+  language?: string;
   observedAtMs: number | null;
   lineups: EventLineup[];
   pairs: EventCardPair[];

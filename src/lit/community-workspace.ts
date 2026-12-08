@@ -3,6 +3,7 @@
 // Output: 社区浏览、编辑与相关操作的 Lit 界面；推荐动态保留 /community/feeds/ 规范地址。
 // Pos: [Map](L2-2.md)；社区交互和状态生命周期的协调枢纽。
 // Effects/Dependencies: 认证 HTTP、上传与持久操作由 API 执行；本文件管理 DOM、异步请求和界面状态。
+import { datePreferences } from "../lib/date-format";
 import { normalizeSearchText } from "../lib/search-text";
 import { formatDocumentTitle } from "../lib/document-title";
 import { parsePlaylistDocument, playlistPath } from "../lib/playlists/static-routing";
@@ -49,7 +50,7 @@ import { clientGroup } from "../i18n/client";
 import { resolvePlaylistTracks, loadPlaylistCatalogSource } from "../lib/playlist-tracks";
 import { resolveSongPerformer, type SongPerformer } from "../lib/song-performer";
 import { songPerformerAdornment } from "./shared/song-performer-adornment";
-import { observeSongDisplay, songTitle } from "../lib/song-display";
+import { entityDisplayTitle, japaneseSongTitles, observeSongDisplay, songTitle } from "../lib/song-display";
 import {
   closeDetailLocation,
   observeDetailLocation,
@@ -670,7 +671,7 @@ export class CommunityWorkspace extends LitElement {
   }
   protected update(changed: import("lit").PropertyValues) {
     if (this.hasAttribute("data-prerendered")) {
-      hydrateWorkspace(this.render(), this, this.renderOptions);
+      hydrateWorkspace(this.render(), this, this.renderOptions, { dates: true, songs: this.locale });
       this.removeAttribute("data-prerendered");
     }
     super.update(changed);
@@ -6684,8 +6685,8 @@ export class CommunityWorkspace extends LitElement {
           (column) => html`
             <div class="community-masonry__column">
               ${column.map((post) => isEntityCommentRecommendation(post)
-                ? keyed(String(post.id), guard([post, this.locale, this.routeUrl, this.copy, this.commentEdit?.id === String(post.comment.id) ? this.commentEdit : undefined, this.busy], () => this.renderEntityCommentRecommendation(post)))
-                : keyed(String(post.id), guard([post, this.locale, this.routeUrl, this.copy], () => this.renderPin(post))))}
+                ? keyed(String(post.id), guard([post, this.locale, japaneseSongTitles(this.locale), datePreferences(), this.routeUrl, this.copy, this.commentEdit?.id === String(post.comment.id) ? this.commentEdit : undefined, this.busy], () => this.renderEntityCommentRecommendation(post)))
+                : keyed(String(post.id), guard([post, this.locale, datePreferences(), this.routeUrl, this.copy], () => this.renderPin(post))))}
             </div>
           `,
         )}
@@ -6894,7 +6895,7 @@ export class CommunityWorkspace extends LitElement {
     const href = this.entityCommentHref(entry);
     return renderEntityCommentActivity({
       contextLabel: this.label("comments", "Comments"),
-      targetTitle: entry.entityRef.titles[this.locale] || Object.values(entry.entityRef.titles).find(Boolean) || entry.entityRef.originalId,
+      ...entityDisplayTitle(entry.entityRef, this.locale),
       targetHref: href,
       privateLabel: entry.adminOnlyContext ? this.label("visibilityPrivate", "Private") : undefined,
       comment: {

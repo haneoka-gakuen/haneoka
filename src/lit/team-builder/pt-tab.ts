@@ -817,9 +817,10 @@ function renderIssues(host: TeamBuilder): TemplateResult {
       <ul class="pt-issue-list" role="list">
         ${pt.issues.map((issue) => {
           const label = inputLabel(host, issue.target);
+          const song = /^(?:challenge:|gekiso:)?(\d+):(\d+)$/u.exec(issue.target);
           return html`
             <li>
-              <span>${label}</span>
+              <span lang=${song ? host.catalog!.songTitleLanguage(Number(song[1])) : nothing}>${label}</span>
               ${
                 issueField(issue)
                   ? html`

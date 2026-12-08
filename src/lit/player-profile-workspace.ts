@@ -132,7 +132,7 @@ export class PlayerProfileWorkspace extends GameRecordsCardsElement {
   }
   protected update(changed: PropertyValues) {
     if (this.hasAttribute("data-prerendered")) {
-      hydrateWorkspace(this.render(), this, this.renderOptions);
+      hydrateWorkspace(this.render(), this, this.renderOptions, { dates: true });
       this.removeAttribute("data-prerendered");
     }
     super.update(changed);
@@ -600,7 +600,7 @@ export class PlayerProfileWorkspace extends GameRecordsCardsElement {
                     ${icon("history", 18)}
                     <span>${clientText(this.locale, "tools.playerProfile.lastLogin", "Last login")}</span>
                     <time datetime=${new Date(profile.lastUpdatedAtMs).toISOString()}>
-                      ${formatDate(this.locale, profile.lastUpdatedAtMs, { time: true, year: "always" })}
+                      ${formatDate(this.locale, profile.lastUpdatedAtMs, { time: true })}
                     </time>
                   </p>
                 `

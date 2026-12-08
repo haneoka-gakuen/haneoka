@@ -834,7 +834,7 @@ export class TeamBuilder extends LitElement {
   protected override update(changed: import("lit").PropertyValues) {
     if (this.hasAttribute("data-prerendered")) {
       this.removeAttribute("data-prerendered");
-      if (this.data === this.sourceData) hydrate(this.render(), this, this.renderOptions);
+      if (this.data === this.sourceData) hydrate(this.render(), this, this.renderOptions, { dates: true, songs: this.locale });
       else this.replaceChildren();
     }
     super.update(changed);
@@ -3064,7 +3064,7 @@ export class TeamBuilder extends LitElement {
       : origin === "room" ? []
       : this.buildDrafts[origin === "live" || origin === "challenge" || origin === "pt" ? origin : "free"].songs)[0];
     const catalog = this.catalog!;
-    const song = chart && catalog.songTitle(chart.songId);
+    const song = chart && catalog.songTitleContent(chart.songId);
     return html`<button type="button" class="button button--text tb-task-return"
       @click=${() => this.setTab(origin)}>${icon("arrow_back", 20)}<span>
         ${this.t("nav.resumeTask", "Back to {task}", { task: names[origin] ?? "" })}

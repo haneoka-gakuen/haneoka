@@ -3,6 +3,7 @@
 // Output: Official profile-card artwork, account facts, clear statistics and ranking badges.
 // Pos: [Map](../L2-2.md)；community-workspace 个人主页「游戏账号」页签的呈现。
 // Effects/Dependencies: 同发布服共享公开卡牌、歌曲、活动目录与激奏赛季素材；渲染本身无副作用。
+import { formatDate } from "../../lib/date-format";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { rankingAward } from "../ui/ranking-position";
@@ -407,7 +408,7 @@ function renderAccount(account: Value, view: GameAccountsView) {
       : nothing,
     start > 0 && start <= Date.now()
       ? renderStat(icon("event", 20), view.label("community.page.gameStarted", "Started playing"),
-          html`<time datetime=${new Date(start).toISOString()}>${new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(start)}</time>`)
+          html`<time datetime=${new Date(start).toISOString()}>${formatDate(locale, start)}</time>`)
       : nothing,
   ];
   const synced = account.lastSyncedAt ?? (account.latestSnapshot as Value | null | undefined)?.capturedAt;

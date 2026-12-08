@@ -57,7 +57,31 @@ export function songTitle(song: Record<string, unknown>, locale: string) {
   const requested = japaneseSongTitles(locale) ? "ja" : locale;
   const resolved =
     [song.musicTitle, song.title, song.name]
-      .map((value) => resolveLocalizedText(value, requested))
+      .map((value) => {
+        const title = resolveLocalizedText(value, requested);
+        return requested !== locale && title.locale !== "ja" ? resolveLocalizedText(value, locale) : title;
+      })
       .find((value) => value.text) ?? resolveLocalizedText(undefined, requested);
   return { ...resolved, text: resolved.text || String(song.musicId || song.id || "—") };
+}
+
+/** Keep the other parts of the published document title, including the artist and site. */
+export function updateSongDocumentTitle(song: Record<string, unknown>, title: string, suffix = "") {
+  const names = [song.musicTitle, song.title, song.name]
+    .flatMap(value => typeof value === "string" ? [value] : Object.values(value ?? {}))
+    .filter((name): name is string => typeof name === "string" && !!name)
+    .sort((a, b) => b.length - a.length);
+  const current = document.title;
+  const previous = names.find(name => {
+    const prefix = name + suffix;
+    return current === prefix || current.startsWith(prefix + " - ") || current.startsWith(prefix + " · ");
+  });
+  if (previous && previous !== title) document.title = title + current.slice(previous.length);
+}
+
+export function entityDisplayTitle(entity: { type: string; titles: Record<string, string>; originalId: string }, locale: string) {
+  const title = entity.type === "songs" || entity.type === "provider-songs"
+    ? songTitle({ musicTitle: entity.titles, id: entity.originalId }, locale)
+    : resolveLocalizedText(entity.titles, locale);
+  return { targetTitle: title.text || entity.originalId, targetLanguage: title.locale };
 }

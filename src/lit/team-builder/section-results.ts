@@ -42,7 +42,7 @@ export function sectionResults(host: TeamBuilder, hit: EngineHit, reference: Tem
     ${fold("details", t("details", "Section details"), collectionTable(t("details", "Section details"),
       [host.t("song", "Song"), t("section", "Section"), t("metric", "Task count"), t("reference", "Reference"), t("low", "10th percentile"), t("range", "Range"), ...(value.versus ? [t("winRate", "Scenario win rate")] : [])],
       value.songs.flatMap((summary, song) => summary.metrics.map((metric, index) => [
-        charts[song] ? host.catalog!.songTitle(charts[song]!.songId) : "—", range(index), number(metric, 1), number(value.baseline[song]!.metrics[index]!, 1),
+        charts[song] ? host.catalog!.songTitleContent(charts[song]!.songId) : "—", range(index), number(metric, 1), number(value.baseline[song]!.metrics[index]!, 1),
         number(summary.lowerDecile[index]!, 1), `${number(summary.minimum[index]!, 1)} – ${number(summary.maximum[index]!, 1)}`,
         ...(summary.wins ? [percent(summary.wins[index]!)] : []),
       ])), { numeric: true }))}

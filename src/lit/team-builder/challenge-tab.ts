@@ -4,6 +4,7 @@
 // Pos: [Map](../L2-2.md); event challenge task in the shared team workspace.
 // Effects/Dependencies: Updates the challenge draft and current URL, delegates search and saving to the existing engine and results.
 import { html, nothing } from "lit";
+import { join } from "lit/directives/join.js";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
 import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates } from "./build-tab";
@@ -204,9 +205,10 @@ export function renderChallengeTab(host: TeamBuilder) {
     host.common(`catalog.rankings.songs.${region.key}`, region.value),
   ].join(host.locale.startsWith("zh") ? "、" : separator(host.locale));
   const compact = host.compactConditions && !host.classicLayout;
-  const summary = (total ? [event?.name, host.t("challenge.all", "All challenge songs"), challenge.total.modeLabel()] :
-    [scope, event?.name, track && catalog!.songTitle(track.liveMusicId), song && catalog!.difficultyLabel(song.songId, song.difficulty), goal])
-    .filter(Boolean).join(separator());
+  const summaryParts = (total ? [event?.name, host.t("challenge.all", "All challenge songs"), challenge.total.modeLabel()] :
+    [scope, event?.name, track && catalog!.songTitleContent(track.liveMusicId), song && catalog!.difficultyLabel(song.songId, song.difficulty), goal])
+    .filter(Boolean);
+  const summary = html`${join(summaryParts, separator())}`;
   const back = challenge.returnHref;
   const returnLink = back ? html`<a class="button button--text" href=${back}>${icon("arrow_back", 18)}${host.t(
     challenge.sourceIsTotal ? "challenge.backTotal" : challenge.region ? "challenge.backRanking" : "challenge.backEvent",

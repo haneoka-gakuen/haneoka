@@ -229,7 +229,7 @@ export function voiceCalendarDate(locale: string, value: unknown, year = 0): str
   const match = /^(\d{1,2})\/(\d{1,2})$/.exec(String(value || ""));
   if (!match) return "";
   const date = new Date(Date.UTC(year > 0 ? year : 2000, Number(match[1]) - 1, Number(match[2])));
-  return formatDate(locale, date, { timeZone: "UTC", year: year > 0 ? "always" : "never" });
+  return formatDate(locale, date, { timeZone: "UTC", year: year > 0 ? "auto" : "never" });
 }
 export function voiceSeasonRange(entry: JsonRecord, locale: string): string {
   const year = Number(entry.year) || 0;

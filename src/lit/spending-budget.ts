@@ -3,6 +3,7 @@
 // Output: Linkable spending, income and pack views with editable plans, dated purchases and monthly forecasts.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Stores plans per release server in this browser; keeps view and month in the URL.
+import { formatCalendarDay, formatCalendarMonth, formatWeekday } from "../lib/date-format";
 import { pickerField } from "./ui/date-field";
 import "@material/web/textfield/outlined-text-field.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
@@ -502,11 +503,10 @@ class SpendingBudget extends LitElement {
     `;
   }
   private weekday(n: number, width: "long" | "short" = "long") {
-    return new Intl.DateTimeFormat(this.locale, { weekday: width, timeZone: "UTC" }).format(Date.UTC(2023, 0, 1 + n));
+    return formatWeekday(this.locale, Date.UTC(2023, 0, 1 + n), width);
   }
   private monthName(month: string) {
-    return new Intl.DateTimeFormat(this.locale, { year: "numeric", month: "long", timeZone: "UTC" })
-      .format(Date.parse(month + "-01T00:00:00Z"));
+    return formatCalendarMonth(this.locale, month);
   }
   private offerTitle(o: BudgetOffer) {
     const price = o.product.unitPrice === null ? this.t("pending") : this.num(o.product.unitPrice);
@@ -520,7 +520,7 @@ class SpendingBudget extends LitElement {
       p.limit && labelled(this.t("limit"), `${this.t(p.limitPeriod || "total")} × ${p.limit}`, this.locale),
       o.vipRank && `TGW CARD Lv.${o.vipRank}`,
       o.playerRank && labelled(this.t("rank"), String(o.playerRank), this.locale),
-      [p.availableFrom, p.availableThrough].filter(Boolean).join(" – "),
+      [p.availableFrom, p.availableThrough].flatMap(day => day ? [formatCalendarDay(this.locale, day)] : []).join(" – "),
     ];
     return html`
       <div class="stack stack--tight budget-offer">
@@ -536,7 +536,7 @@ class SpendingBudget extends LitElement {
     return [...list].sort((a, b) => b.start.localeCompare(a.start));
   }
   private subjectDates(s: Subject) {
-    return s.end && s.end !== s.start ? `${s.start} – ${s.end}` : s.start;
+    return [...new Set([s.start, s.end])].flatMap(day => day ? [formatCalendarDay(this.locale, day)] : []).join(" – ");
   }
   private openPicker(picker: Picker) {
     this.picker = picker;
@@ -924,7 +924,7 @@ class SpendingBudget extends LitElement {
           this.replaceId,
           [
             { value: "", label: this.t("goalNew") },
-            ...candidates.map((h) => ({ value: h.id, label: joinNatural([h.start, this.habitTitle(h)], this.locale) })),
+            ...candidates.map((h) => ({ value: h.id, label: joinNatural([formatCalendarDay(this.locale, h.start), this.habitTitle(h)], this.locale) })),
           ].filter((o) => !plan || o.value === plan),
           (v) => {
             this.replaceId = v;
@@ -944,7 +944,7 @@ class SpendingBudget extends LitElement {
             this.requestUpdate();
           },
         })}
-        <div>${valid ? labelled(this.t("chargeDate"), date!, this.locale) : this.t("goalMismatch")}</div>
+        <div>${valid ? labelled(this.t("chargeDate"), formatCalendarDay(this.locale, date!), this.locale) : this.t("goalMismatch")}</div>
         <button
           type="button"
           class="button button--filled"
@@ -1038,8 +1038,8 @@ class SpendingBudget extends LitElement {
                     <span class="tile__identity detail-object__copy">
                       <strong class="tile__title">${title}</strong>
                       <small class="tile__subtitle"><span>${h.goal && h.basis
-                        ? joinNatural([h.start, this.t(h.basis), this.goalProduct(h.goal)], this.locale)
-                        : joinNatural([this.rule(h), h.start,
+                        ? joinNatural([formatCalendarDay(this.locale, h.start), this.t(h.basis), this.goalProduct(h.goal)], this.locale)
+                        : joinNatural([this.rule(h), formatCalendarDay(this.locale, h.start),
                           `${h.quantity} ${this.t(bandsPlan(h.kind) ? "portions" : "draws")}`], this.locale)}</span></small>
                     </span>
                   </div>
@@ -1162,7 +1162,7 @@ class SpendingBudget extends LitElement {
     const open = this.expanded === group.period;
     return accordion({
       id: `budget-period-${group.period}`,
-      label: group.period,
+      label: this.period === "month" ? this.monthName(group.period) : formatCalendarDay(this.locale, group.period),
       expanded: open,
       headingLevel: 3,
       supportingText: this.totals(this.ordered(group)),
@@ -1193,7 +1193,7 @@ class SpendingBudget extends LitElement {
                         <span>${amount} ${this.currency(e.currency)}</span>
                       </div>
                       <div class="md-body-small">${joinNatural([
-                        e.date,
+                        formatCalendarDay(this.locale, e.date),
                         this.rule(s.habit),
                         this.t(e.kind),
                         s.habit.basis && e.kind === "target" ? this.t(s.habit.basis) : "",

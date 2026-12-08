@@ -24,7 +24,7 @@ type Phase = "loading" | "ready" | "error";
 export type EventRankingStatisticsView = {
   locale: string;
   t: (key: string, fallback: string) => string;
-  boards: { value: string; label: string }[];
+  boards: { value: string; label: string; language?: string }[];
   board: string;
   onBoard: (id: string) => void;
   phase: Phase;
@@ -150,7 +150,7 @@ function comparison(view: View, data: Board) {
   const rank100 = (board: Pick<Board, "cuts">) => board.cuts.find(cut => cut.rank === 100)?.score;
   const own = rank100(data);
   const boards: EventBoardComparison[] = [
-    { ...data, label: view.boards.find(board => board.value === view.board)?.label ?? view.board },
+    { ...data, value: view.board, label: view.board, ...view.boards.find(board => board.value === view.board) },
     ...view.comparison,
   ];
   const format = (n?: bigint) => n == null ? "—" : n.toLocaleString(view.locale);
@@ -165,7 +165,7 @@ function comparison(view: View, data: Board) {
       : view.comparison.length ? renderAnalysisCards("comparison", boards.map((board) => {
         const cutoff = rank100(board);
         return {
-          title: board.label,
+          title: html`<span lang=${board.language || nothing}>${board.label}</span>`,
           metrics: [
             { label: "#10", value: format(board.cuts.find(c => c.rank === 10)?.score) },
             { label: "#50", value: format(board.cuts.find(c => c.rank === 50)?.score) },

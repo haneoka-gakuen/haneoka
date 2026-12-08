@@ -7959,7 +7959,7 @@
       "archives": {
         "final": "终榜归档",
         "target": "活动或赛季",
-        "due": "可归档时间（日本时间）",
+        "due": "可归档时间",
         "waiting": "待到期",
         "pending": "待补采",
         "archived": "已归档",

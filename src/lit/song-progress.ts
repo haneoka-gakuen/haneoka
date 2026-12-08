@@ -938,7 +938,7 @@ export class SongProgress extends LitElement {
     const gain = roster?.current && roster.potential ? roster.potential.value - roster.current.value : null;
     const report: SongProgressImageReport = {
       title: this.text("title", "Song progress"),
-      generated: formatDate(this.locale, Date.now(), { year: "always" }),
+      generated: formatDate(this.locale, Date.now()),
       profile: {
         name,
         uid: uid ? `UID ${uid}` : "",
@@ -969,6 +969,7 @@ export class SongProgress extends LitElement {
       countHeaders: ["CLEAR", "FC", "AP"],
       songs: skill.best.map((row) => ({
         title: row.chart.title,
+        titleLanguage: row.chart.titleLanguage,
         level: this.bestResult(row),
         image: row.chart.jacket,
         attributeIcon: row.chart.attributeIcon,

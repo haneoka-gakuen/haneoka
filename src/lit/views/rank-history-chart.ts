@@ -3,6 +3,7 @@
 // Output: A shared score, position or percentage chart with a zoomable time range.
 // Pos: [Map](../L2-2.md); event and Arena ranking charts.
 // Effects/Dependencies: Keeps the time viewport and pointer selection local to the chart.
+import { formatDate, formatTime } from "../../lib/date-format";
 import { html, LitElement, nothing, svg } from "lit";
 import { clientText } from "../../i18n/client";
 import { renderDetailSectionHeading } from "../shared/detail-section-heading";
@@ -198,13 +199,13 @@ class RankHistoryChart extends LitElement {
       unitDisplay: "narrow", maximumFractionDigits: 1,
     });
     const timeUnit = { day: DAY, hour: HOUR, minute: 60_000, second: 1000 }[axisUnit];
-    const calendarAxis = originMs == null ? undefined : new Intl.DateTimeFormat(locale, duration >= DAY
-      ? { month: "short", day: "numeric" } : { hour: "numeric", minute: "numeric" });
-    const calendarReadout = originMs == null ? undefined : new Intl.DateTimeFormat(locale, {
-      month: "short", day: "numeric", hour: "numeric", minute: "numeric",
-    });
-    const timeLabel = (at: number, format = calendarAxis) =>
-      originMs == null || !format ? timeAxis.format(at / timeUnit) : format.format(originMs + at);
+    const timeLabel = (at: number, readout = false) => {
+      if (originMs == null) return timeAxis.format(at / timeUnit);
+      const instant = originMs + at;
+      return readout || duration >= DAY ? formatDate(locale, instant, { time: readout }) : formatTime(locale, instant);
+    };
+    const longestTick = originMs == null ? 0 : Math.max(...TICKS.map(f => timeLabel(window.from + f * duration).length));
+    const showTick = (f: number) => longestTick <= 9 || f === 0 || f === 1 || (longestTick <= 15 && f === .5);
     const positionLabel = (point: number) => `#${Math.round(point).toLocaleString(locale)}`;
     const path = (runs: Point[][]) => runs.map((run) => run.map(({ at, value }, index) =>
       `${index ? "L" : "M"}${x((at - window.from) / duration).toFixed(1)} ${y((value - min) / (max - min)).toFixed(1)}`).join("")).join("");
@@ -254,7 +255,7 @@ class RankHistoryChart extends LitElement {
             ${hasPoints && (!position || !index || Math.round(min + f * (max - min)) !== Math.round(min + TICKS[index - 1]! * (max - min)))
               ? svg`<text x=${LEFT - 8} y=${y(f)} text-anchor="end" dominant-baseline="middle">${position
               ? positionLabel(min + f * (max - min)) : scale.format(min + f * (max - min))}</text>` : nothing}
-            ${!originMs || end > 1 || !index ? svg`
+            ${showTick(f) && (!originMs || end > 1 || !index) ? svg`
               <text x=${x(f)} y="264" text-anchor=${f === 0 ? "start" : f === 1 ? "end" : "middle"}>${timeLabel(window.from + f * duration)}</text>` : nothing}
           `)}
           ${hasPoints ? series.map((line, index) => svg`
@@ -269,7 +270,7 @@ class RankHistoryChart extends LitElement {
           <rect class="history-selection" x=${LEFT} y=${TOP} width="0" height=${BOTTOM - TOP} aria-hidden="true"></rect>
         </svg>
         ${hover && readout.length ? html`<div class=${`history-readout${hover.flip ? " is-flipped" : ""}`} style=${`--readout-left:${hover.left}px`}>
-          <strong>${timeLabel(hover.at, calendarReadout)}</strong>
+          <strong>${timeLabel(hover.at, true)}</strong>
           ${readout.map((item) => html`<span>${rankSwatch(item.color, item.dashed)}${single ? nothing : `#${item.rank}`}
             <b class="tabular">${position ? positionLabel(item.value) : percentage ? scale.format(item.value) : Math.round(item.value).toLocaleString(locale)}</b></span>`)}
         </div>` : nothing}

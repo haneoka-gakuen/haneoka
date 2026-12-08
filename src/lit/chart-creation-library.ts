@@ -160,7 +160,7 @@ export class ChartCreationLibrary extends LitElement {
   }
   protected update(changed: PropertyValues) {
     if (this.hasAttribute("data-prerendered")) {
-      hydrate(this.render(), this, this.renderOptions);
+      hydrate(this.render(), this, this.renderOptions, { songs: this.locale });
       this.removeAttribute("data-prerendered");
     }
     super.update(changed);

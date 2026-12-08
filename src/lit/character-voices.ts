@@ -359,7 +359,7 @@ export class CharacterVoices extends LitElement {
     const startAt = Number((entry.startAt as number[] | undefined)?.[0] || 0);
     const realLiveDate =
       voiceGroup(entry) === "realLive" && startAt
-        ? formatDate(this.locale, startAt, { timeZone: "Asia/Tokyo", year: "always" })
+        ? formatDate(this.locale, startAt)
         : "";
     return seasonal || birthdayDate || realLiveDate;
   }

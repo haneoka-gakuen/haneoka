@@ -60,6 +60,7 @@ export interface EntityCommentsViewProps {
   loadingMore: boolean;
   thread: EntityThread | null;
   title: string;
+  titleLanguage?: string;
   commentCount: number | null;
   sort: "hot" | "latest";
   threads: readonly EntityCommentThreadView[];

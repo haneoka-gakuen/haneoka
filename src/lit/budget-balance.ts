@@ -3,6 +3,7 @@
 // Output: Opening balances, the first underfunded purchase, daily reconciliation and dated birthday goal affordability, including results based on known spending.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Saves monthly balances and income; one-time reward plans are shared across months of one server.
+import { formatCalendarDay, formatCalendarMonth, formatDate } from "../lib/date-format";
 import "@material/web/textfield/outlined-text-field.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import "@material/web/select/select-option.js";
@@ -303,10 +304,7 @@ class BudgetBalance extends LitElement {
     const openingDay = budgetGameDay(this.server, opens);
     const opensBeforeReset = openingDay !== calendarDayAt(opens, "Asia/Tokyo");
     const t = (key: string) => clientText(this.locale, `tools.spendingBudget.recruitment.${key}`);
-    const clock = new Intl.DateTimeFormat(this.locale, {
-      year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
-      hourCycle: "h23", timeZone: "Asia/Tokyo",
-    });
+    const clock = (at: number) => formatDate(this.locale, at, { time: true });
     const currency = clientText(this.locale, `tools.spendingBudget.${target.product.currency}`);
     const margin = (value: number, dependsOnPending: boolean) => {
       if (value === 0) return joinNatural([t("exact"), dependsOnPending && t("knownSpending")], this.locale);
@@ -320,10 +318,10 @@ class BudgetBalance extends LitElement {
         <h3 class="detail-section-title">${target.title}</h3>
         <dl class="spec-list">
           <div><dt>${t("cost")}</dt><dd>${clientText(this.locale, `tools.spendingBudget.${target.basis}`)} ${this.num(target.forecast.cost)} ${currency}</dd></div>
-          <div><dt>${t("window")}<br />UTC+9</dt><dd><time datetime=${new Date(opens).toISOString()}>${clock.format(opens)}</time> – <time datetime=${new Date(closes).toISOString()}>${clock.format(closes)}</time></dd></div>
+          <div><dt>${t("window")}</dt><dd><time datetime=${new Date(opens).toISOString()}>${clock(opens)}</time> – <time datetime=${new Date(closes).toISOString()}>${clock(closes)}</time></dd></div>
           <div><dt>${t("first")}</dt><dd data-recruitment-first=${status.status === "owned" ? "owned" : status.first ?? "none"}>
             ${status.status === "owned" ? t("owned") : joinNatural([
-              status.first ?? t("noDay"),
+              status.first ? formatCalendarDay(this.locale, status.first) : t("noDay"),
               status.first === openingDay && opensBeforeReset && t("overnightOpening"),
               status.firstRequiresReceipts && t("afterClaim"),
               status.firstDependsOnPending && t("knownSpending"),
@@ -336,9 +334,9 @@ class BudgetBalance extends LitElement {
               ? html`<div>${t("beforeClaim")} ${margin(status.beforeReceipts, status.beforeReceiptsDependsOnPending)}</div>` : nothing}
           </dd></div>
           ${status.status === "budget" && target.exchangeThrough && target.exchangeThrough > closes
-            ? html`<div><dt>${t("exchange")}<br />UTC+9</dt><dd data-recruitment-exchange><time datetime=${new Date(target.exchangeThrough).toISOString()}>${clock.format(target.exchangeThrough)}</time></dd></div>`
+            ? html`<div><dt>${t("exchange")}</dt><dd data-recruitment-exchange><time datetime=${new Date(target.exchangeThrough).toISOString()}>${clock(target.exchangeThrough)}</time></dd></div>`
             : nothing}
-          ${status.status === "budget" && !snapshot ? html`<div><dt>${t("opening")}</dt><dd><a href=${`?month=${startMonth}#budget-opening`}>${startMonth}</a></dd></div>` : nothing}
+          ${status.status === "budget" && !snapshot ? html`<div><dt>${t("opening")}</dt><dd><a href=${`?month=${startMonth}#budget-opening`}>${formatCalendarMonth(this.locale, startMonth)}</a></dd></div>` : nothing}
           ${status.status === "budget" && this.server === "intl" ? html`
             <div><dt>${t("windowIncome")}</dt><dd data-recruitment-income=${status.windowIncome}>${this.num(status.windowIncome)}</dd></div>
           ` : nothing}
@@ -511,7 +509,7 @@ class BudgetBalance extends LitElement {
                   ${days.map(
                 (d) => html`
                   <tr data-balance-day=${d.date}>
-                    <th scope="row">${d.date}</th>
+                    <th scope="row">${formatCalendarDay(this.locale, d.date)}</th>
                     <td>
                       ${
                     d.paidGap

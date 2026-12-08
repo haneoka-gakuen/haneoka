@@ -6904,7 +6904,7 @@
       "archives": {
         "final": "Les archives finales",
         "target": "Événement / saison",
-        "due": "Disponible (heure du Japon)",
+        "due": "Disponible",
         "waiting": "pas due",
         "pending": "En attente",
         "archived": "Archivé",

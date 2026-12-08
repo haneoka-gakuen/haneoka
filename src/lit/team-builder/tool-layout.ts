@@ -3,7 +3,7 @@
 // Output: Wide settings panel or narrow full-screen conditions sheet, and the first-run checklist.
 // Pos: [Map](../L2-2.md); team workspace layout only.
 // Effects/Dependencies: Native modal lifecycle; calculation stays with controllers.
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { modal } from "../ui/modal";
 import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
@@ -33,7 +33,7 @@ export function conditionSummary(host: TeamBuilder) {
   if (host.tab === "build" && !host.classicLayout) {
     const chart = goal?.kind === "power" ? goal.song : !count ? null : songs[0];
     const chartLabel = chart && host.catalog
-      ? `${host.catalog.songTitle(chart.songId)}${separator()}${host.catalog.difficultyLabel(chart.songId, chart.difficulty)}`
+      ? html`${host.catalog.songTitleContent(chart.songId)}${separator()}${host.catalog.difficultyLabel(chart.songId, chart.difficulty)}`
       : null;
     const target = s.scoreTarget === "at-least" && s.targetRank
       ? scoreRankName(s.targetRank) : s.scoreTarget !== "none" && s.targetScore ? String(s.targetScore) : null;
@@ -42,7 +42,7 @@ export function conditionSummary(host: TeamBuilder) {
       : s.goal === "power" ? host.t("goalPower", "Highest power")
       : [scoreText(host, SCORE_GOALS[scoreGoal(s)].label), target].filter(Boolean).join(" ");
     return manual || host.compactConditions && host.hasTaskResults && !host.stale
-      ? [chartLabel, chartLabel && count > 1 ? `+${count - 1}` : null, goalLabel].filter(Boolean).join(separator())
+      ? html`${chartLabel}${chartLabel && count > 1 ? separator() + "+" + (count - 1) : ""}${chartLabel ? separator() : ""}${goalLabel}`
       : goalLabel;
   }
   const gekiso = host.tab === "song-comparison" || s.goal === "gekiso" || (s.goal === "event" && s.ptMode === "gekiso");
@@ -113,7 +113,7 @@ export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) 
   if (!host.submitted) issues = issues.filter(issue => !issue.validation);
   const cardIssue = issues.find(issue => issue.field === "tb-cards");
   const rest = issues.filter(issue => issue !== cardIssue);
-  const row = (done: boolean, index: number, title: string, supporting: string, actions: StepAction[] = [], primary = false) => html`
+  const row = (done: boolean, index: number, title: string, supporting: string | TemplateResult, actions: StepAction[] = [], primary = false) => html`
     <li class=${`list-item list-item--two-line tb-check-row${done ? " is-done" : ""}`}>
       <span class="list-item__leading tb-check-row__mark" aria-hidden="true">${done ? icon("check", 20) : index}</span>
       <span class="list-item__body">
@@ -192,7 +192,7 @@ export function mobileSaveAction(host: TeamBuilder, count: number, saveSingle?: 
 }
 
 export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, results: unknown, options?: {
-  summary?: string; validate?: boolean; mobileAction?: unknown; quickInputs?: unknown; inlineConditions?: "before-results" | "after-results";
+  summary?: string | TemplateResult; validate?: boolean; mobileAction?: unknown; quickInputs?: unknown; inlineConditions?: "before-results" | "after-results";
   plainMobile?: boolean;
 }) {
   const settings = () => typeof body === "function" ? body() : body;

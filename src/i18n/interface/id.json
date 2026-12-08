@@ -6904,7 +6904,7 @@
       "archives": {
         "final": "Arsip Akhir",
         "target": "Event / Musim",
-        "due": "Waktu yang tersedia (Japan time)",
+        "due": "Waktu yang tersedia",
         "waiting": "Tidak karena",
         "pending": "Tertunda",
         "archived": "Diarsipkan",

@@ -13,12 +13,13 @@ import type { SongRef } from "../lib/team-builder/engine/api";
 import type { RoomSsReference } from "../lib/team-builder/engine/protocol";
 import { joinNatural } from "../lib/natural-text";
 import { accordion } from "./ui/accordion";
-import { choiceField } from "./team-builder/choice-field";
+import { historySelect } from "./ui/history-select";
 
 interface ReferenceChart {
   song: SongRef;
   identity: CurrentTeamBuilderIdentity;
   label: string;
+  language?: string;
 }
 
 const results = new Map<string, RoomSsReference>();
@@ -189,18 +190,16 @@ class RoomSsReferenceElement extends LitElement {
       id: this.panelId,
       label: this.referenceText("title", "Five-player SS reference"),
       headingLevel: 4,
-      supportingText: this.charts.length === 1 ? chart.label : undefined,
+      supportingText: this.charts.length === 1 ? html`<span lang=${chart.language || nothing}>${chart.label}</span>` : undefined,
       expanded: this.expanded,
       onExpandedChange: expanded => { this.expanded = expanded; },
       content: this.expanded ? html`
         <div class="stack stack--tight">
-          ${this.charts.length > 1 ? choiceField({
-            type: "select",
-            label: this.text("tools.teamBuilder.sc.choose", "Playable charts"),
-            value: key,
-            options: this.charts.map(entry => ({ value: referenceKey(entry), label: entry.label })),
-            onSelect: value => { this.choice = value; },
-          }) : nothing}
+          ${this.charts.length > 1 ? historySelect(
+            this.text("tools.teamBuilder.sc.choose", "Playable charts"), key,
+            this.charts.map(entry => ({ value: referenceKey(entry), label: entry.label, language: entry.language })),
+            value => { this.choice = value; },
+          ) : nothing}
           ${error ? html`
             <div class="row row--wrap">
               <span role="status">${this.referenceText(error, errorLabels[error])}</span>

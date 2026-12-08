@@ -69,7 +69,7 @@ const commentsLabel = escapeText(t(locale, "community.page.comments", "Comments"
 const discussion = comments.length
   ? `<section class="sr-only" data-document-fallback data-comments aria-label="${commentsLabel}"><h2>${commentsLabel}</h2>${comments.map((comment) => {
       const at = new Date(comment.createdAt).toISOString();
-      return `<article><p><strong>${escapeText(comment.author)}</strong> <time datetime="${at}">${escapeText(formatDate(locale, at))}</time></p>${
+      return `<article><p><strong>${escapeText(comment.author)}</strong> <time data-display-date datetime="${at}">${escapeText(formatDate(locale, at))}</time></p>${
         comment.text.split(/\n+/u).map((line) => `<p>${escapeText(line)}</p>`).join("")}</article>`;
     }).join("")}</section>`
   : "";
@@ -388,6 +388,8 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
       installGlobalSearchShortcut();
       installContentRequests();
       installContentVisibility();
+      import { installDisplayPreferences } from "../lib/display-preferences";
+      installDisplayPreferences();
       installUiFonts();
       installSettingsDialog();
       installI18nDom();

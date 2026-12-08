@@ -590,7 +590,7 @@ export class ChartCreationWorkspace extends LitElement {
   }
   protected update(changed: PropertyValues) {
     if (this.hasAttribute("data-prerendered")) {
-      hydrate(this.render(), this, this.renderOptions);
+      hydrate(this.render(), this, this.renderOptions, { dates: true });
       this.removeAttribute("data-prerendered");
     }
     super.update(changed);

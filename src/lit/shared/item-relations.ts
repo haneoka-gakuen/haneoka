@@ -1,3 +1,4 @@
+import { songTitle } from "../../lib/song-display";
 import { html, nothing, type TemplateResult } from "lit";
 import { clientText } from "../../i18n/client";
 import { resourceKindForCollection, type ResourceKind } from "../../lib/resource-route";
@@ -181,8 +182,13 @@ export function renderItemRelations(c: ItemRelationsController, data: ItemRelati
       `,
     });
 
-  const entityTitle = (entry: ItemRelation) =>
-    c.localized(entry.entity.name) || `${sourceLabel(entry.entity.resource)} ${entry.entity.id}`;
+  const entityTitle = (entry: ItemRelation) => {
+    if (entry.entity.resource === "songs" && entry.entity.name) {
+      const title = songTitle({ name: entry.entity.name }, c.settings.locale);
+      return html`<span lang=${title.locale}>${title.text}</span>`;
+    }
+    return c.localized(entry.entity.name) || `${sourceLabel(entry.entity.resource)} ${entry.entity.id}`;
+  };
   // A detail previewed from a restricted edition has no pages for the
   // entities it names: the rows stay readable, without hidden-server links.
   const linkable = isPublicReleaseServer(c.dataServer());

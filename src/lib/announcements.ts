@@ -155,7 +155,7 @@ export function mergeAnnouncements(
   return sortAnnouncements([...entries.values()]);
 }
 export function announcementDate(seconds: number, locale: string, full = false): string {
-  return formatDate(locale, seconds * 1000, full ? { time: true, year: "always" } : {}) || "—";
+  return formatDate(locale, seconds * 1000, full ? { time: true } : {}) || "—";
 }
 export const announcementDatetime = (seconds: number): string =>
   seconds > 0 && Number.isFinite(new Date(seconds * 1000).getTime()) ? new Date(seconds * 1000).toISOString() : "";

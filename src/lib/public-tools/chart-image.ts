@@ -3,6 +3,8 @@
 // Output: 与网页共用原生皮肤、画布及排版的 PNG Blob。
 // Pos: [Map](../L2-2.md)；公开浏览器谱面导出。
 // Effects/Dependencies: 获取固定 release 的谱面、原生图集和五语标签；释放皮肤与 Blob URL。
+import { formatDate } from "../date-format";
+import { songTitle } from "../song-display";
 import { siteOrigin } from "../site-origin";
 import { createHaneokaClient, type HaneokaLocale, type HaneokaReleaseIdentity } from "../../../packages/api-client/src/haneoka";
 import { ApiClientError } from "../../../packages/api-client/src/index";
@@ -90,8 +92,8 @@ export async function renderChartImage(options: NativeChartImageOptions) {
     const localized = (value: unknown) => resolveLocalizedText(value, locale).text;
     const mark = marks[`sp_icon_live_music_type_${song.musicType}.png`];
     const publishedAt = (Array.isArray(song.publishedAt) ? song.publishedAt : [song.publishedAt]).find(value => Number(value) > 0);
-    const publishedText = publishedAt ? new Intl.DateTimeFormat(locale, { ...(options.timeZone ? { timeZone: options.timeZone } : {}), year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(Number(publishedAt))) : "";
-    const meta = createChartOverviewMeta({ song, difficulty, chartMeta: row(row(songMeta[String(difficulty.difficulty)]).chart), locale, label, localized,
+    const publishedText = formatDate(locale, Number(publishedAt), { time: true, timeZone: options.timeZone });
+    const meta = createChartOverviewMeta({ song, difficulty, chartMeta: row(row(songMeta[String(difficulty.difficulty)]).chart), locale, label, localized, title: songTitle(song, locale),
       bandName: localized(band.bandName), publishedAt: publishedText,
       bandIcon: creationArtworkUrl(band.icon, identity, { apiBase: apiBase.href }) || undefined,
       attributeIcon: creationArtworkUrl(mark, identity, { apiBase: apiBase.href }) || undefined,

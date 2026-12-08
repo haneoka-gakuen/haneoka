@@ -3,6 +3,7 @@
 // Output: 共用三视图集合、详情、Vega 阅读和作者版本管理。
 // Pos: [Map](L2-2.md)；社区故事的规范集合与实体页面。
 // Effects/Dependencies: 同源社区 API、共享详情／评论／播放器；离开释放请求和应用栏。
+import { formatDate } from "../lib/date-format";
 import { normalizeSearchText } from "../lib/search-text";
 import type { OfflineStoryItem } from "../lib/app-bridge";
 import { storyDownload } from "./shared/story-download";
@@ -444,7 +445,7 @@ export class CommunityStories extends LitElement {
                     { label: this.t("likes"), value: row.likeCount },
                     {
                       label: this.t("updatedAt"),
-                      value: new Intl.DateTimeFormat(this.locale, { dateStyle: "medium" }).format(row.updatedAt),
+                      value: formatDate(this.locale, row.updatedAt),
                     },
                   ],
                   { split: true },
@@ -461,7 +462,7 @@ export class CommunityStories extends LitElement {
                     )
                   : nothing
               }
-              ${paneSection(this.t("versions"), icon("history"), collectionList(this.versions.map((v) => ({ id: String(v.revision), title: v.title, subtitle: new Intl.DateTimeFormat(this.locale, { dateStyle: "medium", timeStyle: "short" }).format(v.createdAt), media: icon("history"), trailing: v.revision, href: this.href(row.id, v.revision) + (row.canEdit ? "?draft=1" : "") }))))}
+              ${paneSection(this.t("versions"), icon("history"), collectionList(this.versions.map((v) => ({ id: String(v.revision), title: v.title, subtitle: formatDate(this.locale, v.createdAt, { time: true }), media: icon("history"), trailing: v.revision, href: this.href(row.id, v.revision) + (row.canEdit ? "?draft=1" : "") }))))}
               ${
                 row.upstreamId
                   ? paneSection(

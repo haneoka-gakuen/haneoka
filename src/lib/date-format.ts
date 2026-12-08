@@ -68,6 +68,21 @@ export function datePreferences(): DatePreferences {
   return next;
 }
 
+export function displayTimeZone(): string {
+  const zone = datePreferences().zone;
+  return zone === "local" ? formatter("en", {}).resolvedOptions().timeZone : zone;
+}
+
+export function usesCustomDateDisplay(): boolean {
+  const current = datePreferences();
+  return displayTimeZone() !== "UTC" || (Object.keys(DATE_CHOICES) as DateChoiceKey[]).some(key => current[key] !== DEFAULTS[key]);
+}
+
+export function refreshDatePreferences() {
+  preferences = undefined;
+  notifyDateChange();
+}
+
 export function setDatePreferences(change: Partial<DatePreferences>) {
   preferences = { ...datePreferences(), ...change };
   try {
@@ -75,7 +90,11 @@ export function setDatePreferences(change: Partial<DatePreferences>) {
   } catch {
     // Private mode: the choice lasts for this page view.
   }
-  (globalThis as typeof globalThis & EventTarget).dispatchEvent(new CustomEvent(DATE_FORMAT_EVENT, { detail: preferences }));
+  notifyDateChange();
+}
+
+function notifyDateChange() {
+  (globalThis as typeof globalThis & EventTarget).dispatchEvent(new CustomEvent(DATE_FORMAT_EVENT, { detail: datePreferences() }));
 }
 
 export interface DateFormatOptions {
@@ -153,41 +172,56 @@ function showYear(dates: Date[], settings: Resolved): boolean {
 }
 
 function timeText(date: Date, settings: Resolved): string {
-  return formatter(settings.locale, {
+  const clock = formatter(settings.locale, {
     timeZone: settings.timeZone,
     hour: settings.hour,
     minute: "2-digit",
     ...(settings.seconds === "on" ? { second: "2-digit" as const } : {}),
     ...(settings.instant && settings.zoneName !== "none" ? { timeZoneName: settings.zoneName } : {}),
     hourCycle: settings.cycle,
-  }).format(date);
+  });
+  return clock.formatToParts(date).map(part => {
+    if (part.type !== "hour") return part.value;
+    return settings.hour === "2-digit" ? part.value.padStart(2, "0") : part.value.replace(/^0(?=.)/u, "");
+  }).join("");
 }
 
 const CJK = /^(?:ja|zh)/u;
 const ordinals = new Map<string, Intl.PluralRules>();
 const SUFFIX: Record<string, string> = { one: "st", two: "nd", few: "rd", other: "th" };
 
+export function formatDayNumber(locale: string, day: number, style = datePreferences().day): string {
+  if (style === "2-digit") return String(day).padStart(2, "0");
+  if (style !== "ordinal" || !locale.startsWith("en")) return String(day);
+  let rules = ordinals.get(locale);
+  if (!rules) ordinals.set(locale, (rules = new Intl.PluralRules(locale, { type: "ordinal" })));
+  return `${day}${SUFFIX[rules.select(day)] ?? "th"}`;
+}
+
+/** Week grids and chips always need a compact column label, even when full dates omit the weekday. */
+export function formatWeekday(locale: string, date: number, width: "short" | "long" = "short"): string {
+  const style = datePreferences().weekday;
+  const weekday = style === "narrow" || style === "short" ? style : width;
+  return formatter(locale, { weekday, timeZone: "UTC" }).format(date);
+}
+
 function dateText(date: Date, settings: Resolved, year: boolean): string {
   const { locale, order, timeZone } = settings;
   const part = (options: Intl.DateTimeFormatOptions) => formatter(locale, { timeZone, ...options }).format(date);
   const value = fields(date, timeZone);
   const yearNumber = settings.yearDigits === "2-digit" ? value.year.slice(-2) : value.year;
+  const dayNumber = formatDayNumber(locale, Number(value.day), settings.day);
   let text: string;
   if (settings.month === "numeric" || settings.month === "2-digit") {
-    const pad = (text: string, padded: boolean) => (padded ? text : String(Number(text)));
-    const month = pad(value.month, settings.month === "2-digit");
-    const day = pad(value.day, settings.day === "2-digit");
+    const month = settings.month === "2-digit" ? value.month : String(Number(value.month));
+    const day = dayNumber;
     const shown = year ? yearNumber : "";
     const pieces = order === "mdy" ? [month, day, shown] : order === "dmy" ? [day, month, shown] : [shown, month, day];
     text = pieces.filter(Boolean).join(settings.separator);
   } else {
     const month = part({ month: settings.month });
-    let day = part({ day: settings.day === "2-digit" ? "2-digit" : "numeric" });
-    if (settings.day === "ordinal" && locale.startsWith("en")) {
-      let rules = ordinals.get(locale);
-      if (!rules) ordinals.set(locale, (rules = new Intl.PluralRules(locale, { type: "ordinal" })));
-      day = `${Number(value.day)}${SUFFIX[rules.select(Number(value.day))] ?? "th"}`;
-    }
+    const day = settings.day === "ordinal" && locale.startsWith("en")
+      ? dayNumber : part({ day: settings.day === "2-digit" ? "2-digit" : "numeric" });
     const yearText = year ? part({ year: settings.yearDigits }) : "";
     const tight = CJK.test(locale);
     const join = (items: string[]) => items.filter(Boolean).join(tight ? "" : " ");
@@ -206,11 +240,38 @@ function joined(date: Date, settings: Resolved, year: boolean): string {
   return settings.time ? `${day} ${timeText(date, settings)}` : day;
 }
 
+/** Calendar keys stay stable across display zones, including DST transitions. */
+export function displayDayKey(value: DateInput): string | null {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value)) return value;
+  const date = toDate(value);
+  if (!date) return null;
+  const { year, month, day } = fields(date, displayTimeZone());
+  return `${year}-${month}-${day}`;
+}
+
+export function formatCalendarDay(locale: string, day: string): string {
+  return formatDate(locale, day, { timeZone: "UTC" });
+}
+
+export function formatCalendarMonth(locale: string, month: string): string {
+  const date = toDate(month + "-01T00:00:00Z");
+  if (!date) return "";
+  const settings = resolve(locale, { timeZone: "UTC" });
+  const numeric = settings.month === "numeric" || settings.month === "2-digit";
+  const part = (options: Intl.DateTimeFormatOptions) => formatter(locale, { timeZone: "UTC", ...options }).format(date);
+  const values = fields(date, "UTC");
+  const m = numeric ? (settings.month === "2-digit" ? values.month : String(Number(values.month))) : part({ month: settings.month });
+  if (settings.year === "never") return m;
+  const y = numeric ? (settings.yearDigits === "2-digit" ? values.year.slice(-2) : values.year) : part({ year: settings.yearDigits });
+  return (settings.order === "ymd" ? [y, m] : [m, y]).join(numeric ? settings.separator : CJK.test(locale) ? "" : " ");
+}
+
 /** One instant in the site's date format; empty for a missing or invalid value. */
 export function formatDate(locale: string, value: DateInput, options: DateFormatOptions = {}): string {
   const date = toDate(value);
   if (!date) return "";
-  const settings = resolve(locale, options);
+  const calendarDay = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value);
+  const settings = resolve(locale, calendarDay ? { ...options, timeZone: "UTC", time: false } : options);
   return joined(date, settings, showYear([date], settings));
 }
 
@@ -229,16 +290,23 @@ export function formatDateRange(
 ): string {
   const from = toDate(start);
   const to = toDate(end);
-  if (!from || !to) return formatDate(locale, from ?? to, options);
-  const settings = resolve(locale, options);
+  if (!from || !to) return formatDate(locale, from ? start : end, options);
+  const daysOnly = [start, end].every(value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value));
+  const settings = resolve(locale, daysOnly ? { ...options, timeZone: "UTC", time: false } : options);
   const year = showYear([from, to], settings);
+  let first = { ...settings, instant: false };
+  if (settings.time && settings.instant && settings.zoneName !== "none") {
+    const zone = formatter(locale, { timeZone: settings.timeZone, timeZoneName: settings.zoneName });
+    const label = (date: Date) => zone.formatToParts(date).find(part => part.type === "timeZoneName")?.value;
+    if (label(from) !== label(to)) first = settings;
+  }
   const a = fields(from, settings.timeZone);
   const b = fields(to, settings.timeZone);
   if (a.year === b.year && a.month === b.month && a.day === b.day)
     return settings.time
-      ? `${dateText(from, settings, year)} ${timeText(from, { ...settings, instant: false })} – ${timeText(to, settings)}`
+      ? `${dateText(from, settings, year)} ${timeText(from, first)} – ${timeText(to, settings)}`
       : dateText(from, settings, year);
-  return `${joined(from, { ...settings, instant: false }, year)} – ${joined(to, settings, year)}`;
+  return `${joined(from, first, year)} – ${joined(to, settings, year)}`;
 }
 
 /** The machine-readable value for a `<time datetime>` attribute. */

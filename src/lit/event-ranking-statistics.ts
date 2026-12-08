@@ -17,7 +17,7 @@ import {
 import { rankingCardInfo } from "./shared/ranking-card-info";
 import { renderEventRankingStatistics } from "./views/event-ranking-statistics";
 
-export type EventStatisticsBoard = { value: string; label: string };
+export type EventStatisticsBoard = { value: string; label: string; language?: string };
 type Phase = "loading" | "ready" | "error";
 type OptionalPhase = "idle" | Phase;
 
@@ -205,19 +205,20 @@ export class EventRankingStatistics extends LitElement {
     if (!primary || !data || !trend || this.surgePhase === "loading") return;
     const choices = this.compareChoices(), signal = this.surge.begin();
     this.surgePhase = "loading";
-    const project = (label: string, board: EventBoardStatistics, result?: EventRankingTrend): EventSongSurge => ({
-      label, cutoff: board.cuts.find(({ rank }) => rank === 100)?.score ?? null,
+    const project = (choice: EventStatisticsBoard, board: EventBoardStatistics, result?: EventRankingTrend): EventSongSurge => ({
+      ...choice, cutoff: board.cuts.find(({ rank }) => rank === 100)?.score ?? null,
       change: result?.changes.find(({ rank }) => rank === 100),
       periodHours: result ? (result.toAtMs - result.fromAtMs) / 3_600_000 : undefined,
     });
-    const results = await Promise.allSettled(choices.map(async ({ label, value }) => {
+    const results = await Promise.allSettled(choices.map(async choice => {
+      const { value } = choice;
       const board = summarizeEventBoard(await this.readBoard(value));
       if (!this.surge.current(signal)) return;
-      return project(label, board, await this.readTrend(value, board, signal).catch(() => undefined));
+      return project(choice, board, await this.readTrend(value, board, signal).catch(() => undefined));
     }));
     if (!this.surge.current(signal)) return;
-    this.surges = [project(primary.label, data, trend), ...results.flatMap((entry, index) =>
-      entry.status === "fulfilled" && entry.value ? [entry.value] : [{ label: choices[index]!.label, cutoff: null }])];
+    this.surges = [project(primary, data, trend), ...results.flatMap((entry, index) =>
+      entry.status === "fulfilled" && entry.value ? [entry.value] : [{ ...choices[index]!, cutoff: null }])];
     this.surgePhase = "ready";
   }
 
@@ -227,7 +228,7 @@ export class EventRankingStatistics extends LitElement {
     this.comparePhase = "loading";
     const results = await Promise.allSettled(choices.map(async (item) => {
       const { observedAtMs, scores, cuts } = summarizeEventBoard(await this.readBoard(item.value));
-      return { label: item.label, observedAtMs, scores, cuts };
+      return { ...item, observedAtMs, scores, cuts };
     }));
     if (!this.compare.current(signal)) return;
     this.comparison = results.flatMap((entry) => entry.status === "fulfilled" ? [entry.value] : []);
@@ -257,6 +258,9 @@ export class EventRankingStatistics extends LitElement {
   render() {
     const board = this.selectedBoard()?.value ?? "";
     const score = parseStatsScore(this.goal);
+    const currentTitle = <T extends { value: string }>(row: T) => ({
+      ...row, ...this.boards.find(option => option.value === row.value),
+    });
     return renderEventRankingStatistics({
       t: this.label, locale: this.locale, boards: this.boards, board, onBoard: (id) => this.select(id),
       expanded: this.expanded,
@@ -266,14 +270,14 @@ export class EventRankingStatistics extends LitElement {
         else expanded.delete(id);
         this.expanded = expanded;
       },
-      cardPhase: this.cardPhase, cardAnalysis: this.cardAnalysis, cardInfo: this.cardInfo, onLoadCards: () => void this.loadCards(),
+      cardPhase: this.cardPhase, cardAnalysis: this.cardAnalysis && { ...this.cardAnalysis, boards: this.cardAnalysis.boards.map(currentTitle) }, cardInfo: this.cardInfo, onLoadCards: () => void this.loadCards(),
       phase: this.phase, data: this.data, goal: this.goal,
       place: this.snapshot && score !== null ? eventScorePosition(this.snapshot, score) : null,
       onGoal: (value) => { this.goal = value; },
       changes: this.trendData?.changes ?? [],
       onTrend: () => void this.loadTrend(),
-      trend: this.trendData, surges: this.surges, surgePhase: this.surgePhase, onSurges: () => void this.loadSurges(),
-      showComparison: this.compareChoices().length > 0, comparePhase: this.comparePhase, comparison: this.comparison,
+      trend: this.trendData, surges: this.surges.map(currentTitle), surgePhase: this.surgePhase, onSurges: () => void this.loadSurges(),
+      showComparison: this.compareChoices().length > 0, comparePhase: this.comparePhase, comparison: this.comparison.map(currentTitle),
       onCompare: () => void this.loadCompare(), onRetry: () => void this.refresh(),
       onHistory: () => this.onHistory(board),
     });

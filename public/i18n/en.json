@@ -7959,7 +7959,7 @@
       "archives": {
         "final": "Final archives",
         "target": "Event or season",
-        "due": "Available (Japan time)",
+        "due": "Available",
         "waiting": "Not due",
         "pending": "Pending",
         "archived": "Archived",

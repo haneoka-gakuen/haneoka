@@ -455,7 +455,7 @@ export function totalResults(host: TeamBuilder) {
         </section>`;
       }
       return html`<section class="stack stack--tight" data-song-id=${song.id}>
-        <h3>${host.catalog!.songTitle(song.id) || "#" + song.id}</h3>
+        <h3>${host.catalog!.songTitleContent(song.id)}</h3>
         ${progress}
       </section>`;
     })}

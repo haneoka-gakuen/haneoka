@@ -21,9 +21,10 @@ import {
   isTimeZone,
   setDatePreferences,
   DATE_CHOICES,
+  DATE_FORMAT_EVENT,
   type DateChoiceKey,
 } from "../lib/date-format";
-import { japaneseSongTitles, setJapaneseSongTitles } from "../lib/song-display";
+import { japaneseSongTitles, observeSongDisplay, setJapaneseSongTitles } from "../lib/song-display";
 import { difficultyEstimatesEnabled, setDifficultyEstimatesEnabled, observeDifficultyDisplay } from "../lib/difficulty-display";
 import { spoilerContentEnabled, observeSpoilerContent } from "../lib/spoiler-content";
 import { setPageSpoilers } from "../lib/spoiler-navigation";
@@ -73,7 +74,6 @@ const applyDynamicSeed = async (input: HTMLInputElement, seed: string, origin: {
 export function installSettings(settings: HTMLElement): () => void {
   const controller = new AbortController();
   const { signal } = controller;
-  let stopDifficultyDisplay: (() => void) | undefined;
   let stopSpoilerDisplay: (() => void) | undefined;
   const offline = settings.querySelector<HTMLElement>("[data-app-offline]");
   if (offline && appSupports("offlineQueueV1")) {
@@ -107,7 +107,6 @@ export function installSettings(settings: HTMLElement): () => void {
   }
   const dispose = () => {
     controller.abort();
-    stopDifficultyDisplay?.();
     stopSpoilerDisplay?.();
   };
   const updateSummary = (group: string) => {
@@ -175,8 +174,6 @@ export function installSettings(settings: HTMLElement): () => void {
       "change",
       () => {
         if (isTimeZone(zone.value)) setDatePreferences({ zone: zone.value });
-        showDatePreview();
-        showZone();
       },
       { signal },
     );
@@ -187,6 +184,13 @@ export function installSettings(settings: HTMLElement): () => void {
     if (!signal.aborted) settings.dataset.ready = "true";
   });
   addEventListener("haneoka:locale-ready", syncLocale, { signal });
+  window.addEventListener(DATE_FORMAT_EVENT, () => {
+    const current = datePreferences();
+    for (const key of Object.keys(DATE_CHOICES) as DateChoiceKey[]) select(`date-${key}`, current[key]);
+    if (zone && zone.value !== current.zone) zone.value = current.zone;
+    showZone();
+    showDatePreview();
+  }, { signal });
   settings.addEventListener(
     "change",
     (event) => {
@@ -208,7 +212,6 @@ export function installSettings(settings: HTMLElement): () => void {
       } else if (name.startsWith("date-")) {
         const key = name.slice(5);
         if (isDateChoiceKey(key) && isDateChoice(key, value)) setDatePreferences({ [key]: value });
-        showDatePreview();
       } else if (name === "locale") {
         const overlay = interfaceLanguages.find((language) => language.value === value);
         const base = overlay ? "en" : value;
@@ -236,12 +239,16 @@ export function installSettings(settings: HTMLElement): () => void {
     if (estimatedDifficulty) estimatedDifficulty.selected = difficultyEstimatesEnabled();
   };
   syncEstimatedDifficulty();
-  stopDifficultyDisplay = observeDifficultyDisplay(syncEstimatedDifficulty);
+  signal.addEventListener("abort", observeDifficultyDisplay(syncEstimatedDifficulty), { once: true });
   estimatedDifficulty?.addEventListener("change", () => {
     setDifficultyEstimatesEnabled(estimatedDifficulty.selected);
   }, { signal });
   const japanese = settings.querySelector<HTMLElement & { selected: boolean }>("[data-japanese-titles]");
-  if (japanese) japanese.selected = japaneseSongTitles(document.documentElement.dataset.locale || "en");
+  if (japanese) {
+    const sync = () => { japanese.selected = japaneseSongTitles(document.documentElement.dataset.locale || "en"); };
+    sync();
+    signal.addEventListener("abort", observeSongDisplay(sync), { once: true });
+  }
   japanese?.addEventListener(
     "change",
     () => {

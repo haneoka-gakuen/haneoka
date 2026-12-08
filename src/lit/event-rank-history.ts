@@ -13,7 +13,7 @@ import { loadEventMilestones } from "../lib/event-rank-history-data";
 import { eventRankForecast } from "../lib/event-rank-forecast";
 import { renderEventHistory, type EventHistoryView } from "./views/event-history";
 
-type HistoryBoard = { value: string; label: string; startAtMs: number; comparisons: HistoryComparison[] };
+type HistoryBoard = { value: string; label: string; language?: string; startAtMs: number; comparisons: HistoryComparison[] };
 type HistoryComparison = { value: string; label: string; endpoint: string; startAtMs: number };
 export type { HistoryBoard, HistoryComparison };
 

@@ -1,3 +1,4 @@
+import { formatDate } from "../../lib/date-format";
 import { html, nothing } from "lit";
 import { renderDetailSectionHeading } from "../shared/detail-section-heading";
 import { historySelect } from "../ui/history-select";
@@ -30,7 +31,6 @@ function scores(view: EventHistoryView) {
   const primary = view.series.filter(line => !line.comparison);
   if (!primary.length) return nothing;
   const numbers = new Intl.NumberFormat(view.locale);
-  const time = new Intl.DateTimeFormat(view.locale, { dateStyle: "short", timeStyle: "short" });
   const minutes = new Intl.NumberFormat(view.locale, { style: "unit", unit: "minute" });
   const forecasts = new Map(view.forecasts.map(f => [f.rank, f]));
   const plan = (value: bigint, action: string, rank: number) => view.canPlan && view.phase === "ready"
@@ -60,7 +60,7 @@ function scores(view: EventHistoryView) {
             <td class="is-numeric">${forecast ? plan(forecast.score, t("planForecast", "Plan to forecast cutoff"), line.rank) : "—"}</td>
             <td class="is-numeric">${forecast ? numbers.format(forecast.gainPerHour) : "—"}</td>
             <td>${forecast ? minutes.format(forecast.minutes) : "—"}</td>` : nothing}
-          <td>${latest ? html`<time datetime=${new Date(latest.atMs).toISOString()}>${time.format(latest.atMs)}</time>` : "—"}</td>
+          <td>${latest ? html`<time datetime=${new Date(latest.atMs).toISOString()}>${formatDate(view.locale, latest.atMs, { time: true })}</time>` : "—"}</td>
         </tr>`;
       })}</tbody>
     </table></div>

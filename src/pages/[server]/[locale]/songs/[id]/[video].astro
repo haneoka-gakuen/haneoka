@@ -30,13 +30,14 @@ const returnTo = resourcePath({ server, locale, kind: "songs", id: page.songId }
 const titleValues = Object.fromEntries(LOCALES.map((language) => {
   const song = songTitle(page.song, language).text;
   const label = resolveLocalizedText(page.name, language).text || t(language, "catalog.songs.fields.mv", "MV");
-  return [language, `${song} · ${label}${page.variant === undefined ? "" : ` ${page.variant}`}`];
+  return [language, joinNatural([song, `${label}${page.variant === undefined ? "" : ` ${page.variant}`}`], language)];
 })) as Record<Locale, string>;
 const descriptions = Object.fromEntries(LOCALES.map((language) => {
   const performer = resolveLocalizedText(page.song.artistName ?? page.song.bandName, language).text;
   return [language, joinNatural([titleValues[language], performer || "BanG Dream! Our Notes"], language)];
 })) as Record<Locale, string>;
 const title = titleValues[locale];
+const initialSong = songTitle(page.song, locale);
 const ratio = page.width && page.height ? `${page.width} / ${page.height}` : "16 / 9";
 const structuredVideo = page.uploadDate && page.thumbnailUrl ? {
   label: title,
@@ -49,10 +50,11 @@ const structuredVideo = page.uploadDate && page.thumbnailUrl ? {
 ---
 
 <Base locale={locale} route={path} title={title} seoTitleValues={titleValues} seoDescriptionValues={descriptions} video={structuredVideo} searchImage={page.thumbnailUrl} publication={page.song}>
-  <AppShell locale={locale} server={server} route="/catalog/songs" title={title} entity={{ title, backHref: returnTo }}>
+  <AppShell locale={locale} server={server} route="/catalog/songs" title={title} entity={{ title, titleLanguage: initialSong.locale, backHref: returnTo }}>
     <div class="page">
       <div class="frame" style={`--frame-ratio: ${ratio}; --frame-fit: contain`}>
-        <video src={page.contentUrl} poster={page.thumbnailUrl} controls preload="none" playsinline aria-label={title}></video>
+        <video data-song-titles={JSON.stringify(page.song.musicTitle ?? page.song.title ?? page.song.name)}
+          data-video-suffix={title.slice(initialSong.text.length)} src={page.contentUrl} poster={page.thumbnailUrl} controls preload="none" playsinline aria-label={title}></video>
       </div>
     </div>
   </AppShell>

@@ -3,6 +3,7 @@
 // Output: Editable login progress, planned and claimed LIVE Stamp rewards, manual income and daily totals.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Emits the chosen scenario to the balance component for persistence.
+import { formatCalendarDay, formatDate } from "../lib/date-format";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { pickerField } from "./ui/date-field";
 import "@material/web/checkbox/checkbox.js";
@@ -135,8 +136,8 @@ class BudgetIncome extends LitElement {
   }
 
   private claimWindow(rule: IncomeAnnouncement) {
-    const date = (at: number) => html`<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ").slice(0, -3)}</time>`;
-    return html`<div class="md-body-small">${date(rule.startsAt)} – ${date(rule.endsAt!)} UTC+9</div>`;
+    const date = (at: number) => html`<time datetime=${new Date(at).toISOString()}>${formatDate(this.locale, at, { time: true })}</time>`;
+    return html`<div class="md-body-small">${date(rule.startsAt)} – ${date(rule.endsAt!)}</div>`;
   }
 
   private campaign(rule: IncomeAnnouncement, groupTitle: boolean) {
@@ -315,7 +316,7 @@ class BudgetIncome extends LitElement {
         ${Object.entries(this.draft.dailyClaimTimes).sort(([a], [b]) => a.localeCompare(b)).map(([day, at]) => html`
           <li data-recurring-day=${day}>
             <div class="budget-entry-head">
-              <span>${day}${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time></span>
+              <span>${formatCalendarDay(this.locale, day)}${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${formatDate(this.locale, at, { time: true })}</time></span>
               <button type="button" class="button button--text" aria-label=${this.t("removeTime") + " " + day}
                 @click=${() => {
                   const next = { ...this.draft.dailyClaimTimes };
@@ -403,7 +404,7 @@ class BudgetIncome extends LitElement {
               <li data-stamp-receipt data-stamp-id=${receipt.id} data-stamp-status=${receipt.claimed ? "claimed" : "planned"}>
                 <div class="budget-entry-head">
                   <span>${stepLabel(receipt.step)} · ${amountLabel(receipt.amount)} ·
-                    <time datetime=${new Date(receipt.at).toISOString()}>${localTime(receipt.at).replace("T", " ")} UTC+9</time> ·
+                    <time datetime=${new Date(receipt.at).toISOString()}>${formatDate(this.locale, receipt.at, { time: true })}</time> ·
                     ${this.t(receipt.claimed ? "alreadyClaimed" : "stampPlanned")}</span>
                   ${this.editingStamp?.id !== receipt.id ? html`
                     <button type="button" class="button button--text" data-stamp-edit
@@ -414,7 +415,7 @@ class BudgetIncome extends LitElement {
                     ` : nothing}
                   ` : nothing}
                   <button type="button" class="button button--text" data-stamp-remove
-                    aria-label=${`${this.t("remove")} · ${stepLabel(receipt.step)} · ${localTime(receipt.at).replace("T", " ")} UTC+9`}
+                    aria-label=${`${this.t("remove")} · ${stepLabel(receipt.step)} · ${formatDate(this.locale, receipt.at, { time: true })}`}
                     @click=${() => this.updateDraft({ stampReceipts: this.draft.stampReceipts.filter((entry) => entry !== receipt) })}>
                     ${this.t("remove")}
                   </button>
@@ -480,8 +481,8 @@ class BudgetIncome extends LitElement {
           ${this.draft.estimates.map(({ date, amount, at }) => html`
             <li data-estimate-date=${date}>
               <div class="budget-entry-head">
-                <span>${labelled(date, this.num(amount), this.locale)}${at === undefined ? nothing : html`
-                  ${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${localTime(at).replace("T", " ")}</time>`}</span>
+                <span>${labelled(formatCalendarDay(this.locale, date), this.num(amount), this.locale)}${at === undefined ? nothing : html`
+                  ${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${formatDate(this.locale, at, { time: true })}</time>`}</span>
                 <button type="button" class="button button--text"
                   aria-label=${`${this.t("remove")} ${date}`}
                   @click=${() => this.updateDraft({ estimates: this.draft.estimates.filter((entry) => entry.date !== date) })}>
@@ -663,7 +664,7 @@ class BudgetIncome extends LitElement {
                   </tr></thead>
                   <tbody>
                     ${[...byDate].map(([date, day]) => html`
-                      <tr data-income-day=${date}><th scope="row">${date}</th>
+                      <tr data-income-day=${date}><th scope="row">${formatCalendarDay(this.locale, date)}</th>
                         ${incomeCategories.map((key) => html`<td data-income-kind=${key}>${this.num(day[key])}</td>`)}
                       </tr>
                     `)}

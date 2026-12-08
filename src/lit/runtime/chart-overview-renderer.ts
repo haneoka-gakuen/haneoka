@@ -3,6 +3,7 @@
 // Output: Lane-clipped chart panels, pointer timing/count data and numbered timing callouts.
 // Pos: [Map](L2-2.md); shared flat rendering for the player and team-builder timing guide.
 // Effects/Dependencies: Caches geometry by chart identity and draws the supplied canvas with Cassiopeia primitives.
+import { languageFontFamily } from "../../lib/language-font";
 import {
   interpolateNoteLine,
   isPairNoteOperateType,
@@ -30,10 +31,7 @@ import { chartCanvasOverviewPresentation } from "@haneoka/cassiopeia-ui-vue/over
 export const loadDetailedOverviewSkin = (assets: OurNotesAssetManifest) => loadChartCanvasSkin(assets);
 
 export function chartCanvasFontFamily(locale = document.documentElement.lang): string {
-  const inherited = getComputedStyle(document.documentElement).getPropertyValue("--app-font").trim();
-  if (inherited) return inherited;
-  const preferred = ({ "zh-CN": "SC", "zh-TW": "TC", ko: "KR", ja: "JP" } as Record<string, string>)[locale] ?? "JP";
-  return `"Roboto Variable", "Noto Sans ${preferred} Variable", sans-serif`;
+  return languageFontFamily(locale);
 }
 
 export async function loadChartCanvasFonts(locale?: string, sample = "0123456789:. #") {

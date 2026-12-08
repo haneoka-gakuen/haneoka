@@ -93,7 +93,7 @@ import "../styles/model-tile.css";
 import "../styles/character-voices.css";
 import { difficultyKey } from "./ui/difficulty-picker";
 import { sortControl } from "./ui/sort-control";
-import { observeSongDisplay, songTitle } from "../lib/song-display";
+import { observeSongDisplay, songTitle, updateSongDocumentTitle } from "../lib/song-display";
 import { observeDifficultyDisplay } from "../lib/difficulty-display";
 import { resolveLocalizedText } from "../lib/localized-text";
 import { SHOP_PAYMENT_KINDS, availableShopCurrencies, formatMoney, jpShopReferencePrice, localeShopCurrency, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopPriceEntries, shopPriceLine, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
@@ -2045,6 +2045,7 @@ export class CatalogScreen extends LitElement {
     });
     this.disposeSongDisplay = observeSongDisplay(() => {
       this.resultCache = undefined;
+      this.querySelector<LitElement>("catalog-table-view")?.requestUpdate();
       this.requestUpdate();
       queueMicrotask(() => {
         if (this.isConnected) this.syncEntityChrome();
@@ -2197,6 +2198,7 @@ export class CatalogScreen extends LitElement {
     const item = this.selected;
     if (item && isContentVisible(this.settings.resource, item, this.itemId(item))) {
       const title = this.itemTitleValue(item);
+      if (this.profile.presentation === "song") updateSongDocumentTitle(item, title.text);
       updateEntityHeading(this, this.settings.chartPage ? this.chartPageTitle(item) : title.text, title.locale);
     } else if (item) {
       updateEntityHeading(this, uiText(this.settings.locale, "common.states.unpublished"));

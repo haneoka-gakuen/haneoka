@@ -41,7 +41,7 @@ import { segmented } from "./ui/controls";
 import type { AdminAnalyticsView, AdminSeriesData, AdminGeoData, AdminAnalyticsOptions } from "./admin-analytics";
 import "./community-sticker";
 import { snackbar } from "../lib/snackbar";
-import { formatDate } from "../lib/date-format";
+import { displayTimeZone, formatDate } from "../lib/date-format";
 import { setAppBarActions } from "../lib/app-bar";
 import "./admin-comments";
 import type { StoryAssetReviews } from "./story-asset-reviews";
@@ -1644,7 +1644,7 @@ export class AdminWorkspace extends LitElement {
   private renderArchives() {
     const archive = this.archive;
     if (!archive) return nothing;
-    const time = new Intl.DateTimeFormat(preferredLocale(), { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tokyo" });
+    const time = (value: number) => formatDate(preferredLocale(), value, { time: true });
     return html`<dialog class="dialog admin-archive-dialog" data-kind=${archive.mode} aria-labelledby="admin-archive-title" ${modal(this.closeArchives)}>
       <header class="dialog__header">
         <h2 id="admin-archive-title">${archive.mode === "final" ? this.label("archives.final", "Final archives") : this.label("archives.title", "Daily archive")}${separator()}${archive.region.toUpperCase()}</h2>
@@ -1667,8 +1667,8 @@ export class AdminWorkspace extends LitElement {
         </form>
         <div class="table-scroll" aria-busy=${archive.phase === "loading"}>
           <table class="data-table">
-            <thead><tr><th>${this.label("archives.board", "Board")}</th>${archive.mode === "final" ? html`<th>${this.label("pool.state", "State")}</th><th>${this.label("archives.due", "Available (Japan time)")}</th>` : nothing}<th>${this.label("archives.observed", "Collected")}</th></tr></thead>
-            <tbody>${archive.phase !== "ready" || !archive.snapshots.length ? html`<tr><td colspan=${archive.mode === "final" ? 4 : 2} role="status">${archive.phase === "loading" ? this.label("loading", "Loading") : archive.phase === "error" ? this.label("archives.error", "Archive unavailable. Try again.") : archive.mode === "final" ? this.label("archives.noTargets", "No final targets") : this.label("archives.empty", "No snapshots")}</td></tr>` : archive.snapshots.map((snapshot) => html`<tr><td>${this.archiveBoard(snapshot.boardKey)}</td>${archive.mode === "final" ? html`<td>${this.label(`archives.${snapshot.state}`, snapshot.state!)}</td><td>${time.format(snapshot.dueAtMs!)}</td>` : nothing}<td>${snapshot.observedAtMs === null ? "—" : time.format(snapshot.observedAtMs)}</td></tr>`)}
+            <thead><tr><th>${this.label("archives.board", "Board")}</th>${archive.mode === "final" ? html`<th>${this.label("pool.state", "State")}</th><th>${this.label("archives.due", "Available")}</th>` : nothing}<th>${this.label("archives.observed", "Collected")}</th></tr></thead>
+            <tbody>${archive.phase !== "ready" || !archive.snapshots.length ? html`<tr><td colspan=${archive.mode === "final" ? 4 : 2} role="status">${archive.phase === "loading" ? this.label("loading", "Loading") : archive.phase === "error" ? this.label("archives.error", "Archive unavailable. Try again.") : archive.mode === "final" ? this.label("archives.noTargets", "No final targets") : this.label("archives.empty", "No snapshots")}</td></tr>` : archive.snapshots.map((snapshot) => html`<tr><td>${this.archiveBoard(snapshot.boardKey)}</td>${archive.mode === "final" ? html`<td>${this.label(`archives.${snapshot.state}`, snapshot.state!)}</td><td>${time(snapshot.dueAtMs!)}</td>` : nothing}<td>${snapshot.observedAtMs === null ? "—" : time(snapshot.observedAtMs)}</td></tr>`)}
             </tbody>
           </table>
         </div>
@@ -2940,7 +2940,7 @@ export class AdminWorkspace extends LitElement {
   private fullDate(value: unknown) {
     if (value === null || value === undefined || value === "") return "—";
     const date = new Date(typeof value === "number" || /^\d+$/u.test(String(value)) ? Number(value) : String(value));
-    return formatDate(preferredLocale(), date, { time: true, seconds: true }) || "—";
+    return formatDate(preferredLocale(), date, { time: true }) || "—";
   }
   private userFields(rows: Array<[string, unknown]>) {
     return html`
@@ -3340,7 +3340,7 @@ export class AdminWorkspace extends LitElement {
                         </p>
                       </section>
                       <p class="admin-muted">
-                        ${this.label("userDetails.displayTimezone", "Displayed time zone: {zone}").replace("{zone}", Intl.DateTimeFormat().resolvedOptions().timeZone)}
+                        ${this.label("userDetails.displayTimezone", "Displayed time zone: {zone}").replace("{zone}", displayTimeZone())}
                       </p>
                     </aside>
                   </div>

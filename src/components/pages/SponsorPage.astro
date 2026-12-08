@@ -108,6 +108,7 @@ const clientCopy = {
 </article>
 
 <script>
+  import { formatDate } from "../../lib/date-format";
   import { backdropPress, isBackdropClick } from "../../lit/ui/modal";
   import {
     formatSponsorAmount,
@@ -238,10 +239,11 @@ const clientCopy = {
 
     root.querySelector('[data-backing-count="active"]')!.textContent = String(list.active.length);
     root.querySelector('[data-backing-count="past"]')!.textContent = String(list.past.length);
-    root.querySelector("[data-backing-updated]")!.textContent = copy.wallUpdated.replace(
-      "{date}",
-      new Intl.DateTimeFormat(copy.locale, { dateStyle: "medium" }).format(new Date(list.updatedAt)),
-    );
+    const time = element("time", "", formatDate(copy.locale, list.updatedAt));
+    time.dateTime = new Date(list.updatedAt).toISOString();
+    time.dataset.displayDate = "";
+    const [before, after] = copy.wallUpdated.split("{date}");
+    root.querySelector("[data-backing-updated]")!.replaceChildren(before || "", time, after || "");
   }
 
   async function load(root: HTMLElement) {

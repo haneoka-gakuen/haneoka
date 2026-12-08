@@ -7,7 +7,6 @@ export interface GachaHistoryAccount {
   server: string;
   serverLabel: string;
   label: string;
-  offsetMinutes?: number;
   identity?: string;
   canMerge?: boolean;
   local?: boolean;

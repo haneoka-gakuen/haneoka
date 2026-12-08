@@ -6904,7 +6904,7 @@
       "archives": {
         "final": "Archive cuối cùng",
         "target": "Event / mùa",
-        "due": "Thời gian Nhật Bản (Japan Time)",
+        "due": "Thời gian Nhật Bản",
         "waiting": "Không phải do",
         "pending": "Chưa giải quyết",
         "archived": "Đã lưu trữ",

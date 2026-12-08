@@ -7959,7 +7959,7 @@
       "archives": {
         "final": "최종 순위 보관",
         "target": "이벤트 또는 시즌",
-        "due": "확정 시각 (일본 시간)",
+        "due": "확정 시각",
         "waiting": "확정 대기",
         "pending": "수집 대기",
         "archived": "보관됨",

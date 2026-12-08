@@ -3,6 +3,7 @@
 // Output: Shared account labels, compact switcher and account management cards.
 // Pos: [Map](L2-2.md); account control for the three game tools.
 // Effects/Dependencies: Native dialog, owner-scoped account directory, and public card imagery.
+import { formatDate } from "../lib/date-format";
 import { LitElement, html, nothing } from "lit";
 import "@material/web/textfield/outlined-text-field.js";
 import "@material/web/select/outlined-select.js";
@@ -403,7 +404,7 @@ export class GameToolAccountPicker extends LitElement {
             ? html`
                 <span class="tool-account__detail">
                   ${icon("schedule", 15)}
-                  ${new Intl.DateTimeFormat(this.locale, { dateStyle: "short", timeStyle: "short" }).format(account.savedAt)}
+                  ${formatDate(this.locale, account.savedAt, { time: true })}
                 </span>
               `
             : nothing

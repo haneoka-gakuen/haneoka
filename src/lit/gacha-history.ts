@@ -15,7 +15,6 @@ import { gameHistoryHelp } from "./ui/game-history-help";
 import "./ui/image-gallery";
 import {
   analyzeGachaHistory,
-  gachaHistoryDay,
   gachaHistoryMonths,
   summarizeGachaHistoryMoney,
   type GachaDrawInterval,
@@ -51,7 +50,7 @@ import { emptyState, loadingState } from "./ui/state";
 import { renderDetailSectionHeading } from "./shared/detail-section-heading";
 import "../styles/gacha-history.css";
 import { renderLocalSaveSourcePicker } from "./shared/local-save-source-picker";
-import { formatDate, formatTime } from "../lib/date-format";
+import { displayDayKey, displayTimeZone, formatCalendarDay, formatCalendarMonth, formatDate, formatTime } from "../lib/date-format";
 import { GachaLuckClient } from "./shared/gacha-history-luck";
 import type { GachaLuckResult, GachaLuckSummary, GachaLuckValue } from "../lib/gacha-history-luck";
 import {
@@ -288,27 +287,38 @@ export class GachaHistory extends LitElement {
         ? this.number(range.min, 2)
         : `${this.number(range.min, 2)}–${this.number(range.max, 2)}`;
   }
-  private get offsetMinutes() {
-    const account = this.accounts.find((row) => row.key === this.selectedAccountKey);
-    return (
-      account?.offsetMinutes ??
-      ({ jp: 540, "global-hmt": 480, "global-en": 0, "global-kr": 540 } as Record<string, number>)[
-        account?.server ?? ""
-      ] ??
-      480
-    );
+  private analysisZone = "";
+  private datedCache = new WeakMap<readonly GachaHistoryBatch[], GachaHistoryBatch[]>();
+  private datedBatches(batches: readonly GachaHistoryBatch[]) {
+    // The exporter groups ISO days at a fixed offset. Project each instant separately so DST is respected.
+    const zone = displayTimeZone();
+    if (this.analysisZone !== zone) {
+      this.datedCache = new WeakMap();
+      this.analysisCache = new WeakMap();
+      this.analysisZone = zone;
+    }
+    let dated = this.datedCache.get(batches);
+    if (!dated) {
+      dated = batches.map(batch => ({ ...batch, pulledAt: displayDayKey(batch.pulledAt) }));
+      this.datedCache.set(batches, dated);
+    }
+    return dated;
   }
   private analysis(batches: readonly GachaHistoryBatch[]) {
+    const dated = this.datedBatches(batches);
     let value = this.analysisCache.get(batches);
-    if (!value) { value = analyzeGachaHistory(batches, this.offsetMinutes); this.analysisCache.set(batches, value); }
+    if (!value) {
+      value = analyzeGachaHistory(dated, 0);
+      this.analysisCache.set(batches, value);
+    }
     return value;
   }
   private scopedHistory(): readonly GachaHistoryBatch[] {
-    const inputs = [this.batches, this.selectedAccountKey, this.pools, this.filters.pool, this.filters.category, this.from, this.to, this.offsetMinutes];
+    const inputs = [this.batches, this.selectedAccountKey, this.pools, this.filters.pool, this.filters.category, this.from, this.to, displayTimeZone()];
     if (inputs.every((value, index) => value === this.scopeInputs[index])) return this.scopeRows;
     this.scopeInputs = inputs;
     this.scopeRows = this.batches.filter(batch => {
-      const pool = this.poolMap.get(batch.poolId), day = gachaHistoryDay(batch.pulledAt, this.offsetMinutes) ?? "";
+      const pool = this.poolMap.get(batch.poolId), day = displayDayKey(batch.pulledAt) ?? "";
       return batch.accountKey === this.selectedAccountKey && (!this.filters.pool.length || this.filters.pool.includes(batch.poolId)) &&
         (!this.filters.category.length || pool && this.filters.category.includes(pool.category)) &&
         (!this.from || day && day >= this.from) && (!this.to || day && day <= this.to);
@@ -324,11 +334,8 @@ export class GachaHistory extends LitElement {
     }
     return value;
   }
-  private serverTime(value: string, kind: "time" | "date" | "dateTime") {
-    const shifted = new Date(value).getTime() + this.offsetMinutes * 60000;
-    return kind === "time"
-      ? formatTime(this.locale, shifted, { timeZone: "UTC" })
-      : formatDate(this.locale, shifted, { timeZone: "UTC", time: kind !== "date" });
+  private displayTime(value: string, kind: "time" | "date" | "dateTime") {
+    return kind === "time" ? formatTime(this.locale, value) : formatDate(this.locale, value, { time: kind !== "date" });
   }
   private t(key: string, values: Record<string, string | number> = {}) {
     return clientText(this.locale, `catalog.gachaHistory.${key}`, "", values);
@@ -345,7 +352,7 @@ export class GachaHistory extends LitElement {
     )
       this.cancelImageExport();
     if (this.hasAttribute("data-prerendered")) {
-      hydrate(this.render(), this, this.renderOptions);
+      hydrate(this.render(), this, this.renderOptions, { dates: true });
       this.removeAttribute("data-prerendered");
     }
     super.update(changed);
@@ -861,8 +868,8 @@ export class GachaHistory extends LitElement {
             dates.length
               ? html`
                   <span>
-                    ${icon("date_range", 18)}${this.serverTime(dates[0], "date")} –
-                    ${this.serverTime(dates.at(-1)!, "date")}
+                    ${icon("date_range", 18)}${this.displayTime(dates[0], "date")} –
+                    ${this.displayTime(dates.at(-1)!, "date")}
                   </span>
                 `
               : nothing
@@ -1180,7 +1187,7 @@ export class GachaHistory extends LitElement {
   private hitMeta(entry: GachaRecordedHit, pool?: string) {
     return [
       pool === undefined ? "" : this.poolName(pool),
-      entry.pulledAt ? this.serverTime(entry.pulledAt, "dateTime") : this.t("unknownTime"),
+      entry.pulledAt ? this.displayTime(entry.pulledAt, "dateTime") : this.t("unknownTime"),
       entry.position === null ? "" : `#${this.number(entry.position)}`,
     ].filter(Boolean).join(separator());
   }
@@ -1290,7 +1297,7 @@ export class GachaHistory extends LitElement {
   }
 
   private poolPeriod(pool?: GachaHistoryPool) {
-    const period = pool?.startAt && pool.endAt ? `${this.serverTime(pool.startAt, "date")} – ${this.serverTime(pool.endAt, "date")}` : "";
+    const period = pool?.startAt && pool.endAt ? `${this.displayTime(pool.startAt, "date")} – ${this.displayTime(pool.endAt, "date")}` : "";
     return [pool?.category, period].filter(Boolean).join(separator());
   }
 
@@ -1594,7 +1601,7 @@ export class GachaHistory extends LitElement {
                         card.prize.rarityLabel,
                         `×${card.count}`,
                         card.pickup ? `${this.t("pickup")} ×${card.pickup}` : "",
-                        card.last ? this.serverTime(card.last, "date") : "",
+                        card.last ? this.displayTime(card.last, "date") : "",
                       ]
                         .filter(Boolean)
                         .join(separator()),
@@ -1656,7 +1663,7 @@ export class GachaHistory extends LitElement {
     if (!filtered.length) return emptyState({ title: this.t("noResults"), icon: "receipt_long" });
     const groups = new Map<string, GachaHistoryBatch[]>();
     for (const batch of filtered) {
-      const day = gachaHistoryDay(batch.pulledAt, this.offsetMinutes) ?? "unknown";
+      const day = displayDayKey(batch.pulledAt) ?? "unknown";
       const group = groups.get(day);
       if (group) group.push(batch);
       else groups.set(day, [batch]);
@@ -1677,7 +1684,7 @@ export class GachaHistory extends LitElement {
               label:
                 day === "unknown"
                   ? this.t("unknownTime")
-                  : formatDate(this.locale, `${day}T12:00:00`),
+                  : formatCalendarDay(this.locale, day),
               metadata: this.drawSummary(batches),
               expanded: this.expanded.has(day),
               onExpandedChange: (open) => this.toggleExpanded(day, open),
@@ -1700,7 +1707,7 @@ export class GachaHistory extends LitElement {
                                       batch.pulledAt
                                         ? html`
                                             <time datetime=${batch.pulledAt}>
-                                              ${this.serverTime(batch.pulledAt, "time")}
+                                              ${this.displayTime(batch.pulledAt, "time")}
                                             </time>
                                           `
                                         : this.t("unknownTime")
@@ -1739,16 +1746,13 @@ export class GachaHistory extends LitElement {
   }
 
   private renderTrends(scoped: readonly GachaHistoryBatch[], stats: ReturnType<GachaHistory["analysis"]>) {
-    const months = gachaHistoryMonths(scoped, this.offsetMinutes);
+    const months = gachaHistoryMonths(this.datedBatches(scoped), 0);
     const composition = (rows: Array<{ member: number; support: number; other: number }>) =>
       (["member", "support", "other"] as const).map((key) => ({
         name: this.t(key === "other" ? "item" : key),
         values: rows.map((row) => row[key]),
       }));
-    const monthLabel = (month: string) =>
-      new Intl.DateTimeFormat(this.locale, { year: "numeric", month: "short", timeZone: "UTC" }).format(
-        new Date(`${month}-01T00:00:00Z`),
-      );
+    const monthLabel = (month: string) => formatCalendarMonth(this.locale, month);
     return html`
       <div class="gacha-history__grid">
         ${this.chart(
@@ -1769,7 +1773,7 @@ export class GachaHistory extends LitElement {
         )}
         ${this.chart(
           this.t("dailyTrend"),
-          stats.days.map((day) => day.day ?? this.t("unknownTime")),
+          stats.days.map((day) => day.day ? formatCalendarDay(this.locale, day.day) : this.t("unknownTime")),
           composition(stats.days),
           { details: stats.days.map((day) => `SSR+ ${day.high}${separator()}${this.t("pickup")} ${day.pickup}`), wide: true },
         )}
@@ -1895,7 +1899,7 @@ export class GachaHistory extends LitElement {
       .sort();
     const scope = [
       dates.length
-        ? `${this.serverTime(dates[0], "date")} – ${this.serverTime(dates.at(-1)!, "date")}`
+        ? `${this.displayTime(dates[0], "date")} – ${this.displayTime(dates.at(-1)!, "date")}`
         : this.t("unknownTime"),
     ];
     if (dates.length && dates.length !== batches.length) scope.push(this.t("unknownTime"));

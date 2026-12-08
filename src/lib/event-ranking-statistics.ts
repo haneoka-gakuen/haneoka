@@ -18,7 +18,7 @@ export interface EventBoardStatistics {
 }
 
 export type EventBoardComparison = Pick<EventBoardStatistics, "observedAtMs" | "scores" | "cuts"> & {
-  label: string;
+  value: string; label: string; language?: string;
 };
 
 export interface EventCutoffChange {
@@ -30,7 +30,7 @@ export interface EventCutoffChange {
 type TrendLine = { rank: number; points: { atMs: number; score: bigint | null; growth: number | null }[] };
 export type EventRankingTrend = { fromAtMs: number; toAtMs: number; closed: boolean; lines: TrendLine[]; changes: EventCutoffChange[] };
 export type EventSongSurge = {
-  label: string; cutoff: bigint | null; change?: EventCutoffChange; periodHours?: number;
+  value: string; label: string; language?: string; cutoff: bigint | null; change?: EventCutoffChange; periodHours?: number;
 };
 
 const positions = [1, 10, 20, 50, 100];

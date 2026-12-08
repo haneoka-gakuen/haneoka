@@ -751,8 +751,9 @@ export class SaveWorkspace extends LitElement {
                 ${collectionList(rows.slice(0, shown).map(row => {
                   const id = row._mLiveMusicId ?? row._masterMusicId ?? row._masterId;
                   const image = this.image("songs", id);
+                  const title = songTitle(saveEntity(this.catalog, "songs", id), this.locale);
                   return {
-                    id: String(id), title: this.name("songs", id),
+                    id: String(id), title: title.text, titleLanguage: title.locale,
                     href: `/${record.snapshot.server}/${this.locale}/songs/${id}/`,
                     media: image ? html`<img src=${image} alt="" width="48" height="48" loading="lazy" />` : nothing,
                     subtitle: difficulties.map(key =>

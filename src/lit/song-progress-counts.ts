@@ -211,7 +211,7 @@ export class ProgressCounts {
     return html`${this.records ? html`<dialog class="dialog" aria-labelledby="progress-counts-source" ${modal(close)}>
       <header class="dialog__header"><h2 id="progress-counts-source">${this.t("selectTitle", "Import from saved data")}</h2></header>
       <div class="dialog__body stack">${this.records.length ? collectionList(this.records.map(record => ({ id: record.id, title: this.t("gameSave", "Game save"),
-        subtitle: formatDate(this.options.locale(), record.snapshot.savedAt ?? record.importedAt, { year: "always", time: true }), media: icon("description", 24),
+        subtitle: formatDate(this.options.locale(), record.snapshot.savedAt ?? record.importedAt, { time: true }), media: icon("description", 24),
         onOpen: () => { try { this.use(record); } catch { this.error = this.t("writeFailed", "Could not save counts"); this.records = null; this.changed(); } },
       }))) : emptyState({ title: this.t("noSaves", "No saved data") })}</div>
       <footer class="dialog__actions"><button class="button button--text" type="button" @click=${close}>${uiText(this.options.locale(), "common.actions.close")}</button></footer>

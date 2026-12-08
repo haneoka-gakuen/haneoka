@@ -2,7 +2,8 @@ import { communityVisible } from "../lib/site-community";
 import { readCommunityBootstrap } from "../lib/community-bootstrap";
 import "./views/entity-comments-view";
 import { LitElement, nothing } from "lit";
-import { fetchJson, JsonResponseError, preferredLocale, localizedText } from "./shared/catalog";
+import { entityDisplayTitle, observeSongDisplay } from "../lib/song-display";
+import { fetchJson, JsonResponseError, preferredLocale } from "./shared/catalog";
 import { clientText, initializeI18nClient } from "../i18n/client";
 import { normalizeLocale, type Catalog, type MessageParams } from "@haneoka/i18n";
 import { loadingState, errorState } from "./ui/state";
@@ -129,8 +130,10 @@ export class EntityComments extends LitElement {
   createRenderRoot() {
     return this;
   }
+  private disposeSongDisplay?: () => void;
   connectedCallback() {
     super.connectedCallback();
+    this.disposeSongDisplay = observeSongDisplay(() => this.requestUpdate());
     if (!communityVisible()) return;
     if (this.lifetime.signal.aborted) this.lifetime = new AbortController();
     window.addEventListener("haneoka:entity-comments-presentation-ready", this.onPresentation, {
@@ -149,6 +152,7 @@ export class EntityComments extends LitElement {
     this.requestUpdate();
   }
   disconnectedCallback() {
+    this.disposeSongDisplay?.();
     ++this.mutationVersion;
     this.busy = "";
     this.rememberDraft();
@@ -793,13 +797,15 @@ export class EntityComments extends LitElement {
     if (!this.messagesReady) return this.messagesError
       ? errorState(initializeI18nClient().committed === this.uiLocale() ? clientText(this.uiLocale(), "community.page.sourceUnavailable", "") : "", initializeI18nClient().committed === this.uiLocale() ? clientText(this.uiLocale(), "common.actions.retry", "") : "", () => { void this.prepareMessages(true).then(() => this.load(false)).catch(() => {}); })
       : loadingState(initializeI18nClient().committed === this.uiLocale() ? clientText(this.uiLocale(), "common.states.loading", "") : "", { local: true });
+    const target = this.document?.entity && entityDisplayTitle(this.document.entity, this.locale);
     const props: EntityCommentsViewProps = {
       locale: this.uiLocale(),
       phase: this.phase,
       refreshing: this.refreshing,
       loadingMore: this.loadingMore,
       thread: this.document?.thread || null,
-      title: localizedText(this.document?.entity.titles, this.locale) || this.targetTitle,
+      title: target?.targetTitle || this.targetTitle,
+      titleLanguage: target?.targetLanguage,
       commentCount: this.document?.commentCount ?? null,
       sort: this.sort,
       threads: this.threads(),

@@ -3,6 +3,7 @@
 // Output: Selected pack costs, purchase eligibility and the game dates their grants become available.
 // Pos: [Map](L2-2.md)
 // Effects/Dependencies: Persists choices per server and emits budget-grants when their dated receipts change.
+import { formatCalendarDay } from "../lib/date-format";
 import { pickerField } from "./ui/date-field";
 import "@material/web/textfield/outlined-text-field.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
@@ -311,7 +312,7 @@ class BudgetFunding extends LitElement {
                           <strong>${r.offer?.title || "#" + r.choice.offerId}</strong>
                           <span>${r.price === null ? this.t("noPrice") : this.money(r.price)}</span>
                         </div>
-                        <span>${joinNatural([r.choice.date, this.t(r.status === "unknown" ? "statusUnknown" : r.status)], this.locale)}</span>
+                        <span>${joinNatural([formatCalendarDay(this.locale, r.choice.date), this.t(r.status === "unknown" ? "statusUnknown" : r.status)], this.locale)}</span>
                         ${
                         r.status === "included" && r.offer
                           ? html`
@@ -319,7 +320,7 @@ class BudgetFunding extends LitElement {
                               ${
                         r.offer.claims.length
                           ? html`
-                              <span>${this.t("dailyReceipt")} ${r.choice.date} – ${r.lastDate}</span>
+                              <span>${this.t("dailyReceipt")} ${formatCalendarDay(this.locale, r.choice.date)} – ${formatCalendarDay(this.locale, r.lastDate)}</span>
                               ${this.claimSchedule(r.offer)}
                             `
                           : nothing
@@ -375,7 +376,7 @@ class BudgetFunding extends LitElement {
                           <ol class="budget-entries">
                             ${grants.map(
                             (g) => html`
-                              <li>${joinNatural([g.date, this.amounts(g.paid, g.free)], this.locale)}</li>
+                              <li>${joinNatural([formatCalendarDay(this.locale, g.date), this.amounts(g.paid, g.free)], this.locale)}</li>
                             `,
                           )}
                           </ol>

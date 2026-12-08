@@ -454,7 +454,7 @@ class EventStatisticsCards extends LitElement {
           [t("board", "Board"), t("usage", "Team usage"), t("bestRank", "Best rank")],
           this.data.boards.map((b) => {
             const u = usage(b, this.kind).find((c) => c.id === id);
-            return [b.label, this.percent(u?.count ?? 0, b.teamCount), u?.ranks.length ? `#${Math.min(...u.ranks)}` : "—"];
+            return [html`<span lang=${b.language || nothing}>${b.label}</span>`, this.percent(u?.count ?? 0, b.teamCount), u?.ranks.length ? `#${Math.min(...u.ranks)}` : "—"];
           }),
         )}
               ${this.detailCards(

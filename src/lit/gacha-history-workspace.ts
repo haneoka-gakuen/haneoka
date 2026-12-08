@@ -21,7 +21,6 @@ import {
   historyBaseTopUpId,
   historyDefaultGemConversion,
   historyItemArt,
-  historyOffsetMinutes,
   type HistoryCatalogData,
 } from "../lib/gacha-history-data";
 import type { GachaHistoryPageData } from "../server/gacha-history-page-data";
@@ -30,7 +29,7 @@ import { fetchJson } from "./shared/catalog";
 import { readCompanionHistory } from "../lib/gacha-history-device";
 import { downloadBlob } from "../lib/canvas-capture";
 import { withUiMarksProjection } from "../lib/ui-marks";
-import { formatDate } from "../lib/date-format";
+import { DATE_FORMAT_EVENT, formatDate } from "../lib/date-format";
 import { appAccountCall, appCall, appSaveImportHref, inApp } from "../lib/app-bridge";
 import { gameToolHistoryServer, historyKeyFromGameToolAccount, isGameToolAccountId, legacyToolAccount, type GameToolAccount } from "../lib/game-tool-accounts";
 import { associateGameToolHistory, captureGameToolSaveByKey, GAME_TOOL_ACCOUNTS_CHANGED, gameToolAccounts, gameToolOwner, getGameToolAccount, refreshGameToolAccounts, rememberedGameToolAccount, selectedGameToolAccount, selectGameToolAccount } from "../lib/game-tool-account-store";
@@ -88,6 +87,7 @@ class GachaHistoryWorkspace extends HTMLElement {
       );
       return;
     }
+    window.addEventListener(DATE_FORMAT_EVENT, () => this.update(), { signal: this.controller.signal });
     const requested = new URL(location.href).searchParams.get("gameAccount");
     this.toolOwner = gameToolOwner();
     this.toolAccount = rememberedGameToolAccount("history", requested);
@@ -586,14 +586,10 @@ class GachaHistoryWorkspace extends HTMLElement {
             first = Math.min(first, batch.executedAt);
             last = Math.max(last, batch.executedAt);
           }
-      const date = (value: number) =>
-        formatDate(view.locale, value * 1000 + historyOffsetMinutes(row.snapshot.source.server) * 60000, {
-          timeZone: "UTC",
-        });
+      const date = (value: number) => formatDate(view.locale, value * 1000);
       return {
         key: row.key,
         server: row.snapshot.source.server,
-        offsetMinutes: historyOffsetMinutes(row.snapshot.source.server),
         serverLabel: this.t(
           { jp: "regionJp", "global-hmt": "regionHmt", "global-en": "regionEn", "global-kr": "regionKo" }[
             row.snapshot.source.server

@@ -6904,7 +6904,7 @@
       "archives": {
         "final": "Endarche",
         "target": "Veranstaltung / Saison",
-        "due": "Verfügbar (Japan Zeit)",
+        "due": "Verfügbar",
         "waiting": "nicht wegen",
         "pending": "Ausstehend",
         "archived": "Archiviert",

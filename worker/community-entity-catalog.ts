@@ -422,10 +422,13 @@ export function createCommunityEntityResolver(
       const value = await readProvider(entry);
       if (!value) return null;
       const rawTitle = value.musicTitle ?? value.prefix ?? value.title ?? value.name;
-      const title = Array.isArray(rawTitle) ? rawTitle[LOCALES.indexOf(locale)] ?? rawTitle.find((part) => typeof part === "string" && part) : rawTitle;
+      const titles = Array.isArray(rawTitle)
+        ? Object.fromEntries(LOCALES.flatMap((language, index) =>
+            typeof rawTitle[index] === "string" && rawTitle[index] ? [[language, rawTitle[index]]] : []))
+        : typeof rawTitle === "string" ? { [provider === "sekai" && resource === "songs" ? "ja" : locale]: rawTitle } : {};
       const locator = { routeKind: target.entityType, routeId: id, detailPath: providerEntityRoute(entry) };
       return {
-        type: target.entityType, originalId: target.originalId, titles: typeof title === "string" ? { [locale]: title } : {},
+        type: target.entityType, originalId: target.originalId, titles,
         availability: { jp: "present", intl: "present" }, locators: { jp: locator, intl: locator },
       };
     }

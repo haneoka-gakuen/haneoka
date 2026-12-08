@@ -423,6 +423,10 @@ export class Catalog {
   }
   songTitle(id: number) { return this.songTitleValue(id).text; }
   songTitleLanguage(id: number) { return this.songTitleValue(id).locale; }
+  songTitleContent(id: number) {
+    const title = this.songTitleValue(id);
+    return html`<span lang=${title.locale}>${title.text}</span>`;
+  }
   songBands(id: number): number[] {
     const song = this.data.songs[String(id)];
     const ids = Array.isArray(song?.bandIds) ? song.bandIds : song?.bandId ? [song.bandId] : [];

@@ -894,7 +894,7 @@ function eventEditor(host: Host) {
                     (row, index) => html`
                       <div class="stack">
                         <div class="row">
-                          <strong class="row__spacer">${catalog.songTitle(row.songId)}</strong>
+                          <strong class="row__spacer">${catalog.songTitleContent(row.songId)}</strong>
                           ${remove(host, () => e.challenges.splice(index, 1))}
                         </div>
                         ${choose(host, text(host, "challengeAttribute"), row.attribute, attributes(host, true), (value) => (row.attribute = value))}

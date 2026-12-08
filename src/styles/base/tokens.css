@@ -7,7 +7,14 @@
    hard-coding sizes.
    ========================================================================== */
 :root {
-  --app-font: "Roboto Variable", "Noto Sans JP Variable", "Hiragino Kaku Gothic ProN", sans-serif;
+  --app-font-en:
+    "Roboto Variable", "Noto Sans Variable", "Noto Sans JP Variable", "Noto Sans SC Variable", "Noto Sans KR Variable",
+    "Helvetica Neue", Arial, sans-serif;
+  --app-font-zh-TW: "Roboto Variable", "Noto Sans TC Variable", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --app-font-zh-CN: "Roboto Variable", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --app-font-ko: "Roboto Variable", "Noto Sans KR Variable", "Apple SD Gothic Neo", sans-serif;
+  --app-font-ja: "Roboto Variable", "Noto Sans JP Variable", "Hiragino Kaku Gothic ProN", sans-serif;
+  --app-font: var(--app-font-ja);
   --catalog-font: var(--app-font);
   --md-ref-typeface-brand: var(--app-font);
   --md-ref-typeface-plain: var(--app-font);
@@ -121,22 +128,20 @@
 }
 
 :where([lang]):lang(en) {
-  --app-font:
-    "Roboto Variable", "Noto Sans Variable", "Noto Sans JP Variable", "Noto Sans SC Variable", "Noto Sans KR Variable",
-    "Helvetica Neue", Arial, sans-serif;
+  --app-font: var(--app-font-en);
 }
 :where([lang]):is(:lang(zh-TW), :lang(zh-Hant)) {
-  --app-font: "Roboto Variable", "Noto Sans TC Variable", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --app-font: var(--app-font-zh-TW);
 }
 :where([lang]):is(:lang(zh-CN), :lang(zh-Hans)) {
-  --app-font: "Roboto Variable", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --app-font: var(--app-font-zh-CN);
 }
 :where([lang]):lang(ko) {
-  --app-font: "Roboto Variable", "Noto Sans KR Variable", "Apple SD Gothic Neo", sans-serif;
+  --app-font: var(--app-font-ko);
 }
 
 :where([lang]):lang(ja) {
-  --app-font: "Roboto Variable", "Noto Sans JP Variable", "Hiragino Kaku Gothic ProN", sans-serif;
+  --app-font: var(--app-font-ja);
 }
 :where([lang]) {
   font-family: var(--app-font);

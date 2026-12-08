@@ -36,7 +36,7 @@ export function renderEventRankingTrend(view: EventRankingStatisticsView) {
       },
       content: view.surgePhase === "loading" ? loadingState(t("loading", "Loading"), { local: true })
         : renderAnalysisCards("comparison", view.surges.map((item) => ({
-          title: item.label,
+          title: html`<span lang=${item.language || nothing}>${item.label}</span>`,
           metrics: [
             { label: "#100", value: item.cutoff == null ? "—" : score.format(item.cutoff) },
             { label: t("trend", "Cutoff change"), value: item.change?.delta == null ? "—" : change.format(item.change.delta) },
