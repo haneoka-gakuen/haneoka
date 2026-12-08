@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from time import monotonic
 
 from bestdori_stamps import generate
 from gbp_stamp_mirror import atomic_bytes
@@ -32,7 +33,8 @@ def signature(key, names, digests, recipe_hash):
     return hashlib.sha256(json_bytes([key, names[key], digests[key], recipe_hash])).hexdigest()
 
 
-def batch(work, recipe_hash, limit, run=generate):
+def batch(work, recipe_hash, limit, run=generate, *, minutes=30, livesd=False):
+    deadline = monotonic() + minutes * 60
     index = json.loads((work / 'bestdori-index.json').read_text())
     names = json.loads((work / 'gbp-originals.json').read_text())
     digests = json.loads((work / 'gbp-original-digests.json').read_text())
@@ -59,8 +61,10 @@ def batch(work, recipe_hash, limit, run=generate):
         return (file.stat().st_mtime if file.is_file() else 0, int(key))
 
     for key in sorted(pending, key=priority)[:limit]:
+        if monotonic() >= deadline:
+            break
         (receipts / f'{key}.json').unlink(missing_ok=True)
-        result = run(index, [key], work, {}, True)
+        result = run(index, [key], work, {}, livesd)
         coverage = result['coverage'][key]
         shard = work / 'coverage' / f'{key}.json'
         atomic_bytes(shard, json_bytes(dict(records=result['records'], coverage=coverage)))
@@ -85,12 +89,15 @@ if __name__ == '__main__':
     cli.add_argument('--work', type=Path, required=True)
     cli.add_argument('--model', type=Path, required=True)
     cli.add_argument('--limit', type=int, default=100)
+    cli.add_argument('--minutes', type=int, default=30)
+    cli.add_argument('--livesd', action='store_true', help='Use the slower source-backed reference search in a separate work directory')
     args = cli.parse_args()
-    if args.limit < 1:
-        cli.error('--limit must be positive')
+    if args.limit < 1 or args.minutes < 1:
+        cli.error('--limit and --minutes must be positive')
     model = json.loads((HERE / 'textless-stamps-models.json').read_text())['textDetection']
     if not args.model.is_file() or engine.digest(args.model) != model['sha256'] or engine.cv2 is None:
         cli.error('The pinned stamp detector and OpenCV are required')
     engine.cv2.setNumThreads(2)
     engine._DETECTOR_MODEL = str(args.model.resolve())
-    batch(args.work.resolve(), recipe(model['sha256'], engine.cv2.__version__), args.limit)
+    identity = recipe(model['sha256'], f'{engine.cv2.__version__}/livesd={args.livesd}')
+    batch(args.work.resolve(), identity, args.limit, minutes=args.minutes, livesd=args.livesd)
