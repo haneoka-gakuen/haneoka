@@ -5,6 +5,7 @@
 // Effects/Dependencies: Uses captured readers and records the registry as a verified build input.
 import { LOCALES } from "../i18n/locales";
 import { ROUTES } from "../config/routes";
+import { HUB_IDS } from "../config/destination-hubs";
 import { SEKAI_STORY_SECTIONS } from "../config/navigation";
 import { ANON_TOKYO_MODES, resourceKindForCollection, type ReleaseServer } from "../lib/resource-route";
 import fs from "node:fs";
@@ -199,8 +200,7 @@ export async function prepareStaticInputs(): Promise<void> {
       for (const mode of ANON_TOKYO_MODES) tasks.push(() => catalogSystemData("anon-tokyo", server, locale, mode));
       for (const resource of ["stories", "live2d", "spine", "help"] as const)
         tasks.push(() => workspaceCollectionData(resource, server, locale));
-      for (const id of ["catalog", "stories", "tools", "games", "community"] as const)
-        tasks.push(() => destinationHubMedia(id, server, locale));
+      for (const id of HUB_IDS) tasks.push(() => destinationHubMedia(id, server, locale));
       await prepareAll(tasks);
     }
   }
