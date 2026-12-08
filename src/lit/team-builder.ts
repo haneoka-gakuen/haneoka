@@ -27,7 +27,7 @@ import {
 import { ptFieldInvalid } from "./team-builder/pt-fields";
 import { renderCardPicker } from "./team-builder/card-picker";
 import { ResultComparison } from "./team-builder/result-comparison";
-import { TeamGrowthComparison } from "./team-builder/team-growth";
+import { TeamGrowthComparison, type TeamGrowthPriorityMode, type TeamGrowthPriorityResult } from "./team-builder/team-growth";
 import { usesPtResults } from "./team-builder/score-goal";
 import { clearManualOrders, manualSettingsFromResult, seedManualOrder } from "./team-builder/manual-results";
 import "@lit-labs/ssr-client/lit-element-hydrate-support.js";
@@ -62,7 +62,6 @@ import type {
   Goal,
   SongRef,
   TeamEvaluation,
-  GrowthResult,
 } from "../lib/team-builder/engine/api";
 import { acquireTeamBox, songFavoriteKey } from "../lib/song-favorites";
 import type { BoxStore, BoxSnapshot } from "../lib/team-builder/sync/box-store";
@@ -580,7 +579,8 @@ export class TeamBuilder extends LitElement {
   swapOriginal: ManualTeam | null = null;
   private autoEvaluated = "";
   /** Training priorities for the searched goal: each owned card raised to full growth on its own. */
-  growth: { context: string; done: number; total: number; result: GrowthResult | null } | null = null;
+  growthMode: TeamGrowthPriorityMode = "next";
+  growth: { context: string; hit: EngineHit; mode: TeamGrowthPriorityMode; done: number; total: number; result: TeamGrowthPriorityResult | null } | null = null;
   manualBusy = false;
   slotPicker:
     | { growth: true; kind: "members" | "snaps" }
@@ -2940,17 +2940,22 @@ export class TeamBuilder extends LitElement {
     }
   }
 
-  async recommendGrowth() {
-    const request = this.resultInputs ? structuredClone(this.resultInputs) : null;
-    if (!request || !this.engine || this.running || this.growth?.result === null) return;
+  setGrowthMode(mode: TeamGrowthPriorityMode) {
+    if (this.taskKind === "growth") return;
+    this.growthMode = mode;
+    this.requestUpdate();
+  }
+
+  async recommendGrowth(hit: EngineHit) {
+    if (!this.engine || this.running || this.stale) return;
     const task = this.acquireTask("growth");
     if (!task) return;
     const context = this.calculationContext();
-    Object.assign(request, { k: 1, timeLimitMs: null, deadline: Infinity, contextKey: context });
-    this.growth = { context, done: 0, total: 0, result: null };
+    const mode = this.growthMode;
+    this.growth = { context, hit, mode, done: 0, total: 0, result: null };
     this.requestUpdate();
     try {
-      const result = await this.teamGrowth.priorities(request, (done, total) => {
+      const result = await this.teamGrowth.priorities(hit, mode, (done, total) => {
         if (!this.ownsTask(task) || this.growth?.context !== context) return;
         this.growth = { ...this.growth, done, total };
         this.requestUpdate();

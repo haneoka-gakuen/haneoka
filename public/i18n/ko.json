@@ -239,6 +239,10 @@
     }
   },
   "navigation": {
+    "eventHub": "이벤트",
+    "dataHub": "데이터",
+    "songRankings": "악곡 랭킹",
+    "chartPreviews": "채보 미리보기",
     "changelog": "변경 이력",
     "home": "홈",
     "catalog": "카탈로그",

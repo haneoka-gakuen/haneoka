@@ -5,7 +5,8 @@
 // Effects/Dependencies: Pure configuration; navigation owns routes and labels.
 import { NAV_SECTIONS, PRIMARY_DESTINATIONS, type NavItem } from "./navigation";
 
-export type HubId = "catalog" | "stories" | "tools" | "games" | "community";
+export const HUB_IDS = ["event", "catalog", "data", "stories", "tools", "games", "community"] as const;
+export type HubId = (typeof HUB_IDS)[number];
 export type HubVisual =
   | "portraits"
   | "landscape"
@@ -78,19 +79,28 @@ const looks: Record<string, HubLook> = {
 };
 export const hubLook = (route: string): HubLook => looks[route] ?? "burst";
 const curated: Record<HubId, HubTile[]> = {
+  event: [
+    { ...tile("/catalog/events", "banners", 6, 3), related: ["/catalog/events/tracker", "/calendar"] },
+    tile("/catalog/arena", "icon", 3, 2),
+    tile("/catalog/gacha", "banners", 6, 2),
+  ],
   catalog: [
     tile("/catalog/member-cards", "portraits", 6, 3, 5),
-    tile("/catalog/songs", "jackets", 3, 3, 6),
+    { ...tile("/catalog/songs", "jackets", 6, 3, 6), related: ["/catalog/song-rankings", "/catalog/chart-previews"] },
     tile("/catalog/characters", "models", 3, 3, 3),
     tile("/catalog/stamps", "stamps", 3, 2, 2),
     tile("/catalog/support-cards", "landscape", 6, 3),
     tile("/catalog/comics", "landscape", 3, 3),
-    tile("/catalog/events", "banners", 6, 2),
-    tile("/catalog/gacha", "banners", 6, 2),
     tile("/catalog/backgrounds", "landscape", 6, 3),
     tile("/catalog/stickers", "stamps", 6, 2, 3),
     tile("/catalog/items", "stamps", 3, 2, 3),
     tile("/catalog/band-items", "stamps", 3, 2, 3),
+  ],
+  data: [
+    tile("/catalog/song-rankings", "jackets", 3, 3, 3),
+    tile("/catalog/chart-previews", "chart", 3, 3, 3),
+    tile("/catalog/song-meta", "icon", 3, 2),
+    tile("/catalog/high-score-rating", "icon", 3, 2),
   ],
   stories: [
     tile("/catalog/stories/band", "banners", 6, 3, 2),
@@ -130,7 +140,9 @@ const curated: Record<HubId, HubTile[]> = {
   ],
 };
 const sectionIds: Record<HubId, string[]> = {
+  event: ["event"],
   catalog: ["library"],
+  data: ["data"],
   stories: ["stories"],
   tools: ["tools"],
   games: ["games"],
@@ -166,12 +178,14 @@ export function hubTiles(id: HubId): HubTile[] {
   return [...featured, ...remaining.map((entry) => tile(entry.route, "icon", 3, 2))];
 }
 export function homeHubTiles(): HubTile[] {
-  const all = (["tools", "catalog", "stories", "games", "community"] as const).flatMap(hubTiles);
+  const all = HUB_IDS.flatMap(hubTiles);
   const priorities = [
     "/team-builder",
-    "/stamp-maker",
-    "/catalog/member-cards",
     "/catalog/songs",
+    "/catalog/events",
+    "/catalog/member-cards",
+    "/stamp-maker",
+    "/catalog/stories/search",
     "/catalog/stories/band",
     "/sonolus",
     "/community/feeds",

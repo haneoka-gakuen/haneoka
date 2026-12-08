@@ -49,6 +49,7 @@ export interface HubMedia {
 type Row = CrossCatalogRow;
 type MediaMap = Record<string, HubMedia>;
 const resources: Record<HubId, CrossCatalogResource[]> = {
+  event: ["events", "gacha", "login-campaigns"],
   catalog: [
     "cards",
     "support-cards",
@@ -57,19 +58,14 @@ const resources: Record<HubId, CrossCatalogResource[]> = {
     "characters",
     "bands",
     "stamps",
-    "events",
-    "gacha",
     "backgrounds",
     "stickers",
     "items",
     "band-items",
-    "missions",
-    "passes",
     "shop",
     "exchange",
-    "login-campaigns",
-    "tgw-card",
   ],
+  data: ["songs", "missions", "passes", "tgw-card"],
   stories: ["stories", "characters", "bands", "cards"],
   tools: [
     "cards",
@@ -195,6 +191,8 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
   assign(
     [
       "/catalog/songs",
+      "/catalog/song-rankings",
+      "/catalog/chart-previews",
       "/sonolus",
       "/song-puzzle",
       "/song-guess",

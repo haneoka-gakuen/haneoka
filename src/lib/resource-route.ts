@@ -379,7 +379,7 @@ export function resourceCollectionHref(route: string, server: ReleaseServer, loc
   if (source.pathname === "/community/charts") return `${communityChartPath(server, locale)}${source.search}`;
   const parts = source.pathname.replace(/^\/+|\/+$/gu, "").split("/");
   if (parts.length === 1 && parts[0] === "charts") return `${communityChartPath(server, locale)}${source.search}`;
-  if (parts.length === 1 && (parts[0] === "calendar" || parts[0] === "spending-budget"))
+  if (parts.length === 1 && (parts[0] === "calendar" || parts[0] === "spending-budget" || parts[0] === "event" || parts[0] === "data"))
     return `/${server}/${locale}/${parts[0]}/${source.search}`;
   if (parts[0] !== "catalog") return undefined;
   if (parts.length === 1) {
@@ -388,6 +388,8 @@ export function resourceCollectionHref(route: string, server: ReleaseServer, loc
     return `${target.pathname}${target.search}`;
   }
   const collection = parts[1] || "";
+  if (parts.length === 2 && (collection === "song-rankings" || collection === "chart-previews"))
+    return `/${server}/${locale}/${collection}/${source.search}`;
   if (collection === "events" && parts[2] === "tracker" && parts.length === 3)
     return `/${server}/${locale}/events/tracker/${source.search}`;
   if (collection === "stories" && parts[2] === "search" && parts.length === 3)
@@ -473,7 +475,8 @@ export function legacyCollectionRedirectTarget(pathname: string, search = ""): s
   }
   if (parts.length > 4) return undefined;
   if (collection === "skills") return parts.length === 3 ? `${prefix}/skills/${suffix()}` : undefined;
-  if (collection === "song-meta") return parts.length === 3 ? `${prefix}/song-meta/${suffix()}` : undefined;
+  if (collection === "song-meta" || collection === "song-rankings" || collection === "chart-previews")
+    return parts.length === 3 ? `${prefix}/${collection}/${suffix()}` : undefined;
   if (collection === "studio") return parts.length === 3 ? `${prefix}/studio/${suffix()}` : undefined;
   if (collection === "player-ranks" || collection === "friendship-ranks" || collection === "band-rating" || collection === "high-score-rating" || collection === "versions")
     return parts.length === 3 ? `${prefix}/${collection}/${suffix()}` : undefined;
@@ -498,6 +501,7 @@ export function legacyCollectionRedirectTarget(pathname: string, search = ""): s
 const SERVER_DOCUMENT_ROOTS = new Set<string>([
   ...RESOURCE_KINDS,
   "cards", "catalog", "assets", "song-meta", "studio", "announcements", "calendar", "spending-budget", "anon-tokyo",
+  "event", "data", "song-rankings", "chart-previews",
   "player-ranks", "friendship-ranks", "band-rating", "high-score-rating", "versions",
 ]);
 const LOCALE_DOCUMENT_ROOTS = new Set([

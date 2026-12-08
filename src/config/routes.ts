@@ -10,6 +10,7 @@ export interface RouteDefinition {
   titleKey?: string;
   resource?: string;
   page?: string;
+  songDestination?: "chart" | "ranking";
   staticRedirect?: string;
 }
 
@@ -83,7 +84,11 @@ export const ROUTES: RouteDefinition[] = [
   { route: "/", kind: "home", key: "home", titleKey: "home.dashboard.overview" },
   { route: "/tools", kind: "hub", key: "tools", titleKey: "navigation.tools" },
   { route: "/games", kind: "hub", key: "games", titleKey: "navigation.games" },
+  { route: "/event", kind: "hub", key: "event", titleKey: "navigation.eventHub" },
   { route: "/catalog", kind: "index", key: "catalog", titleKey: "navigation.catalog" },
+  { route: "/data", kind: "hub", key: "data", titleKey: "navigation.dataHub" },
+  { route: "/catalog/song-rankings", kind: "catalog", key: "song-rankings", resource: "songs", songDestination: "ranking", titleKey: "navigation.songRankings" },
+  { route: "/catalog/chart-previews", kind: "catalog", key: "chart-previews", resource: "songs", songDestination: "chart", titleKey: "navigation.chartPreviews" },
   ...catalogs.map(([key, titleKey, resource]) => ({
     route: `/catalog/${key}`,
     kind: "catalog" as const,

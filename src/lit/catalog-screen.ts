@@ -424,6 +424,7 @@ interface Config {
   entityId?: string;
   entityContext?: boolean;
   chartPage?: boolean;
+  songDestination?: "chart" | "ranking";
   labelAliases?: Record<string, string>;
   aspectRatio?: string;
   /**
@@ -2424,12 +2425,20 @@ export class CatalogScreen extends LitElement {
       const path = providerSongRoute(this.settings.origin === "sekai" ? "sekai" : "bestdori", this.settings.locale, id);
       return returnLink(`${path}${query.size ? `?${query}` : ""}`, returnTo);
     }
+    const destination = kind === "songs" ? this.settings.songDestination : undefined;
+    const directory = destination === "chart" ? "chart-previews"
+      : destination === "ranking" ? "song-rankings" : this.settings.resource === "song-meta" ? "song-meta" : kind;
+    const locale = this.settings.locale as Locale;
     const returnTo = this.isConnected
       ? returnStateFromLocation(location.pathname, location.search, kind)
-      : `/${server}/${this.settings.locale}/${this.settings.resource === "song-meta" ? "song-meta" : kind}/`;
+      : `/${this.dataServer()}/${locale}/${directory}/`;
+    if (destination) {
+      const path = destination === "chart" ? chartPath({ server, locale, id }) : rankingPath({ server, locale, id });
+      return returnLink(difficulty === undefined ? path : `${path}?difficulty=${difficulty}`, returnTo);
+    }
     return entityHref({
       server,
-      locale: this.settings.locale as Locale,
+      locale,
       kind,
       id,
       returnTo,

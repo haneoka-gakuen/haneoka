@@ -53,6 +53,7 @@ const screenConfig =
   entry.kind === "catalog" && entry.resource
     ? catalogConfig({
         resource: entry.resource,
+        ...(entry.songDestination ? { songDestination: entry.songDestination } : {}),
         ...(nativeMetaReference ? { nativeMetaReference } : {}),
         locale,
         ...(server ? { server } : {}),

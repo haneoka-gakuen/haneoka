@@ -12,6 +12,7 @@ import { missionMemberCounts } from "../../lib/team-builder/constraint-feasibili
 import { directReward, rewardLabel, rewardPerPlayLabel, rewardRankingLabel } from "./reward-plan-view";
 import { cache } from "lit/directives/cache.js";
 import { resultMetric, sampledLuck } from "./result-metric";
+import { renderGrowthPriorities } from "./growth-priorities";
 import { repeat } from "lit/directives/repeat.js";
 import { actionMenu } from "../ui/action-menu";
 import { improvementPercent } from "../../lib/team-builder/engine/execution";
@@ -30,7 +31,6 @@ import { icon } from "../ui/icon";
 import { tileMedia } from "../ui/tile";
 import type { CardGrowth } from "../shared/card-growth";
 import { songPerformerAdornment } from "../shared/song-performer-adornment";
-import { sectionHeading } from "./catalog";
 import { mobilePrerequisite, mobileSaveAction, renderChecklist } from "./tool-layout";
 import { challengeEventForGoal, chartKey } from "./workspace-state";
 import type { TeamBuilder } from "../team-builder";
@@ -1781,62 +1781,6 @@ export function renderHit(
   });
 }
 
-function growthSection(host: TeamBuilder, hit: EngineHit): TemplateResult | typeof nothing {
-  const catalog = host.catalog!;
-  const growth = host.growth?.context === host.calculationContext() ? host.growth : null;
-  const upgrades = growth?.result?.upgrades.filter((row) => row.gain > 1e-9).slice(0, 8) ?? [];
-  const base = growth?.result?.base ?? 0;
-  return html`
-    <section class="surface stack tb-growth">
-      ${sectionHeading({ icon: "trending_up", label: host.t("growthTitle", "Training priorities") })}
-      <button class="button" type="button" ?disabled=${host.running} @click=${() => host.teamGrowth.openTraining(hit)}>
-        ${host.t("trainingPlan.title", "Plan with materials")}
-      </button>
-      ${
-        growth?.result
-          ? upgrades.length
-            ? html`
-                <ul class="list">
-                  ${upgrades.map((row) => {
-                    const id = cardIdOf(row.key);
-                    return html`
-                      <li class="list-item">
-                        <span class="list-item__leading tb-suggest__art">
-                          ${tileMedia(catalog.cardOptions(row.kind, id)!)}
-                        </span>
-                        <span class="list-item__body">
-                          <strong class="list-item__headline">${catalog.cardName(row.kind, id)}</strong>
-                          <span class="list-item__supporting tabular">
-                            +${format(host, row.gain, Math.abs(row.gain) < 100 ? 2 : 0)}${base > 0 ? ` (+${format(host, (row.gain / base) * 100, 2)}%)` : ""}
-                          </span>
-                        </span>
-                        <button class="button button--text" type="button" ?disabled=${host.running}
-                          @click=${() => { const hit = host.results?.overall[0]; if (hit) host.teamGrowth.openResult(hit, row); }}>
-                          ${host.t("tg.title", "Team growth comparison")}
-                        </button>
-                      </li>
-                    `;
-                  })}
-                </ul>
-              `
-            : html`
-                <p class="supporting-text">${host.t("growthNone", "No single card upgrade improves the best team.")}</p>
-              `
-          : html`
-              <button
-                class="button button--tonal"
-                type="button"
-                ?disabled=${!!growth || host.running}
-                @click=${() => void host.recommendGrowth()}
-              >
-                ${icon("trending_up", 18)}${growth ? host.t("growthProgress", "Checking cards {done}/{total}", { done: growth.done, total: growth.total || "…" }) : host.t("growthRun", "Find the best card to train")}
-              </button>
-            `
-      }
-    </section>
-  `;
-}
-
 function bestResultsBySong(results: SongResult[], criterion: BuildSettings["criterion"]) {
   const best = new Map<number, { result: SongResult; score: number }>();
   for (const result of results) {
@@ -2079,7 +2023,7 @@ export function renderResults(
             `
       }
       ${farming ? followUp : nothing}
-      ${shown.length && resultSettings(host).goal !== "plan" && resultSettings(host).scope !== "theoretical" && !stale ? growthSection(host, shown[0]!) : nothing}
+      ${shown.length && resultSettings(host).goal !== "plan" && resultSettings(host).scope !== "theoretical" && !stale ? renderGrowthPriorities(host, shown[0]!) : nothing}
     </section>
   `;
 }

@@ -277,6 +277,7 @@ export interface CatalogConfigOptions {
   entityContext?: boolean;
   /** Render a canonical song's chart as its own child page. */
   chartPage?: boolean;
+  songDestination?: "chart" | "ranking";
   aspectRatio?: string;
   origin?: "release" | "bestdori" | "sekai";
   nativeMetaReference?: unknown;
@@ -292,6 +293,7 @@ export function catalogConfig(options: CatalogConfigOptions): string {
     ...(options.entityId ? { entityId: options.entityId } : {}),
     ...(options.entityContext ? { entityContext: true } : {}),
     ...(options.chartPage ? { chartPage: true } : {}),
+    ...(options.songDestination ? { songDestination: options.songDestination } : {}),
     labelAliases: LABEL_ALIASES,
     aspectRatio: options.aspectRatio ?? "1",
     ...(options.origin ? { origin: options.origin } : {}),

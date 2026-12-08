@@ -239,6 +239,10 @@
     }
   },
   "navigation": {
+    "eventHub": "活动",
+    "dataHub": "数据",
+    "songRankings": "歌曲排行榜",
+    "chartPreviews": "谱面预览",
     "changelog": "更新日志",
     "home": "主页",
     "catalog": "图鉴",

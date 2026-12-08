@@ -109,7 +109,7 @@ const entity = canonical
 >
   <AppShell
     locale={locale}
-    route={page.route}
+    route={chartPage ? "/catalog/chart-previews" : page.route}
     server={server}
     title={canonical ? displayTitle : sectionTitle}
     titleKey={canonical ? undefined : collectionRoute.titleKey}

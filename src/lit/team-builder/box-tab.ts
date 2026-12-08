@@ -21,6 +21,7 @@ import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
 import { tile, tileMedia } from "../ui/tile";
 import { cardGrowthIcons } from "../../lib/ui-marks";
+import { growthStageFace } from "./growth-stage";
 import "@material/web/switch/switch.js";
 import type { TeamBuilder } from "../team-builder";
 import { renderResourceSort, sortedCards } from "./catalog-sort";
@@ -482,11 +483,8 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
     </div>
   `);
   const number = (stage: number) => html`<span class="tb-stage__number">${stage}</span>`;
-  const rankFace = (images: string[], label: string, shown: (stage: number) => number) => (stage: number) =>
-    images[stage]
-      ? html`<img class="tb-stage__mark" src=${images[stage]} alt=${`${label} ${shown(stage)}`} title=${String(shown(stage))} width="40" height="40" />`
-      : number(shown(stage));
-  const trainingFace = (stage: number) => html`${marks.training ? html`<img class="tb-stage__mark tb-stage__mark--small" src=${marks.training} alt="" width="24" height="24" />` : nothing}<span>${stage}</span>`;
+  const stageFace = (action: "training" | "awakening" | "break", label: string) =>
+    (stage: number) => growthStageFace(action, stage, marks, label);
   const levelField = (value: number | null, cap: number) => ptField(host, fieldKey("lvl"), html`
     <div class="tb-growth-field">
       <span class="tb-growth-field__label">
@@ -523,10 +521,12 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
   if (kind === "members") {
     const row = owned as OwnedMember | undefined;
     const limits = catalog.memberLimits(cardId, row?.awake ?? null)!;
+    const training = host.t("editorPreview.terms.training", "Training");
+    const awakening = host.t("editorPreview.terms.awakening", "Awaken");
     fields = html`
-      ${stages(host.t("editorPreview.terms.training", "Training"), "awk", row?.awake ?? null, limits.awake, trainingFace)}
+      ${stages(training, "awk", row?.awake ?? null, limits.awake, stageFace("training", training))}
       ${levelField(row?.level ?? null, limits.levelCap)}
-      ${stages(host.t("editorPreview.terms.awakening", "Awaken"), "rnk", row?.rank ?? null, limits.rank, rankFace(marks.memberRanks, host.t("editorPreview.terms.awakening", "Awaken"), (stage) => stage))}
+      ${stages(awakening, "rnk", row?.rank ?? null, limits.rank, stageFace("awakening", awakening))}
     `;
     skills = html`${preview.skill("leader")}
       ${preview.skill("live", 0, stages(host.t("editorPreview.terms.liveSkill", "LIVE Skill"), "sk", row?.skill ?? null, limits.liveSkillLevel, number))}
@@ -534,7 +534,8 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
   } else {
     const row = owned as OwnedSnap | undefined;
     const limits = catalog.snapLimits(cardId, row?.rank ?? null)!;
-    fields = html`${stages(host.t("editorPreview.terms.limitBreak", "Limit Break"), "rnk", row?.rank ?? null, limits.rank, rankFace(marks.supportRanks, host.t("editorPreview.terms.limitBreak", "Limit Break"), (stage) => stage - 1))}${levelField(row?.level ?? null, limits.levelCap)}`;
+    const limitBreak = host.t("editorPreview.terms.limitBreak", "Limit Break");
+    fields = html`${stages(limitBreak, "rnk", row?.rank ?? null, limits.rank, stageFace("break", limitBreak))}${levelField(row?.level ?? null, limits.levelCap)}`;
     skills = html`${(["support", "gekisouSupport"] as const).map(group => [0, 1].map(slot => preview.skill(group, slot)))}`;
   }
   const flag = (label: string, field: "use" | "lock", value: boolean, disabled = false) => html`

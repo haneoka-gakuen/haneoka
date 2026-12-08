@@ -3748,3 +3748,106 @@
   .team-builder .tb-opponent-progress { min-block-size: var(--md-sys-spacing-1); }
   .team-builder .tb-opponent-progress md-linear-progress { display: block; }
 }
+
+@layer pages {
+  .tb-growth {
+    min-inline-size: 0;
+    gap: var(--md-sys-spacing-3);
+  }
+  .tb-growth .tb-growth__progress {
+    display: grid;
+    gap: var(--md-sys-spacing-1);
+  }
+  .tb-growth md-linear-progress {
+    inline-size: 100%;
+  }
+  .tb-growth .tb-growth__meta {
+    gap: var(--md-sys-spacing-2);
+  }
+  .tb-growth .tb-growth__caption {
+    font: var(--md-sys-typescale-label-medium-font, inherit);
+    text-transform: none;
+  }
+  .tb-growth .tb-suggest__art {
+    display: block;
+    inline-size: 48px;
+    block-size: 48px;
+    flex: none;
+    border-radius: var(--md-sys-shape-corner-small, 8px);
+    overflow: hidden;
+  }
+  .tb-growth li,
+  .tb-growth [class*="title"],
+  .tb-growth [class*="subtitle"] {
+    min-inline-size: 0;
+  }
+  .tb-growth [class*="title"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tb-growth .tb-growth__steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--md-sys-spacing-1);
+    min-inline-size: 0;
+  }
+  .tb-growth .tb-growth__step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--md-sys-spacing-1);
+    min-inline-size: 0;
+  }
+  .tb-growth .tb-growth__action {
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface);
+  }
+  .tb-growth .tb-growth__arrow {
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .tb-growth .tb-growth__stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .team-builder .tb-growth__action :is(svg, img),
+  .team-builder .tb-growth__stage :is(svg, img) {
+    inline-size: 18px; block-size: 18px; min-inline-size: 16px; max-inline-size: 18px;
+    max-block-size: 18px; flex: none; font-size: inherit; transform: none; scale: none;
+  }
+  .tb-growth .tb-growth__summary {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tb-growth .tb-growth__delta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: end;
+    flex: none;
+    max-inline-size: 9.5rem;
+  }
+  .tb-growth .tb-growth__gain {
+    font: var(--md-sys-typescale-title-small-font, inherit);
+    font-weight: 600;
+    color: var(--md-sys-color-primary);
+  }
+  .tb-growth .tb-growth__power {
+    font-size: 0.75rem;
+  }
+  .tb-growth .tb-growth__empty {
+    margin: 0;
+  }
+  .tb-growth .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

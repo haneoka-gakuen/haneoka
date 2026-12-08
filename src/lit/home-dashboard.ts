@@ -1908,6 +1908,14 @@ export class HomeDashboard extends LitElement {
           `,
           ".home-songs__grid",
         )}
+        <div class="cluster">
+          <a class="button button--text" href=${resourceCollectionHref("/catalog/song-rankings", this.sourceServer(), this.locale as Locale)}>
+            ${icon("leaderboard", 18)}${clientText(this.locale, "navigation.songRankings", "Song Rankings")}
+          </a>
+          <a class="button button--text" href=${resourceCollectionHref("/catalog/chart-previews", this.sourceServer(), this.locale as Locale)}>
+            ${icon("music_note", 18)}${clientText(this.locale, "navigation.chartPreviews", "Chart Previews")}
+          </a>
+        </div>
         ${
           songs.length
             ? html`

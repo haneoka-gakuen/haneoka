@@ -239,8 +239,12 @@
     }
   },
   "navigation": {
+    "eventHub": "活動",
+    "dataHub": "資料",
+    "songRankings": "樂曲排行榜",
+    "chartPreviews": "譜面預覽",
     "changelog": "更新日誌",
-    "home": "主頁面",
+    "home": "首頁",
     "catalog": "圖鑑",
     "tools": "工具",
     "chartEditor": "譜面編輯器",

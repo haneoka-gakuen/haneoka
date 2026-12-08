@@ -121,7 +121,7 @@
     },
     "errors": {
       "page": {
-        "notFoundTitle": "Page not found",
+        "notFoundTitle": "Page Not Found",
         "unexpectedTitle": "Something went wrong",
         "notFoundMessage": "The page may have moved or been removed.",
         "unexpectedMessage": "The page could not be loaded. Try again.",
@@ -239,6 +239,10 @@
     }
   },
   "navigation": {
+    "eventHub": "Event",
+    "dataHub": "Data",
+    "songRankings": "Song Rankings",
+    "chartPreviews": "Chart Previews",
     "changelog": "Changelog",
     "home": "Home",
     "catalog": "Catalog",
@@ -253,7 +257,7 @@
     "player": "Player",
     "memberCards": "Members",
     "cards": "Cards",
-    "supportCards": "Snapshot",
+    "supportCards": "Snapshots",
     "support": "Snapshot",
     "characters": "Characters",
     "story": "Story",
@@ -302,7 +306,7 @@
     "circle": "Circle",
     "challenge": "Challenge LIVE",
     "construction": "In development",
-    "gameSystems": "Game systems",
+    "gameSystems": "Game Systems",
     "systemNavMissions": "Missions",
     "systemNavPasses": "Passes",
     "realLives": "Real Lives",
@@ -313,20 +317,20 @@
     "battle": "Battle",
     "media": "Media",
     "games": "Games",
-    "gbpArchive": "GBP archive",
+    "gbpArchive": "GBP Archive",
     "projectSekai": "Project Sekai",
-    "chatCustomizations": "Chat customizations",
+    "chatCustomizations": "Chat Customizations",
     "arena": "GEKISO Arena",
     "mosaic": {
-      "recommended": "Community picks",
-      "latest": "Latest posts",
+      "recommended": "Community Picks",
+      "latest": "Latest Posts",
       "forums": "Forums",
       "tags": "Topics",
-      "mine": "My community",
+      "mine": "My Community",
       "following": "Following",
       "bookmarks": "Bookmarks",
       "notifications": "Notifications",
-      "activity": "My comments",
+      "activity": "My Comments",
       "leader": "Leader"
     }
   },
@@ -397,7 +401,7 @@
   },
   "home": {
     "dashboard": {
-      "overview": "Home overview",
+      "overview": "Home Overview",
       "greetings": {
         "birthday": "Happy Birthday, {name}-chan!",
         "newYear": "Happy New Year!",
@@ -417,14 +421,14 @@
       },
       "purpose": "BanG Dream! Our Notes archive and community",
       "description": "A public dashboard for BanG Dream! Our Notes events, archive data, and community updates.",
-      "archiveOverview": "Archive overview",
+      "archiveOverview": "Archive Overview",
       "stories": "Stories",
       "songs": "Songs",
-      "latestSongs": "Latest songs",
+      "latestSongs": "Latest Songs",
       "viewAll": "View all",
       "characters": "Characters",
       "customizeLayout": "Customize layout",
-      "scheduleTitle": "Event schedule",
+      "scheduleTitle": "Event Schedule",
       "viewArchive": "View Story",
       "ongoing": "Ongoing",
       "upcoming": "Upcoming",
@@ -434,18 +438,18 @@
       "officialSources": "Official sources",
       "sourceUnavailable": "The news source is temporarily unavailable.",
       "loading": "Loading archive data…",
-      "birthdaysTitle": "Birthday countdown",
-      "characterAndCast": "Characters and cast",
+      "birthdaysTitle": "Birthday Countdown",
+      "characterAndCast": "Characters and Cast",
       "cast": "Cast",
       "character": "Character",
       "birthdayGreeting": "Happy Birthday",
       "today": "Today",
       "daysAway": "{count} days",
-      "communityTitle": "Trending community",
+      "communityTitle": "Trending Community",
       "openCommunity": "Open community",
       "communityUnavailable": "The community is temporarily unavailable. Please refresh later.",
       "communityEmpty": "There are no public community posts yet.",
-      "updatesTitle": "Recent archive updates",
+      "updatesTitle": "Recent Archive Updates",
       "browseSongs": "Browse songs",
       "fanArchive": "Unofficial archive and community",
       "legalNavigation": "Policies and project information",
@@ -537,7 +541,7 @@
         "arrangement": "Arrangement",
         "special": "Special",
         "mv": "MV",
-        "songMeta": "Song analysis",
+        "songMeta": "Song Analysis",
         "lyricist": "Lyrics",
         "arranger": "Arrangement"
       },
@@ -1036,7 +1040,7 @@
     "rankings": {
       "songs": {
         "profileSearch": "Player profile ID",
-        "title": "Song ranking",
+        "title": "Song Ranking",
         "region": "Ranking region",
         "regionJp": "JP",
         "regionTw": "TW/HK/MO",
@@ -1080,7 +1084,7 @@
         "favoriteCard": "Favorite member card"
       },
       "analysis": {
-        "title": "Team analysis",
+        "title": "Team Analysis",
         "loading": "Finding matching configurations…",
         "vipBonus": "T.G.W bonus",
         "instrument": "Instrument total",
@@ -1472,7 +1476,7 @@
       "exportFailed": "Image export failed",
       "importSave": "Import from game save",
       "imported": "Imported {count} charts",
-      "title": "Song progress",
+      "title": "Song Progress",
       "notCleared": "Not cleared",
       "cleared": "Cleared",
       "fullCombo": "FULL COMBO",
@@ -1529,14 +1533,14 @@
       }
     },
     "songGuess": {
-      "characterTitle": "Guess the character",
+      "characterTitle": "Guess the Character",
       "artwork": "Card artwork",
       "cardPrompt": "Select the characters shown in the artwork",
       "viewCard": "View card",
       "incomplete": "Select the remaining answers",
       "tryAgain": "Try again",
       "allCharacters": "All characters",
-      "title": "Guess the song",
+      "title": "Guess the Song",
       "jacket": "Jacket",
       "next": "Next",
       "skip": "Skip",
@@ -1578,7 +1582,7 @@
       "cloudNetworkError": "Connection failed. Try again.",
       "cloudUnavailable": "Cloud sync unavailable. Try again.",
       "description": "Analyze local gacha records by pool, date, and card, review star gem and ticket consumption, and export images.",
-      "title": "Gacha history",
+      "title": "Gacha History",
       "account": "Game account",
       "selectAccount": "Choose a game account",
       "import": "Add",
@@ -1952,7 +1956,7 @@
       "numbered": "Comic {number}"
     },
     "versions": {
-      "title": "Version history",
+      "title": "Version History",
       "comparing": "Comparing files",
       "error": "Changes unavailable",
       "added": "Added",
@@ -1971,7 +1975,7 @@
     "dialogueSearch": {
       "modeSemantic": "Semantic expansion",
       "context": "Context",
-      "title": "Search dialogue",
+      "title": "Dialogue Search",
       "all": "All",
       "modeText": "Text",
       "modeRegex": "Regex",
@@ -2496,7 +2500,7 @@
         "grantFree": "Free from packs",
         "cost": "Stars spent"
       },
-      "title": "Spending budget",
+      "title": "Spending Budget",
       "kind": "Plan type",
       "dailyDraw": "Daily single pulls",
       "materials": "Daily instrument materials",
@@ -2705,7 +2709,7 @@
       "noCandidate": "No recommendation yet",
       "cpCycle": "Long-term CP conversion",
       "fullRanking": "Full reward ranking",
-      "title": "Team builder",
+      "title": "Team Builder",
       "library": "Card library",
       "members": "Members",
       "snapshots": "Snapshots",
@@ -4024,7 +4028,7 @@
       "weightItems": "Weight per shop item",
       "weightCp": "Weight per challenge point",
       "weightedTotal": "Weighted total per play",
-      "growthTitle": "Training priorities",
+      "growthTitle": "Training Priorities",
       "growthRun": "Find the best card to train",
       "growthProgress": "Checking cards {done}/{total}",
       "growthNone": "No single card upgrade improves the best team.",
@@ -4301,8 +4305,8 @@
       },
       "trainingPlan": {
         "title": "Plan with materials",
-        "order": "Upgrade order",
-        "materials": "Training materials",
+        "order": "Upgrade Order",
+        "materials": "Training Materials",
         "source": "Material source",
         "choose": "Choose a save or enter amounts",
         "manual": "Enter amounts",
@@ -4324,7 +4328,7 @@
         "manualExp": "EXP from the start of the current level"
       },
       "tg": {
-        "title": "Training plan",
+        "title": "Training Plan",
         "full": "Max all growth",
         "fixedBefore": "Original team",
         "fixedAfter": "Upgraded original team",
@@ -4870,7 +4874,7 @@
         "invalidMinutes": "Enter whole minutes within the remaining event time.",
         "invalidPerPlay": "Enter PT per play as a positive whole number."
       },
-      "title": "Event tracker",
+      "title": "Event Tracker",
       "event": "Event",
       "eventName": "Event #{id}",
       "songName": "Song #{id}",
@@ -4898,7 +4902,7 @@
       "cached": "Showing the last available event information."
     },
     "stampMaker": {
-      "title": "Stamp maker",
+      "title": "Stamp Maker",
       "choose": "Choose stamp",
       "source": "Stamp image",
       "original": "Original",
@@ -4973,7 +4977,7 @@
       "communityPrepareFailed": "Could not save the image for your post. Try again."
     },
     "playerProfile": {
-      "title": "Player lookup",
+      "title": "Player Lookup",
       "queryIdle": "Enter a player ID",
       "invalidId": "Check the player ID",
       "linked": "Your game accounts",
@@ -4987,7 +4991,7 @@
       "presence": "Online status"
     },
     "songPuzzle": {
-      "title": "Song cover puzzle",
+      "title": "Song Cover Puzzle",
       "server": "Data server",
       "search": "Search songs",
       "song": "Song",
@@ -5944,7 +5948,7 @@
       "relationshipFailed": "Could not update this relationship"
     },
     "app": {
-      "title": "Sign in to the app",
+      "title": "Sign in to the App",
       "signedInAs": "Signed in as",
       "continue": "Continue in the app",
       "useAnother": "Use another account",
@@ -5987,7 +5991,7 @@
       "minePosts": "My posts",
       "bookmarks": "Bookmarks",
       "notifications": "Notifications",
-      "activity": "My comments",
+      "activity": "My Comments",
       "activityDescription": "Manage every comment you have posted, including comments whose original post is unavailable.",
       "activitySignIn": "Sign in to manage your comments.",
       "activityPublished": "Published",
@@ -6475,16 +6479,16 @@
       "stickersUnavailable": "Stickers could not be loaded. Try again.",
       "description": "Community data is loaded on demand.",
       "sekai": {
-        "title": "Project Sekai songs",
+        "title": "Project Sekai Songs",
         "stories": {
-          "event": "Project Sekai event stories",
-          "unit": "Project Sekai unit stories",
-          "character": "Project Sekai character stories",
-          "card": "Project Sekai card stories",
-          "area": "Project Sekai area conversations",
-          "special": "Project Sekai special stories",
-          "mysekai": "Project Sekai My Sekai conversations",
-          "live": "Project Sekai virtual live MCs"
+          "event": "Project Sekai Event Stories",
+          "unit": "Project Sekai Unit Stories",
+          "character": "Project Sekai Character Stories",
+          "card": "Project Sekai Card Stories",
+          "area": "Project Sekai Area Conversations",
+          "special": "Project Sekai Special Stories",
+          "mysekai": "Project Sekai My Sekai Conversations",
+          "live": "Project Sekai Virtual Live MCs"
         }
       },
       "gameAccountPlayerId": "Player ID {id}",
@@ -6611,8 +6615,8 @@
       "publishedAt": "Published"
     },
     "stories": {
-      "title": "Community stories",
-      "editor": "Story maker",
+      "title": "Community Stories",
+      "editor": "Story Maker",
       "search": "Search stories",
       "create": "Create story",
       "mine": "My stories",
@@ -6812,7 +6816,7 @@
       "source": "All commits on GitHub"
     },
     "friendLinks": {
-      "title": "Friend links",
+      "title": "Friend Links",
       "description": "Official Our Notes channels, BanG Dream! game resources, and fan projects.",
       "official": "Our Notes official links",
       "platforms": {
@@ -6930,7 +6934,7 @@
           "cta": "Browse songs"
         },
         {
-          "eyebrow": "Team builder",
+          "eyebrow": "Team Builder",
           "title": "Your strongest team, in seconds.",
           "body": "Power and score computed exactly as the game client does, for high score, Gekisou, event rewards and resource planning. Upload your box or import it from screenshots, synced across devices.",
           "cta": "Build a team"
@@ -6964,7 +6968,7 @@
       }
     },
     "privacy": {
-      "title": "Privacy policy",
+      "title": "Privacy Policy",
       "updated": "Effective and last updated: September 27, 2026",
       "summary": "This Privacy Policy describes how the maintainers of haneoka (the “Operator”, “we”, “us”, or “our”) collect, use, disclose, retain, and protect information when haneoka provides its public archive, community, account, and related services (collectively, the “Service”). Please read it before creating an account or submitting information.",
       "sections": [
@@ -7037,7 +7041,7 @@
       "backHome": "Back to home"
     },
     "terms": {
-      "title": "Terms of use",
+      "title": "Terms of Use",
       "updated": "Effective and last updated: September 27, 2026",
       "summary": "These Terms of Use (the “Terms”) form an agreement between you and the haneoka project maintainers concerning your access to and use of haneoka. By creating an account, selecting the agreement checkbox, submitting content, or otherwise using the Service after these Terms take effect, you agree to them. If you do not agree, do not create an account or use restricted features.",
       "sections": [
@@ -7122,7 +7126,7 @@
       "backHome": "Back to home"
     },
     "license": {
-      "title": "Open-source licenses",
+      "title": "Open-Source Licenses",
       "description": "Licensing information for Haneoka source code, components and third-party resources.",
       "summary": "Open source connects Haneoka’s engines, tools and website. This page brings together the code license, third-party notices and rights information for the resources they use.",
       "sections": [
@@ -8104,7 +8108,7 @@
     "latestLive": "Latest Live",
     "permanentData": "Permanent data",
     "_missionCounters": "Mission counters",
-    "title": "Device saves",
+    "title": "Device Saves",
     "import": "Import save",
     "loading": "Loading",
     "failed": "Could not read or store save",

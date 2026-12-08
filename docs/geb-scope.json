@@ -502,6 +502,8 @@
     "src/lit/team-builder/opponent-power.ts",
     "src/lib/team-builder/team-growth.ts",
     "src/lit/team-builder/team-growth.ts",
+    "src/lit/team-builder/growth-priorities.ts",
+    "src/lit/team-builder/growth-stage.ts",
     "src/lib/team-builder/training-plan.ts",
     "src/lit/team-builder/training-plan.ts",
     "src/lit/team-builder/box-tab.ts",

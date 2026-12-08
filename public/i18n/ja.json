@@ -239,6 +239,10 @@
     }
   },
   "navigation": {
+    "eventHub": "イベント",
+    "dataHub": "データ",
+    "songRankings": "楽曲ランキング",
+    "chartPreviews": "譜面プレビュー",
     "changelog": "変更履歴",
     "home": "ホーム",
     "catalog": "カタログ",

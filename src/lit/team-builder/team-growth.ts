@@ -16,6 +16,7 @@ import {
   teamGrowthActions,
   teamGrowthChange,
   type TeamGrowthChoice,
+  type TeamGrowthStep,
 } from "../../lib/team-builder/team-growth";
 import type { GrowthPageData } from "../../lib/growth-catalog";
 import { summarizeCatalogCosts } from "../../lib/catalog-cost-summary";
@@ -29,7 +30,7 @@ import { accordion } from "../ui/accordion";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
 import { resultRequest, resultSettings, usesPtResults } from "./score-goal";
-import { resultMetric } from "./result-metric";
+import { resultMetric, type ResultMetric } from "./result-metric";
 import { TeamTrainingPlan } from "./training-plan";
 
 import { separator } from "../../lib/natural-text";
@@ -41,6 +42,19 @@ interface Source {
   cycle?: { songs: import("../../lib/team-builder/engine/api").SongRef[]; consumption: number };
 }
 type Phase = "fixedBefore" | "fixedAfter" | "searchBefore" | "searchAfter";
+export type TeamGrowthPriorityMode = "next" | "full";
+export interface TeamGrowthPriority {
+  choice: TeamGrowthChoice;
+  cardId: number;
+  steps: TeamGrowthStep[];
+  gain: number;
+  powerGain: number;
+}
+export interface TeamGrowthPriorityResult {
+  metric: ResultMetric;
+  missing: number;
+  upgrades: TeamGrowthPriority[];
+}
 const actionLabels = {
   level: "level",
   training: "training",
@@ -122,11 +136,13 @@ export class TeamGrowthComparison {
       this.host.engine?.cancel();
     }
   }
-  openResult(hit: EngineHit, upgrade?: { kind: "members" | "snaps"; key: string }) {
-    const source = this.resultSource(hit);
-    if (source) this.show(source, upgrade && { ...upgrade, actions: teamGrowthActions(upgrade.kind), target: "cap" });
+  openResult(hit: EngineHit, choice?: TeamGrowthChoice) {
+    if (this.host.running) return;
+    const source = choice ? this.prioritySource(hit) : this.resultSource(hit);
+    if (source) this.show(source, choice);
   }
   openTraining(hit: EngineHit) {
+    if (this.host.running) return;
     const source = this.resultSource(hit);
     if (source) this.showTraining(source);
   }
@@ -140,7 +156,7 @@ export class TeamGrowthComparison {
   private resultSource(hit: EngineHit): Source | undefined {
     const host = this.host;
     const input = resultRequest(host, hit);
-    if (!input || host.running) return;
+    if (!input) return;
     const settings = structuredClone(resultSettings(host, hit));
     const request = freshGrowthRequest(input);
     if (request.goal.kind === "plan") return;
@@ -168,6 +184,19 @@ export class TeamGrowthComparison {
       identity: this.identity(),
       cycle: usesPtResults(host) && settings.route === "live" ? structuredClone(host.pt.job?.cycle ?? undefined) : undefined,
     };
+  }
+  private prioritySource(hit: EngineHit) {
+    const source = this.resultSource(hit);
+    if (!source) return;
+    source.cycle = undefined;
+    const goal = source.input.goal;
+    if (goal.kind === "event" && hit.event?.rewardPlan)
+      goal.rewardPlan = structuredClone(hit.event.rewardPlan);
+    // With no rivals, the section ratio uses the best team in the search space.
+    // A one-team search would normalize every upgrade against itself.
+    if (goal.kind === "gekiso" && goal.arena?.objective === "sections" && !goal.arena.opponents?.length)
+      goal.arena.objective = "score";
+    return source;
   }
   openManual(row: TeamEvaluation) {
     const host = this.host;
@@ -220,6 +249,15 @@ export class TeamGrowthComparison {
     this.settingsOpen = true;
     this.choice = choice ?? { kind: "members", key: source.hit.members[0]!, actions: ["level"], target: "next" };
     this.restoreSearch();
+    if (choice) {
+      const change = this.change();
+      if (change?.request) {
+        const before = fixedGrowthRequest(source.input, source.hit);
+        const after = fixedGrowthRequest(change.request, source.hit);
+        this.results.fixedBefore = this.cached(this.cacheKey(before));
+        this.results.fixedAfter = this.cached(this.cacheKey(after));
+      }
+    }
     void this.loadMaterials(source);
     this.host.requestUpdate();
   }
@@ -266,78 +304,61 @@ export class TeamGrowthComparison {
     }
     if (this.source === source) this.host.requestUpdate();
   }
-  async priorities(input: EngineRequest, progress: (done: number, total: number) => void) {
-    const request = freshGrowthRequest(input),
-      identity = this.identity();
-    request.timeLimitMs = null;
-    const evaluate = async (request: EngineRequest) => {
-      const key = this.cacheKey(request),
-        cached = this.cached(key);
-      if (cached && completeResponse(cached) && !cached.error) return cached;
-      const result = await this.host.engine!.run({
-        ...request,
-        seeds: cached?.overall,
-        completed: cached?.results.filter((row) => row.proven),
-      });
-      if (identity !== this.identity()) throw new DOMException("Cancelled", "AbortError");
-      this.remember(key, result);
-      if (result.error) throw new Error(result.error);
-      if (!completeResponse(result)) throw new DOMException("Cancelled", "AbortError");
-      return result;
-    };
-    const base = await evaluate(request);
-    if (!base.overall[0]) throw new Error("growth-no-team");
-    const candidates = (["members", "snaps"] as const).flatMap((kind) =>
-      request[kind].flatMap((row) => {
-        const change = teamGrowthChange(this.host.master!, request, {
-          kind,
-          key: row.key,
-          actions: teamGrowthActions(kind),
-          target: "cap",
+  async priorities(hit: EngineHit, mode: TeamGrowthPriorityMode, progress: (done: number, total: number) => void): Promise<TeamGrowthPriorityResult> {
+    const source = this.prioritySource(hit);
+    if (!source) throw new Error("growth-no-team");
+    const { engine, master } = this.host;
+    const request = fixedGrowthRequest(source.input, source.hit);
+    const missing = new Set<string>();
+    const candidates = (["members", "snaps"] as const).flatMap(kind =>
+      request[kind].flatMap(row => {
+        const actions = teamGrowthActions(kind);
+        return (mode === "next" ? actions.map(action => [action]) : [actions]).flatMap(actions => {
+          const choice: TeamGrowthChoice = { kind, key: row.key, actions, target: mode === "next" ? "next" : "cap" };
+          const change = teamGrowthChange(master!, request, choice);
+          if (["missing-state", "invalid-state", "missing-data"].includes(change.status)) missing.add(row.key);
+          return change.request ? [{ choice, cardId: row.cardId, steps: change.steps, request: change.request }] : [];
         });
-        return change.request ? [{ kind, key: row.key, request: change.request }] : [];
       }),
     );
     const responses: EngineResponse[] = [];
     const pending: Array<{ index: number; key: string; request: EngineRequest }> = [];
+    const scenarios = [request, ...candidates.map(candidate => candidate.request)];
     let done = 0;
-    for (const [index, candidate] of candidates.entries()) {
-      const key = this.cacheKey(candidate.request);
+    progress(0, scenarios.length);
+    for (const [index, scenario] of scenarios.entries()) {
+      const key = this.cacheKey(scenario);
       const cached = this.cached(key);
       if (cached && completeResponse(cached) && !cached.error) {
         responses[index] = cached;
-        progress(++done, candidates.length);
+        progress(++done, scenarios.length);
       } else pending.push({ index, key, request: {
-        ...candidate.request,
+        ...scenario,
         seeds: cached?.overall,
         completed: cached?.results.filter((row) => row.proven),
       } });
     }
-    if (pending.length) await this.host.engine!.runBatch(pending.map((item) => item.request), (index, result) => {
-      if (identity !== this.identity()) throw new DOMException("Cancelled", "AbortError");
+    if (pending.length) await engine!.runBatch(pending.map((item) => item.request), (index, result) => {
+      if (source.identity !== this.identity() || engine !== this.host.engine) throw new DOMException("Cancelled", "AbortError");
       const item = pending[index]!;
       this.remember(item.key, result);
       if (result.error) throw new Error(result.error);
       if (!completeResponse(result)) throw new DOMException("Cancelled", "AbortError");
       responses[item.index] = result;
-      progress(++done, candidates.length);
+      progress(++done, scenarios.length);
     });
-    const upgrades = [];
-    const settings = resultSettings(this.host);
-    const metric = (hit: EngineHit) => resultMetric(this.host, hit, settings).value;
-    for (const [index, candidate] of candidates.entries()) {
-      const team = responses[index]!.overall[0] ?? null;
-      if (team)
-        upgrades.push({
-          kind: candidate.kind,
-          key: candidate.key,
-          value: metric(team),
-          gain: metric(team) - metric(base.overall[0]),
-          team,
-        });
-    }
+    const base = responses[0]?.overall[0];
+    if (!base) throw new Error("growth-no-team");
+    const metric = resultMetric(this.host, base, source.settings);
+    const upgrades = candidates.flatMap(({ request: _request, ...candidate }, index) => {
+      const team = responses[index + 1]!.overall[0];
+      if (!team) return [];
+      const after = resultMetric(this.host, team, source.settings);
+      if (metric.id !== after.id) return [];
+      return [{ ...candidate, gain: after.value - metric.value, powerGain: team.power - base.power }];
+    });
     upgrades.sort((a, b) => b.gain - a.gain);
-    return { base: metric(base.overall[0]), upgrades };
+    return { metric, missing: missing.size, upgrades };
   }
   async run(search = false) {
     const source = this.source,

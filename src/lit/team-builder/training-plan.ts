@@ -42,6 +42,7 @@ interface Source {
 interface TrainingSave {
   id: string;
   label: string;
+  uid?: string;
   savedAt: string | number | null;
   read(): Promise<SaveSnapshot>;
 }
@@ -110,25 +111,41 @@ export class TeamTrainingPlan {
     if (saves.status === "fulfilled") {
       this.records = saves.value;
     } else this.saveError = true;
-    this.selection = this.records.length === 1 ? this.records[0]!.id : this.records.length ? "" : "manual";
+    const uid = host.gameAccount?.uid;
+    const saved = uid ? this.records.find(record => record.uid === uid)
+      : this.records.length === 1 ? this.records[0] : undefined;
+    this.selection = saved?.id ?? (this.records.length ? "" : "manual");
     this.materialsOpen = this.selection === "manual";
     this.loading = false;
     host.requestUpdate();
   }
 
   private async readSaves(server: string): Promise<TrainingSave[]> {
-    if (appSupports("saveSnapshotV1")) {
-      return (await appCall("gameAccounts", {}))
-        .filter((save) => save.server === server)
-        .map((save) => ({
-          id: save.key, label: save.name || save.profileId, savedAt: save.savedAt,
+    const deviceSaves = appSupports("saveSnapshotV1");
+    const [device, browser] = await Promise.allSettled([
+      deviceSaves ? appCall("gameAccounts", {}) : Promise.resolve([]),
+      saveRecords("list"),
+    ]);
+    if (browser.status === "rejected" && (device.status === "rejected" || !deviceSaves))
+      throw browser.reason;
+    const records: TrainingSave[] = [
+      ...(device.status === "fulfilled" ? device.value : [])
+        .filter(save => save.server === server)
+        .map(save => ({
+          id: `device:${save.key}`, label: save.name || save.profileId, uid: save.profileId,
+          savedAt: save.savedAt,
           read: async () => parseSnapshot((await appCall("saveSnapshot", { key: save.key })).text),
-        }));
-    }
-    return (await saveRecords("list"))
-      .filter((record) => record.snapshot.server === server)
-      .sort((a, b) => (b.snapshot.savedAt ?? b.importedAt).localeCompare(a.snapshot.savedAt ?? a.importedAt))
-      .map((record) => ({ id: record.id, label: record.label, savedAt: record.snapshot.savedAt, read: async () => record.snapshot }));
+        })),
+      ...(browser.status === "fulfilled" ? browser.value : [])
+        .filter(record => record.snapshot.server === server)
+        .map(record => ({
+          id: `browser:${record.id}`, label: record.label, uid: String(record.snapshot.player._profileId ?? ""),
+          savedAt: record.snapshot.savedAt ?? record.importedAt,
+          read: async () => record.snapshot,
+        })),
+    ];
+    const time = (value: TrainingSave["savedAt"]) => typeof value === "number" ? value : Date.parse(value ?? "") || 0;
+    return records.sort((a, b) => time(b.savedAt) - time(a.savedAt));
   }
 
   sync(identity: string) {

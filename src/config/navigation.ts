@@ -83,16 +83,41 @@ export const INFORMATION_DESTINATIONS = [
   { route: "/catalog/versions", icon: "update", label: "catalog.versions.title" },
 ] as const;
 
+const eventItems = [
+  { route: "/calendar", icon: "calendar_month", label: "tools.calendar.title" },
+  { route: "/catalog/events", icon: "event", label: "navigation.events" },
+  { route: "/catalog/events/tracker", icon: "leaderboard", label: "tools.eventTracker.title" },
+  { route: "/catalog/arena", icon: "emoji_events", label: "navigation.arena" },
+  { route: "/catalog/gacha", icon: "redeem", label: "navigation.gacha" },
+  { route: "/catalog/login-campaigns", icon: "event_available", label: "navigation.loginCampaigns" },
+];
+const dataItems = [
+  { route: "/catalog/song-rankings", icon: "leaderboard", label: "navigation.songRankings" },
+  { route: "/catalog/chart-previews", icon: "music_note", label: "navigation.chartPreviews" },
+  { route: "/catalog/song-meta", icon: "monitoring", label: "catalog.songs.fields.songMeta" },
+  { route: "/catalog/skills", icon: "bolt", label: "catalog.cards.fields.skills" },
+  { route: "/catalog/missions", icon: "fact_check", label: "navigation.systemNavMissions" },
+  { route: "/catalog/passes", icon: "workspace_premium", label: "navigation.systemNavPasses" },
+  { route: "/catalog/tgw-card", icon: "credit_card", label: "catalog.tgwCard.card" },
+  { route: "/catalog/studio", icon: "piano", label: "catalog.studio.title" },
+  { route: "/catalog/player-ranks", icon: "trending_up", label: "catalog.progression.playerRank" },
+  { route: "/catalog/friendship-ranks", icon: "diversity_1", label: "catalog.progression.friendshipRank" },
+  { route: "/catalog/band-rating", icon: "monitoring", label: "catalog.progression.bandRating" },
+  { route: "/catalog/high-score-rating", icon: "leaderboard", label: "catalog.progression.highScoreRating" },
+];
+
 export const PRIMARY_DESTINATIONS: PrimaryDestination[] = [
-  { id: "home", route: "/", icon: "home", label: "navigation.home", match: ["/", "/announcements", "/calendar", "/feedback", "/sponsor", "/download", "/about", ...INFORMATION_DESTINATIONS.map((page) => page.route)] },
+  { id: "home", route: "/", icon: "home", label: "navigation.home", match: ["/", "/announcements", "/feedback", "/sponsor", "/download", "/about", ...INFORMATION_DESTINATIONS.map((page) => page.route)] },
+  { id: "event", route: "/event", icon: "event", label: "navigation.eventHub", match: ["/event", ...eventItems.map((item) => item.route)] },
   {
     id: "catalog",
     route: "/catalog",
     icon: "category",
     label: "navigation.catalog",
     match: ["/catalog"],
-    exclude: ["/catalog/stories", "/catalog/live2d", "/catalog/spine", "/catalog/assets", "/catalog/versions", "/catalog/help"],
+    exclude: ["/catalog/stories", "/catalog/live2d", "/catalog/spine", "/catalog/assets", "/catalog/versions", "/catalog/help", ...eventItems.map((item) => item.route), ...dataItems.map((item) => item.route)],
   },
+  { id: "data", route: "/data", icon: "monitoring", label: "navigation.dataHub", match: ["/data", ...dataItems.map((item) => item.route)] },
   {
     id: "stories",
     route: "/catalog/stories",
@@ -139,37 +164,22 @@ const sections: NavSection[] = [
     label: "navigation.home",
     items: [
       { route: "/announcements", icon: "newspaper", label: "home.announcements.title" },
-      { route: "/calendar", icon: "calendar_month", label: "tools.calendar.title" },
       { route: "/feedback", icon: "bug_report", label: "legal.feedback.title" },
       { route: "/sponsor", icon: "favorite", label: "legal.sponsor.title" },
       { route: "/download", icon: "download", label: "download.title" },
       { route: "/about", icon: "info", label: "navigation.about", children: INFORMATION_DESTINATIONS.map((page) => ({ ...page })) },
     ],
   },
+  { id: "event", label: "navigation.eventHub", items: eventItems },
   {
     id: "library",
     label: "navigation.library",
     items: [
       { route: "/catalog/songs", icon: "library_music", label: "navigation.songs" },
-      { route: "/catalog/song-meta", icon: "monitoring", label: "catalog.songs.fields.songMeta" },
-      { route: "/catalog/events", icon: "event", label: "navigation.events" },
-      { route: "/catalog/events/tracker", icon: "leaderboard", label: "tools.eventTracker.title" },
-      { route: "/catalog/arena", icon: "emoji_events", label: "navigation.arena" },
       { route: "/catalog/characters", icon: "group", label: "navigation.characters" },
       { route: "/catalog/member-cards", icon: "style", label: "navigation.memberCards" },
       { route: "/catalog/support-cards", icon: "collections", label: "navigation.supportCards" },
-      { route: "/catalog/skills", icon: "bolt", label: "catalog.cards.fields.skills" },
       { route: "/catalog/comics", icon: "menu_book", label: "navigation.comics" },
-      { route: "/catalog/gacha", icon: "redeem", label: "navigation.gacha" },
-      { route: "/catalog/login-campaigns", icon: "event_available", label: "navigation.loginCampaigns" },
-      { route: "/catalog/missions", icon: "fact_check", label: "navigation.systemNavMissions" },
-      { route: "/catalog/passes", icon: "workspace_premium", label: "navigation.systemNavPasses" },
-      { route: "/catalog/tgw-card", icon: "credit_card", label: "catalog.tgwCard.card" },
-      { route: "/catalog/studio", icon: "piano", label: "catalog.studio.title" },
-      { route: "/catalog/player-ranks", icon: "trending_up", label: "catalog.progression.playerRank" },
-      { route: "/catalog/friendship-ranks", icon: "diversity_1", label: "catalog.progression.friendshipRank" },
-      { route: "/catalog/band-rating", icon: "monitoring", label: "catalog.progression.bandRating" },
-      { route: "/catalog/high-score-rating", icon: "leaderboard", label: "catalog.progression.highScoreRating" },
       { route: "/catalog/shop", icon: "storefront", label: "navigation.shop" },
       { route: "/catalog/shop?compare=1", icon: "leaderboard", label: "catalog.shop.compareTitle" },
       { route: "/catalog/exchange", icon: "swap_horiz", label: "navigation.exchange" },
@@ -181,14 +191,15 @@ const sections: NavSection[] = [
       { route: "/catalog/band-items", icon: "piano", label: "navigation.bandItems" },
     ],
   },
+  { id: "data", label: "navigation.dataHub", items: dataItems },
   {
     id: "stories",
     label: "navigation.stories",
-    items: [...STORY_ROUTES.map((key) => ({
+    items: [{ route: "/catalog/stories/search", icon: "search", label: "story.dialogueSearch.title" }, ...STORY_ROUTES.map((key) => ({
       route: `/catalog/stories/${key}`,
       icon: STORY_ICONS[key],
       label: key === "birthday" ? "story.labels.birthdayStory" : `story.navigation.${key}`,
-    })), { route: "/catalog/stories/search", icon: "search", label: "story.dialogueSearch.title" }],
+    }))],
   },
   {
     id: "tools",
