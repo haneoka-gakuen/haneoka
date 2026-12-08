@@ -37,6 +37,7 @@
       "/404",
       "/404.html",
       "/api/*",
+      "/tools/stamp-maker/assets/gbp/*",
       "/*/admin/*",
       "/*/auth/*",
       "/*/community/*",

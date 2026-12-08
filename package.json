@@ -74,7 +74,7 @@
     "sonolus:payload": "pnpm sonolus:payload:prepared",
     "sonolus:build": "pnpm sonolus:engine && pnpm sonolus:payload",
     "build:embeds": "node scripts/build-embeds.mjs --regenerate",
-    "build:frontend": "pnpm prepare:frontend && python3 scripts/build/gbp_stamp_mirror.py && pnpm build:embeds && pnpm build:provider-static && astro build && pnpm finalize:frontend",
+    "build:frontend": "pnpm prepare:frontend && pnpm build:embeds && pnpm build:provider-static && astro build && pnpm finalize:frontend",
     "sonolus:engine": "SONOLUS_BUILD_JOBS=1 SONOLUS_COMPILER_WORKERS=1 pnpm --filter @haneoka/sonolus-our-notes build",
     "sonolus:release:prepared": "node packages/sonolus/scripts/build-worker-assets.ts",
     "sonolus:payload:prepared": "SONOLUS_ENGINE_ONLY=1 SONOLUS_OUTPUT_DIR=data/sonolus/current node packages/sonolus/scripts/build-worker-assets.ts",

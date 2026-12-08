@@ -1124,6 +1124,10 @@ jobs:
               --source "$SOURCE_ID" --build "$BUILD_ID" --reuse-current "${extra[@]}" "${stamp_extra[@]}"
           fi
           python scripts/pipeline.py --server "$RESOURCE_SERVER" build-release --source "$SOURCE_ID" --build "$BUILD_ID" "${extra[@]}" > "$RUNNER_TEMP/release.json"
+      - name: Refresh GBP filename catalogue and publish images
+        if: inputs.server == 'intl' && inputs.audience == 'production'
+        continue-on-error: true
+        run: python scripts/publish/gbp_stamps.py --output "$RUNNER_TEMP/gbp-stamps"
       - name: Cache verified card video derivations
         if: steps.card-video-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

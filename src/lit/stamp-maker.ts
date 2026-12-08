@@ -1,7 +1,9 @@
-import { gbpStampChoices, hasGbpStampLanguage, hasGbpStamps, stampGames, type StampGame } from "../lib/stamp-maker/gbp";
+import { GBP_CATALOG_URL, type GbpCatalog } from "../lib/stamp-maker/gbp-catalog";
+import { GbpStamps, legacyGbpFilename, stampGames, type StampGame } from "../lib/stamp-maker/gbp";
 import { pickerField } from "./ui/date-field";
 import { fetchCrossServerCatalog } from "../lib/cross-server/fetch";
 import type { CrossCatalogDTO } from "../lib/cross-server/catalog";
+import { catalogCharacterRelationship } from "./shared/catalog-relationships";
 import { catalogServerMark } from "./shared/server-availability";
 import { SPOILER_CONTENT_EVENT } from "../lib/spoiler-content";
 import { releasedContent } from "../lib/content-release";
@@ -159,6 +161,7 @@ export class StampMaker extends LitElement {
     textOverflow: { state: true },
     draftNotice: { state: true },
     hasDraft: { state: true },
+    gbpStamps: { state: true },
     draftSourceMissing: { state: true },
     catalogSettled: { state: true },
     manifestSettled: { state: true },
@@ -259,6 +262,8 @@ export class StampMaker extends LitElement {
 
   declare draftNotice: string;
   declare hasDraft: boolean;
+  declare private gbpStamps?: GbpStamps;
+  private gbpRequest?: AbortController;
   declare draftSourceMissing: boolean;
   declare catalogSettled: boolean;
   declare manifestSettled: boolean;
@@ -298,15 +303,17 @@ export class StampMaker extends LitElement {
   private applyPendingDraft() {
     if (!this.pendingDraft || !this.catalogSettled || !this.manifestSettled) return;
     const draft = this.pendingDraft;
+    if (draft.selected.startsWith("gbp") && !this.gbpStamps) return;
     this.pendingDraft = undefined;
     this.preserveDraftColors = true;
     this.pendingSelectionColor = undefined;
     this.manualImageLanguage = true;
     this.imageLanguage = draft.imageLanguage === "textless" || draft.imageLanguage === "original"
-      ? this.defaultImageLanguage : draft.imageLanguage;
+      ? draft.textlessLanguage || this.defaultImageLanguage : draft.imageLanguage;
     this.mode = draft.imageLanguage === "textless" ? "textless" : "original";
+    const migrated = legacyGbpFilename(draft.selected, this.imageLanguage);
     const available = this.choices.find(
-      (stamp) => stamp.id === draft.selected && stamp.resourceName === draft.resourceName,
+      (stamp) => migrated ? stamp.id === `gbp:${migrated}` : stamp.id === draft.selected && stamp.resourceName === draft.resourceName,
     );
     this.draftSourceMissing = !available;
     this.selected = available?.id || this.choices[0]?.id || "";
@@ -360,6 +367,7 @@ export class StampMaker extends LitElement {
     try {
       writeStampDraft({
         ...source,
+        ...(this.mode === "textless" && this.selected.startsWith("gbp:") ? { textlessLanguage: this.imageLanguage } : {}),
         server: this.server,
         imageLanguage:
           this.mode === "textless" ? "textless" : this.imageLanguage || this.originalVariant?.language || "",
@@ -442,6 +450,7 @@ export class StampMaker extends LitElement {
     if (payload?.schema === "haneoka-stamp-maker-page-v1" && !this.hasUpdated) this.preparePage(payload);
     super.connectedCallback();
     this.classList.add("stamp-maker-host");
+    void this.loadGbpStamps();
     window.addEventListener("haneoka:locale-ready", this.localeReady);
     if (!this.server) this.server = readReleaseServer();
     if (!this.didReadDraft) {
@@ -487,6 +496,7 @@ export class StampMaker extends LitElement {
   }
 
   disconnectedCallback() {
+    this.gbpRequest?.abort();
     this.endPointerDrag();
     this.saveDraft();
     clearTimeout(this.draftTimer);
@@ -559,6 +569,7 @@ export class StampMaker extends LitElement {
     if (
       changed.has("catalog") ||
       changed.has("textless") ||
+      changed.has("gbpStamps") ||
       changed.has("manifestReady") ||
       changed.has("mode") ||
       changed.has("locale") ||
@@ -591,7 +602,7 @@ export class StampMaker extends LitElement {
     if (changed.has("selected") || changed.has("characters") || changed.has("catalog")) this.defaultCharacterColor();
     this.applyPendingDraft();
     if (![...changed.keys()].every((key) => ["textOverflow", "expandedSections", "pickerBrowsingLocale", "pickerOriginal", "pickerFiltersOpen", "pickerGames", "pickerBand", "pickerCharacter", "bands"].includes(String(key)))) this.schedulePaint();
-    if (["catalog", "textless", "mode", "locale", "imageLanguage", "pickerBrowsingLocale", "pickerOriginal", "pickerGames", "pickerBand", "pickerCharacter", "selected"].some((key) => changed.has(key)))
+    if (["gbpStamps", "catalog", "textless", "mode", "locale", "imageLanguage", "pickerBrowsingLocale", "pickerOriginal", "pickerGames", "pickerBand", "pickerCharacter", "selected"].some((key) => changed.has(key)))
       this.thumbnails.observe(this);
     if (["layers", "activeLayerId", "selected", "imageLanguage", "server"].some((key) => changed.has(key)))
       this.scheduleDraft();
@@ -627,13 +638,16 @@ export class StampMaker extends LitElement {
     const items = mode === "textless"
       ? textlessChoices(originals, this.textless, STAMP_SOURCE_SERVER)
       : originals;
-    return [...items, ...gbpStampChoices(language, mode === "textless")];
+    return [...items, ...(this.gbpStamps?.choices(language, mode === "textless") ?? [])];
   }
-  private get pickerChoices() {
+  private get pickerPool() {
     const language = this.pickerBrowsingLocale || this.defaultImageLanguage;
     const originals = this.crossStampCatalog ? stampChoicesFromCrossCatalog(this.crossStampCatalog, this.locale, language, this.activeStampSources) : stampChoices(this.catalog, this.locale, language);
-    return this.choicesFor(originals, language, this.pickerOriginal ? "original" : "textless").filter((stamp) =>
-      this.pickerGames.includes(stamp.game ?? "our-notes") &&
+    return this.choicesFor(originals, language, this.pickerOriginal ? "original" : "textless")
+      .filter((stamp) => this.pickerGames.includes(stamp.game ?? "our-notes"));
+  }
+  private get pickerChoices() {
+    return this.pickerPool.filter((stamp) =>
       (!this.pickerCharacter || stamp.characterIds.includes(this.pickerCharacter)) &&
       (!this.pickerBand || stamp.characterIds.some((id) => String(this.characterRecord(id)?.bandId ?? "") === this.pickerBand)),
     );
@@ -642,27 +656,30 @@ export class StampMaker extends LitElement {
     this.pickerGames = this.pickerGames.includes(game)
       ? this.pickerGames.filter((value) => value !== game)
       : [...this.pickerGames, game];
-    if (!this.pickerGames.includes("our-notes")) {
-      this.pickerBand = "";
-      this.pickerCharacter = "";
-    }
+    this.retainPickerFilters();
+  }
+  private retainPickerFilters() {
+    if (this.pickerBand && !this.pickerBands.some(band => band.id === this.pickerBand)) this.pickerBand = "";
+    if (this.pickerCharacter && !this.pickerCharacters.some(character => character.id === this.pickerCharacter)) this.pickerCharacter = "";
   }
   private characterRecord(id: string): JsonRecord | undefined {
-    const row = this.characters[id];
+    const row = this.characters[id] ?? this.gbpStamps?.characters[id];
     if (!row || typeof row !== "object" || Array.isArray(row)) return undefined;
     const record = row as JsonRecord;
     return (record.character && typeof record.character === "object" && !Array.isArray(record.character) ? record.character : record) as JsonRecord;
   }
   private get pickerBands() {
-    return Object.entries(this.bands).flatMap(([id, value]) => {
-      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    const present = new Set(this.pickerPool.flatMap(stamp => stamp.characterIds).map(id => String(this.characterRecord(id)?.bandId)));
+    return Object.entries({ ...this.bands, ...this.gbpStamps?.bands }).flatMap(([id, value]) => {
+      if (!present.has(id) || !value || typeof value !== "object" || Array.isArray(value)) return [];
       const band = value as JsonRecord;
       const name = localizedText(band.bandName ?? band.name, this.locale);
       return name ? [{ id, name, image: stampAssetUrl(band.icon) }] : [];
     });
   }
   private get pickerCharacters() {
-    return Object.keys(this.characters).flatMap((id) => {
+    const present = new Set(this.pickerPool.flatMap(stamp => stamp.characterIds));
+    return Object.keys({ ...this.characters, ...this.gbpStamps?.characters }).filter(id => present.has(id)).flatMap((id) => {
       const character = this.characterRecord(id);
       if (!character || (this.pickerBand && String(character.bandId ?? "") !== this.pickerBand)) return [];
       const name = localizedText(character.characterName ?? character.name, this.locale);
@@ -684,11 +701,11 @@ export class StampMaker extends LitElement {
   private get choice() {
     const stamp = this.choices.find((stamp) => stamp.id === this.selected);
     const variant = this.originalVariant;
-    return this.mode === "original" && stamp && variant ? { ...stamp, sources: [variant.url] } : stamp;
+    return this.mode === "original" && stamp && stamp.game !== "gbp" && variant ? { ...stamp, sources: [variant.url] } : stamp;
   }
   private get originalVariant() {
     const stamp = this.originals.find((stamp) => stamp.id === this.selected)
-      ?? gbpStampChoices(this.imageLanguage || this.defaultImageLanguage, false).find((stamp) => stamp.id === this.selected);
+      ?? this.gbpStamps?.choices(this.imageLanguage || this.defaultImageLanguage, false).find((stamp) => stamp.id === this.selected);
     return stamp?.variants.find((version) => version.language === this.imageLanguage && version.url === stamp.sources[0])
       ?? stamp?.variants.find((version) => version.url === stamp.sources[0]);
   }
@@ -731,6 +748,19 @@ export class StampMaker extends LitElement {
 
   private get ready() {
     return !!this.image && !this.imageLoading && !this.fontLoading && !this.fontError && !this.imageError;
+  }
+
+  private async loadGbpStamps() {
+    if (this.gbpRequest && !this.gbpRequest.signal.aborted) return;
+    const request = this.gbpRequest = new AbortController();
+    try {
+      const catalog = await fetchJson<GbpCatalog>(GBP_CATALOG_URL, { signal: request.signal });
+      if (!request.signal.aborted && catalog.schema === "haneoka-gbp-stamps-v1") this.gbpStamps = new GbpStamps(catalog);
+    } catch {
+      // The chooser retries an unavailable catalogue when it opens.
+    } finally {
+      if (this.gbpRequest === request) this.gbpRequest = undefined;
+    }
   }
 
   private async loadCatalog() {
@@ -1364,7 +1394,9 @@ export class StampMaker extends LitElement {
   private async openChooser() {
     this.pickerBrowsingLocale = this.imageLanguage || this.defaultImageLanguage;
     this.pickerOriginal = this.mode === "original";
+    this.retainPickerFilters();
     await this.updateComplete;
+    if (!this.gbpStamps) void this.loadGbpStamps();
     this.chooserOpener = this.querySelector<HTMLElement>("[data-open-stamps]") || undefined;
     this.querySelector<HTMLDialogElement>("dialog")?.showModal();
   }
@@ -1373,8 +1405,9 @@ export class StampMaker extends LitElement {
     const mode = this.pickerOriginal ? "original" : "textless";
     const language = this.pickerBrowsingLocale || this.defaultImageLanguage;
     const changed = this.mode !== mode || this.selected !== stamp.id || this.choice?.sources[0] !== stamp.sources[0];
-    const languageChanged = mode === "original" && this.imageLanguage !== language;
+    const languageChanged = (mode === "original" || stamp.game === "gbp") && this.imageLanguage !== language;
     if (changed) {
+      this.pendingDraft = undefined;
       this.preserveDraftColors = false;
       this.draftEnabled = true;
       this.draftSourceMissing = false;
@@ -1477,7 +1510,7 @@ export class StampMaker extends LitElement {
               type="button"
               data-open-stamps
               @click=${this.openChooser}
-              ?disabled=${!hasGbpStamps && (this.catalogLoading || this.catalogError)}
+              ?disabled=${!this.gbpStamps && (this.catalogLoading || this.catalogError)}
             >
               ${icon("image", 20)}
               <span>${this.t("choose")}</span>
@@ -1535,14 +1568,14 @@ export class StampMaker extends LitElement {
               @keydown=${this.canvasKey}
             ></canvas>
             ${
-              this.catalogError || this.imageError
+              (this.catalogError && this.choice?.game !== "gbp") || this.imageError
                 ? html`
                     <div class="stamp-maker__overlay">
                       <p role="alert">${this.t("loadFailed")}</p>
                       <button
                         type="button"
                         class="button button--tonal"
-                        @click=${() => (this.catalogError ? this.loadCatalog() : this.loadImage())}
+                        @click=${() => (this.catalogError && this.choice?.game !== "gbp" ? this.loadCatalog() : this.loadImage())}
                       >
                         ${this.t("retry")}
                       </button>
@@ -1941,6 +1974,35 @@ export class StampMaker extends LitElement {
     `;
   }
 
+  private renderPickerTiles() {
+    const relationships = new Map<string, ReturnType<typeof catalogCharacterRelationship>>();
+    const selectedSource = this.choice?.sources[0];
+    return this.pickerChoices.map(stamp => {
+      const key = stamp.characterIds.join(",");
+      let relation = relationships.get(key);
+      if (key && !relation) {
+        relation = catalogCharacterRelationship(stamp.characterIds, this.locale, id => this.characterRecord(id));
+        relationships.set(key, relation);
+      }
+      return tile({
+        kind: "stamp",
+        title: stamp.game === "gbp"
+          ? html`<span class="stamp-maker__filename">stamp_<wbr />${stamp.label.slice("stamp_".length)}</span>`
+          : stamp.label,
+        subtitle: relation?.content ?? "",
+        adornment: relation?.adornment,
+        label: relation?.label ? `${stamp.label} · ${relation.label}` : stamp.label,
+        image: stamp.sources[0],
+        serverMark: catalogServerMark(stamp.sourceEntry, this.locale),
+        aspectRatio: 1,
+        fit: "contain",
+        selected: stamp.id === this.selected && stamp.sources[0] === selectedSource,
+        imageCandidates: stamp.sources,
+        onOpen: () => this.select(stamp),
+      });
+    });
+  }
+
   private renderChooser() {
     return html`
         <dialog
@@ -1957,13 +2019,13 @@ export class StampMaker extends LitElement {
           ${chooserHeader({ title: this.t("choose"), filterLabel: clientText(this.locale, "common.actions.filter", "Filter"),
             filtersOpen: this.pickerFiltersOpen, toggleFilters: () => (this.pickerFiltersOpen = !this.pickerFiltersOpen),
             closeLabel: this.t("close"), close: () => this.querySelector<HTMLDialogElement>("dialog")?.close(),
-            actions: filterChip({ label: this.t("original"), selected: this.pickerOriginal, onToggle: () => (this.pickerOriginal = !this.pickerOriginal) }),
+            actions: filterChip({ label: this.t("original"), selected: this.pickerOriginal, onToggle: () => { this.pickerOriginal = !this.pickerOriginal; this.retainPickerFilters(); } }),
           })}
           ${guard(
-            [this.catalog, this.textless, this.mode, this.locale, this.imageLanguage, this.pickerBrowsingLocale, this.pickerOriginal, this.pickerFiltersOpen, this.pickerGames, this.pickerBand, this.pickerCharacter, this.bands, this.characters, this.selected],
+            [this.gbpStamps, this.catalog, this.textless, this.mode, this.locale, this.imageLanguage, this.pickerBrowsingLocale, this.pickerOriginal, this.pickerFiltersOpen, this.pickerGames, this.pickerBand, this.pickerCharacter, this.bands, this.characters, this.selected],
             () => html`
               ${chooserFilters(this.pickerFiltersOpen, html`
-              ${hasGbpStamps ? chooserGroup(clientText(this.locale, "common.fields.source"), html`
+              ${this.gbpStamps ? chooserGroup(clientText(this.locale, "common.fields.source"), html`
                 ${stampGames.map((game) => filterChip({
                   label: game === "gbp" ? "GBP" : "Our Notes",
                   selected: this.pickerGames.includes(game),
@@ -1978,7 +2040,7 @@ export class StampMaker extends LitElement {
                 >
                   ${Object.entries(STAMP_LANGUAGES)
                     .filter(([language]) =>
-                      hasGbpStampLanguage(language) || this.originals.some((stamp) => stamp.variants.some((version) => version.language === language)),
+                      !!this.gbpStamps || this.originals.some((stamp) => stamp.variants.some((version) => version.language === language)),
                     )
                     .map(
                       ([language, option]) => html`
@@ -2003,7 +2065,7 @@ export class StampMaker extends LitElement {
                     )}
                 </div>
               </div>
-                ${this.pickerGames.includes("our-notes") ? html`
+                ${this.pickerGames.length ? html`
                 ${chooserFacet({ label: clientText(this.locale, "catalog.fields.bands", "Bands"), allLabel: clientText(this.locale, "common.states.all", "All"), value: this.pickerBand,
                   options: this.pickerBands.map(({id,name,image})=>({value:id,label:name,image})),
                   change: value => { this.pickerBand = value; this.pickerCharacter = ""; } })}
@@ -2012,20 +2074,7 @@ export class StampMaker extends LitElement {
                 ` : nothing}
               `)}
               <div class="collection stamp-maker__grid">
-                ${this.pickerChoices.map((stamp) =>
-                  tile({
-                    kind: "stamp",
-                    title: stamp.label,
-                    label: stamp.label,
-                    image: stamp.sources[0],
-                    serverMark: catalogServerMark(stamp.sourceEntry, this.locale),
-                    aspectRatio: 1,
-                    fit: "contain",
-                    selected: stamp.id === this.selected && stamp.sources[0] === this.choice?.sources[0],
-                    imageCandidates: stamp.sources,
-                    onOpen: () => this.select(stamp),
-                  }),
-                )}
+                ${this.renderPickerTiles()}
               </div>
             `,
           )}

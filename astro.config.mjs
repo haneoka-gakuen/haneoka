@@ -175,6 +175,7 @@ export default defineConfig({
                     "/api": { target: proxyTarget, changeOrigin: !localWorkerTarget },
                     "/assets": resourceProxy,
                     "/objects": resourceProxy,
+                    "/tools/stamp-maker/assets/gbp/": resourceProxy,
                     "/runtime": resourceProxy,
                     "/sonolus": { target: proxyTarget, changeOrigin: true },
                   }

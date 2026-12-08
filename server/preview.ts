@@ -1599,6 +1599,14 @@ function restrictedResourceRequest(url: URL): boolean {
 
 async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://preview.invalid");
+  const gbp = /^\/tools\/stamp-maker\/assets\/gbp\/(catalog\.json|[a-f0-9]{64}\.png)$/u.exec(url.pathname);
+  if (gbp && (req.method === "GET" || req.method === "HEAD")) {
+    const name = gbp[1]!;
+    const file = safeFile(path.resolve(process.env.GBP_STAMP_ROOT || path.join(ROOT, "data/gbp-stamps")),
+      name === "catalog.json" ? name : `objects/${name}`);
+    if (file) { sendFile(req, res, file, name === "catalog.json" ? "no-cache" : "public, max-age=31536000, immutable"); return; }
+    if (AUTHORIZED_WORKER_ORIGIN) { await proxyApplicationWorker(req, res, url, AUTHORIZED_WORKER_ORIGIN); return; }
+  }
   if (url.pathname.startsWith("/tools/") && ["GET", "HEAD", "OPTIONS"].includes(req.method || "GET")) {
     if (req.method === "OPTIONS") { res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS" }); res.end(); return; }
     const file = safeFile(path.join(ROOT, ".generated-public"), url.pathname.slice(1));

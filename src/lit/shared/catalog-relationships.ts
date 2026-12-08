@@ -11,11 +11,11 @@ export function catalogPortraitStack(values: ReadonlyArray<{key:string;name:unkn
 }
 
 /** One caller-scoped catalogue lookup; IDs never cross a server context here. */
-export function catalogCharacterRelationship(
-  ids: readonly number[],
+export function catalogCharacterRelationship<Id extends number | string>(
+  ids: readonly Id[],
   locale: string,
-  lookup: (id: number) => Character | undefined,
-  fallbackName: (id: number) => string = () => "",
+  lookup: (id: Id) => Character | undefined,
+  fallbackName: (id: Id) => string = () => "",
   relationship: RelationshipTextOptions = {},
 ) {
   const characters = ids.map((id) => ({ id, character: lookup(id) }));

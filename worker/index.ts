@@ -35,6 +35,7 @@ import { handleResourceImage } from "./resource-image";
 import { handleContentVisibilityRequest } from "./content-visibility";
 import { handlePublicStaticViewRequest } from "./public-static-view";
 import { eventSongAvailability, type EventSongAvailability } from "../src/lib/event-song-release";
+import { asset as gbpAsset, type GbpCatalog, type Region as GbpRegion } from "../src/lib/stamp-maker/gbp-catalog";
 import { publicStampManifest } from "../src/lib/stamp-maker/public-manifest";
 import { projectUiMarks, withUiMarksProjection } from "../src/lib/ui-marks.ts";
 import catalogPageRollout from "../config/catalog-page-rollout.json";
@@ -4825,6 +4826,7 @@ function preferredInterfaceLanguage(request: Request) {
 
 
 const WORKER_FIRST_PREFIXES = [
+  "/tools/stamp-maker/assets/gbp/",
   "/stamp-maker-fonts/",
   "/embed/",
   "/api/",
@@ -4840,6 +4842,31 @@ const WORKER_FIRST_PREFIXES = [
   "/asset-static/",
   "/playlist-static/",
 ];
+
+async function serveGbpStamp(path: string, request: Request, env: Env, ctx: ExecutionContext) {
+  const root = "gbp-stamp-maker/v1";
+  const legacy = /^\/api\/v1\/garupa\/bestdori\/(jp|en|tw|cn|kr)\/raw\/assets\/\1\/stamp\/01_rip\/(stamp_[A-Za-z0-9_]+)\.png$/u.exec(path);
+  if (legacy) {
+    const catalog = await readR2Json(env, `${root}/catalog.json`, 300) as GbpCatalog | null;
+    const region = legacy[1] as GbpRegion;
+    const hash = catalog?.rows[legacy[2]!]?.originals[region];
+    if (!hash) return new Response("Not found", { status: 404 });
+    return new Response(null, {
+      status: 302,
+      headers: { ...CORS, Location: gbpAsset(hash), "Cache-Control": "public, max-age=300" },
+    });
+  }
+  const file = /^\/tools\/stamp-maker\/assets\/gbp\/(catalog\.json|[a-f0-9]{64}\.png)$/u.exec(path)?.[1];
+  if (!file) return null;
+  const catalog = file === "catalog.json";
+  const key = `${root}/${catalog ? file : "objects/" + file}`;
+  const ttl = catalog ? 300 : 31536000;
+  const cacheControl = catalog ? "public, max-age=300" : "public, max-age=31536000, immutable";
+  return edgeCached(request, ctx, ttl, async () => {
+    const response = await serveR2Object(env, request, key, catalog ? "application/json" : "image/png", { cacheControl });
+    return response ?? new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  }, cacheControl);
+}
 
 async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, interfaceLocale?: InterfaceLanguageId): Promise<Response> {
   const canonicalUrl = new URL(request.url);
@@ -4871,6 +4898,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   if (restricted)
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (request.method === "GET" || request.method === "HEAD") {
+    const stamp = await serveGbpStamp(canonicalUrl.pathname, request, env, ctx);
+    if (stamp) return stamp;
     const cleanedDocument = stripDocumentVersion(canonicalUrl);
     let savedServer: ReturnType<typeof releaseServerFromCookie>;
     let preferredInterface: ReturnType<typeof preferredInterfaceLanguage>;

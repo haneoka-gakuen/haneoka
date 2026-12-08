@@ -1,5 +1,7 @@
 name: Refresh textless stamp union
 on:
+  schedule:
+    - cron: "41 2 * * *"
   workflow_dispatch:
     inputs:
       server:
@@ -8,18 +10,18 @@ on:
         default: intl
         required: true
 concurrency:
-  group: stamp-maker-refresh-${{ inputs.server }}
+  group: stamp-maker-refresh-${{ inputs.server || 'intl' }}
   cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    environment: resource-${{ inputs.server }}
+    environment: resource-${{ inputs.server || 'intl' }}
     permissions:
       contents: read
       actions: write
     env:
-      RESOURCE_SERVER: ${{ inputs.server }}
+      RESOURCE_SERVER: ${{ inputs.server || 'intl' }}
       RESOURCE_PIPELINE_CONFIG: ${{ secrets.RESOURCE_PIPELINE_CONFIG }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -40,9 +42,13 @@ jobs:
           path: .cache/stamp-cv
           key: stamp-detector-${{ runner.os }}-${{ hashFiles('scripts/build/textless-stamps-models.json') }}
       - name: Generate new stamp IDs and publish derivatives
+        if: github.event_name == 'workflow_dispatch'
         run: python scripts/publish/stamp_maker.py --server "$RESOURCE_SERVER" --output "$RUNNER_TEMP/stamp-result"
+      - name: Refresh GBP filename catalogue and publish images
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
+        run: python scripts/publish/gbp_stamps.py --output "$RUNNER_TEMP/gbp-stamps"
       - name: Rebuild site pages
-        if: inputs.server == 'intl'
+        if: github.event_name == 'workflow_dispatch' && inputs.server == 'intl'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy-cloudflare.yml --repo "$GITHUB_REPOSITORY" --ref main

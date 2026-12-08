@@ -29,6 +29,7 @@ export interface StampDraft {
   selected: string;
   resourceName: string;
   imageLanguage: string;
+  textlessLanguage?: string;
   activeLayerId: string;
   layers: StampLayer[];
 }
@@ -59,7 +60,7 @@ export function parseStampDraft(value: unknown): StampDraft | undefined {
     !string(input.server, 32) ||
     !/^[a-z][a-z0-9-]*$/u.test(input.server) ||
     !string(input.selected, 65) ||
-    !/^(?:[a-z0-9]+(?:-[a-z0-9]+)*:)?\d{1,24}$/u.test(input.selected) ||
+    !/^(?:(?:[a-z0-9]+(?:-[a-z0-9]+)*:)?\d{1,24}|gbp:stamp_[a-zA-Z0-9_]+)$/u.test(input.selected) ||
     !string(input.resourceName, 160) ||
     !/^[a-zA-Z0-9_.()-]+$/u.test(input.resourceName) ||
     !string(input.imageLanguage, 16) ||
@@ -204,6 +205,7 @@ export function parseStampDraft(value: unknown): StampDraft | undefined {
     selected: input.selected,
     resourceName: input.resourceName,
     imageLanguage: input.imageLanguage,
+    ...(typeof input.textlessLanguage === "string" && LANGUAGES.has(input.textlessLanguage) ? { textlessLanguage: input.textlessLanguage } : {}),
     activeLayerId: input.activeLayerId,
     layers,
   };

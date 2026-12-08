@@ -309,6 +309,17 @@
     --tile-min: 132px;
     padding: 16px;
   }
+  .stamp-maker__grid .tile__subtitle {
+    height: auto;
+    min-height: var(--md-sys-typescale-body-medium-line-height);
+  }
+  .stamp-maker__grid .tile__subtitle > span:last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .stamp-maker__filename {
+    font-size: var(--md-sys-typescale-label-large-size);
+  }
   .stamp-maker .field-note {
     margin: 0;
   }

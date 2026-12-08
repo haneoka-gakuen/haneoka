@@ -240,15 +240,9 @@ jobs:
             .output/compiled-packages/team-engine.json
             src/lib/team-builder/engine/generated/team-engine.wasm
           key: compiled-team-engine-v1-${{ runner.os }}-${{ steps.package-identity.outputs.engine_key }}
-      - uses: actions/cache@v6
-        with:
-          path: data/gbp-stamp-cas
-          key: gbp-stamp-originals-v1-${{ hashFiles('src/lib/stamp-maker/gbp-original-digests.json') }}
-          restore-keys: gbp-stamp-originals-v1-
       - name: Build public assets once
         run: |
           pnpm prepare:frontend
-          python3 scripts/build/gbp_stamp_mirror.py
           pnpm build:embeds
           pnpm build:provider-static
       - name: Stage immutable Arena Master inputs

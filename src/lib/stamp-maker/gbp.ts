@@ -1,72 +1,69 @@
 // L3 — GEB
-// Input: Pinned GBP original hashes and separately reviewed textless hashes.
-// Output: Game-qualified picker choices and regional original variants.
+// Input: The first-party GBP filename catalogue and requested stamp language.
+// Output: One picker choice per native filename in either image mode.
 // Pos: [Map](../L2-2.md).
-// Effects/Dependencies: Pure; shares the stamp maker asset namespace, not its release identity.
-import manifest from "./gbp-manifest.json";
-import digests from "./gbp-original-digests.json";
-import filenames from "./gbp-originals.json";
+// Effects/Dependencies: Resolves original and textless hashes to immutable same-origin artwork.
+import { asset, regions, type GbpCatalog } from "./gbp-catalog";
+import legacyNames from "./gbp-legacy-drafts.json";
 import type { StampChoice } from "./catalog";
-import { STAMP_LANGUAGES } from "./languages";
-
-type RecordRow = {
-  id: string;
-  textless: string;
-  size: [number, number];
-  originals: Record<string, string>;
-  sourceName?: string;
-};
-
-const records = manifest.records as RecordRow[];
-const familyCounts = new Map<string, number>();
-for (const record of records) {
-  const id = record.id.split(":")[1]!;
-  familyCounts.set(id, (familyCounts.get(id) ?? 0) + 1);
-}
-const asset = (sha: string) => `/tools/stamp-maker/assets/gbp/${sha}.png`;
 
 export type StampGame = "our-notes" | "gbp";
 export const stampGames = ["our-notes", "gbp"] as const;
-const regions = [
-  ["jp", "ja"], ["en", "en"], ["tw", "zh-Hant"], ["cn", "zh-Hans"], ["kr", "ko"],
-] as const;
-const originalsById = Object.entries(digests).sort(([a], [b]) => Number(a) - Number(b));
-export const hasGbpStamps = originalsById.length > 0 || records.length > 0;
-const gbpLanguages = new Set<string>(regions
-  .filter((_, i) => originalsById.some(([, names]) => names[i]))
-  .map(([, language]) => language));
-export const hasGbpStampLanguage = (language: string) => gbpLanguages.has(language);
-const cache = new Map<string, readonly StampChoice[]>();
+export function legacyGbpFilename(id: string, language: string): string | undefined {
+  const match = /^(?:gbp:(\d+)|gbp-(jp|en|tw|cn|kr):(\d+))$/u.exec(id);
+  if (!match) return;
+  const names = legacyNames[(match[1] ?? match[3]) as keyof typeof legacyNames];
+  const index = regions.findIndex(([region, lang]) => (match[2] ? region === match[2] : lang === language));
+  return names?.[index] || names?.find(Boolean) || undefined;
+}
 
-export function gbpStampChoices(language: string, textless: boolean): readonly StampChoice[] {
-  const key = textless ? "textless" : gbpLanguages.has(language) ? language : "";
-  const cached = cache.get(key);
-  if (cached) return cached;
-  const choices: StampChoice[] = textless ? records.map((record) => {
-    const variants = Object.entries(record.originals).map(([language, sha]) => ({ language, url: asset(sha) }));
-    const id = record.id.split(":")[1]!;
-    const family = STAMP_LANGUAGES[variants[0]?.language ?? ""]?.label;
-    return {
-      id: `gbp-${record.id}`,
-      game: "gbp",
-      resourceName: `gbp-${record.id.replace(":", "-")}`,
-      label: familyCounts.get(id) === 1 || !family ? record.sourceName ?? `GBP #${id}` : `${record.sourceName ?? `GBP #${id}`} · ${family}`,
-      variants,
-      sources: [asset(record.textless)],
-      characterIds: [],
-      effectiveSize: { width: record.size[0], height: record.size[1] },
-    };
-  }) : originalsById.map(([id, hashes]) => {
-    const names = filenames[id as keyof typeof filenames];
-    const variants = regions.flatMap(([, language], i) => {
-      const digest = hashes[i];
-      const name = names[i];
-      return digest && name ? [{ language, url: asset(digest), name }] : [];
+// GBP 036–040 and 041–045 follow the Our Notes member order for MyGO!!!!! and Ave Mujica.
+const sharedCharacters = new Map(Array.from({ length: 10 }, (_, i) => [String(36 + i), String(1 + i)] as const));
+const characterKey = (id: string) => sharedCharacters.get(id) ?? `gbp:${id}`;
+
+export class GbpStamps {
+  private readonly cache = new Map<string, StampChoice[]>();
+  readonly characters: Record<string, { characterName: string[]; faceImage: string; bandId?: string }>;
+  readonly bands: Record<string, { bandName: string[] }>;
+
+  constructor(private readonly catalog: GbpCatalog) {
+    this.characters = Object.fromEntries(
+      Object.entries(catalog.characters).map(([id, person]) => [
+        characterKey(id),
+        {
+          characterName: person.name,
+          faceImage: asset(person.face),
+          bandId: person.band ? `gbp:${person.band}` : undefined,
+        },
+      ]),
+    );
+    this.bands = Object.fromEntries(Object.entries(catalog.bands).map(([id, bandName]) => [`gbp:${id}`, { bandName }]));
+  }
+
+  choices(language: string, textless: boolean): StampChoice[] {
+    const key = `${language}/${textless}`;
+    const cached = this.cache.get(key);
+    if (cached) return cached;
+    const preferred = regions.find(([, lang]) => lang === language);
+    const order = preferred ? [preferred, ...regions.filter((region) => region !== preferred)] : regions;
+    const choices = Object.entries(this.catalog.rows).map(([name, row]): StampChoice => {
+      const variants = order.flatMap(([region, lang]) =>
+        row.originals[region] ? [{ language: lang, url: asset(row.originals[region]!) }] : [],
+      );
+      const generated = textless
+        ? order.flatMap(([region]) => (row.textless[region] ? [asset(row.textless[region]!)] : []))
+        : [];
+      return {
+        id: `gbp:${name}`,
+        game: "gbp",
+        resourceName: name,
+        label: name,
+        variants,
+        characterIds: row.characterIds.map(characterKey),
+        sources: [...new Set([...generated, ...variants.map((item) => item.url)])],
+      };
     });
-    const requested = variants.find((variant) => variant.language === language);
-    const sources = [...new Set((requested ? [requested, ...variants] : variants).map((variant) => variant.url))];
-    return { id: `gbp:${id}`, game: "gbp", resourceName: `gbp-${id}`, label: (requested ?? variants[0])!.name, variants, sources, characterIds: [] };
-  });
-  cache.set(key, choices);
-  return choices;
+    this.cache.set(key, choices);
+    return choices;
+  }
 }
