@@ -4090,7 +4090,9 @@
           "low": "10th percentile",
           "range": "Range",
           "referenceTeam": "Zespół referencyjny Score",
-          "findingReference": "Obliczanie wyniku odniesienia",
+          "leadingReference": "Aktualnie prowadząca drużyna odniesienia",
+          "findingReference": "Sprawdzanie innych składów i pozycji",
+          "confirmedReference": "Potwierdzona drużyna odniesienia",
           "sampling": "Randomowe próbki"
         }
       },

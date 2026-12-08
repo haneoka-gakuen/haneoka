@@ -4910,7 +4910,9 @@
           "low": "低 10% 表現",
           "range": "範圍",
           "referenceTeam": "總分基準隊伍",
-          "findingReference": "正在計算基準總分",
+          "leadingReference": "目前領先的基準隊伍",
+          "findingReference": "正在核對其他陣容與站位",
+          "confirmedReference": "基準隊伍已確認",
           "sampling": "隨機採樣"
         }
       },

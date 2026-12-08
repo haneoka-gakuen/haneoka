@@ -46,6 +46,6 @@ export function sectionResults(host: TeamBuilder, hit: EngineHit, reference: Tem
         number(summary.lowerDecile[index]!, 1), `${number(summary.minimum[index]!, 1)} – ${number(summary.maximum[index]!, 1)}`,
         ...(summary.wins ? [percent(summary.wins[index]!)] : []),
       ])), { numeric: true }))}
-    ${fold("reference", t("referenceTeam", "Score reference team"), reference)}
+    ${fold("reference", t("confirmedReference", "Confirmed reference team"), reference)}
   </div>`;
 }

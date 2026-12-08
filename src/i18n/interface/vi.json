@@ -4090,7 +4090,9 @@
           "low": "10th percentile",
           "range": "Phạm vi",
           "referenceTeam": "Đội tham khảo Score",
-          "findingReference": "Đang tính điểm tham chiếu",
+          "leadingReference": "Đội tham chiếu đang dẫn đầu",
+          "findingReference": "Đang kiểm tra các đội hình và vị trí khác",
+          "confirmedReference": "Đã xác nhận đội tham chiếu",
           "sampling": "Đánh mẫu ngẫu nhiên"
         }
       },

@@ -4090,7 +4090,9 @@
           "low": "10th percentile",
           "range": "Диапазон",
           "referenceTeam": "Референтная команда",
-          "findingReference": "Расчёт контрольного результата",
+          "leadingReference": "Текущая лидирующая эталонная команда",
+          "findingReference": "Проверка других составов и позиций",
+          "confirmedReference": "Подтверждённая эталонная команда",
           "sampling": "Рандиумный образ"
         }
       },

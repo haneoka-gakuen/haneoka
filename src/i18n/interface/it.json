@@ -4090,7 +4090,9 @@
           "low": "10th percentile",
           "range": "Allineare",
           "referenceTeam": "Score Team di riferimento",
-          "findingReference": "Calcolo del punteggio di riferimento",
+          "leadingReference": "Squadra di riferimento in testa",
+          "findingReference": "Verifica delle altre formazioni e posizioni",
+          "confirmedReference": "Squadra di riferimento confermata",
           "sampling": "Il random sample"
         }
       },

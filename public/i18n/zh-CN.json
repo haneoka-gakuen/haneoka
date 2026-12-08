@@ -4910,7 +4910,9 @@
           "low": "低 10% 表现",
           "range": "范围",
           "referenceTeam": "总分基准队伍",
-          "findingReference": "正在计算基准总分",
+          "leadingReference": "当前领先的基准队",
+          "findingReference": "正在核对其他阵容和站位",
+          "confirmedReference": "基准队已确认",
           "sampling": "随机采样"
         }
       },
