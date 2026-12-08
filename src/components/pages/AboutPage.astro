@@ -21,7 +21,6 @@ interface AboutFeature {
 interface AboutCopy {
   eyebrow: string;
   title: string;
-  heroTitle: string;
   description: string;
   ctaPrimary: string;
   stats: Record<"songs" | "cards" | "stories" | "voices" | "models", string>;
@@ -32,7 +31,6 @@ interface AboutCopy {
   toolchain: AboutItem[];
   repositories: AboutItem[];
   suites: Record<"platform" | "story" | "rhythm", string>;
-  closingTitle: string;
   apiLink: string;
   sourceLink: string;
   noticesLink: string;
@@ -71,12 +69,12 @@ const cast = [
 ] as const;
 
 const features = [
-  { icon: "auto_stories", shape: "cookie-9", portrait: "tomori_takamatsu", href: href("/catalog", `/${locale}/`) },
-  { icon: "music_note", shape: "sunny", portrait: "uika_misumi", href: href("/catalog/songs", `/${locale}/`) },
-  { icon: "groups", shape: "clover-4", portrait: "arale_nakamachi", href: `/${locale}/team-builder/` },
-  { icon: "theater_comedy", shape: "flower", portrait: "hotaru_shiomi", href: href("/catalog/stories/event", `/${locale}/`) },
-  { icon: "monitoring", shape: "soft-burst", portrait: "raika_suga", href: `/${server}/${locale}/events/tracker/` },
-  { icon: "forum", shape: "cookie-6", portrait: "tomori_takamatsu", href: `/${locale}/community/` },
+  { icon: "auto_stories", href: href("/catalog", `/${locale}/`) },
+  { icon: "music_note", href: href("/catalog/songs", `/${locale}/`) },
+  { icon: "groups", href: `/${locale}/team-builder/` },
+  { icon: "theater_comedy", href: href("/catalog/stories/event", `/${locale}/`) },
+  { icon: "monitoring", href: `/${server}/${locale}/events/tracker/` },
+  { icon: "forum", href: `/${locale}/community/` },
 ] as const;
 
 /*
@@ -157,9 +155,8 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
 <article class="about" aria-labelledby="about-heading">
   <header class="about-hero">
     <div class="about-hero__copy">
-      <p class="about-eyebrow"><I18nText keyName="legal.about.eyebrow" fallback={copy.eyebrow} locale={locale} /></p>
       <h2 id="about-heading" class="about-display">
-        <I18nText keyName="legal.about.heroTitle" fallback={copy.heroTitle} locale={locale} />
+        <I18nText keyName="legal.about.eyebrow" fallback={copy.eyebrow} locale={locale} />
       </h2>
       <p class="about-lede"><I18nText keyName="legal.about.description" fallback={copy.description} locale={locale} /></p>
       <div class="about-actions">
@@ -202,32 +199,16 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
     )
   }
 
-  {
-    copy.features.map((feature, index) => {
-      const visual = features[index];
-      if (!visual) return null;
-      return (
-        <section class="about-feature" aria-labelledby={`about-feature-${index}`}>
-          <div class="about-feature__media" aria-hidden="true">
-            <span class={`about-feature__shape shape-${visual.shape}`}>
-              <Icon name={visual.icon} size={56} />
-            </span>
-            <img
-              class="about-feature__portrait shape-arch"
-              src={`/images/about/${visual.portrait}.webp`}
-              width="480"
-              height="600"
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
-          </div>
-          <div class="about-feature__copy">
-            <p class="about-eyebrow">
+  <div class="about-features">
+    {
+      copy.features.map((feature, index) => {
+        const visual = features[index];
+        if (!visual) return null;
+        return (
+          <section class="about-feature" aria-labelledby={`about-feature-${index}`}>
+            <h2 id={`about-feature-${index}`} class="about-feature__title">
+              <Icon name={visual.icon} size={24} />
               <I18nText keyName={`legal.about.features.${index}.eyebrow`} fallback={feature.eyebrow} locale={locale} />
-            </p>
-            <h2 id={`about-feature-${index}`} class="about-headline">
-              <I18nText keyName={`legal.about.features.${index}.title`} fallback={feature.title} locale={locale} />
             </h2>
             <p class="about-body">
               <I18nText keyName={`legal.about.features.${index}.body`} fallback={feature.body} locale={locale} />
@@ -236,11 +217,11 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
               <I18nText keyName={`legal.about.features.${index}.cta`} fallback={feature.cta} locale={locale} />
               <Icon name="arrow_forward" size={20} />
             </a>
-          </div>
-        </section>
-      );
-    })
-  }
+          </section>
+        );
+      })
+    }
+  </div>
 
 {/*
   <section class="about-open" aria-labelledby="about-open-heading">
@@ -281,18 +262,6 @@ const docsHref = locale === "zh-CN" ? "https://docs.haneoka.org/zh-cn/" : "https
     }
   </section>
 */}
-
-  <section class="about-closing" aria-labelledby="about-closing-heading">
-    <h2 id="about-closing-heading" class="about-display about-display--small">
-      <I18nText keyName="legal.about.closingTitle" fallback={copy.closingTitle} locale={locale} />
-    </h2>
-    <div class="about-actions">
-      <a class="button about-cta" href={features[0].href}>
-        <I18nText keyName="legal.about.ctaPrimary" fallback={copy.ctaPrimary} locale={locale} />
-        <Icon name="arrow_forward" size={20} />
-      </a>
-    </div>
-  </section>
 
   <footer class="about-footer">
     <nav class="about-footer__links" aria-label={copy.title}>

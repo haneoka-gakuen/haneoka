@@ -419,21 +419,13 @@
     justify-items: start;
     gap: 10px;
   }
-  .playlist-head__eyebrow {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    color: var(--md-sys-color-primary);
-    font: var(--md-sys-typescale-emphasized-label-weight) var(--md-sys-typescale-label-large-size) /
-      var(--md-sys-typescale-label-large-line-height) var(--app-font);
-  }
   .playlist-head__private {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) /
+      var(--md-sys-typescale-label-large-line-height) var(--app-font);
   }
   .playlist-head__title {
     display: -webkit-box;

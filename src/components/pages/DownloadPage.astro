@@ -69,37 +69,13 @@ const checksums = release.assets.find((asset) => asset.name === "SHA256SUMS");
 ---
 <article class="downloads" aria-labelledby="download-heading">
   <header class="download-hero">
-    <div class="download-hero__copy">
-      <span class="download-release"><span class="download-dot"></span> HANEOKA APP <span class="download-release__version">{release.tag_name}</span></span>
-      <h2 id="download-heading"><I18nText keyName="download.hero" locale={locale} /></h2>
-      <p><I18nText keyName="download.intro" locale={locale} /></p>
-      <a class="download-main" href="#platforms"><Icon name="download" size={26} /><I18nText keyName="download.all" locale={locale} /><Icon name="arrow_downward" size={22} /></a>
-{/*
-      <div class="download-hero__links">
-        <a href={release.html_url} target="_blank" rel="noreferrer"><I18nText keyName="download.release" locale={locale} /><Icon name="arrow_outward" size={16} /></a>
-        <a href="https://github.com/haneoka-gakuen/haneoka-app" target="_blank" rel="noreferrer"><I18nText keyName="download.source" locale={locale} /><Icon name="code" size={18} /></a>
-      </div>
-*/}
-
-    </div>
-    <div class="download-art" aria-hidden="true">
-      <span class="download-art__orbit"></span>
-      <span class="download-art__flower shape-cookie-12"><Icon name="download" size={100} /></span>
-      <span class="download-art__badge"><Icon name="favorite" size={24} /> Haneoka</span>
-      <span class="download-art__device download-art__device--one"><Icon name="laptop_mac" size={44} /></span>
-      <span class="download-art__device download-art__device--two"><Icon name="phone_iphone" size={36} /></span>
-      <span class="download-art__spark">✦</span>
-    </div>
+    <h2 id="download-heading"><I18nText keyName="download.packages" locale={locale} /> <span class="download-version">{release.tag_name}</span></h2>
+    <p><I18nText keyName="download.intro" locale={locale} /></p>
   </header>
   <nav class="download-platform-nav" aria-label={text("all")}>
     {platforms.map((platform) => <a href={`#download-${platform.id}`}><PlatformLogo platform={platform.id} />{platform.name}</a>)}
   </nav>
-  <section class="download-save" aria-labelledby="download-save-heading">
-    <span class="download-platform-icon"><Icon name="save" size={32} /></span>
-    <div><h2 id="download-save-heading"><I18nText keyName="download.saveTitle" locale={locale} /></h2><dl class="spec-list spec-list--split download-save__methods">{[["Android", "download.saveAndroid"], ["download.saveDesktopLabel", "download.saveDesktop"], ["iOS", "download.saveIos"]].map(([label, value]) => <div><dt>{label.startsWith("download.") ? <I18nText keyName={label} locale={locale} /> : label}</dt><dd><I18nText keyName={value} locale={locale} /></dd></div>)}</dl>{/* <a href="https://github.com/haneoka-gakuen/haneoka-app#getting-the-save" target="_blank" rel="noreferrer"><I18nText keyName="download.saveGuide" locale={locale} /><Icon name="arrow_outward" size={18} /></a> */}</div>
-  </section>
-  <section id="platforms" class="download-platforms" aria-labelledby="download-platforms-heading">
-    <header class="download-section-heading"><div><h2 id="download-platforms-heading"><I18nText keyName="download.packages" locale={locale} /></h2></div></header>
+  <section id="platforms" aria-label={text("all")}>
     <div class="download-grid">
       {platforms.map((platform) => (
         <section class={`download-card download-card--${platform.id}`} id={`download-${platform.id}`} aria-labelledby={`title-${platform.id}`}>
@@ -125,4 +101,8 @@ const checksums = release.assets.find((asset) => asset.name === "SHA256SUMS");
     </div>
   </section>
   {checksums && <a class="button button--text download-checksums" href={checksums.browser_download_url}><Icon name="verified_user" size={20} /><I18nText keyName="download.checksums" locale={locale} /></a>}
+  <section class="download-save" aria-labelledby="download-save-heading">
+    <span class="download-platform-icon"><Icon name="save" size={32} /></span>
+    <div><h2 id="download-save-heading"><I18nText keyName="download.saveTitle" locale={locale} /></h2><dl class="spec-list spec-list--split download-save__methods">{[["Android", "download.saveAndroid"], ["download.saveDesktopLabel", "download.saveDesktop"], ["iOS", "download.saveIos"]].map(([label, value]) => <div><dt>{label.startsWith("download.") ? <I18nText keyName={label} locale={locale} /> : label}</dt><dd><I18nText keyName={value} locale={locale} /></dd></div>)}</dl>{/* <a href="https://github.com/haneoka-gakuen/haneoka-app#getting-the-save" target="_blank" rel="noreferrer"><I18nText keyName="download.saveGuide" locale={locale} /><Icon name="arrow_outward" size={18} /></a> */}</div>
+  </section>
 </article>

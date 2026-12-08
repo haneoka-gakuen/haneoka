@@ -1304,17 +1304,14 @@ export class PlaylistHub extends LitElement {
           <div class="playlist-head__content">
             ${this.cover(playlist, "hero")}
             <div class="playlist-head__copy">
-              <p class="playlist-head__eyebrow">
-                ${this.t("communityPlaylist", "Playlist")}
-                ${
-                  playlist.visibility === "private"
-                    ? html`
-                        <span class="playlist-head__private">${icon("lock", 14)}${this.t("private", "Private")}</span>
-                      `
-                    : nothing
-                }
-              </p>
               <h2 class="playlist-head__title">${this.titleOf(playlist)}</h2>
+              ${
+                playlist.visibility === "private"
+                  ? html`
+                      <span class="playlist-head__private">${icon("lock", 14)}${this.t("private", "Private")}</span>
+                    `
+                  : nothing
+              }
               ${
                 playlist.kind === "community" && playlist.owner
                   ? html`

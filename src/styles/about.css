@@ -1,11 +1,4 @@
-/* ==========================================================================
-   About — a product page
-   Built like Google's product pages: an emphasized display headline with two
-   actions beside shaped artwork, a strip of live numbers, then one feature
-   per row alternating media and copy, the open-source suites, and a closing
-   call to action. Colour stays on surfaces; the accent is the type and the
-   shapes, not tinted panels.
-   ========================================================================== */
+/* About page, site information, and supporter wall. */
 @layer pages {
   .about {
     display: grid;
@@ -17,12 +10,6 @@
   }
 
   /* ---- Type ---- */
-  .about-eyebrow {
-    margin: 0;
-    color: var(--md-sys-color-primary);
-    font: var(--md-sys-typescale-emphasized-label-weight) var(--md-sys-typescale-label-large-size) /
-      var(--md-sys-typescale-label-large-line-height) var(--app-font);
-  }
   .about-display {
     margin: 0;
     font: var(--md-sys-typescale-emphasized-display-weight) clamp(40px, 5.4vw, 64px) / 1.1 var(--app-font);
@@ -30,9 +17,6 @@
     text-wrap: balance;
     word-break: keep-all;
     overflow-wrap: anywhere;
-  }
-  .about-display--small {
-    font-size: clamp(32px, 4vw, 48px);
   }
   .about-headline {
     margin: 0;
@@ -75,12 +59,6 @@
   .about-link {
     justify-self: start;
     margin-inline-start: -12px;
-  }
-  .about-link .material-icon {
-    transition: translate var(--motion-spatial-fast);
-  }
-  .about-link:is(:hover, :focus-visible) .material-icon {
-    translate: 4px 0;
   }
 
   /* ---- Hero ---- */
@@ -147,54 +125,25 @@
       var(--md-sys-typescale-body-large-line-height) var(--app-font);
   }
 
-  /* ---- Feature rows ---- */
-  .about-feature {
+  .about-features {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(24px, 5vw, 64px);
+  }
+  .about-feature {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    padding-block: 20px;
+    border-block-start: 1px solid var(--md-sys-color-outline-variant);
+  }
+  .about-feature__title {
+    display: flex;
     align-items: center;
-    gap: clamp(32px, 6vw, 96px);
-  }
-  .about-feature:nth-of-type(even) .about-feature__media {
-    order: 2;
-  }
-  .about-feature__copy {
-    display: grid;
-    gap: 16px;
-  }
-  .about-feature__media {
-    position: relative;
-    aspect-ratio: 5 / 4;
-    overflow: hidden;
-    border-radius: var(--md-sys-shape-corner-extra-extra-large);
-    background: var(--md-sys-color-surface-container);
-  }
-  .about-feature__shape {
-    position: absolute;
-    inset: 16% auto auto 10%;
-    display: grid;
-    width: 44%;
-    aspect-ratio: 1;
-    place-items: center;
-    color: var(--md-sys-color-on-primary-container);
-    background: var(--md-sys-color-primary-container);
-    transition: rotate var(--motion-spatial);
-  }
-  .about-feature__shape .material-icon {
-    --icon-size: clamp(40px, 5vw, 64px);
-  }
-  .about-feature__portrait {
-    position: absolute;
-    right: 8%;
-    bottom: -4%;
-    width: 46%;
-    height: auto;
-    aspect-ratio: 4 / 5;
-    object-fit: cover;
-    object-position: 50% 6%;
-    background: var(--md-sys-color-surface-container-highest);
-  }
-  .about-feature:hover .about-feature__shape {
-    rotate: 15deg;
+    gap: 12px;
+    margin: 0;
+    font: var(--md-sys-typescale-emphasized-title-large-weight) var(--md-sys-typescale-title-large-size) /
+      var(--md-sys-typescale-title-large-line-height) var(--app-font);
   }
 
   /* ---- Open source suites ---- */
@@ -277,20 +226,6 @@
     color: var(--md-sys-color-on-surface-variant);
   }
 
-  /* ---- Closing ---- */
-  .about-closing {
-    display: grid;
-    justify-items: center;
-    gap: 32px;
-    padding: clamp(48px, 8vw, 96px) 24px;
-    border-radius: var(--md-sys-shape-corner-extra-extra-large);
-    background: var(--md-sys-color-surface-container);
-    text-align: center;
-  }
-  .about-closing .about-actions {
-    justify-content: center;
-  }
-
   /* ---- Footer ---- */
   .about-footer__links {
     display: flex;
@@ -316,18 +251,24 @@
   /* ---- Compact windows ---- */
   @media (max-width: 839px) {
     .about-hero,
-    .about-feature {
+    .about-features {
       grid-template-columns: minmax(0, 1fr);
     }
     .about-cast {
       width: min(100%, 440px);
       justify-self: center;
     }
-    .about-feature:nth-of-type(even) .about-feature__media {
-      order: 0;
-    }
   }
   @media (max-width: 599px) {
+    .about:has(> .about-hero) {
+      gap: 40px;
+    }
+    .about-hero {
+      gap: 24px;
+    }
+    .about-cast {
+      width: min(100%, 16rem);
+    }
     .about-actions {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
