@@ -1,4 +1,21 @@
 {
+  "textOnly": [
+    "stamp_bilibili152",
+    "stamp_bilibili153",
+    "stamp_bilibili154",
+    "stamp_bilibili155",
+    "stamp_bilibili156",
+    "stamp_bilibili157",
+    "stamp_bilibili158",
+    "stamp_bilibili159"
+  ],
+  "supplementalMembers": {
+    "41": "三角 初華",
+    "42": "若葉 睦",
+    "43": "八幡 海鈴",
+    "44": "祐天寺 にゃむ",
+    "45": "豊川 祥子"
+  },
   "guests": {
     "marina": [
       "月島 まりな",
@@ -72,6 +89,10 @@
     ]
   },
   "byFilename": {
+    "stamp_002006": ["3"],
+    "stamp_015002": ["15", "11"],
+    "stamp_015003": ["15", "13", "12"],
+    "stamp_015014": ["13"],
     "stamp_201001": ["marina"],
     "stamp_201002": ["marina"],
     "stamp_201003": ["marina"],
@@ -98,6 +119,7 @@
     "stamp_bilibili07": ["14"],
     "stamp_bilibili08": ["21"],
     "stamp_bilibili09": ["11"],
+    "stamp_bilibili10": ["15"],
     "stamp_bilibili100": ["26"],
     "stamp_bilibili101": ["31"],
     "stamp_bilibili102": ["36"],
@@ -144,7 +166,7 @@
     "stamp_bilibili14": ["23"],
     "stamp_bilibili140": ["4"],
     "stamp_bilibili141": ["21"],
-    "stamp_bilibili142": ["23"],
+    "stamp_bilibili142": ["19"],
     "stamp_bilibili143": ["34"],
     "stamp_bilibili144": ["29"],
     "stamp_bilibili145": ["27"],
@@ -152,7 +174,7 @@
     "stamp_bilibili147": ["1"],
     "stamp_bilibili148": ["6"],
     "stamp_bilibili149": ["11"],
-    "stamp_bilibili15": ["8", "9"],
+    "stamp_bilibili15": ["8"],
     "stamp_bilibili150": ["31"],
     "stamp_bilibili151": ["36"],
     "stamp_bilibili16": ["21"],
@@ -231,10 +253,10 @@
     "stamp_bilibili74": ["21"],
     "stamp_bilibili75": ["26"],
     "stamp_bilibili76": ["39"],
-    "stamp_bilibili77": ["18"],
+    "stamp_bilibili77": ["27"],
     "stamp_bilibili78": ["11"],
     "stamp_bilibili79": ["19"],
-    "stamp_bilibili80": ["2"],
+    "stamp_bilibili80": ["15"],
     "stamp_bilibili81": ["34"],
     "stamp_bilibili82": ["21"],
     "stamp_bilibili83": ["45"],
@@ -246,7 +268,7 @@
     "stamp_bilibili89": ["1"],
     "stamp_bilibili90": ["22"],
     "stamp_bilibili91": ["38"],
-    "stamp_bilibili92": ["2"],
+    "stamp_bilibili92": ["15"],
     "stamp_bilibili93": ["16"],
     "stamp_bilibili94": ["3"],
     "stamp_bilibili95": ["1"],

@@ -161,7 +161,7 @@ export class StampMaker extends LitElement {
     textOverflow: { state: true },
     draftNotice: { state: true },
     hasDraft: { state: true },
-    gbpStamps: { state: true },
+    gbpCatalog: { state: true },
     draftSourceMissing: { state: true },
     catalogSettled: { state: true },
     manifestSettled: { state: true },
@@ -262,7 +262,8 @@ export class StampMaker extends LitElement {
 
   declare draftNotice: string;
   declare hasDraft: boolean;
-  declare private gbpStamps?: GbpStamps;
+  declare private gbpCatalog?: GbpCatalog;
+  private gbpStamps?: GbpStamps;
   private gbpRequest?: AbortController;
   declare draftSourceMissing: boolean;
   declare catalogSettled: boolean;
@@ -487,6 +488,12 @@ export class StampMaker extends LitElement {
     this.staticPreview = true;
     this.defaultCharacterColor();
   }
+  protected override willUpdate(changed: Map<string, unknown>) {
+    if (this.gbpCatalog && (changed.has("gbpCatalog") || changed.has("characters"))) {
+      const names = Object.keys(this.characters).map((id): [string, unknown] => [id, this.characterRecord(id)?.characterName]);
+      this.gbpStamps = new GbpStamps(this.gbpCatalog, names);
+    }
+  }
   protected override update(changed: import("lit").PropertyValues) {
     if (this.hasAttribute("data-prerendered")) {
       hydrate(this.render(), this, this.renderOptions);
@@ -569,7 +576,7 @@ export class StampMaker extends LitElement {
     if (
       changed.has("catalog") ||
       changed.has("textless") ||
-      changed.has("gbpStamps") ||
+      changed.has("gbpCatalog") ||
       changed.has("manifestReady") ||
       changed.has("mode") ||
       changed.has("locale") ||
@@ -602,7 +609,7 @@ export class StampMaker extends LitElement {
     if (changed.has("selected") || changed.has("characters") || changed.has("catalog")) this.defaultCharacterColor();
     this.applyPendingDraft();
     if (![...changed.keys()].every((key) => ["textOverflow", "expandedSections", "pickerBrowsingLocale", "pickerOriginal", "pickerFiltersOpen", "pickerGames", "pickerBand", "pickerCharacter", "bands"].includes(String(key)))) this.schedulePaint();
-    if (["gbpStamps", "catalog", "textless", "mode", "locale", "imageLanguage", "pickerBrowsingLocale", "pickerOriginal", "pickerGames", "pickerBand", "pickerCharacter", "selected"].some((key) => changed.has(key)))
+    if (["gbpCatalog", "characters", "catalog", "textless", "mode", "locale", "imageLanguage", "pickerBrowsingLocale", "pickerOriginal", "pickerGames", "pickerBand", "pickerCharacter", "selected"].some((key) => changed.has(key)))
       this.thumbnails.observe(this);
     if (["layers", "activeLayerId", "selected", "imageLanguage", "server"].some((key) => changed.has(key)))
       this.scheduleDraft();
@@ -755,7 +762,7 @@ export class StampMaker extends LitElement {
     const request = this.gbpRequest = new AbortController();
     try {
       const catalog = await fetchJson<GbpCatalog>(GBP_CATALOG_URL, { signal: request.signal });
-      if (!request.signal.aborted && catalog.schema === "haneoka-gbp-stamps-v1") this.gbpStamps = new GbpStamps(catalog);
+      if (!request.signal.aborted && catalog.schema === "haneoka-gbp-stamps-v1") this.gbpCatalog = catalog;
     } catch {
       // The chooser retries an unavailable catalogue when it opens.
     } finally {

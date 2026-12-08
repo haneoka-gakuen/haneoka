@@ -3,6 +3,7 @@
 // Output: One picker choice per native filename in either image mode.
 // Pos: [Map](../L2-2.md).
 // Effects/Dependencies: Resolves original and textless hashes to immutable same-origin artwork.
+import { resolveLocalizedText } from "../localized-text";
 import { asset, regions, type GbpCatalog } from "./gbp-catalog";
 import legacyNames from "./gbp-legacy-drafts.json";
 import type { StampChoice } from "./catalog";
@@ -17,19 +18,39 @@ export function legacyGbpFilename(id: string, language: string): string | undefi
   return names?.[index] || names?.find(Boolean) || undefined;
 }
 
-// GBP 036–040 and 041–045 follow the Our Notes member order for MyGO!!!!! and Ave Mujica.
-const sharedCharacters = new Map(Array.from({ length: 10 }, (_, i) => [String(36 + i), String(1 + i)] as const));
-const characterKey = (id: string) => sharedCharacters.get(id) ?? `gbp:${id}`;
+function fullName(value: unknown) {
+  const name = resolveLocalizedText(value, "ja");
+  return name.locale === "ja" ? name.text.normalize("NFKC").split("/").at(-1)!.replace(/\s/gu, "") : "";
+}
+
+function uniqueNames(entries: Iterable<[string, unknown]>) {
+  const names = new Map<string, string>();
+  for (const [id, value] of entries) {
+    const name = fullName(value);
+    if (name) names.set(name, names.has(name) ? "" : id);
+  }
+  return names;
+}
 
 export class GbpStamps {
   private readonly cache = new Map<string, StampChoice[]>();
-  readonly characters: Record<string, { characterName: string[]; faceImage: string; bandId?: string }>;
+  private readonly shared = new Map<string, string>();
+  readonly characters: Record<string, { characterName: (string | null)[]; faceImage: string; bandId?: string }>;
   readonly bands: Record<string, { bandName: string[] }>;
 
-  constructor(private readonly catalog: GbpCatalog) {
+  constructor(
+    private readonly catalog: GbpCatalog,
+    localNames: Iterable<[string, unknown]>,
+  ) {
+    const local = uniqueNames(localNames);
+    const remote = uniqueNames(Object.entries(catalog.characters).map(([id, person]) => [id, person.name]));
+    for (const [name, id] of remote) {
+      const match = local.get(name);
+      if (id && match) this.shared.set(id, match);
+    }
     this.characters = Object.fromEntries(
       Object.entries(catalog.characters).map(([id, person]) => [
-        characterKey(id),
+        `gbp:${id}`,
         {
           characterName: person.name,
           faceImage: asset(person.face),
@@ -59,8 +80,9 @@ export class GbpStamps {
         resourceName: name,
         label: name,
         variants,
-        characterIds: row.characterIds.map(characterKey),
-        sources: [...new Set([...generated, ...variants.map((item) => item.url)])],
+        characterIds: row.characterIds.map((id) => this.shared.get(id) ?? `gbp:${id}`),
+        sources:
+          textless && row.textOnly ? generated : [...new Set([...generated, ...variants.map((item) => item.url)])],
       };
     });
     this.cache.set(key, choices);

@@ -80,9 +80,8 @@ def read_original(item, root, offline):
     return name, region, sha256(data).hexdigest(), path
 
 
-def add_characters(root, rows, objects, offline):
+def add_characters(root, rows, objects, offline, annotations):
     """The numeric prefix identifies a performer only in the regular character series."""
-    annotations = json.loads((SCRIPTS / 'build/gbp-stamp-characters.json').read_bytes())
     portraits = root / 'people'
     portraits.mkdir(exist_ok=True)
     def metadata(name, version):
@@ -92,16 +91,23 @@ def add_characters(root, rows, objects, offline):
 
     cast = metadata('characters', 5)
     groups = metadata('bands', 1)
+    members = {key: row for key, row in cast.items() if row.get('characterType') == 'unique' and row.get('bandId')}
+    supplemental = annotations['supplementalMembers']
     people, bands = {}, {}
+    used = set()
     for name, row in rows.items():
         regular = re.fullmatch(r'stamp_(\d{3})(?:\d{3}|S\d{2})', name)
-        number = int(regular[1]) if regular else 0
-        ids = [str(number)] if 1 <= number <= 45 else annotations['byFilename'].get(name, [])
+        key = str(int(regular[1])) if regular else None
+        inferred = [key] if key in members or key in supplemental else []
+        ids = annotations['byFilename'].get(name, inferred)
         row['characterIds'] = ids
+        used.update(ids)
         for key in ids:
-            if key in annotations['guests'] and key not in people:
-                image = next(iter(row['textless'].values()), next(iter(row['originals'].values())))
-                people[key] = {'name': annotations['guests'][key], 'face': image}
+            if key in members or key in people:
+                continue
+            names = [supplemental[key]] if key in supplemental else annotations['guests'][key]
+            image = next(iter(row['textless'].values()), next(iter(row['originals'].values())))
+            people[key] = {'name': names, 'face': image}
 
     def portrait(key):
         path = portraits / f'{key}.png'
@@ -114,17 +120,43 @@ def add_characters(root, rows, objects, offline):
             path.write_bytes(data)
         return key, path, sha256(data).hexdigest()
 
-    # MyGO!!!!! and Ave Mujica use the Our Notes catalogue for names, bands and faces.
+    # Alternate personas share a band and English full name with their playable member.
+    aliases = {}
+    for alternate in cast.values():
+        if alternate.get('characterType') != 'another':
+            continue
+        english = alternate['characterName'][1]
+        matches = [key for key, member in members.items() if english and member['bandId'] == alternate.get('bandId')
+                   and member['characterName'][1] == english]
+        if len(matches) == 1:
+            aliases[matches[0]] = alternate['characterName']
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for key, path, digest in pool.map(portrait, map(str, range(1, 36))):
+        for key, path, digest in pool.map(portrait, sorted(used & members.keys())):
             objects[digest] = path
-            band = str(cast[key]['bandId'])
+            band = str(members[key]['bandId'])
             bands[band] = groups[band]['bandName']
-            names = cast[key]['characterName']
-            if key == '15':
-                names = [' / '.join(dict.fromkeys(filter(None, pair))) for pair in zip(cast['601']['characterName'], names)]
+            names = members[key]['characterName']
+            if key in aliases:
+                names = [' / '.join(dict.fromkeys(filter(None, pair))) for pair in zip(aliases[key], names)]
             people[key] = {'name': names, 'face': digest, 'band': band}
     return people, bands
+
+
+def transparent_artwork(sources, objects, root):
+    result = {}
+    for region, source in sources.items():
+        with Image.open(objects[source]) as image:
+            buffer = BytesIO()
+            Image.new('RGBA', image.size).save(buffer, format='PNG')
+        data = buffer.getvalue()
+        digest = sha256(data).hexdigest()
+        path = root / 'objects' / f'{digest}.png'
+        if not path.exists():
+            path.write_bytes(data)
+        objects[digest] = path
+        result[region] = digest
+    return result
 
 
 def generate_one(task):
@@ -174,11 +206,16 @@ def build(root, model, previous, jobs, lists_path):
         recipe.update(path.read_bytes())
     recipe.update(f'{cv2.__version__}/{numpy.__version__}/{PIL.__version__}'.encode())
     version = recipe.hexdigest()
+    annotations = json.loads((SCRIPTS / 'build/gbp-stamp-metadata.json').read_bytes())
+    text_only = set(annotations['textOnly'])
     rows = {}
     tasks = []
     for name, sources in sorted(originals.items()):
         old = previous.get('rows', {}).get(name, {})
-        reuse = previous.get('recipe') == version and old.get('originals') == sources
+        if name in text_only:
+            rows[name] = {'originals': sources, 'textless': transparent_artwork(sources, objects, root), 'textOnly': True}
+            continue
+        reuse = not old.get('textOnly') and previous.get('recipe') == version and old.get('originals') == sources
         textless = old.get('textless', {}) if reuse else {}
         rows[name] = {'originals': sources, 'textless': textless}
         if textless.keys() != sources.keys():
@@ -199,7 +236,7 @@ def build(root, model, previous, jobs, lists_path):
             objects.update({digest: path for digest, path in result.values()})
             if n % 50 == 0:
                 print(f'Generated {n}/{len(tasks)}', flush=True)
-    people, bands = add_characters(root, rows, objects, lists_path is not None)
+    people, bands = add_characters(root, rows, objects, lists_path is not None, annotations)
     catalog = {'schema': SCHEMA, 'recipe': version, 'rows': rows, 'characters': people, 'bands': bands}
     return catalog, objects
 
