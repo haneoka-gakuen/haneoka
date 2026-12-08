@@ -2,9 +2,11 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
-from bestdori_stamps import artwork_families, engine, native_candidate, original_catalog, stage
+from bestdori_livesd import LiveSD, reference_hints
+from bestdori_stamps import artwork_families, engine, generate, native_candidate, original_catalog, stage
 
 
 class BestdoriStampsTest(unittest.TestCase):
@@ -21,6 +23,46 @@ class BestdoriStampsTest(unittest.TestCase):
         image.save(path)
         return dict(path=str(path), name=f'stamp_{name}', region=name, language=name,
                     sha256=engine.digest(path), effectiveOriginalSize=[60, 50])
+
+    def test_search_hints_follow_names_within_the_same_artwork_family(self):
+        seasonal = {'region': 'tw', 'name': 'stamp_001S01'}
+        numeric = {'region': 'jp', 'name': 'stamp_006014'}
+        promotional = {'region': 'cn', 'name': 'stamp_bilibili100'}
+        self.assertEqual(reference_hints(seasonal, [seasonal]), (('tw', '001'),))
+        self.assertEqual(reference_hints(promotional, [numeric, promotional]), (('jp', '006'),))
+        self.assertEqual(reference_hints(promotional, [promotional]), ())
+
+    def test_unhinted_fallback_uses_local_frames_only(self):
+        source = self.image('cn', '#214A91', 8)
+        source['name'] = 'stamp_bilibili100'
+        calls = []
+        def frames(region, hint):
+            calls.append((region, hint))
+            return iter(())
+        def compare(original, candidates):
+            list(candidates)
+            return None
+        live = LiveSD(self.root, lambda *_: self.fail('test must not reach Bestdori'))
+        audit = {}
+        with patch.object(live, 'frames', frames), patch('bestdori_livesd.match_and_repair', compare):
+            self.assertIsNone(live.repair(source, self.root / 'candidate.png', [source], audit))
+        self.assertEqual(calls, [('cn', None)])
+        self.assertEqual(audit['status'], 'no-frames-compared')
+
+    def test_bad_input_is_logged_without_losing_later_ids(self):
+        def fixture(cache, region, name):
+            if region == 'jp' and name:
+                raise ValueError('unexpected PNG')
+            return None
+        index = {str(i): {'imageName': [f'stamp_{i}', None, None, None, None]} for i in [1, 2]}
+        with patch('bestdori_stamps.variant', fixture):
+            results = generate(index, ['1', '2'], self.root, {})
+        self.assertEqual(list(results['coverage']), ['1', '2'])
+        for id in index:
+            self.assertEqual(results['coverage'][id]['sourceErrors'], {'jp': 'unexpected PNG'})
+            self.assertTrue((self.root / 'coverage' / f'{id}.json').is_file())
+        with self.assertRaises(ValueError):
+            stage(self.root, results, {})
 
     def test_original_catalog_keeps_region_order_and_rejects_path_segments(self):
         source = ['stamp_a', None, 'stamp_tw', 'stamp_cn', None]

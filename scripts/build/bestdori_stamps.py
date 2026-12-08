@@ -170,9 +170,16 @@ def generate(index, ids, output, references, use_livesd=False):
             names = index[key]['imageName']
             if len(names) != len(REGIONS):
                 raise ValueError(f'Unexpected region count for {key}')
-            variants = list(pool.map(lambda pair: variant(cache, *pair), zip(REGIONS, names)))
+            inputs = [pool.submit(variant, cache, region, name) for region, name in zip(REGIONS, names)]
+            variants, failures = [], {}
+            for region, pending in zip(REGIONS, inputs):
+                try:
+                    variants.append(pending.result())
+                except (OSError, ValueError) as error:
+                    variants.append(None)
+                    failures[region] = str(error)
             missing = [region for region, name, source in zip(REGIONS, names, variants) if name and not source]
-            coverage[key] = dict(missingRegions=missing, families=[])
+            coverage[key] = dict(missingRegions=missing, families=[], sourceErrors=failures, familyErrors={})
             for family in artwork_families([source for source in variants if source]):
                 family_key = f"{family[0]['region']}:{key}"
                 source_hash = content_identity(family)
@@ -184,18 +191,30 @@ def generate(index, ids, output, references, use_livesd=False):
                             variants=[source for source, _ in working])
                 reference = references.get(family_key)
                 if reference:
-                    if source_hash != reference['sourceSha256']:
-                        raise ValueError(f'Reference input changed for {family_key}')
-                    path = Path(reference['path']).resolve()
-                    task['cleanReference'] = dict(path=str(path), sha256=engine.digest(path))
-                generated = engine.build_catalog_record(task, output / family[0]['region'])
-                source, factor = next((source, factor) for source, (_, factor) in zip(donors, working)
-                                      if source['language'] == generated['primaryLanguage'])
-                candidate = native_candidate(generated, source, factor, output / family[0]['region'])
+                    try:
+                        if source_hash != reference['sourceSha256']:
+                            raise ValueError('Reference input changed')
+                        path = Path(reference['path']).resolve()
+                        task['cleanReference'] = dict(path=str(path), sha256=engine.digest(path))
+                    except (OSError, ValueError, TypeError, KeyError) as error:
+                        coverage[key]['familyErrors'][family_key] = str(error)
+                        continue
+                try:
+                    generated = engine.build_catalog_record(task, output / family[0]['region'])
+                    source, factor = next((source, factor) for source, (_, factor) in zip(donors, working)
+                                          if source['language'] == generated['primaryLanguage'])
+                    candidate = native_candidate(generated, source, factor, output / family[0]['region'])
+                except (OSError, ValueError, engine.cv2.error) as error:
+                    coverage[key]['familyErrors'][family_key] = str(error)
+                    continue
                 result = dict(originals=family, sourceSha256=source_hash)
                 if livesd is not None and not reference and candidate.get('unresolvedNativeDetailPixels'):
                     try:
-                        alternative = livesd.repair(source, output / 'reference-candidates' / f"{family[0]['region']}-{key}.png")
+                        result['referenceSearch'] = {}
+                        alternative = livesd.repair(
+                            source, output / 'reference-candidates' / f"{family[0]['region']}-{key}.png",
+                            family, result['referenceSearch'],
+                        )
                     except (URLError, TimeoutError, UnidentifiedImageError, ValueError, KeyError) as error:
                         result['referenceSearchError'] = str(error)
                     else:
@@ -212,7 +231,7 @@ def generate(index, ids, output, references, use_livesd=False):
                 print(family_key, candidate['quality'], candidate.get('unresolvedNativeDetailPixels', 0),
                       candidate['artifacts']['sourceImage']['sha256'], flush=True)
             temporary = progress / f'{key}.tmp'
-            shard = {family: records[family] for family in coverage[key]['families']}
+            shard = {family: records[family] for family in coverage[key]['families'] if family in records}
             temporary.write_text(json.dumps(dict(records=shard, coverage=coverage[key]), ensure_ascii=False) + '\n')
             temporary.replace(progress / f'{key}.json')
             # Missing advertised originals stay on the queue, even with other usable regional files.
@@ -224,7 +243,8 @@ def generate(index, ids, output, references, use_livesd=False):
 def stage(site, results, approval):
     records, coverage = results['records'], results['coverage']
     if (not records or records.keys() != approval.keys()
-            or any(not item['families'] or item['missingRegions'] for item in coverage.values())):
+            or any(not item['families'] or item['missingRegions'] or item.get('familyErrors')
+                   or any(family not in records for family in item['families']) for item in coverage.values())):
         raise ValueError('Staging requires every requested ID/region and every artwork family to be reviewed')
     rows = []
     for key, result in records.items():

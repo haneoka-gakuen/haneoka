@@ -16,7 +16,17 @@ import textless_stamps as engine
 
 BASE = 'https://bestdori.com'
 SPRITE = re.compile(r'sd[0-9]{6}')
-CHARACTER_HINT = re.compile(r'stamp_([0-9]{3})[0-9]{3}')
+CHARACTER_HINT = re.compile(r'stamp_([0-9]{3})(?:[0-9]{3}|S[0-9]{2})')
+
+
+def reference_hints(source, family):
+    """Only same-art originals can suggest characters, and filenames only narrow the search."""
+    pairs = {}
+    for item in (source, *family):
+        found = CHARACTER_HINT.fullmatch(item['name'])
+        if found:
+            pairs[(item['region'], found[1])] = None
+    return tuple(pairs)
 
 
 class LiveSD:
@@ -38,13 +48,21 @@ class LiveSD:
         return data
 
     def frames(self, region, hint):
-        if region not in self.index:
+        if hint is None:
+            # Without a naming hint, scan the decoded local corpus rather than fetching
+            # thousands of unrelated textures on demand.
+            root = self.cache / region / f'assets/{region}/characters/livesd'
+            names = [bundle.name.removesuffix('_rip') for bundle in root.glob('*_rip')
+                     if (bundle / '.asset').is_file() and (bundle / 'sdchara.png').is_file()]
+        elif region not in self.index:
             raw = self.load(region, f'api/explorer/{region}/assets/_info.json', 3_000_000)
             if raw is None:
                 return
             self.index[region] = json.loads(raw).get('characters', {}).get('livesd', {})
-        for name in sorted(self.index[region]):
-            if not SPRITE.fullmatch(name) or name[2:5] != hint:
+        if hint is not None:
+            names = self.index[region]
+        for name in sorted(names):
+            if not SPRITE.fullmatch(name) or (hint is not None and name[2:5] != hint):
                 continue
             bundle = f'assets/{region}/characters/livesd/{name}_rip'
             raw = self.load(region, f'{bundle}/.asset', 256_000)
@@ -63,14 +81,36 @@ class LiveSD:
                     if sprite.getchannel('A').getbbox():
                         yield f'{bundle}/{row["name"]}', np.asarray(sprite)
 
-    def repair(self, source, output):
-        match = CHARACTER_HINT.fullmatch(source['name'])
-        if not match:
-            return None  # no inferred character; retain the ordinary repair queue
+    def repair(self, source, output, family, diagnostics):
         original = engine.rgba(Path(source['path']))
-        result = match_and_repair(original, self.frames(source['region'], match[1]))
+        hints = reference_hints(source, family)
+        regions = tuple(dict.fromkeys(item['region'] for item in (source, *family)))
+        diagnostics['hintPools'] = [f'{region}:{hint}' for region, hint in hints]
+        diagnostics['cachePools'] = []
+        diagnostics['frameCount'] = 0
+        seen = set()
+
+        def frames(pools):
+            for region, hint in pools:
+                try:
+                    for identity, art in self.frames(region, hint):
+                        if identity not in seen:
+                            seen.add(identity)
+                            diagnostics['frameCount'] += 1
+                            yield identity, art
+                except (OSError, ValueError, TypeError, KeyError) as error:
+                    diagnostics.setdefault('errors', []).append(f'{region}:{hint or "cache"}: {error}')
+
+        result = match_and_repair(original, frames(hints))
+        strategy = 'filename-hint'
         if result is None:
+            strategy = 'cached-visual-search'
+            diagnostics['cachePools'] = list(regions)
+            result = match_and_repair(original, frames((region, None) for region in regions))
+        if result is None:
+            diagnostics['status'] = 'no-verified-match' if diagnostics['frameCount'] else 'no-frames-compared'
             return None
+        diagnostics['status'] = strategy
         candidate, mask, evidence = result
         output.parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(candidate).save(output)
