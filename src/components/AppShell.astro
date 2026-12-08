@@ -409,12 +409,21 @@ const publicForumsDataId = "shell-public-forums";
       title.dataset.interfaceTitleKey = label.dataset.i18n;
       title.dataset.interfaceTitleOriginal = title.textContent;
     }
-    for (const link of [shop, comparison]) {
-      if (link === active) link.setAttribute("aria-current", "page");
+    const mark = (link: HTMLElement, current?: "page" | "location") => {
+      if (current) link.setAttribute("aria-current", current);
       else link.removeAttribute("aria-current");
       const glyph = link.querySelector("use")!;
       const icon = glyph.getAttribute("href")!.replace(/-filled$/, "");
-      glyph.setAttribute("href", link === active ? `${icon}-filled` : icon);
+      glyph.setAttribute("href", current ? `${icon}-filled` : icon);
+    };
+    for (const link of [shop, comparison]) {
+      const selected = link === active;
+      mark(link, selected ? "page" : undefined);
+      const destination = link.closest<HTMLElement>("[data-destination]")!;
+      if (selected) destination.dataset.current = "true";
+      else delete destination.dataset.current;
+      mark(destination.querySelector<HTMLElement>(".rail-item")!, selected ? "location" : undefined);
+      setTreeOpen(destination, selected);
     }
   }
   const syncToggles = (expanded: boolean) =>
