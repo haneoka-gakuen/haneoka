@@ -276,7 +276,7 @@ def stage(site, results, approval):
     for key, result in records.items():
         candidate = result['candidate']
         image = candidate['artifacts']['sourceImage']
-        rows.append(dict(id=key, textless=copy(image['path'], image['sha256']),
+        rows.append(dict(id=key, sourceName=result['originals'][0]['name'], textless=copy(image['path'], image['sha256']),
                          size=candidate['effectiveSourceSize'],
                          originals={v['language']: copy(v['path'], v['sha256']) for v in result['originals']}))
     manifest = site / 'src/lib/stamp-maker/gbp-manifest.json'

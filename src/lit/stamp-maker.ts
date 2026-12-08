@@ -689,7 +689,8 @@ export class StampMaker extends LitElement {
   private get originalVariant() {
     const stamp = this.originals.find((stamp) => stamp.id === this.selected)
       ?? gbpStampChoices(this.imageLanguage || this.defaultImageLanguage, false).find((stamp) => stamp.id === this.selected);
-    return stamp?.variants.find((version) => version.url === stamp.sources[0]);
+    return stamp?.variants.find((version) => version.language === this.imageLanguage && version.url === stamp.sources[0])
+      ?? stamp?.variants.find((version) => version.url === stamp.sources[0]);
   }
   private get fallbackFont() {
     return getComputedStyle(this).getPropertyValue("--app-font").trim() || "sans-serif";
@@ -1361,7 +1362,7 @@ export class StampMaker extends LitElement {
   }
 
   private async openChooser() {
-    this.pickerBrowsingLocale = this.defaultImageLanguage;
+    this.pickerBrowsingLocale = this.imageLanguage || this.defaultImageLanguage;
     this.pickerOriginal = this.mode === "original";
     await this.updateComplete;
     this.chooserOpener = this.querySelector<HTMLElement>("[data-open-stamps]") || undefined;
@@ -1372,6 +1373,7 @@ export class StampMaker extends LitElement {
     const mode = this.pickerOriginal ? "original" : "textless";
     const language = this.pickerBrowsingLocale || this.defaultImageLanguage;
     const changed = this.mode !== mode || this.selected !== stamp.id || this.choice?.sources[0] !== stamp.sources[0];
+    const languageChanged = mode === "original" && this.imageLanguage !== language;
     if (changed) {
       this.preserveDraftColors = false;
       this.draftEnabled = true;
@@ -1381,6 +1383,9 @@ export class StampMaker extends LitElement {
       this.imageLanguage = language;
       this.selected = stamp.id;
       this.applyStampTextColor(stamp);
+    } else if (languageChanged) {
+      this.manualImageLanguage = true;
+      this.imageLanguage = language;
     }
     this.querySelector<HTMLDialogElement>("dialog")?.close();
   }
