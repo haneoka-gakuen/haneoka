@@ -57,7 +57,7 @@ import { segmented, iconButton, filterChip } from "./ui/controls";
 import { chooserFacet, chooserGroup, chooserHeader, chooserFilters } from "./ui/chooser-filters";
 import { accordion } from "./ui/accordion";
 import { icon } from "./ui/icon";
-import { tile } from "./ui/tile";
+import { stampGrid } from "./ui/tile";
 import { LazyImages } from "./ui/lazy-images";
 
 import {
@@ -1974,33 +1974,28 @@ export class StampMaker extends LitElement {
     `;
   }
 
-  private renderPickerTiles() {
+  private renderPickerGrid() {
     const relationships = new Map<string, ReturnType<typeof catalogCharacterRelationship>>();
     const selectedSource = this.choice?.sources[0];
-    return this.pickerChoices.map(stamp => {
+    return stampGrid(this.pickerChoices.map(stamp => {
       const key = stamp.characterIds.join(",");
       let relation = relationships.get(key);
       if (key && !relation) {
         relation = catalogCharacterRelationship(stamp.characterIds, this.locale, id => this.characterRecord(id));
         relationships.set(key, relation);
       }
-      return tile({
-        kind: "stamp",
-        title: stamp.game === "gbp"
-          ? html`<span class="stamp-maker__filename">stamp_<wbr />${stamp.label.slice("stamp_".length)}</span>`
-          : stamp.label,
-        subtitle: relation?.content ?? "",
+      return {
+        title: stamp.label,
+        titleLanguage: stamp.titleLanguage,
+        subtitle: relation?.label ?? "",
         adornment: relation?.adornment,
-        label: relation?.label ? `${stamp.label} · ${relation.label}` : stamp.label,
         image: stamp.sources[0],
         serverMark: catalogServerMark(stamp.sourceEntry, this.locale),
-        aspectRatio: 1,
-        fit: "contain",
         selected: stamp.id === this.selected && stamp.sources[0] === selectedSource,
         imageCandidates: stamp.sources,
         onOpen: () => this.select(stamp),
-      });
-    });
+      };
+    }));
   }
 
   private renderChooser() {
@@ -2073,8 +2068,8 @@ export class StampMaker extends LitElement {
                   options: this.pickerCharacters.map(({id,name,image})=>({value:id,label:name,image})), change: value => (this.pickerCharacter = value) })}
                 ` : nothing}
               `)}
-              <div class="collection stamp-maker__grid">
-                ${this.renderPickerTiles()}
+              <div class="browse__results stamp-maker__results">
+                ${this.renderPickerGrid()}
               </div>
             `,
           )}

@@ -39,10 +39,6 @@
   .tile--comic .tile__media {
     aspect-ratio: 4 / 3;
   }
-  .tile--stamp .tile__media {
-    aspect-ratio: 1;
-    background: var(--md-sys-color-surface-container-low);
-  }
   .tile--song .tile__media,
   .tile--item .tile__media,
   .tile--band-item .tile__media {

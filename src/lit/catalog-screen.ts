@@ -185,7 +185,7 @@ import { icon } from "./ui/icon";
 import { COMPACT, EXPANDED, matches, watchMedia } from "./ui/media";
 import { PaneFocus, renderPane } from "./ui/pane";
 import { emptyState, errorState, loadingState } from "./ui/state";
-import { tile, type TileOptions } from "./ui/tile";
+import { stampGrid, tile, type TileOptions } from "./ui/tile";
 import {
   chartPath,
   rankingPath,
@@ -4711,6 +4711,11 @@ export class CatalogScreen extends LitElement {
       (id) => this.characterName(id, supplemental),
     ).adornment;
   }
+  private stampSubtitle(item: Item) {
+    const description = this.settings.resource === "stickers" ? this.plainGameText(item.description) : "";
+    const base = description || this.formatList(this.itemCharacterIds(item).map(id => this.characterName(id)));
+    return this.isRetired(item) && base ? `${base}${separator()}${this.label("retired", "Retired")}` : base;
+  }
   private secondary(item: Item) {
     if (this.settings.resource === "chat-customizations")
       return uiText(this.settings.locale, `catalog.chatCustomizations.${String(item.kind)}`);
@@ -4724,17 +4729,7 @@ export class CatalogScreen extends LitElement {
       return this.formatList(
         (Array.isArray(item.characters) ? item.characters : []).map(Number).map((id) => this.characterName(id)),
       );
-    if (kind === "stamp") {
-      const base =
-        this.settings.resource === "stickers" && this.plainGameText(item.description)
-          ? this.plainGameText(item.description)
-          : this.formatList(
-              (Array.isArray(item.characterIds) ? item.characterIds : [])
-                .map(Number)
-                .map((id) => this.characterName(id)),
-            );
-      return this.isRetired(item) && base ? `${base}${separator()}${this.label("retired", "Retired")}` : base;
-    }
+    if (kind === "stamp") return this.stampSubtitle(item);
     if (kind === "item") return String(item.itemTypeName || "");
     if (kind === "background") return this.plainGameText(item.description);
     if (kind === "system") return this.systemTileSubtitle(item, this.settings.resource);
@@ -5799,6 +5794,19 @@ export class CatalogScreen extends LitElement {
             `
           : undefined,
       });
+    if (this.settings.resource === "stamps" && this.view !== "table" && this.view !== "list") {
+      return stampGrid(items.map(item => ({
+        ...this.tileLink(item),
+        title: this.itemTitle(item),
+        titleLanguage: this.itemTitleLanguage(item),
+        subtitle: this.stampSubtitle(item),
+        adornment: this.tileAdornment(item, this.itemCharacterIds(item)),
+        image: this.image(item),
+        imageFallback: this.imageFallback(item),
+        serverMark: catalogServerMark(this.unionEntry(item), this.settings.locale),
+        onImageError: this.imageError,
+      })));
+    }
     const viewport =
       this.isProvider() && kind === "song" && this.view === "grid"
         ? this.viewportGrid.initialWindow(items.length, this.isConnected ? this.closest(".page-stage") : null)
@@ -5923,11 +5931,14 @@ export class CatalogScreen extends LitElement {
     return ref ? songFavoriteButton(this.favorites, ref, this.settings.locale, this.itemTitle(item)) : nothing;
   }
 
-  private renderTile(item: Item, offscreen = false) {
-    const kind = this.profile.presentation;
+  private tileLink(item: Item) {
     const href = this.itemEntityLink(item);
     const locked = !href && !this.itemDetailAvailable(item);
-    const link = { href, onOpen: href || locked ? undefined : () => this.open(item), static: locked, itemId: this.itemKey(item) };
+    return { href, onOpen: href || locked ? undefined : () => this.open(item), static: locked, itemId: this.itemKey(item) };
+  }
+  private renderTile(item: Item, offscreen = false) {
+    const kind = this.profile.presentation;
+    const link = this.tileLink(item);
     if (kind === "system") return this.renderSystemTile(item, this.settings.resource, link);
     const image = this.image(item);
     const title = this.itemTitle(item);
@@ -5961,7 +5972,7 @@ export class CatalogScreen extends LitElement {
         <div class="catalog-song-tile" ?data-viewport-grid-offscreen=${offscreen}>
           ${tile(this.unionTile({ ...this.songTileOptions(item), ...link }, item))}
           <div class="catalog-song-tile__actions">
-            ${!locked && item.musicUrl
+            ${!link.static && item.musicUrl
               ? iconButton({
                   className: "catalog-song-tile__play",
                   variant: "tonal",

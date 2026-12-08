@@ -1,5 +1,6 @@
 import type { StampGame } from "./gbp";
-import { localizedText, UI_LOCALES, type JsonRecord } from "../../lit/shared/catalog";
+import { resolveLocalizedText } from "../localized-text";
+import { UI_LOCALES, type JsonRecord } from "../../lit/shared/catalog";
 import { visibleContentServers } from "../content-sources";
 import { CONTENT_SOURCE_IDS } from "../content-sources";
 import type { CrossCatalogDTO, CrossCatalogEntry } from "../cross-server/catalog";
@@ -23,6 +24,7 @@ export interface StampChoice {
   sourceEntry?: CrossCatalogEntry;
   resourceName: string;
   label: string;
+  titleLanguage?: string;
   sources: string[];
   variants: { language: string; url: string }[];
   characterIds: string[];
@@ -90,11 +92,13 @@ export function stampChoices(catalog: JsonRecord, locale: string, imageLanguage 
           .split("/")
           .pop()
           ?.replace(/\.png$/u, "") || "";
+      const title = resolveLocalizedText(stamp.name ?? stamp.title, locale);
       return [
         {
           id,
           resourceName,
-          label: localizedText(stamp.name, locale) || resourceName,
+          label: title.text || resourceName,
+          titleLanguage: title.text ? title.locale : "und",
           sources,
           variants: versions,
           characterIds: Array.isArray(stamp.characterIds) ? stamp.characterIds.map(String) : [],

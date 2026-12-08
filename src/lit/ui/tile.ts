@@ -233,6 +233,22 @@ export function linkOpener(open?: (event: MouseEvent) => void) {
   };
 }
 
+type StampTile = Pick<TileOptions,
+  "titleLanguage" | "adornment" | "image" | "imageFallback" | "imageCandidates" | "serverMark" |
+  "href" | "onOpen" | "onImageError" | "itemId" | "static" | "selected"
+> & { title: string; subtitle: string };
+
+export function stampGrid(items: readonly StampTile[]) {
+  return html`<div class="collection collection--stamp">
+    ${items.map(item => tile({
+      ...item,
+      kind: "stamp",
+      fit: "contain",
+      label: item.subtitle ? `${item.title}${separator()}${item.subtitle}` : item.title,
+    }))}
+  </div>`;
+}
+
 export function tile(options: TileOptions): TemplateResult {
   const label = [options.label, options.serverMark?.image ? options.serverMark.label : ""].filter(Boolean).join(separator());
   const classes = [

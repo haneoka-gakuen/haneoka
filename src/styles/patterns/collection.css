@@ -181,6 +181,9 @@
   overflow: hidden;
   background: var(--md-sys-color-surface-container-highest);
 }
+.tile--stamp .tile__media {
+  background: var(--md-sys-color-surface-container-low);
+}
 .tile__media > img {
   grid-area: 1 / 1;
   width: 100%;
