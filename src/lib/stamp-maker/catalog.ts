@@ -1,3 +1,4 @@
+import type { StampGame } from "./gbp";
 import { localizedText, UI_LOCALES, type JsonRecord } from "../../lit/shared/catalog";
 import { visibleContentServers } from "../content-sources";
 import { CONTENT_SOURCE_IDS } from "../content-sources";
@@ -17,6 +18,7 @@ export function textlessManifestUrl(server = STAMP_SOURCE_SERVER): string {
 
 export interface StampChoice {
   id: string;
+  game?: StampGame;
   nativeId?: string;
   sourceEntry?: CrossCatalogEntry;
   resourceName: string;

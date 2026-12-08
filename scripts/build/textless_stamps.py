@@ -597,7 +597,8 @@ def fuse_native_family(record: dict, work: Path, cached: dict | None = None) -> 
     base=raw[0]
     structures=[structural_caption_seeds(a) for a in raw]
     art_support=[native_artwork_support(a,seeds) for a,(seeds,_) in zip(raw,structures)]
-    if not any(art_support) and any(seeds.any() for seeds,_ in structures):
+    if (not record.get('cleanReference') and not record.get('preserveArtworkCandidate')
+            and not any(art_support) and any(seeds.any() for seeds,_ in structures)):
         # The image evidence contains lettering but no coherent illustration.
         # No catalog category, resource path or ID determines this outcome.
         w,h=sources[0]['effectiveOriginalSize'];image=np.zeros((h,w,4),np.uint8)
@@ -1176,6 +1177,8 @@ def build_catalog_record(record: dict, outdir: Path, language: str | None = None
     immutable_inputs = {"language":primary["language"],"category":record["category"],
                         "sources":sorted([{k:s[k] for k in ["language","sha256","spriteSha256","atlasSpriteRect"]}
                                           for s in variants],key=lambda s:s["language"])}
+    if record.get('preserveArtworkCandidate'):
+        immutable_inputs['preserveArtworkCandidate'] = True
     if record.get('cleanReference'):
         immutable_inputs['cleanReferenceSha256']=record['cleanReference']['sha256']
     algorithm = {"producerSha256":digest(Path(__file__)),"toolchain":toolchain_fingerprint()}
