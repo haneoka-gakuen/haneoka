@@ -7037,17 +7037,17 @@
     "download": "ดาวน์โหลด",
     "universal": "หลักสูตร",
     "installer": "การติดตั้ง",
-    "iosNote": "ใช้ AltStore Classic, SideStore หรือ Sideloadly สําหรับ IPA ใช้ TrollStore สําหรับ TIPA",
+    "iosNote": "ใช้ AltStore Classic, SideStore หรือ Sideloadly สำหรับไฟล์ IPA และใช้ TrollStore สำหรับไฟล์ TIPA",
     "macosNote": "ปลั๊ก DMG เพื่อติดตั้งหรือสกัด ZIP และเปิดแอป",
     "linuxNote": "เลือก DEB สําหรับ Debian หรือ Ubuntu หรือ RPM สําหรับ Fedora",
     "androidNote": "ARM64 APK เหมาะสําหรับโทรศัพท์ Android ส่วนใหญ่ แป็คที่นิยมยังสนับสนุน x86-64.",
     "checksums": "SHA-256 คู่มือการตรวจสอบ",
-    "saveTitle": "การประหยัดตัวเลือกการนําเข้า",
+    "saveTitle": "นำเข้าเซฟเกม",
     "saveGuide": "ค้นหาการประหยัดการนําเข้า",
-    "saveAndroid": "Shizuku · การเข้าถึงโฟลเดอร์",
-    "saveDesktopLabel": "ตู้",
-    "saveDesktop": "โทรศัพท์ Android ที่เชื่อมต่อ · iPhone / iPad ภูมิภาคการป้องกัน",
-    "saveIos": "บันทึกไฟล์ที่ส่งออกจากคอมพิวเตอร์"
+    "saveAndroid": "Shizuku หรือการเข้าถึงโฟลเดอร์",
+    "saveDesktopLabel": "คอมพิวเตอร์",
+    "saveDesktop": "โทรศัพท์ Android ที่เชื่อมต่อ หรือข้อมูลสำรองในเครื่องของ iPhone หรือ iPad",
+    "saveIos": "ไฟล์เซฟเกมที่ส่งออกจากคอมพิวเตอร์"
   },
   "app": {
     "offline": {

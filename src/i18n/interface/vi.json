@@ -7037,17 +7037,17 @@
     "download": "Tải xuống",
     "universal": "Universal Đã",
     "installer": "Cài đặt",
-    "iosNote": "Sử dụng AltStore Classic, SideStore hoặc Sideloadly cho IPA.",
+    "iosNote": "Dùng AltStore Classic, SideStore hoặc Sideloadly cho tệp IPA. Dùng TrollStore cho tệp TIPA.",
     "macosNote": "Nhập DMG để cài đặt, hoặc lấy ZIP và mở ứng dụng.",
     "linuxNote": "Chọn DEB cho Debian hoặc Ubuntu, hoặc RPM cho Fedora.",
     "androidNote": "APK ARM64 phù hợp với hầu hết các điện thoại Android. APK phổ biến cũng hỗ trợ x86-64.",
     "checksums": "SHA-256 kiểm toán",
-    "saveTitle": "Tiết kiệm tùy chọn nhập khẩu",
+    "saveTitle": "Nhập dữ liệu lưu",
     "saveGuide": "Tìm hiểu về Save Import",
-    "saveAndroid": "Shizuku · truy cập thư mục",
-    "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Kết nối điện thoại Android · iPhone / iPad địa phương sao lưu",
-    "saveIos": "Lưu tập tin xuất từ máy tính"
+    "saveAndroid": "Shizuku hoặc quyền truy cập thư mục",
+    "saveDesktopLabel": "Máy tính",
+    "saveDesktop": "Điện thoại Android đã kết nối hoặc bản sao lưu cục bộ của iPhone hoặc iPad",
+    "saveIos": "Tệp dữ liệu lưu được xuất từ máy tính"
   },
   "app": {
     "offline": {

@@ -7037,17 +7037,17 @@
     "download": "Télécharger",
     "universal": "Universel",
     "installer": "Installateur",
-    "iosNote": "Utilisez AltStore Classic, SideStore ou Sideloadly pour l’IPA.",
+    "iosNote": "Utilisez AltStore Classic, SideStore ou Sideloadly pour le fichier IPA. Pour le fichier TIPA, utilisez TrollStore.",
     "macosNote": "Montrez le DMG pour installer, ou extraire ZIP et ouvrir l'application.",
     "linuxNote": "Choisissez DEB pour Debian ou Ubuntu, ou RPM pour Fedora.",
     "androidNote": "L'APK ARM64 s'adapte à la plupart des téléphones Android. l'APK universel prend également en charge x86-64.",
     "checksums": "SHA-256 enregistrements",
-    "saveTitle": "Économiser les options d’importation",
+    "saveTitle": "Importer une sauvegarde",
     "saveGuide": "Économiser l’importation",
-    "saveAndroid": "M. Gourmet · Access de dossier",
-    "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Téléphone Android connecté · iPhone / iPad de sauvegarde locale",
-    "saveIos": "Sauver les fichiers exportés d'un ordinateur"
+    "saveAndroid": "Shizuku ou accès au dossier",
+    "saveDesktopLabel": "Ordinateur",
+    "saveDesktop": "Téléphone Android connecté ou sauvegarde locale d’un iPhone ou d’un iPad",
+    "saveIos": "Fichier de sauvegarde exporté depuis un ordinateur"
   },
   "app": {
     "offline": {

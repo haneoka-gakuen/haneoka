@@ -7037,17 +7037,17 @@
     "download": "Descargar",
     "universal": "Universal",
     "installer": "Instalar",
-    "iosNote": "Utilice AltStore Classic, SideStore o Sideloadly para el IPA.",
+    "iosNote": "Usa AltStore Classic, SideStore o Sideloadly para el archivo IPA. Para el archivo TIPA, usa TrollStore.",
     "macosNote": "Mane el DMG para instalar, o extraer el ZIP y abrir la aplicación.",
     "linuxNote": "Elegir DEB para Debian o Ubuntu, o RPM para Fedora.",
     "androidNote": "El ARM64 APK se ajusta a la mayoría de los teléfonos Android. el universal APK también soporta x86-64.",
     "checksums": "SHA-256 de control",
-    "saveTitle": "Salva opciones de importación",
+    "saveTitle": "Importar una partida guardada",
     "saveGuide": "Explora ahorrar importaciones",
-    "saveAndroid": "El Cabo de la Guardia · Acceso a la cartera",
-    "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Teléfono Android conectado · iPhone / iPad backup local",
-    "saveIos": "Salva archivos exportados de un ordenador"
+    "saveAndroid": "Shizuku o acceso a la carpeta",
+    "saveDesktopLabel": "Ordenador",
+    "saveDesktop": "Teléfono Android conectado o copia de seguridad local de un iPhone o iPad",
+    "saveIos": "Archivo de partida guardada exportado desde un ordenador"
   },
   "app": {
     "offline": {

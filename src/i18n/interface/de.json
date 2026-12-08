@@ -7037,17 +7037,17 @@
     "download": "Herunterladen",
     "universal": "Universelle",
     "installer": "Installation",
-    "iosNote": "Verwenden Sie AltStore Classic, SideStore oder Sideloadly für die IPA.",
+    "iosNote": "Verwenden Sie AltStore Classic, SideStore oder Sideloadly für die IPA-Datei. Verwenden Sie TrollStore für die TIPA-Datei.",
     "macosNote": "Mündet Sie die DMG installieren oder extrahieren Sie die ZIP und öffnen Sie die App.",
     "linuxNote": "Wählen Sie DEB für Debian oder Ubuntu oder RPM für Fedora aus.",
     "androidNote": "Die ARM64 APK passt an den meisten Android-Telefonen. Die universelle APK unterstützt auch x86-64.",
     "checksums": "SHA-256 Überprüfungen",
-    "saveTitle": "Erhalten Sie Importoptionen",
+    "saveTitle": "Spielstand importieren",
     "saveGuide": "Erfahren Sie, wie man Import spart",
-    "saveAndroid": "Shizuku · Folder Zugriff",
-    "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Anschluss Android Telefon · iPhone / iPad lokaler Backup",
-    "saveIos": "Speichern Sie Dateien, die aus einem Computer exportiert werden"
+    "saveAndroid": "Shizuku oder Ordnerzugriff",
+    "saveDesktopLabel": "Computer",
+    "saveDesktop": "Angeschlossenes Android-Smartphone oder lokales Backup eines iPhone oder iPad",
+    "saveIos": "Vom Computer exportierte Spielstanddatei"
   },
   "app": {
     "offline": {

@@ -7037,17 +7037,17 @@
     "download": "Unduh",
     "universal": "Universal",
     "installer": "Instalasi",
-    "iosNote": "Gunakan AltStore Classic, SideStore atau Sideloadly untuk IPA. Gunakan TrollStore untuk TIPA.",
+    "iosNote": "Gunakan AltStore Classic, SideStore, atau Sideloadly untuk berkas IPA. Gunakan TrollStore untuk berkas TIPA.",
     "macosNote": "Tambah DMG untuk menginstal, atau ekstrak ZIP dan buka aplikasi.",
     "linuxNote": "Pilih DEB untuk Debian atau Ubuntu, atau RPM untuk Fedora.",
     "androidNote": "APK ARM64 cocok dengan sebagian besar ponsel Android. APK universal juga mendukung x86-64.",
     "checksums": "SHA-256 pengawasan",
-    "saveTitle": "Simpan Opsi Import",
+    "saveTitle": "Impor data simpanan",
     "saveGuide": "Mengembangkan Investasi",
-    "saveAndroid": "Shizuku · akses folder",
-    "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Ponsel Android Terhubung · iPhone / iPad Backup Lokal",
-    "saveIos": "Simpan file yang diekspor dari komputer"
+    "saveAndroid": "Shizuku atau akses folder",
+    "saveDesktopLabel": "Komputer",
+    "saveDesktop": "Ponsel Android yang tersambung atau cadangan lokal dari iPhone atau iPad",
+    "saveIos": "Berkas simpanan yang diekspor dari komputer"
   },
   "app": {
     "offline": {

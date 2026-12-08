@@ -7037,17 +7037,17 @@
     "download": "Download",
     "universal": "Universal",
     "installer": "Instalador",
-    "iosNote": "Use AltStore Classic, SideStore ou Sideloadly para o IPA. Use TrollStore para o TIPA.",
+    "iosNote": "Use AltStore Classic, SideStore ou Sideloadly para o arquivo IPA. Para o arquivo TIPA, use TrollStore.",
     "macosNote": "Montar o DMG para instalar ou extrair o ZIP e abrir a aplicação.",
     "linuxNote": "Escolha DEB para Debian ou Ubuntu, ou RPM para Fedora.",
     "androidNote": "O ARM64 APK se encaixa na maioria dos telefones Android. o universal APK também suporta x86-64.",
     "checksums": "SHA-256 - Avaliação",
-    "saveTitle": "Salva opções de importação",
+    "saveTitle": "Importar dados salvos",
     "saveGuide": "Explore a economia de importação",
-    "saveAndroid": "Shizuku · acesso ao folder",
-    "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Telefone Android conectado · iPhone / iPad backup local",
-    "saveIos": "Salve arquivos exportados de um computador"
+    "saveAndroid": "Shizuku ou acesso à pasta",
+    "saveDesktopLabel": "Computador",
+    "saveDesktop": "Celular Android conectado ou backup local de um iPhone ou iPad",
+    "saveIos": "Arquivo de dados salvos exportado de um computador"
   },
   "app": {
     "offline": {

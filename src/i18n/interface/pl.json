@@ -7037,17 +7037,17 @@
     "download": "Pobierz",
     "universal": "uniwersalne",
     "installer": "Instalator",
-    "iosNote": "Użyj AltStore Classic, SideStore lub Sideloadly dla IPA.",
+    "iosNote": "Użyj AltStore Classic, SideStore lub Sideloadly do pliku IPA. Do pliku TIPA użyj TrollStore.",
     "macosNote": "Zacznij instalować DMG lub wyciągnij ZIP i otwórz aplikację.",
     "linuxNote": "Wybierz DEB dla Debian lub Ubuntu, lub RPM dla Fedory.",
     "androidNote": "ARM64 APK pasuje do większości telefonów z systemem Android. uniwersalny APK obsługuje również x86-64.",
     "checksums": "SHA-256 - Wskaźniki",
-    "saveTitle": "Oszczędność opcji importu",
+    "saveTitle": "Import zapisu gry",
     "saveGuide": "Wyświetl oszczędności przywozu",
-    "saveAndroid": "Shizuku · folder dostęp",
-    "saveDesktopLabel": "Desktop",
-    "saveDesktop": "Telefon z Androidem · iPhone / iPad lokalna kopia zapasowa",
-    "saveIos": "Zapisz plik eksportowany z komputera"
+    "saveAndroid": "Shizuku lub dostęp do folderu",
+    "saveDesktopLabel": "Komputer",
+    "saveDesktop": "Podłączony telefon z Androidem lub lokalna kopia zapasowa iPhone’a lub iPada",
+    "saveIos": "Plik zapisu gry wyeksportowany z komputera"
   },
   "app": {
     "offline": {

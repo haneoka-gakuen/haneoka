@@ -7037,17 +7037,17 @@
     "download": "Скачать",
     "universal": "Универсальный",
     "installer": "Инсталлятор",
-    "iosNote": "Используйте AltStore Classic, SideStore или Sideloadly для IPA.",
+    "iosNote": "Для файла IPA используйте AltStore Classic, SideStore или Sideloadly. Для файла TIPA используйте TrollStore.",
     "macosNote": "Нажмите DMG для установки или вытягивайте ZIP и открывайте приложение.",
     "linuxNote": "Выберите DEB для Debian или Ubuntu, или RPM для Fedora.",
     "androidNote": "ARM64 APK соответствует большинству телефонов Android. Универсальный APK также поддерживает x86-64.",
     "checksums": "SHA-256 проверка",
-    "saveTitle": "Сберечь опции импорта",
+    "saveTitle": "Импорт сохранения",
     "saveGuide": "Исследование спасения импорта",
-    "saveAndroid": "Shizuku · Доступ к файлу",
-    "saveDesktopLabel": "Десктоп",
-    "saveDesktop": "Подключенный телефон Android · iPhone / iPad локальная резервная копия",
-    "saveIos": "Сохраните файлы, экспортированные с компьютера"
+    "saveAndroid": "Shizuku или доступ к папке",
+    "saveDesktopLabel": "Компьютер",
+    "saveDesktop": "Подключённый телефон Android или локальная резервная копия iPhone или iPad",
+    "saveIos": "Файл сохранения, экспортированный с компьютера"
   },
   "app": {
     "offline": {
