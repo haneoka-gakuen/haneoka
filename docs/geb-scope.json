@@ -562,6 +562,8 @@
     "src/lit/runtime/home-spot-stage.ts",
     "src/lit/runtime/home-spot-video.ts",
     "src/lit/song-puzzle.ts",
+    "src/lit/music-quiz-view.ts",
+    "src/lit/music-quiz.ts",
     "src/lit/song-guess.ts",
     "src/workers/song-puzzle.worker.ts",
     "src/lib/song-puzzle/native.ts",

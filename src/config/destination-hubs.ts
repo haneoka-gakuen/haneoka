@@ -71,6 +71,7 @@ const looks: Record<string, HubLook> = {
   "/sonolus": "scene",
   "/song-puzzle": "scene",
   "/song-guess": "scene",
+  "/music-quiz": "records",
   "/community/feeds": "scene",
   "/community/playlists": "records",
   "/community/charts": "scene",
@@ -124,7 +125,12 @@ const curated: Record<HubId, HubTile[]> = {
     tile("/catalog/assets", "landscape", 6, 3, 1),
     tile("/catalog/help", "landscape", 6, 3),
   ],
-  games: [tile("/sonolus", "sonolus", 6, 3), tile("/song-puzzle", "puzzle", 3, 3), tile("/song-guess", "guess", 3, 3)],
+  games: [
+    tile("/sonolus", "sonolus", 6, 3),
+    tile("/song-puzzle", "puzzle", 3, 3),
+    tile("/song-guess", "guess", 3, 3),
+    tile("/music-quiz", "jackets", 3, 3),
+  ],
   community: [
     {
       ...tile("/community/feeds", "discussion", 6, 3),

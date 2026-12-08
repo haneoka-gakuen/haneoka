@@ -196,6 +196,7 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
       "/sonolus",
       "/song-puzzle",
       "/song-guess",
+      "/music-quiz",
       "/chart-editor/create",
       "/community/playlists",
       "/song-progress",

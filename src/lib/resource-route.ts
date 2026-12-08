@@ -506,7 +506,7 @@ const SERVER_DOCUMENT_ROOTS = new Set<string>([
 ]);
 const LOCALE_DOCUMENT_ROOTS = new Set([
   "account", "settings", "tools", "games", "community", "search", "team-builder", "saves", "song-progress",
-  "gacha-history", "song-puzzle", "song-guess", "stamp-maker", "chart-editor", "story-editor", "story-creation",
+  "gacha-history", "song-puzzle", "song-guess", "music-quiz", "stamp-maker", "chart-editor", "story-editor", "story-creation",
   "admin", "download", "about", "join", "feedback", "sponsor", "license", "terms", "privacy", "sonolus",
 ]);
 

@@ -1,0 +1,648 @@
+/* Listening quiz. */
+@layer pages {
+  .music-quiz__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    align-items: start;
+    gap: var(--pane-gap);
+  }
+  .music-quiz__stage {
+    --stack-gap: 20px;
+    min-width: 0;
+    padding: 24px;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    background: var(--md-sys-color-surface-container-low);
+  }
+  .music-quiz__settings > .surface {
+    padding: 16px;
+  }
+  .music-quiz .segmented > button {
+    min-height: 48px;
+    padding-inline: 6px;
+  }
+  .music-quiz .segmented:has(> button:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & > button {
+      border-radius: var(--md-sys-shape-corner-small);
+    }
+  }
+  .music-quiz__setting {
+    display: grid;
+    gap: 8px;
+  }
+
+  /* Setup */
+  .music-quiz__stage--setup {
+    display: grid;
+    min-height: 420px;
+    place-content: center;
+    justify-items: center;
+    gap: 24px;
+  }
+  .music-quiz__disc {
+    display: grid;
+    width: min(240px, 60vw);
+    aspect-ratio: 1;
+    place-items: center;
+    color: var(--md-sys-color-on-primary);
+    background:
+      radial-gradient(circle, var(--md-sys-color-primary) 0 22%, transparent 22.5%),
+      repeating-radial-gradient(
+        circle,
+        var(--md-sys-color-primary-container) 0 3px,
+        var(--md-sys-color-tertiary-container) 3px 6px
+      );
+    clip-path: var(--shape-cookie-12);
+    animation: music-quiz-spin 18s linear infinite;
+  }
+  .music-quiz__brand {
+    margin: 0;
+    color: var(--md-sys-color-on-surface);
+    font: var(--md-sys-typescale-emphasized-title-large-weight) var(--md-sys-typescale-headline-small-size) /
+      var(--md-sys-typescale-headline-small-line-height) var(--app-font);
+    text-align: center;
+  }
+
+  /* Round header */
+  .music-quiz__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .music-quiz__counter {
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) /
+      var(--md-sys-typescale-label-large-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .music-quiz__counter strong {
+    color: var(--md-sys-color-on-surface);
+    font: var(--md-sys-typescale-emphasized-title-large-weight) var(--md-sys-typescale-title-large-size) /
+      var(--md-sys-typescale-title-large-line-height) var(--app-font);
+  }
+  .music-quiz__lives {
+    display: flex;
+    gap: 4px;
+    color: var(--md-sys-color-error);
+  }
+  .music-quiz__lives > span {
+    display: grid;
+    transition:
+      opacity var(--motion-spring-effects-fast-duration) var(--motion-spring-effects-fast),
+      transform var(--motion-spring-spatial-fast-duration) var(--motion-spring-spatial-fast);
+  }
+  .music-quiz__lives > [data-spent] {
+    color: var(--md-sys-color-outline-variant);
+    transform: scale(0.8);
+  }
+
+  /* Time limit */
+  .music-quiz__timer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+  }
+  .music-quiz__timer-track {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-secondary-container);
+  }
+  .music-quiz__timer-track > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--md-sys-color-primary);
+    transform: scaleX(var(--fill));
+    transform-origin: left;
+    transition:
+      transform 1s linear,
+      background-color var(--motion-spring-effects-fast-duration) var(--motion-spring-effects-fast);
+  }
+  :dir(rtl) .music-quiz__timer-track > span {
+    transform-origin: right;
+  }
+  .music-quiz__timer-value {
+    display: inline-flex;
+    min-width: 4.5em;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) /
+      var(--md-sys-typescale-label-large-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .music-quiz__timer[data-low] .music-quiz__timer-track > span {
+    background: var(--md-sys-color-error);
+  }
+  .music-quiz__timer[data-low] .music-quiz__timer-value {
+    color: var(--md-sys-color-error);
+  }
+
+  /* Audio control: a cookie that turns while the clip plays, ringed by clip progress. */
+  .music-quiz__player {
+    display: grid;
+    min-height: 196px;
+    justify-items: center;
+    align-content: center;
+    gap: 12px;
+  }
+  .music-quiz__play {
+    position: relative;
+    display: grid;
+    width: 128px;
+    height: 128px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--md-sys-color-on-primary);
+    background: none;
+    cursor: pointer;
+  }
+  .music-quiz__play::before {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      var(--md-sys-color-primary) calc(var(--progress) * 1turn),
+      var(--md-sys-color-surface-container-highest) 0
+    );
+    content: "";
+    mask: radial-gradient(farthest-side, transparent calc(100% - 6px), currentColor calc(100% - 5px));
+  }
+  .music-quiz__play:focus-visible {
+    outline: 3px solid var(--md-sys-color-secondary);
+    outline-offset: 3px;
+  }
+  .music-quiz__play-shape {
+    display: grid;
+    width: 104px;
+    height: 104px;
+    place-items: center;
+    background: var(--md-sys-color-primary);
+    clip-path: var(--shape-cookie-9);
+    transition:
+      transform var(--motion-spring-spatial-default-duration) var(--motion-spring-spatial-default),
+      background-color var(--motion-spring-effects-fast-duration) var(--motion-spring-effects-fast);
+  }
+  .music-quiz__play-shape > .material-icon {
+    --icon-size: 40px;
+  }
+  .music-quiz__play:hover .music-quiz__play-shape {
+    transform: scale(1.04) rotate(20deg);
+  }
+  .music-quiz__play:active .music-quiz__play-shape {
+    transform: scale(0.92);
+  }
+  .music-quiz__player[data-state="playing"] .music-quiz__play-shape {
+    background: var(--md-sys-color-tertiary);
+    animation: music-quiz-spin 6s linear infinite;
+  }
+  .music-quiz__player[data-state="playing"] .music-quiz__play-shape > .material-icon {
+    animation: music-quiz-spin 6s linear infinite reverse;
+  }
+  .music-quiz__player[data-state="playing"] .music-quiz__play {
+    color: var(--md-sys-color-on-tertiary);
+  }
+  .music-quiz__player[data-state="loading"] .music-quiz__play-shape {
+    background: var(--md-sys-color-secondary-container);
+    animation: music-quiz-pulse 1.2s var(--ease-standard) infinite alternate;
+  }
+  .music-quiz__player[data-state="loading"] .music-quiz__play {
+    color: var(--md-sys-color-on-secondary-container);
+    cursor: progress;
+  }
+  .music-quiz__player[data-state="error"] .music-quiz__play-shape {
+    background: var(--md-sys-color-error-container);
+  }
+  .music-quiz__player[data-state="error"] .music-quiz__play {
+    color: var(--md-sys-color-on-error-container);
+  }
+  .music-quiz__wave {
+    display: flex;
+    height: 24px;
+    align-items: center;
+    gap: 4px;
+  }
+  .music-quiz__wave > i {
+    width: 4px;
+    height: 6px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-outline-variant);
+    transition: background-color var(--motion-spring-effects-fast-duration) var(--motion-spring-effects-fast);
+  }
+  .music-quiz__player[data-state="playing"] .music-quiz__wave > i {
+    background: var(--md-sys-color-tertiary);
+    animation: music-quiz-bar 0.9s var(--ease-standard) infinite alternate;
+  }
+  .music-quiz__wave > i:nth-child(2) {
+    animation-delay: -0.3s;
+  }
+  .music-quiz__wave > i:nth-child(3) {
+    animation-delay: -0.6s;
+  }
+  .music-quiz__wave > i:nth-child(4) {
+    animation-delay: -0.15s;
+  }
+  .music-quiz__wave > i:nth-child(5) {
+    animation-delay: -0.45s;
+  }
+  .music-quiz__audio-state {
+    min-height: 20px;
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) /
+      var(--md-sys-typescale-body-medium-line-height) var(--app-font);
+  }
+  .music-quiz__player[data-state="error"] .music-quiz__audio-state {
+    color: var(--md-sys-color-error);
+  }
+
+  /* Revealed answer occupies the player's box. */
+  .music-quiz__reveal {
+    display: grid;
+    min-height: 196px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    color: var(--md-sys-color-on-surface);
+    background: var(--md-sys-color-surface-container-high);
+    text-decoration: none;
+    animation: music-quiz-in var(--motion-spring-spatial-default-duration) var(--motion-spring-spatial-default);
+  }
+  .music-quiz__reveal[data-outcome="correct"] {
+    color: var(--md-sys-color-on-primary-container);
+    background: var(--md-sys-color-primary-container);
+  }
+  .music-quiz__reveal[data-outcome="wrong"],
+  .music-quiz__reveal[data-outcome="timeout"] {
+    color: var(--md-sys-color-on-error-container);
+    background: var(--md-sys-color-error-container);
+  }
+  .music-quiz__reveal:focus-visible {
+    outline: 3px solid var(--md-sys-color-secondary);
+    outline-offset: 2px;
+  }
+  .music-quiz__jacket {
+    display: block;
+    width: 120px;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container-highest);
+  }
+  .music-quiz__jacket > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .music-quiz__jacket--small {
+    width: 48px;
+    flex: 0 0 48px;
+    border-radius: var(--md-sys-shape-corner-small);
+  }
+  .music-quiz__reveal-copy {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+  }
+  .music-quiz__reveal-copy > strong {
+    overflow-wrap: anywhere;
+    font: var(--md-sys-typescale-emphasized-title-large-weight) var(--md-sys-typescale-title-large-size) /
+      var(--md-sys-typescale-title-large-line-height) var(--app-font);
+  }
+  .music-quiz__reveal-copy > small {
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) /
+      var(--md-sys-typescale-label-large-line-height) var(--app-font);
+  }
+  .music-quiz__points {
+    font: var(--md-sys-typescale-emphasized-title-large-weight) var(--md-sys-typescale-headline-small-size) /
+      var(--md-sys-typescale-headline-small-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Choices */
+  .music-quiz__options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .music-quiz__option {
+    display: flex;
+    width: 100%;
+    min-height: 56px;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px 8px 8px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-sys-shape-corner-large);
+    color: var(--md-sys-color-on-surface);
+    background: var(--md-sys-color-surface);
+    font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
+      var(--md-sys-typescale-title-small-line-height) var(--app-font);
+    text-align: start;
+    cursor: pointer;
+    transition:
+      border-radius var(--motion-spring-spatial-fast-duration) var(--motion-spring-spatial-fast),
+      background-color var(--motion-spring-effects-fast-duration) var(--motion-spring-effects-fast);
+  }
+  .music-quiz__option > span {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .music-quiz__option > .material-icon {
+    flex: none;
+  }
+  .music-quiz__option kbd {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    place-items: center;
+    color: var(--md-sys-color-on-secondary-container);
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-secondary-container);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) / 1 var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .music-quiz__option:not(:disabled):hover {
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    background: var(--md-sys-color-surface-container-high);
+  }
+  .music-quiz__option:focus-visible {
+    outline: 3px solid var(--md-sys-color-secondary);
+    outline-offset: 2px;
+  }
+  .music-quiz__option:disabled {
+    cursor: default;
+  }
+  .music-quiz__option:disabled:not([data-state]) {
+    color: color-mix(in srgb, var(--md-sys-color-on-surface) 50%, transparent);
+  }
+  .music-quiz__option[data-state="wrong"] {
+    color: var(--md-sys-color-on-surface-variant);
+    background: var(--md-sys-color-surface-container);
+    text-decoration: line-through;
+  }
+  .music-quiz__option[data-state="wrong"] kbd {
+    color: var(--md-sys-color-on-error-container);
+    background: var(--md-sys-color-error-container);
+  }
+  .music-quiz__option[data-state="correct"] {
+    border-color: transparent;
+    color: var(--md-sys-color-on-primary-container);
+    background: var(--md-sys-color-primary-container);
+  }
+  .music-quiz__option[data-state="correct"] kbd {
+    color: var(--md-sys-color-on-primary);
+    background: var(--md-sys-color-primary);
+  }
+
+  /* Typed and suggested answers */
+  .music-quiz__entry {
+    display: grid;
+    gap: 8px;
+  }
+  .music-quiz__field-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .music-quiz__field {
+    min-height: 56px;
+    flex: 1;
+    background: var(--md-sys-color-surface-container-highest);
+  }
+  .music-quiz__send {
+    width: 56px;
+    height: 56px;
+    flex: none;
+  }
+  .music-quiz__suggestions {
+    display: grid;
+    max-height: 336px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--md-sys-shape-corner-large);
+    list-style: none;
+  }
+  .music-quiz__suggestions:empty {
+    display: none;
+  }
+  .music-quiz__suggestion {
+    display: flex;
+    width: 100%;
+    min-height: 56px;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--md-sys-shape-corner-small);
+    color: var(--md-sys-color-on-surface);
+    background: var(--md-sys-color-surface-container);
+    text-align: start;
+    cursor: pointer;
+  }
+  .music-quiz__suggestion:not(:disabled):is(:hover, :focus-visible) {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+  .music-quiz__suggestion:focus-visible {
+    outline: 2px solid var(--md-sys-color-secondary);
+    outline-offset: -2px;
+  }
+  .music-quiz__suggestion:disabled {
+    cursor: default;
+  }
+  .music-quiz__suggestion[data-state="wrong"] {
+    color: var(--md-sys-color-on-surface-variant);
+    text-decoration: line-through;
+  }
+  .music-quiz__suggestion-art {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--md-sys-shape-corner-extra-small);
+    background: var(--md-sys-color-surface-container-highest);
+  }
+  .music-quiz__suggestion-art > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .music-quiz__suggestion-copy,
+  .music-quiz__history-copy {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    font: var(--md-sys-typescale-title-small-weight) var(--md-sys-typescale-title-small-size) /
+      var(--md-sys-typescale-title-small-line-height) var(--app-font);
+  }
+  .music-quiz__suggestion-copy > span,
+  .music-quiz__history-copy > span {
+    overflow-wrap: anywhere;
+  }
+  .music-quiz__suggestion-copy > small,
+  .music-quiz__history-copy > small {
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-body-small-weight) var(--md-sys-typescale-body-small-size) /
+      var(--md-sys-typescale-body-small-line-height) var(--app-font);
+  }
+
+  .music-quiz__actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .music-quiz__next {
+    min-width: 160px;
+  }
+
+  /* Score panel */
+  .music-quiz__score {
+    margin: 0;
+    color: var(--md-sys-color-primary);
+    font: var(--md-sys-typescale-emphasized-title-large-weight) var(--md-sys-typescale-display-medium-size) /
+      var(--md-sys-typescale-display-medium-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .music-quiz__primary {
+    min-height: 56px;
+  }
+
+  /* Results */
+  .music-quiz__history {
+    gap: 4px;
+  }
+  .music-quiz__history-row {
+    min-height: 64px;
+    padding: 8px 12px;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container);
+  }
+  .music-quiz__history-row:hover {
+    background: var(--md-sys-color-surface-container-high);
+  }
+  .music-quiz__history-row:focus-visible {
+    outline: 3px solid var(--md-sys-color-secondary);
+    outline-offset: 2px;
+  }
+  .music-quiz__history-index {
+    min-width: 2ch;
+    flex: none;
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) /
+      var(--md-sys-typescale-label-large-line-height) var(--app-font);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  .music-quiz__history-outcome {
+    display: grid;
+    flex: none;
+    color: var(--md-sys-color-error);
+  }
+  .music-quiz__history-row[data-outcome="correct"] .music-quiz__history-outcome {
+    color: var(--md-sys-color-primary);
+  }
+  .music-quiz__history-row[data-outcome="skipped"] .music-quiz__history-outcome {
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .music-quiz__history-row > strong {
+    min-width: 3.5ch;
+    text-align: end;
+  }
+
+  @keyframes music-quiz-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes music-quiz-pulse {
+    from {
+      transform: scale(0.9);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+  @keyframes music-quiz-bar {
+    from {
+      height: 6px;
+    }
+    to {
+      height: 24px;
+    }
+  }
+  @keyframes music-quiz-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .music-quiz__disc,
+    .music-quiz__play-shape,
+    .music-quiz__play-shape > .material-icon,
+    .music-quiz__wave > i,
+    .music-quiz__reveal {
+      animation: none !important;
+    }
+    .music-quiz__player[data-state="playing"] .music-quiz__wave > i {
+      height: 16px;
+    }
+    .music-quiz__timer-track > span {
+      transition: none;
+    }
+  }
+  @media (max-width: 839px) {
+    .music-quiz__layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .music-quiz[data-phase="result"] .music-quiz__settings {
+      order: -1;
+    }
+    .music-quiz__disc {
+      width: 72px;
+    }
+    .music-quiz__stage--setup {
+      grid-auto-flow: column;
+      align-items: center;
+      min-height: 0;
+    }
+  }
+  @media (max-width: 599px) {
+    .music-quiz__stage {
+      padding: 16px;
+    }
+    .music-quiz__options {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .music-quiz__reveal {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .music-quiz__jacket:not(.music-quiz__jacket--small) {
+      width: 88px;
+    }
+    .music-quiz__points {
+      grid-column: 1 / -1;
+      justify-self: end;
+    }
+  }
+}

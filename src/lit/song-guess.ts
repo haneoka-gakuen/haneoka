@@ -58,7 +58,7 @@ interface Round {
 }
 type Pool = "all" | "band";
 const SONG_ZOOMS = [6, 3.5, 2, 1];
-const CARD_ZOOMS = [2.8, 2, 1.4, 1];
+const CARD_ZOOMS = [16, 6, 2.5, 1];
 const CARD_KINDS = ["cards", "support-cards"] as const;
 
 function orderedSample<T>(values: readonly T[], count: number): T[] {
@@ -209,7 +209,7 @@ export class SongGuess extends LitElement {
     }
   }
   private makeRound(clue: Clue, options: Choice[], correct: Choice[], focus: [number, number]): Round {
-    const artworks = clue.kind === "songs" ? [clue.image] : sizedCandidates([clue.image], 580).map(contentRequestUrl);
+    const artworks = clue.kind === "songs" ? [clue.image] : sizedCandidates([clue.image], 1280).reverse().map(contentRequestUrl);
     return { clue, options, correct, focus, artworks, artwork: 0, selected: [], misses: [], attempts: 0, solved: false };
   }
   private next() {
