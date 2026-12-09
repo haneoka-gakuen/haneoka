@@ -6348,7 +6348,6 @@
       "description": "Игровые ресурсы и фанатские проекты BanG Dream!",
       "sites": {
         "bestdori": "База данных BanG Dream! Girls Band Party! с карточками, песнями, нотными картами и событиями.",
-        "moenotes": "База данных карточек, песен, историй и событий BanG Dream! Our Notes.",
         "sakiko": "Фанатский сайт Ave Mujica с инструментами для редактирования мимики и движений Live2D и редактором историй."
       }
     },
@@ -6515,6 +6514,7 @@
       "forumFeedback": "Обратная связь",
       "forumBugs": "БГД отчеты",
       "forumFeatures": "Функциональные запросы",
+      "qqTitle": "Группа QQ",
       "discordTitle": "Официальный Discord Our Notes",
       "discordMention": "Для обратной связи о haneoka упомяните @ksayuki.",
       "discordOpen": "Открыть Discord"

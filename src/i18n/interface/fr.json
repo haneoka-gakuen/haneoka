@@ -6348,7 +6348,6 @@
       "description": "Découvrez des ressources et des projets de fans de BanG Dream!",
       "sites": {
         "bestdori": "Une base de données sur BanG Dream! Girls Band Party! avec des cartes, des chansons, des partitions et des événements.",
-        "moenotes": "Une base de données des cartes, chansons, histoires et événements de BanG Dream! Our Notes.",
         "sakiko": "Un site de fans d’Ave Mujica avec des outils pour modifier les expressions et les mouvements Live2D, ainsi qu’un éditeur d’histoires."
       }
     },
@@ -6515,6 +6514,7 @@
       "forumFeedback": "Retour",
       "forumBugs": "Les rapports de bug",
       "forumFeatures": "Les demandes de caractéristiques",
+      "qqTitle": "Groupe QQ",
       "discordTitle": "Discord officiel d’Our Notes",
       "discordMention": "Mentionnez @ksayuki pour vos retours sur haneoka.",
       "discordOpen": "Ouvrir Discord"

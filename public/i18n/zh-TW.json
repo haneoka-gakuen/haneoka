@@ -7414,7 +7414,6 @@
       },
       "sites": {
         "bestdori": "BanG Dream! Girls Band Party! 資料站，提供卡牌、樂曲、譜面與活動查詢。",
-        "moenotes": "《BanG Dream! Our Notes》的卡牌、樂曲、劇情與活動資料庫。",
         "sakiko": "Ave Mujica 同人創作網站，提供 Live2D 表情與動作編輯工具，以及劇情編輯器。"
       }
     },
@@ -7739,6 +7738,7 @@
       "forumFeedback": "意見回饋",
       "forumBugs": "錯誤回報",
       "forumFeatures": "功能建議",
+      "qqTitle": "QQ 群",
       "discordTitle": "《交織的樂章》官方 Discord",
       "discordMention": "回報 haneoka 的問題時，請標註 @ksayuki。",
       "discordOpen": "開啟 Discord"

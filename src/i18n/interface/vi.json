@@ -6348,7 +6348,6 @@
       "description": "Khám phá tài nguyên trò chơi và dự án của người hâm mộ BanG Dream!",
       "sites": {
         "bestdori": "Cơ sở dữ liệu BanG Dream! Girls Band Party! với thẻ, bài hát, biểu đồ nốt và sự kiện.",
-        "moenotes": "Cơ sở dữ liệu thẻ, bài hát, câu chuyện và sự kiện của BanG Dream! Our Notes.",
         "sakiko": "Trang dành cho người hâm mộ Ave Mujica với công cụ chỉnh sửa biểu cảm, chuyển động Live2D và trình biên tập câu chuyện."
       }
     },
@@ -6515,6 +6514,7 @@
       "forumFeedback": "Nhận xét",
       "forumBugs": "Bug báo cáo",
       "forumFeatures": "yêu cầu tính năng",
+      "qqTitle": "Nhóm QQ",
       "discordTitle": "Discord chính thức của Our Notes",
       "discordMention": "Hãy nhắc đến @ksayuki khi gửi phản hồi về haneoka.",
       "discordOpen": "Mở Discord"

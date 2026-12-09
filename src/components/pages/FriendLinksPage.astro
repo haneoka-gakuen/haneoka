@@ -4,7 +4,6 @@ import { isLocale, type Locale } from "../../i18n/locales";
 import { t } from "../../i18n/messages";
 import { languageFlags } from "../../i18n/language-flags";
 import bestdori from "../../assets/icons/bestdori.png";
-import moenotes from "../../assets/icons/moenotes.webp";
 import channelsSprite from "../../assets/icons/our-notes-channels.svg?url";
 import sakiko from "../../assets/icons/sakiko-app.webp";
 import I18nText from "../I18nText.astro";
@@ -67,13 +66,6 @@ const friendSites = [
     href: "https://sakiko.app/",
     image: sakiko,
     languages: new Set(["zh-CN"]),
-  },
-  {
-    id: "moenotes",
-    name: "Moenotes",
-    href: "https://bdon.moe/",
-    image: moenotes,
-    languages: new Set(["ja", "en", "zh-TW", "zh-CN", "ko", "de", "es", "fr", "id", "pt", "ru", "th", "vi"]),
   },
 ] as const;
 ---
@@ -164,7 +156,7 @@ const friendSites = [
     @container (min-width: 840px) {
       .friend-links .friend-links__list {
         --grid-gap: 12px;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       }
     }
     .friend-links .friend-links__official {
