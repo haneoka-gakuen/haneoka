@@ -20,7 +20,7 @@ import { improvementPercent } from "../../lib/team-builder/engine/execution";
 import { html, nothing, render, type TemplateResult } from "lit";
 import type { EngineHit, EngineResponse, OrderTiming, SongRef, SongResult, Timeline, TimingGuideAction, TimingWindow } from "../../lib/team-builder/engine/api";
 import { cardIdOf, engineInputs } from "../../lib/team-builder/sync/box-view";
-import { neededUpgrades } from "../../lib/team-builder/assumed-growth";
+import { neededUpgrades, neededUpgradeTerm } from "../../lib/team-builder/assumed-growth";
 import { downloadBlob } from "../../lib/canvas-capture";
 import { accordion } from "../ui/accordion";
 import { sortControl } from "../ui/sort-control";
@@ -1315,12 +1315,13 @@ function upgradesNeeded(host: TeamBuilder, hit: EngineHit) {
   const needed = neededUpgrades(team, host.assumedInputs(team, settings));
   const label = host.t("assume.needed", "Upgrades needed");
   if (!needed.length) return specList([{ label, value: host.t("assume.none", "None") }]);
-  const names: Record<string, string> = {
-    level: host.t("editorPreview.terms.level", "Level"),
-    rank: host.t("editorPreview.terms.training", "Training"),
-    liveSkillLevel: host.t("editorPreview.terms.liveSkill", "LIVE Skill"),
-    gekisoSkillLevel: host.t("editorPreview.terms.gekisouSkill", "GEKISO Skill"),
-  };
+  const termFallbacks = {
+    level: "Level",
+    awakening: "Awaken",
+    limitBreak: "Limit Break",
+    liveSkill: "LIVE Skill",
+    gekisouSkill: "GEKISO Skill",
+  } as const;
   const cards = [...new Set(needed.map((row) => `${row.kind}:${row.cardId}`))];
   return html`<div class="stack">
     <h4 class="detail-section-title">${label}</h4>
@@ -1329,7 +1330,10 @@ function upgradesNeeded(host: TeamBuilder, hit: EngineHit) {
       return {
         label: host.catalog!.cardName(kind, Number(id)),
         value: needed.filter((row) => row.kind === kind && row.cardId === Number(id))
-          .map((row) => `${row.kind === "snaps" && row.field === "rank" ? host.t("editorPreview.terms.limitBreak", "Limit Break") : names[row.field]} ${row.from} → ${row.to}`).join(separator()),
+          .map((row) => {
+            const term = neededUpgradeTerm(row.kind, row.field);
+            return `${host.t(`editorPreview.terms.${term}`, termFallbacks[term])} ${row.from} → ${row.to}`;
+          }).join(separator()),
       };
     }))}
   </div>`;

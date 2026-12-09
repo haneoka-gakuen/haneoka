@@ -1,8 +1,8 @@
 // L3 — GEB
-// Input: Event rules, regional leaderboard metadata, selected difficulties, team mode and the current engine request.
+// Input: Event rules, challenge leaderboard metadata, selected difficulties, team mode and the current engine request.
 // Output: Search progress, proof status and shared result cards for the qualifying chart of each event song.
 // Pos: [Map](../L2-2.md); totals within the challenge ranking task.
-// Effects/Dependencies: Reads the regional archive; runs the normal Worker and saves device checkpoints.
+// Effects/Dependencies: Reads the regional archive for ranked challenges; runs the normal Worker and saves device checkpoints.
 import { html, nothing } from "lit";
 import type { TeamBuilder } from "../team-builder";
 import { releaseSongTotal } from "../../lib/event-challenge-route";
@@ -57,10 +57,12 @@ export class ChallengeTotal {
     return this.host.challenge.region ?? gameAccountRegion(this.host.server, this.host.locale, this.host.gameAccount?.uid);
   }
   rankedEvent(event: number) {
+    if (this.host.challenge.isTrial(event)) return undefined;
     return this.archives.get(this.region)?.find(row => Number(row.id) === event);
   }
   enabled(event: number | null) {
     if (event === null) return false;
+    if (this.host.challenge.isTrial(event)) return this.host.challenge.tracks(event).length > 0;
     const flag = this.host.data?.events[String(event)]?.totalMusicRankingEnabled;
     return this.rankedEvent(event)?.totalRankingEnabled ??
       releaseSongTotal(this.host.server, event, flag) ?? this.releaseFlags.get(this.releaseKey(event));
@@ -71,7 +73,9 @@ export class ChallengeTotal {
   get selected() {
     return this.host.settings.challengeTotal === true && this.enabled(this.host.settings.eventId) === true;
   }
+  get trial() { return this.host.challenge.isTrial(this.host.settings.eventId); }
   get mode(): TeamMode {
+    if (this.trial) return "individual";
     const { challengeTotalMode, challengeShared } = this.host.settings;
     if (challengeTotalMode && Object.hasOwn(teamModes, challengeTotalMode)) return challengeTotalMode;
     return challengeShared === true ? "shared" : "individual";
@@ -82,7 +86,10 @@ export class ChallengeTotal {
   get difficulties() { return this.host.settings.challengeDifficulties ?? this.host.songDifficulties; }
   pool(event: number | null) {
     if (event === null) return [];
-    const tracks = this.host.catalog!.challengeSongs(event);
+    const catalog = this.host.catalog!;
+    if (this.host.challenge.isTrial(event)) return [...new Set(this.host.challenge.tracks(event).map(track => track.liveMusicId))]
+      .map(id => ({ id, available: catalog.difficultyRows(id).map(row => Number(row.difficulty)) }));
+    const tracks = catalog.challengeSongs(event);
     const ids = new Set(tracks.map(track => track.liveMusicId));
     for (const track of this.rankedEvent(event)?.challenges ?? []) ids.add(Number(track.musicId));
     return [...ids].map(id => {
@@ -102,7 +109,7 @@ export class ChallengeTotal {
     const h = this.host;
     return h.tab === "challenge" && h.snapshot && this.selected
       ? JSON.stringify([h.server, h.snapshot.owner, h.gameAccount?.id, h.data?.identity.releaseId,
-        this.region, h.settings.eventId, this.shared, ...(this.mode === "best-timing" ? ["best-timing"] : [])]) : "";
+        this.trial ? "trial" : this.region, h.settings.eventId, this.shared, ...(this.mode === "best-timing" ? ["best-timing"] : [])]) : "";
   }
   private context() {
     return JSON.stringify([this.host.calculationContext(), this.pool(this.host.settings.eventId), this.difficulties]);
@@ -127,7 +134,10 @@ export class ChallengeTotal {
 
   private chartInput(record: Checkpoint, song: SongRef): ChallengeTotalRequest | null {
     const request = this.input(record);
-    return request ? { ...request, aggregation: undefined, goal: { ...request.goal, songs: [song] } } : null;
+    if (!request) return null;
+    const goal = { ...request.goal, songs: [song] };
+    return { ...request, aggregation: undefined, goal,
+      ...(this.host.challenge.isTrial(goal.challengeEventId ?? null) ? { songRules: this.host.songRules(goal) } : {}) };
   }
 
   resultSource(hit: EngineHit) {
@@ -195,7 +205,7 @@ export class ChallengeTotal {
 
   sync() {
     const h = this.host;
-    if (h.tab === "challenge" && h.snapshot && h.data) {
+    if (h.tab === "challenge" && h.snapshot && h.data && !this.trial) {
       const region = this.region;
       if (!this.archives.has(region)) {
         this.archives.set(region, []);
@@ -342,8 +352,9 @@ export class ChallengeTotal {
           h.requestUpdate();
         };
         try {
+          const groupGoal = { ...goal, songs: group.map(({ songId, difficulty }) => ({ songId, difficulty })) };
           const response = await engine.run(singleSongRequest({ ...request, deadline, k: 1, seeds: first.seed ? [first.seed] : [],
-            goal: { ...goal, songs: group.map(({ songId, difficulty }) => ({ songId, difficulty })) } }),
+            goal: groupGoal, ...(this.trial ? { songRules: h.songRules(groupGoal) } : {}) }),
             undefined, snapshot => accept(snapshot.response));
           accept(response);
           if (active() && response.stopReason === "budget") result.stopReason = "budget";
@@ -378,7 +389,7 @@ export function totalControls(host: TeamBuilder) {
         selected: total.difficulties, change: values => host.updateSettings({ challengeDifficulties: values.sort((a, b) => a - b) }),
         allLabel: host.t("allChartDifficulties", "All difficulties") })}
     </div>
-    ${choiceField({
+    ${total.trial ? nothing : choiceField({
       type: "select", label: host.t("challenge.teamMode", "Team selection"), value: total.mode,
       options: (Object.keys(teamModes) as TeamMode[]).map(value => ({ value, label: total.modeLabel(value) })),
       onSelect: value => host.updateSettings({ challengeTotalMode: value, challengeShared: value === "shared" }),
@@ -403,7 +414,7 @@ export function totalResults(host: TeamBuilder) {
     return original && input ? host.catalog!.resolvedGrowth(kind, input, original.unknownPolicy) : null;
   };
   return html`<section class="surface stack" data-challenge-total-results>
-    ${sectionHeading({ icon:"emoji_events", label:t("estimated","Estimated song total") })}
+    ${sectionHeading({ icon:"emoji_events", label:total.trial ? t("trialTotal","Trial song total") : t("estimated","Estimated song total") })}
     <div class="cluster">
       <strong>${counted.covered === counted.songs.length && counted.covered ? t("current","Current total") : t("subtotal","Subtotal")}
         ${separator()}${fmt(counted.total)}</strong>
@@ -434,7 +445,8 @@ export function totalResults(host: TeamBuilder) {
       if (best && value) {
         const restoring = total.detailState(best) === "loading";
         const songRef = { songId: best.songId, difficulty: best.difficulty };
-        const musicType = host.catalog!.challengeMusicType(song.id, host.settings.eventId);
+        const musicType = total.trial ? host.challengeSongType(host.settings.eventId, song.id) :
+          host.catalog!.challengeMusicType(song.id, host.settings.eventId);
         return html`<section data-song-id=${song.id}>
           ${resultCard({
             song: resultSong(host, songRef, { musicType }),

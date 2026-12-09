@@ -7,6 +7,7 @@ import { html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import type { TeamBuilder } from "../team-builder";
 import type { UnknownPolicy } from "../../lib/team-builder/engine/box";
+import { ASSUMED_MEMBER_COLUMN_TERMS } from "../../lib/team-builder/assumed-growth";
 import { segmented } from "../ui/controls";
 import { choiceField } from "./catalog";
 import type { BuildSettings } from "./types";
@@ -66,10 +67,11 @@ export function recordedGrowthControl(host: TeamBuilder, value: UnknownPolicy | 
 const ASSUMED_RARITIES = [[4, "SSR"], [20, "BD"], [3, "SR"], [2, "R"]] as const;
 const ASSUMED_SNAP_RARITIES = [[4, "SSR"], [10, "EX"], [3, "SR"], [2, "R"]] as const;
 
-/** Owned cards at their level cap, and per rarity at chosen Training and skill levels; unset fields keep their value. */
+/** Owned cards at their level cap, and per rarity at chosen Awakening and skill levels; unset fields keep their value. */
 export function assumedGrowthControls(host: TeamBuilder, settings: BuildSettings, change: (value: Partial<BuildSettings>) => void) {
   const terms = (key: string, fallback: string) => host.t(`editorPreview.terms.${key}`, fallback);
-  const columns = [terms("training", "Training"), terms("liveSkill", "LIVE Skill"), terms("gekisouSkill", "GEKISO Skill")];
+  const fallbacks = { awakening: "Awaken", liveSkill: "LIVE Skill", gekisouSkill: "GEKISO Skill" } as const;
+  const columns = ASSUMED_MEMBER_COLUMN_TERMS.map((key) => terms(key, fallbacks[key]));
   const target = (rarity: number, index: number, value: number | null) => {
     const next = [...(settings.assumeTargets[rarity] ?? [null, null, null])] as [number | null, number | null, number | null];
     next[index] = value;
