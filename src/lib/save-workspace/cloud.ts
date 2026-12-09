@@ -37,18 +37,30 @@ export async function uploadCloudGameSave(record: Pick<StoredSave, "snapshot" | 
   } catch { return false; }
 }
 
-export async function storeImportedGameSave(record: Omit<StoredSave, "id" | "importedAt">): Promise<StoredSave> {
+export async function storeImportedGameSave(record: Omit<StoredSave, "id" | "importedAt">, preserveFields = false): Promise<StoredSave> {
   const saved: StoredSave = { ...record, id: await gameSaveSlot(record.snapshot), importedAt: new Date().toISOString() };
   const known = (await saveRecords("list")).find(row => row.id === saved.id);
   if (known?.snapshot.savedAt && Date.parse(known.snapshot.savedAt) > Date.parse(saved.snapshot.savedAt ?? "1970-01-01")) return known;
+  if (preserveFields && known) {
+    saved.snapshot = { ...known.snapshot, ...saved.snapshot, player: { ...known.snapshot.player, ...saved.snapshot.player } };
+    if (saved.profile && known.profile && !saved.profile.rank) saved.profile.rank = known.profile.rank;
+  }
   await saveRecords("put", saved);
   return saved;
 }
 
-export async function openCloudGameSave(id: string, owner: string): Promise<StoredSave> {
+export async function loadCloudGameSave(id: string, owner: string): Promise<StoredSave | null> {
   const result = await fetch(`${API}/${id}`, { credentials: "same-origin", headers: headers(owner), cache: "no-store" });
+  if (owner !== gameToolOwner()) throw new Error("save_scope_changed");
+  if (result.status === 404) return null;
   if (!result.ok || owner !== gameToolOwner()) throw new Error("save_scope_changed");
   const body = await result.json() as Pick<StoredSave, "snapshot" | "profile" | "label">;
   if (owner !== gameToolOwner()) throw new Error("save_scope_changed");
   return storeImportedGameSave({ ...body, snapshot: parseSnapshot(JSON.stringify(body.snapshot)) });
+}
+
+export async function openCloudGameSave(id: string, owner: string): Promise<StoredSave> {
+  const record = await loadCloudGameSave(id, owner);
+  if (!record) throw new Error("save_missing");
+  return record;
 }

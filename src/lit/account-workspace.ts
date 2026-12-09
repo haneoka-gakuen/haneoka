@@ -4,7 +4,8 @@ import { scrollableTabBar } from "./ui/scrollable-tabs";
 import { clientText } from "../i18n/client";
 import { rememberedReturn } from "../lib/document-url";
 import { GAME_REGION_NAMES, gameAccountRegion } from "./shared/game-records";
-import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/local-save-import-visibility";
+import { gameLogImportLabel, openGameLogImport } from "./shared/game-log-entry";
+import { GAME_IMPORT_PREFERENCES_CHANGED, onlineImportPreferences } from "../lib/save-workspace/import-preferences";
 import { LitElement, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import "@material/web/button/filled-button.js";
@@ -215,8 +216,10 @@ export class AccountWorkspace extends LitElement {
       addEventListener("haneoka-app-accounts", this.loadDeviceSaves);
       addEventListener("pageshow", this.restoreDeviceSaves);
       void this.loadDeviceSaves();
-      if (appSupports("saveAutomationV1"))
-        void appCall("saveImportOptions", {}).then((options) => { this.saveImportOptions = options; }).catch(() => {});
+      if (appSupports("saveAutomationV1")) {
+        addEventListener(GAME_IMPORT_PREFERENCES_CHANGED, this.reloadImportPreferences);
+        this.reloadImportPreferences();
+      }
     }
   }
   private readonly restoreDeviceSaves = (event: PageTransitionEvent) => {
@@ -243,12 +246,16 @@ export class AccountWorkspace extends LitElement {
   }
   private async changeSaveImportOption(action: SaveImportAction, selected: boolean) {
     try {
-      this.saveImportOptions = await appCall("saveImportOptions", { [action]: selected });
+      this.saveImportOptions = await onlineImportPreferences(null, { [action]: selected });
     } catch {
       this.saveImportOptions = { ...this.saveImportOptions };
       snackbar(this.label("importSettingsFailed", "Could not save import settings"), { error: true });
     }
   }
+  private reloadImportPreferences = () => {
+    void onlineImportPreferences(null)
+      .then(options => { this.saveImportOptions = options; }).catch(() => {});
+  };
 
   private readonly onLocale = () => this.requestUpdate();
   disconnectedCallback() {
@@ -257,6 +264,7 @@ export class AccountWorkspace extends LitElement {
     removeEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.reloadLinkedGames);
     clearTimeout(this.linkedGamesTimer);
     removeEventListener("pageshow", this.restoreDeviceSaves);
+    removeEventListener(GAME_IMPORT_PREFERENCES_CHANGED, this.reloadImportPreferences);
     this.lifetime.abort();
     this.loadRequests.cancel();
     this.profileRequests.cancel();
@@ -1409,9 +1417,12 @@ export class AccountWorkspace extends LitElement {
               `
             : nothing
         }
-        ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--tonal" type="button" @click=${() => void appCall("addGameAccount", { fromAccount: true })}>
+        <button class="button button--tonal" type="button" @click=${() => openGameLogImport(locale)}>
+          ${icon("login", 18)}${gameLogImportLabel(locale)}
+        </button>
+        ${/* <button class="button button--tonal" type="button" @click=${() => void appCall("addGameAccount", { fromAccount: true })}>
           ${icon("add", 18)}${this.label("addGameSave", "Read game save")}
-        </button>` : nothing}
+        </button> */ nothing}
         ${appSupports("saveAutomationV1") ? html`
           <md-divider></md-divider>
           <ul class="detail-object-list" role="list">

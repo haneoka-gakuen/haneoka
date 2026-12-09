@@ -30,6 +30,10 @@ export interface AppMethods {
   signIn: { args: { provider: string }; result: { code: string; verifier: string } | null };
   orientation: { args: { orientation: "landscape" | "any" }; result: null };
   audioPlayback: { args: AppAudioCommand & { queueRevision?: string }; result: AppAudioState };
+  /** The newest game DeviceLogs file, for the account reader. */
+  readGameLog: { args: Record<string, never>; result: { text: string; name: string } | null };
+  /** Reads the log and imports the account into the app's own save list. */
+  gameLogImport: { args: Record<string, never>; result: { key: string } | null };
   /** Game saves read on this device; `haneoka-app-accounts` fires on window when they change. */
   gameAccounts: { args: Record<string, never>; result: DeviceSave[] };
   /** The app's page for one save: progress, cards, clears, export and update. */

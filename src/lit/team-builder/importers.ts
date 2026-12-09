@@ -19,6 +19,7 @@ import type { BoxValue } from "../../lib/team-builder/sync/box-doc";
 import { inventoryChanges } from "../../lib/team-builder/sync/legacy";
 import type { BoxView } from "../../lib/team-builder/sync/box-view";
 import { renderBoxImportDialog, type BoxImportDialogState } from "../shared/team-box-import";
+import { openGameLogImport } from "../shared/game-log-entry";
 import { renderScreenshotImportDialog, type ScreenshotImportDialogState } from "../shared/team-screenshot-import";
 import { readLocalSource } from "../../lib/team-builder/save-sources/client";
 import { icon } from "../ui/icon";
@@ -769,6 +770,7 @@ export class ImportController {
         },
         {
           locale: host.locale,
+          gameLog: () => { this.closeBox(); openGameLogImport(host.locale); },
           onOpenHistory: () => {
             this.closeBox();
             location.assign(`/${host.locale}/gacha-history/`);

@@ -24,8 +24,10 @@ import {
   type TrainingPlan,
 } from "../../lib/team-builder/training-plan";
 import type { TeamBuilder } from "../team-builder";
+import { gameLogImportLabel, openGameLogImport } from "../shared/game-log-entry";
 import { accordion } from "../ui/accordion";
 import { iconButton } from "../ui/controls";
+import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
 import { tileMedia } from "../ui/tile";
 import { resultMetric } from "./result-metric";
@@ -402,6 +404,9 @@ export class TeamTrainingPlan {
                       : nothing
               }
             </span>
+            <button class="button button--text" type="button" @click=${() => openGameLogImport(host.locale)}>
+              ${icon("login", 18)}${gameLogImportLabel(host.locale)}
+            </button>
             <a class="button button--text" href=${`/${host.locale}/saves/`}>${t("saves")}</a>
             ${
               selection === "manual" && materials.length

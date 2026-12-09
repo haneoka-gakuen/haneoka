@@ -4,7 +4,7 @@ import { icon } from "../ui/icon";
 export interface ImportSourceRow {
   glyph: string;
   title: string;
-  hint: string;
+  hint?: string;
   onClick?: (event: Event) => void;
   href?: string;
   disabled?: boolean;
@@ -20,7 +20,7 @@ export function importSourceRow({ glyph, title, hint, onClick, href, disabled, e
     <span class="list-item__avatar">${icon(glyph, 20)}</span>
     <span class="list-item__body">
       <span class="list-item__headline">${title}</span>
-      <span class="list-item__supporting">${hint}</span>
+      ${hint ? html`<span class="list-item__supporting">${hint}</span>` : nothing}
     </span>
     <span class="list-item__trailing">${icon(href ? "open_in_new" : expanded === undefined ? "chevron_right" : expanded ? "expand_less" : "expand_more", 20)}</span>
   `;

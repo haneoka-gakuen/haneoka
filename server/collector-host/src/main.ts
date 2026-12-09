@@ -23,6 +23,7 @@ import { ProfileRankings } from "./profile-rankings.ts";
 import { ArenaHistory } from "./arena-history";
 import type { ArenaHistoryBoard } from "../../../src/lib/arena-history";
 import type { HostContext } from "./containers";
+import { parseGameLogImport } from "../../../src/lib/save-workspace/game-log-contract";
 
 const REGIONS = ["jp", "tw", "en", "kr"] as const;
 type Region = (typeof REGIONS)[number];
@@ -142,13 +143,34 @@ env.OFFICIAL_RANKING_COLLECTOR = {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const log = (event: string, fields: Record<string, unknown> = {}) => console.log(JSON.stringify({ event, ...fields }));
+const activeGameLogImports = new Set<string>();
 
+async function gameLogImport(_env: unknown, input: unknown) {
+  const request = parseGameLogImport(input);
+  if (!request) return { error: "game_log_invalid_request" };
+  const key = createHmac("sha256", hostToken).update(`game-log/1:${request.playerId}`).digest("hex");
+  if (activeGameLogImports.has(key) || activeGameLogImports.size >= 3) return { error: "game_log_busy" };
+  activeGameLogImports.add(key);
+  try {
+    const response = await fetch(new URL("/game-log-import", collectorOrigin), {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(45_000),
+      headers: { Authorization: `Bearer ${collectorToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+    return response.ok ? await response.json() : { error: response.status === 429 ? "game_log_busy" : "game_log_unavailable" };
+  } catch {
+    return { error: "game_log_unavailable" };
+  } finally {
+    activeGameLogImports.delete(key);
+  }
+}
 // ---------- the Worker's calls ----------
 
 const COLLECTOR_METHODS = new Set(["status", "requestDemand", "requestArenaWindows", "requestEventWindows", "poolView", "poolAction", "poolAdd",
   "platformAccountView", "platformLoginView", "requestPlatformLogin", "guestJobView", "guestAccountView", "adoptConfiguredGuests",
   "requestGuestRegistration", "requestGuestVerification", "collectorRuntimeInfo"]);
 const MODULES: Record<string, Record<string, unknown>> = {
+  gameLog: { import: gameLogImport },
   history: {
     eventRankBuffer: (bindings: OfficialRankingStoreBindings, identity: EventRankIdentity, before: number, importLegacy: boolean) => {
       const [region, event, kind, challenge] = identity;

@@ -112,4 +112,4 @@ export interface GachaHistoryImageFile {
   filename: string;
 }
 
-export type GachaHistoryImportSource = "game" | "files" | "adb" | "saved";
+export type GachaHistoryImportSource = "gameLog" | "game" | "files" | "adb" | "saved";

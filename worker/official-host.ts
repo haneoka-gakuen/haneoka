@@ -9,6 +9,7 @@ import type { OfficialRankingCollector } from "./official-ranking-collector";
 import { AccountVaultUnavailable } from "./official-platform-accounts";
 import type { EventRankIdentity, EventRankPoint } from "./event-rank-archive";
 import { publicRankingAccounts, saveProfileRankings } from "./profile-rankings";
+import type { GameLogImportRequest } from "../src/lib/save-workspace/game-log-contract";
 
 type CollectorCalls = Pick<OfficialRankingCollector, "status" | "requestDemand" | "requestArenaWindows" | "requestEventWindows" | "poolView" | "poolAction" |
   "poolAdd" | "platformAccountView" | "requestPlatformLogin" | "guestAccountView" | "adoptConfiguredGuests" | "requestGuestRegistration" | "requestGuestVerification">;
@@ -34,6 +35,7 @@ async function hostCall<T>(env: CollectorBindings, body: { object?: string; modu
   if (!env.OFFICIAL_HOST_ORIGIN || !token) throw new HostCallError("HostUnavailable", "collector_host_unconfigured");
   const response = await fetch(new URL("/rpc", env.OFFICIAL_HOST_ORIGIN), {
     method: "POST",
+    redirect: "error",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
@@ -42,6 +44,11 @@ async function hostCall<T>(env: CollectorBindings, body: { object?: string; modu
   const result: Reply = await response.json<Reply>().catch(() => ({ error: { name: "HostUnavailable", message: `collector_host_${response.status}` } }));
   if (!response.ok || result.error) throw new HostCallError(result.error?.name ?? "HostUnavailable", result.error?.message ?? `collector_host_${response.status}`);
   return result.value as T;
+}
+
+export function readGameLogImport(env: CollectorBindings, input: GameLogImportRequest) {
+  return hostCall<{ region?: string; snapshot?: unknown; history?: unknown; historyError?: string; error?: string }>(
+    env, { module: "gameLog", method: "import", args: [input] }, 48_000);
 }
 
 export async function readStagedOfficialPayload(env: CollectorBindings, key: string, hash: string): Promise<string | null> {

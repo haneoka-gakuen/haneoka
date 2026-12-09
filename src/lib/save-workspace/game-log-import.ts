@@ -1,0 +1,76 @@
+// L3 — GEB
+// Input: A session read from the game's device log and the reader's import options.
+// Output: An imported save, card/character/band-item progress and Gacha History.
+// Pos: [Map](../L2-2.md); client-side game-log import.
+// Effects/Dependencies: One authenticated site call; the credential stays in this request only.
+import { parseHistory } from "@haneoka/game-data-exporter/gacha-history";
+import type { SaveImportOptions } from "../app-bridge";
+import { gameToolOwner } from "../game-tool-account-store";
+import { songProgressProfile } from "../song-progress-profile";
+import { GAME_LOG_IMPORT_PATH, type GameLogImportRequest } from "./game-log-contract";
+import { loadCloudGameSave, storeImportedGameSave, uploadCloudGameSave } from "./cloud";
+import { gameSaveSlot, parseSnapshot, type SaveSnapshot } from "./schema";
+import type { GameLogSession } from "./device-log";
+
+export type GameLogRegion = "jp" | "tw" | "en" | "kr";
+
+export interface GameLogImportResult {
+  snapshot: SaveSnapshot;
+  history?: ReturnType<typeof parseHistory>;
+  region: GameLogRegion;
+  historyError: boolean;
+}
+
+const regions = new Set<GameLogRegion>(["jp", "tw", "en", "kr"]);
+
+export async function readGameLogAccount(session: GameLogSession, owner: string, signal: AbortSignal): Promise<GameLogImportResult> {
+  const request: GameLogImportRequest = {
+    region: "auto", playerId: session.playerId, credential: session.credential, bid: session.bid,
+    clientVersion: session.clientVersion, masterVersion: session.masterVersion, resourceVersion: session.resourceVersion,
+    history: true,
+  };
+  const response = await fetch(GAME_LOG_IMPORT_PATH, {
+    method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+    headers: { "content-type": "application/json", "x-haneoka-expected-user": owner },
+    body: JSON.stringify(request),
+  });
+  const body = await response.json() as {
+    region?: unknown; snapshot?: unknown; history?: unknown; historyError?: unknown;
+    error?: { code?: string };
+  };
+  if (!response.ok || !body.snapshot) throw new Error(body.error?.code ?? "game_log_unavailable");
+  const snapshot = parseSnapshot(JSON.stringify(body.snapshot));
+  const region = body.region;
+  if (typeof region !== "string" || !regions.has(region as GameLogRegion) ||
+      snapshot.server !== (region === "jp" ? "jp" : "intl"))
+    throw new Error("game_log_invalid_data");
+  let history: GameLogImportResult["history"], failed = Boolean(body.historyError);
+  if (body.history !== undefined && body.history !== null) {
+    try { history = parseHistory(body.history); }
+    catch { failed = true; }
+  }
+  return { snapshot, history, region: region as GameLogRegion, historyError: failed };
+}
+
+export async function importGameLogAccount(result: GameLogImportResult, options: SaveImportOptions, owner: string) {
+  if (gameToolOwner() !== owner) throw new Error("account_changed");
+  const snapshot = result.snapshot;
+  const uid = String(snapshot.player._profileId ?? "");
+  const profile = songProgressProfile({
+    uid, name: snapshot.player._name, server: snapshot.server, region: result.region,
+  });
+  const cloudReady = !options.save || await loadCloudGameSave(await gameSaveSlot(snapshot), owner)
+    .then(() => true, () => false);
+  if (gameToolOwner() !== owner) throw new Error("account_changed");
+  const record = await storeImportedGameSave({ snapshot, profile, label: profile.name || uid }, true);
+  if (gameToolOwner() !== owner) throw new Error("account_changed");
+  const { importOnlineGameTools } = await import("../app-save-import");
+  const outcomes = await Promise.allSettled([
+    importOnlineGameTools(record, owner, options, options.history ? result.history : undefined),
+    options.save && cloudReady ? uploadCloudGameSave(record, owner) : Promise.resolve(cloudReady),
+  ]);
+  dispatchEvent(new Event("haneoka-save-import-complete"));
+  return {
+    complete: !result.historyError && outcomes.every(outcome => outcome.status === "fulfilled" && outcome.value),
+  };
+}

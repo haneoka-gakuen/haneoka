@@ -5,6 +5,10 @@
 // Effects/Dependencies: Better Auth, D1 sessions/codes and private account records.
 import { profileRegion } from "../src/lib/game-records";
 import { createAuth, getAuthSession } from "./auth";
+import { readGameLogImport } from "./official-host";
+import { GAME_LOG_IMPORT_PATH, parseGameLogImport } from "../src/lib/save-workspace/game-log-contract";
+import { parseSnapshot } from "../src/lib/save-workspace/schema";
+import { hashGameToolKey } from "../src/lib/game-tool-accounts";
 
 /**
  * The Haneoka app's account surface.
@@ -68,6 +72,42 @@ const readJson = async (request: Request): Promise<Record<string, unknown> | nul
   }
 };
 
+const importGameLog = async (request: Request, env: Env): Promise<Response> => {
+  if (request.method !== "POST") return error(405, "method_not_allowed", "Method not allowed");
+  if (!sameOrigin(request)) return error(403, "cross_origin_request", "Cross-origin requests are not allowed");
+  const session = await getAuthSession(request, env, { authoritative: true });
+  if (!session?.user.id) return error(401, "unauthenticated", "Sign in first");
+  if (request.headers.get("X-Haneoka-Expected-User") !== session.user.id)
+    return error(409, "account_changed", "The signed-in account changed");
+  const input = parseGameLogImport(await readJson(request));
+  if (!input) return error(400, "game_log_invalid_request", "Invalid game-log import request");
+  if (env.COMMUNITY_RATE_LIMITER) {
+    const player = await hashGameToolKey(input.playerId);
+    const attempts = await Promise.all([session.user.id, player].map(key =>
+      env.COMMUNITY_RATE_LIMITER.limit({ key: `game-log-import:${key}` })));
+    if (attempts.some(attempt => !attempt.success)) return error(429, "game_log_busy", "Try again shortly");
+  }
+  try {
+    const result = await readGameLogImport(env, input);
+    if (!result.snapshot) {
+      const code = result.error;
+      if (code === "game_log_session") return error(422, code, "The game session expired");
+      if (code === "game_log_region") return error(422, code, "The account's server could not be found");
+      if (code === "game_log_invalid_data") return error(502, code, "The account data could not be read");
+      if (code === "game_log_busy") return error(429, code, "Try again shortly");
+      return error(503, "game_log_unavailable", "The game service did not answer");
+    }
+    const region = result.region;
+    const snapshot = parseSnapshot(JSON.stringify(result.snapshot));
+    if (!["jp", "tw", "en", "kr"].includes(String(region)) ||
+        snapshot.server !== (region === "jp" ? "jp" : "intl") ||
+        (region !== "jp" && profileRegion(String(snapshot.player._profileId ?? "")) !== region))
+      return error(502, "game_log_invalid_data", "The imported character belongs to another server");
+    return json({ region, snapshot, history: result.history, historyError: Boolean(result.historyError) });
+  } catch {
+    return error(503, "game_log_unavailable", "The game service did not answer");
+  }
+};
 const base64url = (bytes: ArrayBuffer | Uint8Array): string => {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let binary = "";
@@ -409,6 +449,7 @@ export const handleAppAccountRequest = async (request: Request, env: Env): Promi
   if (url.pathname === WEB_PATH) return webSession(request, env, url);
   if (url.pathname === OAUTH_PATH) return oauthStart(request, env, url);
   if (url.pathname === OAUTH_RETURN_PATH) return oauthReturn(request, env, url);
+  if (url.pathname === GAME_LOG_IMPORT_PATH) return importGameLog(request, env);
   if (url.pathname === GAME_ACCOUNTS_PATH || url.pathname.startsWith(`${GAME_ACCOUNTS_PATH}/`))
     return gameAccounts(request, env, url);
   return null;

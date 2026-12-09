@@ -12,6 +12,7 @@ core/*
 !core/guest_registration.py
 !core/guest_job.py
 !core/account_job.py
+!core/game_log_import.py
 !core/lifecycle.py
 !core/official_catalog.py
 !core/regions.py
