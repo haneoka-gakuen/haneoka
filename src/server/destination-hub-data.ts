@@ -3,6 +3,7 @@
 // Output: Recent artwork, rendered model previews, native formation slots and a friendship board.
 // Pos: [Map](L2-2.md); display-only projections of current catalogue objects.
 // Effects/Dependencies: Captures the compact projection before frozen locale rendering; reads pinned catalogues and recent story references.
+import { arenaCatalog } from "./arena-catalog";
 import { staticBuildJson } from "./static-input-store";
 import { loadStaticCrossServerCatalogs } from "../lib/cross-server/static";
 import type { CrossCatalogResource, CrossCatalogRow, CrossCatalogIdentity } from "../lib/cross-server/catalog";
@@ -11,7 +12,7 @@ import { crossCatalogPresentation, pinCrossCatalogValue } from "../lib/cross-ser
 import { fetchStaticCatalog, fetchStaticCatalogBatch } from "../lib/static-catalog-source";
 import { storyCharacterIds } from "../lib/story-characters";
 import { cardRarityName } from "../lit/shared/rarity-icon";
-import type { HubId } from "../config/destination-hubs";
+import { hubTiles, type HubId } from "../config/destination-hubs";
 import type { ReleaseServer } from "../lib/release-server";
 import type { Locale } from "../i18n/locales";
 
@@ -20,20 +21,13 @@ interface HubCard {
   attribute: string;
   rarity: string;
 }
-export interface HubSong {
-  band: string;
-  attribute: string;
-  levels: number[];
-}
-export interface HubCharacter {
-  band: string;
+interface HubCharacter {
   color: string;
 }
 export interface HubMedia {
   images: string[];
   /** Native marks for `images`, by index. */
   cards?: HubCard[];
-  songs?: HubSong[];
   characters?: HubCharacter[];
   team?: { member: HubCard; snap?: HubCard; leader: boolean }[];
   friendship?: {
@@ -49,7 +43,7 @@ export interface HubMedia {
 type Row = CrossCatalogRow;
 type MediaMap = Record<string, HubMedia>;
 const resources: Record<HubId, CrossCatalogResource[]> = {
-  event: ["events", "gacha", "login-campaigns"],
+  event: ["events", "gacha", "exchange", "login-campaigns"],
   catalog: [
     "cards",
     "support-cards",
@@ -63,9 +57,10 @@ const resources: Record<HubId, CrossCatalogResource[]> = {
     "items",
     "band-items",
     "shop",
-    "exchange",
+    "passes",
+    "chat-customizations",
   ],
-  data: ["songs", "missions", "passes", "tgw-card"],
+  data: ["songs", "missions", "tgw-card", "shop"],
   stories: ["stories", "characters", "bands", "cards"],
   tools: [
     "cards",
@@ -81,7 +76,7 @@ const resources: Record<HubId, CrossCatalogResource[]> = {
     "help",
     "help-tips",
   ],
-  games: ["songs"],
+  games: ["songs", "cards"],
   community: ["songs"],
 };
 const cache = new Map<string, Promise<MediaMap>>();
@@ -147,7 +142,7 @@ export function destinationHubMedia(id: HubId, server: ReleaseServer, locale: Lo
   const key = `${id}:${server}:${locale}`;
   let pending = cache.get(key);
   if (!pending) {
-    pending = staticBuildJson(`destination-hub:v2:${key}`, "destination-hub", () => loadMedia(id, server, locale));
+    pending = staticBuildJson(`destination-hub:v3:${key}`, "destination-hub", () => loadMedia(id, server, locale));
     cache.set(key, pending);
   }
   return pending;
@@ -187,7 +182,6 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
       published(character),
       ...cards.filter((card) => card.characterId === character.characterId).map(published),
     );
-  assign(["/catalog/characters"], latest(characters, characterDate), ["thumbnailImage", "profileImage"], 4);
   assign(
     [
       "/catalog/songs",
@@ -214,10 +208,13 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
   );
   assign(["/catalog/events"], display("events"), ["image", "backgroundImage"], 3);
   assign(["/catalog/gacha", "/gacha-history"], display("gacha"), ["image"], 3);
-  assign(["/catalog/backgrounds", "/catalog/assets"], display("backgrounds"), ["image", "thumbnail"], 4);
+  // Profile frames share the background catalogue but their centres are transparent.
+  const backgrounds = display("backgrounds");
+  const scenes = backgrounds.filter((value) => /\/Background\/bg_/iu.test(String(value.image)));
+  assign(["/catalog/backgrounds", "/catalog/assets"], scenes.length ? scenes : backgrounds, ["image", "thumbnail"], 4);
   for (const kind of [
     "items",
-    "band-items",
+    "chat-customizations",
     "stickers",
     "missions",
     "passes",
@@ -227,21 +224,55 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
     "tgw-card",
   ] as const)
     assign([`/catalog/${kind}`], display(kind), ["image", "thumbnail", "icon", "banner"], 4);
+  if (id === "event") {
+    const arena = await arenaCatalog(server);
+    const ranks = Object.values(arena.images?.ranks ?? {}).reverse();
+    result["/catalog/arena"] = { images: ranks.slice(0, 5).map(pin) };
+  }
+  if (id === "catalog") {
+    assign(
+      ["/catalog/skills"],
+      cards.flatMap((card) => rows(card.resolvedSkills)),
+      ["icon"],
+      4,
+    );
+    const instruments = distinct(display("band-items"), (item) => item.bandId, 4).flatMap((item) => {
+      const entry = projections["band-items"].entries.get(item);
+      const identity = entry?.perServer[entry.displayServer]?.identity;
+      if (!identity || !item.bandId || !item.bandItemId) return [];
+      return [
+        {
+          image: pinCrossCatalogValue(
+            `/assets/${identity.server}/Assets/AddressableResources/Band/${item.bandId}/BandItem/${item.bandItemId}/band_item.png`,
+            identity,
+          ),
+        },
+      ];
+    });
+    assign(["/catalog/band-items"], instruments, ["image"]);
+  }
+  if (id === "data") {
+    assign(["/catalog/shop?compare=1"], display("shop"), ["image"], 3);
+    const jackets = result["/catalog/songs"]?.images ?? [];
+    // Give adjacent music tools different covers from the same recent releases.
+    if (jackets.length > 2) result["/catalog/chart-previews"] = { images: jackets.slice(2, 3) };
+    result["/catalog/song-meta"] = { images: jackets.length > 3 ? jackets.slice(3) : jackets };
+  }
   assign(["/catalog/help"], display("help-tips"), ["image", "thumbnail"], 3);
 
   const marks = new Map<string, Row>();
   await Promise.all(
-    Object.values(catalogs.cards?.identities ?? {}).map(async (identity) => {
-      if (identity) marks.set(identity.server, row(await fetchStaticCatalog("ui-marks", identity.server, identity)));
-    }),
+    Object.values(id === "catalog" || id === "tools" ? (catalogs.cards?.identities ?? {}) : {}).map(
+      async (identity) => {
+        if (identity) marks.set(identity.server, row(await fetchStaticCatalog("ui-marks", identity.server, identity)));
+      },
+    ),
   );
   const sourceOf = (image: string) => /^\/assets\/([^/]+)/u.exec(image)?.[1] ?? server;
   const mark = (source: string, name: string) => {
     const symbol = marks.get(source)?.[name];
     return symbol ? pin(`/runtime/${source}/${String(symbol).replace(/^runtime\//u, "")}`) : "";
   };
-  const bandMark = (source: string, bandId: unknown) =>
-    Number(bandId) > 0 ? pin(`/assets/${source}/Assets/AddressableResources/Band/${String(bandId)}/band_small_Icon.png`) : "";
   const nativeCard = (card: Row): HubCard => {
     const image = artwork(card, ["images.thumbnail", "images.full"]);
     const source = sourceOf(image);
@@ -252,29 +283,26 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
       rarity: mark(source, `RarityIconCenter_${cardRarityName(Number(card.rarity))}.png`),
     };
   };
-  const cardSet = (route: string, values: Row[], limit: number) => {
-    const set = values.slice(0, limit).map(nativeCard).filter((card) => card.image);
-    if (set.length) result[route] = { images: set.map((card) => card.image), cards: set };
-  };
-  cardSet("/catalog/member-cards", cards, 5);
-  cardSet("/catalog/support-cards", snaps, 3);
-  const songRows = display("songs");
-  const songs = songRows.slice(0, 6).map((song) => {
-    const source = sourceOf(artwork(song, ["jacketThumbUrl", "jacketUrl"]));
-    const levels = (Array.isArray(song.difficulty) ? song.difficulty : []).flatMap((entry) => {
-      const level = Number(row(entry).level ?? row(entry).playLevel);
-      return Number.isFinite(level) && level > 0 ? [level] : [];
-    });
-    return { band: bandMark(source, song.bandId), attribute: mark(source, `sp_icon_live_music_type_${Number(song.musicType)}.png`), levels };
-  });
-  for (const route of ["/catalog/songs", "/community/playlists"])
-    if (result[route]) result[route] = { ...result[route], songs };
-  const cast = latest(characters, characterDate).slice(0, 4);
-  if (result["/catalog/characters"])
-    result["/catalog/characters"].characters = cast.map((character) => ({
-      band: bandMark(sourceOf(artwork(character, ["thumbnailImage"])), character.bandId),
-      color: /^#[0-9a-f]{6}$/iu.test(String(character.colorCode)) ? String(character.colorCode) : "",
-    }));
+  if (id === "catalog") {
+    const members = cards
+      .slice(0, 5)
+      .map(nativeCard)
+      .filter((card) => card.image);
+    if (members.length) result["/catalog/member-cards"] = { images: members.map((card) => card.image), cards: members };
+    assign(["/catalog/support-cards"], snaps, ["images.thumbnail", "images.full"], 3);
+    const portraits = latest(characters, characterDate)
+      .map((character) => ({
+        image: artwork(character, ["thumbnailImage", "profileImage"]),
+        color: /^#[0-9a-f]{6}$/iu.test(String(character.colorCode)) ? String(character.colorCode) : "",
+      }))
+      .filter((portrait) => portrait.image)
+      .slice(0, 4);
+    if (portraits.length)
+      result["/catalog/characters"] = {
+        images: portraits.map(({ image }) => image),
+        characters: portraits.map(({ color }) => ({ color })),
+      };
+  }
 
   if (id === "tools") {
     const members = distinct(cards, (card) => card.characterId, 5);
@@ -498,9 +526,21 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
       }
     }
   }
+  if (id === "tools" && result["/catalog/stories/event"])
+    result["/story-editor/create"] = result["/catalog/stories/event"];
   if (id === "games") {
+    assign(
+      ["/character-guess"],
+      distinct(cards, (card) => card.characterId, 3),
+      ["images.thumbnail", "images.full"],
+      3,
+    );
     result["/song-puzzle"] = { images: result["/catalog/songs"]?.images.slice(1) ?? [] };
     result["/song-guess"] = { images: result["/catalog/songs"]?.images.slice(2) ?? [] };
+    const remaining = result["/catalog/songs"]?.images.slice(3);
+    if (remaining?.length) result["/music-quiz"] = { images: remaining };
   }
-  return result;
+  // Home merges every hub. Only the owning hub selects each tile's artwork.
+  const routes = new Set(hubTiles(id).map((tile) => tile.route));
+  return Object.fromEntries(Object.entries(result).filter(([route]) => routes.has(route)));
 }

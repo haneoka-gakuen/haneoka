@@ -3,41 +3,69 @@ import { isCommunityPagePath } from "../lib/site-community";
 import Icon from "./Icon.astro";
 import I18nText from "./I18nText.astro";
 import HubArtwork from "./HubArtwork.astro";
-import { HUB_IDS, homeHubTiles, hubLook, hubTiles, hubEntry, type HubId } from "../config/destination-hubs";
-import { t } from "../i18n/messages";
+import { HUB_IDS, homeHubTiles, hubTiles, hubEntry, type HubId, type HubTile } from "../config/destination-hubs";
 import { localePath, type Locale } from "../i18n/locales";
 import { resourceCollectionHref } from "../lib/resource-route";
 import type { ReleaseServer } from "../lib/release-server";
-import { destinationHubMedia } from "../server/destination-hub-data";
+import { destinationHubMedia, type HubMedia } from "../server/destination-hub-data";
 import "../styles/destination-hub.css";
 const { id, locale, server = "intl" } = Astro.props as { id: HubId | "home"; locale: Locale; server?: ReleaseServer };
 const ids = id === "home" ? HUB_IDS : [id];
-const media = Object.assign({}, ...await Promise.all(ids.map(id => destinationHubMedia(id, server, locale))));
+const media: Record<string, HubMedia> = Object.assign({}, ...await Promise.all(ids.map(id => destinationHubMedia(id, server, locale))));
 const tiles = id === "home" ? homeHubTiles() : hubTiles(id);
 const href = (route: string) => resourceCollectionHref(route, server, locale) ?? localePath(route, locale);
+const hasArt = (tile: HubTile, item?: HubMedia) =>
+  tile.visual === "team" ? !!item?.team?.length
+  : tile.visual === "friendship" ? !!item?.friendship
+  : tile.visual !== "icon" && !!item?.images.length;
+// Separate runs of illustrated and compact links so visual order follows keyboard order.
+const groups: { illustrated: boolean; tiles: HubTile[] }[] = [];
+for (const tile of tiles) {
+  const illustrated = hasArt(tile, media[tile.route]);
+  if (groups.at(-1)?.illustrated !== illustrated) groups.push({ illustrated, tiles: [] });
+  groups.at(-1)!.tiles.push(tile);
+}
 ---
 <div class:list={["destination-hub", `destination-hub--${id}`]}>
   <div class="destination-hub__mosaic">
-    {tiles.map((tile) => {
-      const entry = hubEntry(tile.route);
-      const visual = tile.visual === "icon" && media[tile.route]?.images.length ? "stamps" : tile.visual;
-      const art = <HubArtwork visual={visual} media={media[tile.route]} icon={entry.icon} limit={tile.limit} locale={locale} />;
-      const look = hubLook(tile.route);
-      const className = `destination-hub__tile destination-hub__tile--${visual} destination-hub__tile--c${tile.columns} destination-hub__tile--r${tile.rows} destination-hub__tile--look-${look}`;
-      const header = <div class="destination-hub__tile-label">
-        <h2><I18nText keyName={entry.label} locale={locale} /></h2>
-        <span class="destination-hub__open"><Icon name="arrow_forward" size={20} /></span>
-      </div>;
-      return tile.related ? <div class={`${className} destination-hub__tile--compound`} data-community-feature={isCommunityPagePath(tile.route) ? "" : undefined}>
-        {art}
-        <div class="destination-hub__related">
-          {[tile.route, ...tile.related].map(route => { const item = hubEntry(route); return <a class="button button--tonal state-layer" href={href(route)} data-hub-route={route}><Icon name={item.icon} size={22} /><I18nText keyName={item.label} locale={locale} /></a>; })}
-        </div>
-      </div> : <a class={`${className} state-layer`} href={href(tile.route)} data-hub-route={tile.route} aria-label={t(locale, entry.label)}>
-        {header}
-        {art}
-      </a>;
-    })}
+    {groups.map(({ illustrated, tiles }) => (
+      <div class="destination-hub__group" data-community-feature={tiles.every(tile => isCommunityPagePath(tile.route)) ? "" : undefined}>
+        {tiles.map((tile) => {
+          const entry = hubEntry(tile.route);
+          const size = illustrated || tile.related ? tile.size : "compact";
+          const community = isCommunityPagePath(tile.route) ? "" : undefined;
+          const classes = [
+            "destination-hub__tile",
+            `destination-hub__tile--${size}`,
+            { "destination-hub__tile--art": illustrated, "destination-hub__tile--compound": !!tile.related },
+          ];
+          const primary = (
+            <a class:list={["state-layer", tile.related ? "destination-hub__primary" : classes]}
+              href={href(tile.route)} data-hub-route={tile.route} data-community-feature={community}>
+              {illustrated && <HubArtwork visual={tile.visual} frame={tile.frame} media={media[tile.route]}
+                icon={entry.icon} limit={tile.limit} locale={locale} />}
+              <div class="destination-hub__label">
+                <span class="destination-hub__icon"><Icon name={entry.icon} size={24} /></span>
+                <h2><I18nText keyName={entry.label} locale={locale} /></h2>
+              </div>
+            </a>
+          );
+          return tile.related ? (
+            <div class:list={classes} data-community-feature={community}>
+              {primary}
+              <div class="destination-hub__related">
+                {tile.related.map(route => {
+                  const item = hubEntry(route);
+                  return <a class="button button--tonal state-layer" href={href(route)} data-hub-route={route}>
+                    <Icon name={item.icon} size={20} /><I18nText keyName={item.label} locale={locale} />
+                  </a>;
+                })}
+              </div>
+            </div>
+          ) : primary;
+        })}
+      </div>
+    ))}
   </div>
 </div>
 <script>
