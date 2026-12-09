@@ -7414,7 +7414,6 @@
       },
       "sites": {
         "bestdori": "A BanG Dream! Girls Band Party! database with cards, songs, charts, and events.",
-        "moenotes": "A database of cards, songs, stories, and events from BanG Dream! Our Notes.",
         "sakiko": "An Ave Mujica fan site with tools to edit Live2D facial expressions and motions, plus a story editor."
       }
     },
@@ -7739,6 +7738,7 @@
       "forumFeedback": "Feedback",
       "forumBugs": "Bug reports",
       "forumFeatures": "Feature requests",
+      "qqTitle": "QQ group",
       "discordTitle": "Official Our Notes Discord",
       "discordMention": "For haneoka feedback, mention @ksayuki.",
       "discordOpen": "Open Discord"

@@ -6348,7 +6348,6 @@
       "description": "Spiele-Datenbanken und Fanprojekte rund um BanG Dream!",
       "sites": {
         "bestdori": "Eine Datenbank zu BanG Dream! Girls Band Party! mit Karten, Songs, Beatmaps und Events.",
-        "moenotes": "Eine Datenbank mit Karten, Songs, Geschichten und Events aus BanG Dream! Our Notes.",
         "sakiko": "Fanseite rund um Ave Mujica mit Werkzeugen zum Bearbeiten von Live2D-Mimik und -Bewegungen sowie einem Story-Editor."
       }
     },
@@ -6515,6 +6514,7 @@
       "forumFeedback": "Rückmeldung",
       "forumBugs": "Bug Berichte",
       "forumFeatures": "Feature Anfragen",
+      "qqTitle": "QQ-Gruppe",
       "discordTitle": "Offizieller Our Notes Discord",
       "discordMention": "Erwähne @ksayuki bei Feedback zu haneoka.",
       "discordOpen": "Discord öffnen"

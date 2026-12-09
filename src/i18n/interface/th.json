@@ -6348,7 +6348,6 @@
       "description": "สำรวจแหล่งข้อมูลเกมและผลงานแฟนคลับ BanG Dream!",
       "sites": {
         "bestdori": "ฐานข้อมูล BanG Dream! Girls Band Party! ที่รวมการ์ด เพลง ชาร์ต และอีเวนต์",
-        "moenotes": "ฐานข้อมูลการ์ด เพลง เนื้อเรื่อง และอีเวนต์ของ BanG Dream! Our Notes",
         "sakiko": "เว็บไซต์แฟนคลับ Ave Mujica ที่มีเครื่องมือแก้ไขสีหน้าและท่าทาง Live2D พร้อมตัวแก้ไขเนื้อเรื่อง"
       }
     },
@@ -6515,6 +6514,7 @@
       "forumFeedback": "ข้อเสนอแนะ",
       "forumBugs": "บูจรายงาน",
       "forumFeatures": "คําขอการทํางาน",
+      "qqTitle": "กลุ่ม QQ",
       "discordTitle": "Discord ทางการของ Our Notes",
       "discordMention": "กล่าวถึง @ksayuki เพื่อส่งข้อเสนอแนะเกี่ยวกับ haneoka",
       "discordOpen": "เปิด Discord"
