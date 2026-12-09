@@ -8,6 +8,7 @@ import "@material/web/switch/switch.js";
 import { ANDROID_CHANNELS, readAndroidFiles } from "@haneoka/game-data-exporter";
 import { clientText } from "../i18n/client";
 import { APP_IMPORT_GUIDE_ID, type DeviceSave } from "../lib/app-bridge";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/local-save-import-visibility";
 import { preferredLocale } from "./shared/catalog";
 import { readReleaseServer } from "../lib/release-server";
 import { snackbar } from "../lib/snackbar";
@@ -19,8 +20,6 @@ import { renderLocalSaveSourcePicker } from "./shared/local-save-source-picker";
 import { GAME_TOOL_ACCOUNTS_CHANGED, gameToolOwner, refreshGameToolAccounts } from "../lib/game-tool-account-store";
 import { saveRecords, type StoredSave } from "../lib/save-workspace/snapshot";
 import { listCloudGameSaves, openCloudGameSave, storeImportedGameSave, uploadCloudGameSave, type CloudGameSave } from "../lib/save-workspace/cloud";
-import { browserImportPreferences, GAME_IMPORT_PREFERENCES_CHANGED, setBrowserImportPreferences } from "../lib/save-workspace/import-preferences";
-import { bhkImportLabel, openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/bhk-import-entry";
 
 import { separator } from "../lib/natural-text";
 export class WebGameSaveReader extends LitElement {
@@ -37,14 +36,15 @@ export class WebGameSaveReader extends LitElement {
   private abort = new AbortController();
   private generation = 0;
   private options() {
-    return browserImportPreferences(gameToolOwner());
+    const key = `haneoka:web-game-save-options:${encodeURIComponent(gameToolOwner() ?? "")}`;
+    try { return { team: true, songs: true, save: true, ...JSON.parse(localStorage.getItem(key) ?? "{}") }; }
+    catch { return { team: true, songs: true, save: true }; }
   }
-  private setOption(key: keyof ReturnType<typeof browserImportPreferences>, enabled: boolean) {
-    setBrowserImportPreferences(gameToolOwner(), { [key]: enabled });
+  private setOption(key: "team" | "songs" | "save", enabled: boolean) {
+    localStorage.setItem(`haneoka:web-game-save-options:${encodeURIComponent(gameToolOwner() ?? "")}`, JSON.stringify({ ...this.options(), [key]: enabled }));
     this.requestUpdate();
   }
   private changed = () => { void this.reload(); };
-  private preferencesChanged = () => this.requestUpdate();
   constructor() {
     super();
     this.native = false;
@@ -59,16 +59,14 @@ export class WebGameSaveReader extends LitElement {
     this.abort = new AbortController();
     window.addEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.changed);
     window.addEventListener("haneoka-save-import-complete", this.changed);
-    window.addEventListener(GAME_IMPORT_PREFERENCES_CHANGED, this.preferencesChanged);
     void refreshGameToolAccounts().then(this.changed);
-    if (!this.native && "usb" in navigator)
+    if (SHOW_LOCAL_GAME_SAVE_IMPORT && !this.native && "usb" in navigator)
       void import("@haneoka/game-data-exporter/webusb").then(module => { this.usb = module; this.requestUpdate(); }).catch(() => {});
   }
   disconnectedCallback() {
     this.abort.abort();
     window.removeEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.changed);
     window.removeEventListener("haneoka-save-import-complete", this.changed);
-    window.removeEventListener(GAME_IMPORT_PREFERENCES_CHANGED, this.preferencesChanged);
     super.disconnectedCallback();
   }
   private t(key: string, fallback: string) { return clientText(preferredLocale(), `account.page.toolAccounts.${key}`, fallback); }
@@ -197,7 +195,7 @@ export class WebGameSaveReader extends LitElement {
     const locale = preferredLocale();
     const title = this.t(this.native ? "cloudSaves" : "browserSaves", this.native ? "Cloud game saves" : "Game saves");
     const read = this.t("readSave", "Read game save");
-    const options = this.options();
+    const options = this.options() as Record<"team" | "songs" | "save", boolean>;
     const shownCloud = this.native ? this.cloud.filter(row => !this.deviceSaves.some(save =>
       !!row.profile?.uid && save.profileId === row.profile.uid && save.server === row.server)) : this.cloud;
     const ids = new Set([...this.native ? [] : this.local.map(row => row.id), ...shownCloud.map(row => row.id)]);
@@ -205,8 +203,6 @@ export class WebGameSaveReader extends LitElement {
     return html`<section id="browser-game-saves" class="surface stack account-block" aria-busy=${String(this.busy)}>
       <div class="row row--between row--wrap">
         <h2 class="detail-section-title">${icon(this.native ? "cloud_done" : "save", 22)}${title}</h2>
-        ${!this.native ? html`<button class="button button--tonal" type="button" ?disabled=${this.busy}
-          @click=${() => openBhkImport(locale)}>${icon("login", 18)}${bhkImportLabel(locale)}</button>` : nothing}
         ${SHOW_LOCAL_GAME_SAVE_IMPORT && !this.native ? html`
           <div class="row row--wrap">
             <a class="button button--filled" href=${`#${APP_IMPORT_GUIDE_ID}`}>
@@ -241,8 +237,6 @@ export class WebGameSaveReader extends LitElement {
           ["save", this.t("syncSave", "Sync game save"), "cloud_upload"],
           ["team", clientText(locale, "account.page.autoTeam", "Automatically import cards"), "groups"],
           ["songs", clientText(locale, "account.page.autoSongs", "Automatically import song progress"), "checklist"],
-          ["history", clientText(locale, "account.page.toolAccounts.bhk.history", "Gacha History"), "history"],
-          ["link", clientText(locale, "account.page.toolAccounts.bhk.link", "Link game account"), "link"],
         ] as const).map(([key, label, glyph]) => html`<li><label class="detail-object row row--between">
           ${icon(glyph, 20)} <span>${label}</span>
           <md-switch .selected=${options[key]} icons aria-label=${label} ?disabled=${this.busy}

@@ -5,7 +5,7 @@
 // Effects/Dependencies: 管理浏览器生命周期及目录 HTTP；不直接读取游戏凭据。
 import type { GachaHistory } from "./gacha-history";
 import "./gacha-history";
-import { openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/bhk-import-entry";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/local-save-import-visibility";
 import { clientText } from "../i18n/client";
 import { readPageData } from "../lib/page-data";
 import { historyStore, type StoredHistory } from "../lib/gacha-history-store";
@@ -391,10 +391,6 @@ class GachaHistoryWorkspace extends HTMLElement {
     }
   }
   private source(source: GachaHistoryImportSource) {
-    if (source === "bhk") {
-      openBhkImport(this.view.locale);
-      return;
-    }
     if (source === "saved") {
       this.view.openAccountPicker();
       return;
@@ -634,17 +630,16 @@ class GachaHistoryWorkspace extends HTMLElement {
     view.historyLoaded = !!snapshot;
     view.busy = this.busy;
     view.error = this.error;
-    view.canImport = true;
     view.canExport = !!snapshot;
     view.canRefresh = inApp() && !!snapshot;
     view.importSources = [
-      "bhk",
       ...(SHOW_LOCAL_GAME_SAVE_IMPORT && inApp() ? ["game" as const] : []),
       ...(this.records.length ? ["saved" as const] : []),
       ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? ["files" as const] : []),
       ...(SHOW_LOCAL_GAME_SAVE_IMPORT && this.usb?.usbAvailable() ? ["adb" as const] : []),
     ];
-    view.showAppLink = !inApp();
+    view.canImport = view.importSources.length > 0;
+    view.showAppLink = SHOW_LOCAL_GAME_SAVE_IMPORT && !inApp();
     view.catalogLoading = this.catalogRequests.has(server);
     view.catalogError =
       this.catalogErrors.get(server) || (snapshot?.batches.length && !catalog ? this.t("errorCatalogUnavailable") : "");

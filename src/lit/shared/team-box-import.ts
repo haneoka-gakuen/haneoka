@@ -23,7 +23,7 @@ import { iconButton, segmented } from "../ui/controls";
 import { accordion } from "../ui/accordion";
 import { ANDROID_CHANNELS } from "@haneoka/game-data-exporter";
 import { importSourceRow } from "./import-source-row";
-import { bhkImportLabel, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./bhk-import-entry";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./local-save-import-visibility";
 
 import { separator } from "../../lib/natural-text";
 export interface BoxImportDialogState {
@@ -46,7 +46,6 @@ export interface BoxImportDialogState {
 export interface BoxImportDialogActions {
   locale?: string;
   onOpenHistory?: () => void;
-  bhk?: () => void;
   appHref?: string;
   /** The save folder picker: its click and the fallback input after the row. */
   folder?: { open: (event: Event) => void; input: TemplateResult };
@@ -89,10 +88,7 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
     </section>
   `;
   return html`
-    ${group(t("groupSave", "Game save"), t("tagAll", "All progress"), html`
-      ${actions.bhk ? importSourceRow({ glyph: "login", title: bhkImportLabel(actions.locale ?? "en"),
-        onClick: actions.bhk }) : nothing}
-      ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`
+    ${SHOW_LOCAL_GAME_SAVE_IMPORT ? group(t("groupSave", "Game save"), t("tagAll", "All progress"), html`
       ${actions.appAccount
         ? importSourceRow({
             glyph: "sports_esports",
@@ -156,8 +152,7 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
             after: actions.folder.input,
           })
         : nothing}
-      ` : nothing}
-    `)}
+    `) : nothing}
     ${SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots
       ? group(t("groupScreen", "From the game screen"), t("tagCards", "Cards and levels"), importSourceRow({
           glyph: "screenshot_monitor",

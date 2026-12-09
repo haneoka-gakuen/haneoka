@@ -12,7 +12,6 @@ core/*
 !core/guest_registration.py
 !core/guest_job.py
 !core/account_job.py
-!core/bhk_import.py
 !core/lifecycle.py
 !core/official_catalog.py
 !core/regions.py

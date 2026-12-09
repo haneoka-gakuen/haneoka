@@ -6,7 +6,6 @@ import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
 import "../../styles/components/selection-pane.css";
-import { bhkImportLabel } from "./bhk-import-entry";
 
 type SaveSource = GachaHistoryImportSource | "folder";
 export function renderLocalSaveSourcePicker<T extends SaveSource>(options: {
@@ -20,7 +19,6 @@ export function renderLocalSaveSourcePicker<T extends SaveSource>(options: {
   const t = (key: string) => clientText(options.locale, `catalog.gachaHistory.${key}`, "");
   const accountImport = inApp();
   const sources = {
-    bhk: { label: bhkImportLabel(options.locale), icon: icon("login") },
     game: { label: accountImport ? clientText(options.locale, "account.page.openSaveImport", "Import a save in Account") : t("gameSource"), icon: icon("sports_esports") },
     saved: { label: t("savedSource"), icon: icon("account_circle") },
     files: { label: options.historyGuidance ? t("filesSource") : clientText(options.locale, "common.actions.import", "Import files"), icon: icon("upload_file") },

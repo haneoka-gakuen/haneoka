@@ -49,7 +49,7 @@ import { downloadBlob } from "../lib/canvas-capture";
 import { formatDate } from "../lib/date-format";
 import { appBarElement, setAppBarActions } from "../lib/app-bar";
 import { songProgressProfile } from "../lib/song-progress-profile";
-import { bhkImportLabel, openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/bhk-import-entry";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/local-save-import-visibility";
 
 import { separator } from "../lib/natural-text";
 const SAVE_SECTIONS = ["overview", "_characters", "_characterFriendships", "collection", "records", "saveData"] as const;
@@ -1042,13 +1042,13 @@ export class SaveWorkspace extends LitElement {
           ${iconButton({ icon: "groups", label: this.t("team"), disabled: this.busy, onClick: () => this.team(record) })}
           ${iconButton({ icon: "download", label: this.t("export"), disabled: this.busy, onClick: () => this.export(record) })}
           ${iconButton({ icon: "delete", label: this.t("delete"), onClick: () => this.removeSave(record) })}
-        ` : html`<button
+        ` : SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button
           class="button button--tonal"
           ?disabled=${this.busy}
-          @click=${() => openBhkImport(this.locale)}
+          @click=${() => this.querySelector<HTMLInputElement>("input[type=file]")?.click()}
         >
-          ${icon("login", 18)}${bhkImportLabel(this.locale)}
-        </button>`}
+          ${this.t("import")}
+        </button>` : nothing}
       `,
     );
   }

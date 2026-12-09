@@ -4,7 +4,7 @@
 // Pos: [Map](L2-2.md); song-progress counts reuse Box writes and the save decoder.
 // Effects/Dependencies: Lazy local import Worker/IndexedDB; imported and edited counts use identical synced keys.
 import { html, nothing } from "lit";
-import { bhkImportLabel, openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/bhk-import-entry";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/local-save-import-visibility";
 import type { LitElement } from "lit";
 import { live } from "lit/directives/live.js";
 import { modal } from "./ui/modal";
@@ -175,8 +175,6 @@ export class ProgressCounts {
   renderImportMenu() {
     return actionMenu({ id: "song-progress-import", label: html`${icon("folder_open", 24)}<span>${uiText(this.options.locale(), "common.actions.import")}</span>`,
       items: [
-        { label: bhkImportLabel(this.options.locale()), leading: icon("login", 20),
-          run: () => openBhkImport(this.options.locale()) },
         ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? [
         inApp() ? {
           label: clientText(this.options.locale(), "account.page.openSaveImport", "Import a save in Account"),

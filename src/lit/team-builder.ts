@@ -119,7 +119,7 @@ import "./team-builder/online-room";
 import type { EventRoomDraft } from "../lib/team-builder/cooperative-room";
 import { ArenaController, renderArenaTab } from "./team-builder/arena-tab";
 import { ChallengeController, renderChallengeTab } from "./team-builder/challenge-tab";
-import { bhkImportLabel, openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/bhk-import-entry";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/local-save-import-visibility";
 import { stopParking } from "./team-builder/parking-view";
 import { availableOnServer, readFormation, type ComparisonSettings, type Formation } from "../lib/team-builder/song-comparison";
 import { activeSongRules, ORIGINAL_SONG_RULES } from "../lib/team-builder/arena";
@@ -1771,9 +1771,6 @@ export class TeamBuilder extends LitElement {
         </button>
         <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openBox(); }}>
           ${icon("inventory_2", 18)}${this.t("importBox", "Import")}
-        </button>
-        <button class="button button--outlined" type="button" @click=${() => { close(); openBhkImport(this.locale); }}>
-          ${icon("login", 18)}${bhkImportLabel(this.locale)}
         </button>
         ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openScreenshots(); }}>
           ${icon("image", 18)}${this.t("boxImport.screenshots", "Screenshots or screen recording")}
