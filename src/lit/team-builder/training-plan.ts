@@ -11,7 +11,7 @@ import type { MdOutlinedSelect } from "@material/web/select/outlined-select.js";
 import { html, nothing } from "lit";
 import type { CatalogCost } from "../../lib/catalog-cost-summary";
 import { formatDate } from "../../lib/date-format";
-import { loadGrowthCatalog, stageDisplay, type GrowthPageData } from "../../lib/growth-catalog";
+import { loadGrowthCatalog, type GrowthPageData } from "../../lib/growth-catalog";
 import { parseSnapshot, saveRecords, type SaveSnapshot } from "../../lib/save-workspace/snapshot";
 import { appCall, appSupports } from "../../lib/app-bridge";
 import type { EngineHit, EngineRequest } from "../../lib/team-builder/engine/api";
@@ -300,7 +300,7 @@ export class TeamTrainingPlan {
                           const option = host.catalog?.cardOptions(step.kind, step.cardId);
                           const changes = step.changes.map(
                             (change) =>
-                              `${host.t(actionLabels[change.action], actionLabels[change.action])} ${stageDisplay(change.action, change.from!)} → ${stageDisplay(change.action, change.to)}`,
+                              `${host.t(actionLabels[change.action], actionLabels[change.action])} ${change.from} → ${change.to}`,
                           );
                           return html`
                             <li class="list-item">

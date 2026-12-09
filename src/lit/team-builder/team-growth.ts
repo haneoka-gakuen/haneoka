@@ -23,7 +23,7 @@ import type { GrowthPageData } from "../../lib/growth-catalog";
 import { summarizeCatalogCosts } from "../../lib/catalog-cost-summary";
 import { memberStat, snapshotPercent } from "../../lib/card-growth";
 import { upgradeCost } from "../ui/upgrade-cost";
-import { stageDisplay, growthSkillLevel, loadGrowthCatalog } from "../../lib/growth-catalog";
+import { growthSkillLevel, loadGrowthCatalog } from "../../lib/growth-catalog";
 import { iconButton, segmented } from "../ui/controls";
 import { modal } from "../ui/modal";
 import { tileMedia } from "../ui/tile";
@@ -534,8 +534,8 @@ export class TeamGrowthComparison {
                   : summarizeCatalogCosts(track.costs, from, to).complete
                     ? upgradeCost({
                         label,
-                        from: stageDisplay(action, from),
-                        to: stageDisplay(action, to),
+                        from,
+                        to,
                         items: summarizeCatalogCosts(track.costs, from, to).items,
                         locale: this.host.locale,
                       })
@@ -615,7 +615,7 @@ export class TeamGrowthComparison {
     const actions = teamGrowthActions(choice.kind);
     const title = (key: string) => host.t(actionLabels[key as keyof typeof actionLabels], key);
     const stepText = (steps: typeof change.steps) =>
-      steps.map((step) => `${title(step.action)} ${step.from === null ? "—" : stageDisplay(step.action, step.from)} → ${stageDisplay(step.action, step.to)}`).join(separator());
+      steps.map((step) => `${title(step.action)} ${step.from === null ? "—" : step.from} → ${step.to}`).join(separator());
     const cardHref = (kind: "members" | "snaps", id: number) => {
       const server =
         host.data!.crossServer?.owners[kind === "members" ? "members" : "snapshots"]?.[String(id)] ??
@@ -790,7 +790,7 @@ export class TeamGrowthComparison {
                         @click=${() => this.select({ actions: selected ? choice.actions.filter((item) => item !== action) : [...choice.actions, action] })}>
                         ${selected ? icon("check", 18) : nothing}
                         <span class="chip__label">${title(action)}</span>
-                        ${step ? html`<span class="chip__count tabular">${step.from === null ? "—" : stageDisplay(action, step.from)} → ${stageDisplay(action, step.to)}</span>` : nothing}
+                        ${step ? html`<span class="chip__count tabular">${step.from === null ? "—" : step.from} → ${step.to}</span>` : nothing}
                       </button>
                     `;
                   })}

@@ -5,7 +5,6 @@
 // Effects/Dependencies: Pure presentation.
 import { html, nothing } from "lit";
 import type { GrowthAction } from "../../lib/growth-comparison";
-import { stageDisplay } from "../../lib/growth-catalog";
 import type { CardGrowthIcons } from "../../lib/ui-marks";
 
 function showStageNumber(event: Event, show: boolean) {
@@ -18,12 +17,11 @@ const markFailed = (event: Event) => showStageNumber(event, true);
 const markLoaded = (event: Event) => showStageNumber(event, false);
 
 export function growthStageFace(action: GrowthAction, stage: number, marks: CardGrowthIcons, label: string) {
-  const shown = stageDisplay(action, stage);
-  const mark = action === "awakening" ? marks.memberRanks[shown] : action === "break" ? marks.supportRanks[shown] : "";
+  const mark = action === "awakening" ? marks.memberRanks[stage] : action === "break" ? marks.supportRanks[stage] : "";
   if (mark)
-    return html`<img class="tb-stage__mark" src=${mark} alt=${`${label} ${shown}`} title=${String(shown)} width="40" height="40"
-      @error=${markFailed} @load=${markLoaded} /><span class="tb-stage__number tb-stage__fallback" hidden>${shown}</span>`;
+    return html`<img class="tb-stage__mark" src=${mark} alt=${`${label} ${stage}`} title=${String(stage)} width="40" height="40"
+      @error=${markFailed} @load=${markLoaded} /><span class="tb-stage__number tb-stage__fallback" hidden>${stage}</span>`;
   return action === "training"
-    ? html`${marks.training ? html`<img class="tb-stage__mark tb-stage__mark--small" src=${marks.training} alt="" width="24" height="24" @error=${markFailed} @load=${markLoaded} />` : nothing}<span>${shown}</span>`
-    : html`<span class="tb-stage__number">${shown}</span>`;
+    ? html`${marks.training ? html`<img class="tb-stage__mark tb-stage__mark--small" src=${marks.training} alt="" width="24" height="24" @error=${markFailed} @load=${markLoaded} />` : nothing}<span>${stage}</span>`
+    : html`<span class="tb-stage__number">${stage}</span>`;
 }
