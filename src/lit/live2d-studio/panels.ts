@@ -4,23 +4,17 @@
 // Pos: [Map](../L2-2.md); Live2D studio rendering, shared by entity pages and the collection pane.
 // Effects/Dependencies: Material Web controls, shared chips/segmented/action menu/modal; events call studio actions.
 import { html, nothing, type TemplateResult } from "lit";
+import "@material/web/checkbox/checkbox.js";
 import { keyed } from "lit/directives/keyed.js";
 import { live } from "lit/directives/live.js";
 import { uiText } from "../shared/catalog";
-import { iconButton, segmented, filterChip } from "../ui/controls";
+import { iconButton, segmented, filterChip, playbackSlider } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { actionMenu } from "../ui/action-menu";
 import { modal } from "../ui/modal";
 import { curveRange, type Interpolation } from "./clip";
 import "./curve-graph";
-import {
-  PAD_DEFINITIONS,
-  PARAMETER_GROUPS,
-  parameterGroup,
-  parameterLabel,
-  partLabel,
-  type ParameterGroup,
-} from "./parameters";
+import { PAD_DEFINITIONS, PARAMETER_GROUPS, parameterGroup, type ParameterGroup } from "./parameters";
 import { SPEEDS, type StudioHost, type StudioMode } from "./studio";
 import type { Parameter } from "./viewer";
 
@@ -223,7 +217,7 @@ function parts(view: StudioView) {
               aria-hidden="true"
             ></canvas>
             <span class="l2d-part__fallback" aria-hidden="true">${icon("layers", 24)}</span>
-            <span class="l2d-part__label">${partLabel(part.id)}</span>
+            <span class="l2d-part__label">${part.id}</span>
           </button>
         `,
       )}
@@ -242,11 +236,7 @@ function parameterPanel(view: StudioView) {
   if (!groups.includes(studio.group) && groups[0]) studio.group = groups[0];
   const query = studio.query.trim().toLowerCase();
   const list = query
-    ? view.parameters.filter(
-        (parameter) =>
-          parameter.id.toLowerCase().includes(query) ||
-          parameterLabel(parameter.id, view.locale).toLowerCase().includes(query),
-      )
+    ? view.parameters.filter((parameter) => parameter.id.toLowerCase().includes(query))
     : view.parameters.filter((parameter) => parameterGroup(parameter.id) === studio.group);
   const byId = new Map(view.parameters.map((parameter) => [parameter.id, parameter]));
   const pads = query
@@ -255,15 +245,12 @@ function parameterPanel(view: StudioView) {
         ...PAD_DEFINITIONS.flatMap((pad) => {
           const x = pad.x.find((id) => byId.has(id));
           const y = pad.y.find((id) => byId.has(id));
-          return x && y && parameterGroup(x) === studio.group
-            ? [{ key: pad.key, label: s(view, pad.label), x, y, custom: false }]
-            : [];
+          return x && y && parameterGroup(x) === studio.group ? [{ key: pad.key, x, y, custom: false }] : [];
         }),
         ...studio.pads
           .filter((pad) => byId.has(pad.x) && byId.has(pad.y) && parameterGroup(pad.x) === studio.group)
           .map((pad) => ({
             key: pad.key,
-            label: `${parameterLabel(pad.x, view.locale)} ${s(view, "by")} ${parameterLabel(pad.y, view.locale)}`,
             x: pad.x,
             y: pad.y,
             custom: true,
@@ -304,7 +291,7 @@ function parameterPanel(view: StudioView) {
         ${icon("restart_alt", 18)}${s(view, query ? "resetResults" : "resetGroup")}
       </button>
     </div>
-    <div class="l2d-scroll">
+    <div class="model-scroll">
       ${
         pads.length
           ? html`
@@ -347,7 +334,7 @@ function parameterRow(view: StudioView, parameter: Parameter, changed: boolean) 
   const studio = view.studio;
   const value = studio.valueOf(parameter);
   const step = Math.max((parameter.maximum - parameter.minimum) / 200, 0.001);
-  const label = parameterLabel(parameter.id, view.locale);
+  const label = parameter.id;
   const selected = studio.selection?.id === parameter.id;
   return html`
     <div
@@ -357,14 +344,14 @@ function parameterRow(view: StudioView, parameter: Parameter, changed: boolean) 
       ${
         studio.mode === "animation"
           ? html`
-              <input
+              <md-checkbox
                 class="l2d-check"
-                type="checkbox"
+                touch-target="wrapper"
                 .checked=${live(studio.visible.has(parameter.id))}
                 aria-label=${`${s(view, "showInGraph")}: ${label}`}
                 title=${s(view, "showInGraph")}
                 @change=${() => studio.toggleVisible(parameter.id)}
-              />
+              ></md-checkbox>
             `
           : nothing
       }
@@ -375,13 +362,6 @@ function parameterRow(view: StudioView, parameter: Parameter, changed: boolean) 
         @click=${() => studio.mode === "animation" && studio.select({ id: parameter.id, indices: [] })}
       >
         <span>${label}</span>
-        ${
-          label !== parameter.id
-            ? html`
-                <small>${parameter.id}</small>
-              `
-            : nothing
-        }
       </button>
       <md-slider
         class="l2d-param__slider"
@@ -393,7 +373,7 @@ function parameterRow(view: StudioView, parameter: Parameter, changed: boolean) 
         @input=${(event: Event) => studio.setParameter(parameter.id, Number((event.target as HTMLInputElement).value), false)}
         @change=${(event: Event) => studio.setParameter(parameter.id, Number((event.target as HTMLInputElement).value), true)}
       ></md-slider>
-      <input
+      <md-outlined-text-field
         class="l2d-number"
         type="number"
         inputmode="decimal"
@@ -407,18 +387,19 @@ function parameterRow(view: StudioView, parameter: Parameter, changed: boolean) 
           if (Number.isFinite(next))
             studio.setParameter(parameter.id, Math.min(parameter.maximum, Math.max(parameter.minimum, next)), true);
         }}
-      />
+      ></md-outlined-text-field>
     </div>
   `;
 }
 
 function xyPad(
   view: StudioView,
-  pad: { key: string; label: string; x: string; y: string; custom: boolean },
+  pad: { key: string; x: string; y: string; custom: boolean },
   x: Parameter,
   y: Parameter,
 ) {
   const studio = view.studio;
+  const axes = `${x.id} × ${y.id}`;
   const xValue = studio.valueOf(x);
   const yValue = studio.valueOf(y);
   const left = ((xValue - x.minimum) / (x.maximum - x.minimum || 1)) * 100;
@@ -454,15 +435,15 @@ function xyPad(
   return html`
     <figure class="l2d-pad">
       <figcaption>
-        <span>${pad.label}</span>
+        <span>${axes}</span>
         ${pad.custom ? iconButton({ label: s(view, "pads.remove"), icon: "close", size: 18, onClick: () => studio.removePad(pad.key) }) : nothing}
       </figcaption>
       <div
         class="l2d-pad__area"
         role="slider"
         tabindex="0"
-        aria-label=${pad.label}
-        aria-valuetext=${`${parameterLabel(x.id, view.locale)} ${number(xValue)}, ${parameterLabel(y.id, view.locale)} ${number(yValue)}`}
+        aria-label=${axes}
+        aria-valuetext=${`${x.id} ${number(xValue)}, ${y.id} ${number(yValue)}`}
         @keydown=${nudge}
         @pointerdown=${(event: PointerEvent) => {
           (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -536,7 +517,7 @@ export function controls(view: StudioView): TemplateResult {
       tab === "parameters"
         ? parameterPanel(view)
         : html`
-            <div class="l2d-scroll">${panelContent(view, tab)}</div>
+            <div class="model-scroll">${panelContent(view, tab)}</div>
           `,
     )}
   `;
@@ -570,12 +551,12 @@ function motionList(view: StudioView) {
     else studio.guard(() => void studio.openMotion(name));
   };
   return html`
-    <ul class="l2d-list" aria-label=${s(view, "tabs.motions")}>
+    <ul class="model-options" aria-label=${s(view, "tabs.motions")}>
       ${studio.motionRows.map(
         (name) => html`
           <li>
             <button
-              class="l2d-item"
+              class="model-item"
               type="button"
               aria-current=${name === active ? "true" : nothing}
               @click=${() => choose(name)}
@@ -601,13 +582,13 @@ function motionList(view: StudioView) {
 function expressionList(view: StudioView) {
   const studio = view.studio;
   return html`
-    <ul class="l2d-list" aria-label=${s(view, "tabs.expressions")}>
+    <ul class="model-options" aria-label=${s(view, "tabs.expressions")}>
       ${studio.expressions.map((item) => {
         const name = String(item.name || "");
         return html`
           <li>
             <button
-              class="l2d-item"
+              class="model-item"
               type="button"
               aria-current=${name === studio.expression ? "true" : nothing}
               @click=${() => studio.playExpression(name)}
@@ -628,12 +609,12 @@ function customList(view: StudioView) {
       <p class="l2d-empty">${s(view, "noCustom")}</p>
     `;
   return html`
-    <ul class="l2d-list" aria-label=${s(view, "tabs.custom")}>
+    <ul class="model-options" aria-label=${s(view, "tabs.custom")}>
       ${studio.library.map(
         (item) => html`
           <li class="l2d-custom">
             <button
-              class="l2d-item"
+              class="model-item"
               type="button"
               aria-current=${studio.motion === `custom:${item.id}` ? "true" : nothing}
               @click=${() => (item.kind === "pose" ? studio.openLibraryPose(item) : studio.mode === "model" ? studio.playLibraryMotion(item) : studio.guard(() => studio.openLibraryMotion(item)))}
@@ -649,7 +630,7 @@ function customList(view: StudioView) {
               }
             </button>
             ${actionMenu({
-              id: `l2d-item-${item.id}`,
+              id: `model-item-${item.id}`,
               label: icon("more_vert", 20),
               items: [
                 ...(item.kind === "motion"
@@ -724,8 +705,9 @@ function keyInspector(view: StudioView) {
     <label class="l2d-prop">
       <span>${label}</span>
       <span class="l2d-prop__input">
-        <input
+        <md-outlined-text-field
           class="l2d-number"
+          aria-label=${label}
           type="number"
           inputmode="decimal"
           .value=${live(number(value))}
@@ -737,7 +719,7 @@ function keyInspector(view: StudioView) {
             const next = Number((event.target as HTMLInputElement).value);
             if (Number.isFinite(next)) commit(next);
           }}
-        />
+        ></md-outlined-text-field>
         ${
           options.suffix
             ? html`
@@ -754,7 +736,7 @@ function keyInspector(view: StudioView) {
       ${
         curve
           ? html`
-              <p class="l2d-key-curve">${parameterLabel(curve.id, view.locale)}</p>
+              <p class="l2d-key-curve">${curve.id}</p>
               ${
                 key && indices.length === 1
                   ? html`
@@ -823,44 +805,34 @@ export function transport(view: StudioView): TemplateResult {
   const studio = view.studio;
   if (studio.mode === "pose")
     return html`
-      <span class="l2d-transport l2d-transport--empty"></span>
+      <span class="model-transport model-transport--empty"></span>
     `;
   const duration = studio.duration;
   const time = studio.currentTime;
   const frame = Math.round(time * studio.fps);
   const disabled = view.modelPhase !== "ready" || (studio.mode === "model" && !studio.motionRows.length);
   return html`
-    <div class="l2d-transport" role="group" aria-label=${s(view, "transport")}>
+    <div class="model-transport" role="group" aria-label=${s(view, "transport")}>
       ${iconButton({ label: s(view, "previousFrame"), shortcut: "←", icon: "skip_previous", disabled, onClick: () => studio.step(-1) })}
       ${iconButton({ label: common(view, studio.playing ? "pause" : "play"), shortcut: studio.mode === "animation" ? "Space" : undefined, icon: studio.playing ? "pause" : "play_arrow", variant: "filled", disabled, onClick: () => studio.togglePlay() })}
       ${iconButton({ label: s(view, "nextFrame"), shortcut: "→", icon: "skip_next", disabled, onClick: () => studio.step(1) })}
-      <span class="l2d-time">
+      <span class="model-time">
         <strong>${number(time)}</strong>
         <small>${number(duration)}s，${s(view, "frame").replace("{frame}", String(frame))}</small>
       </span>
       ${
         studio.mode === "model"
-          ? html`
-              <input
-                class="l2d-progress"
-                type="range"
-                min="0"
-                max=${duration || 1}
-                step=${1 / studio.fps}
-                .value=${live(String(time))}
-                aria-label=${common(view, "seek")}
-                ?disabled=${!studio.motion || !duration}
-                @input=${(event: Event) => studio.seek(Number((event.target as HTMLInputElement).value))}
-              />
-            `
+          ? playbackSlider(common(view, "seek"), time, studio.motion ? duration : 0, studio.fps, (value) =>
+              studio.seek(value),
+            )
           : html`
-              <span class="l2d-transport__spacer"></span>
+              <span class="model-transport__spacer"></span>
             `
       }
       ${actionMenu({
-        id: "l2d-speed",
+        id: "model-speed",
         label: html`
-          <span class="l2d-speed">${studio.speed}×</span>
+          <span class="model-speed">${studio.speed}×</span>
         `,
         items: SPEEDS.map((speed) => ({
           label: `${speed}×`,
@@ -876,14 +848,12 @@ export function transport(view: StudioView): TemplateResult {
 export function graphPanel(view: StudioView): TemplateResult {
   const studio = view.studio;
   if (studio.mode !== "animation" || !studio.clip) return html``;
-  const labels = new Map(view.parameters.map((parameter) => [parameter.id, parameterLabel(parameter.id, view.locale)]));
   return html`
     <section class=${studio.graphExpanded ? "l2d-graph is-expanded" : "l2d-graph"} aria-label=${s(view, "graph")}>
       <live2d-curve-graph
         .clip=${studio.clip}
         .ranges=${studio.ranges}
         .visible=${studio.visible}
-        .labels=${labels}
         .selection=${studio.selection}
         .playhead=${studio.playhead}
         ?snap=${studio.snap}
@@ -934,10 +904,14 @@ function nameDialog(view: StudioView, title: string, name: string, attempted: bo
       >
         <header class="dialog__header"><h2 id="l2d-name-title">${title}</h2></header>
         <div class="dialog__body">
-          <label class=${invalid ? "l2d-name is-invalid" : "l2d-name"}>
-            <span>${s(view, "name")}</span>
-            <input name="name" .value=${name} autofocus maxlength="80" aria-invalid=${invalid ? "true" : nothing} />
-          </label>
+          <md-outlined-text-field
+            label=${s(view, "name")}
+            name="name"
+            .value=${name}
+            autofocus
+            maxlength="80"
+            ?error=${invalid}
+          ></md-outlined-text-field>
           ${
             invalid
               ? html`
@@ -1000,8 +974,7 @@ function studioDialog(view: StudioView) {
   if (dialog.kind === "pad") {
     const option = (parameter: Parameter, value: string) => html`
       <md-select-option value=${parameter.id} ?selected=${parameter.id === value}>
-        <div slot="headline">${parameterLabel(parameter.id, view.locale)}</div>
-        <div slot="supporting-text">${parameter.id}</div>
+        <div slot="headline">${parameter.id}</div>
       </md-select-option>
     `;
     const pick = (axis: "x" | "y") => (event: Event) => {

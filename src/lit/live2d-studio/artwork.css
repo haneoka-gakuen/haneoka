@@ -4,7 +4,7 @@
     gap: var(--md-sys-spacing-2);
     overflow-wrap: anywhere;
   }
-  live2d-workspace .viewer-art :is(input, textarea, md-outlined-select, md-outlined-field) {
+  live2d-workspace .viewer-art :is(input, md-outlined-text-field, md-outlined-select, md-outlined-field) {
     box-sizing: border-box;
     min-inline-size: 0;
     inline-size: 100%;
@@ -23,8 +23,32 @@
     background: var(--md-sys-color-secondary-container);
   }
   live2d-workspace .viewer-art summary {
-    padding-block: var(--md-sys-spacing-3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+    padding-inline: var(--md-sys-spacing-3);
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface);
     cursor: pointer;
+  }
+  live2d-workspace .viewer-art summary::-webkit-details-marker {
+    display: none;
+  }
+  live2d-workspace .viewer-art summary::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-inline-end: 2px solid currentColor;
+    border-block-end: 2px solid currentColor;
+    transform: rotate(45deg);
+  }
+  live2d-workspace .viewer-art details[open] > summary {
+    margin-bottom: var(--md-sys-spacing-2);
+  }
+  live2d-workspace .viewer-art details[open] > summary::after {
+    transform: rotate(225deg);
   }
   live2d-workspace .viewer-art-number {
     display: grid;

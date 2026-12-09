@@ -35,7 +35,6 @@ export class Live2DCurveGraph extends LitElement {
     clip: { attribute: false },
     ranges: { attribute: false },
     visible: { attribute: false },
-    labels: { attribute: false },
     selection: { attribute: false },
     playhead: { type: Number },
     snap: { type: Boolean },
@@ -46,7 +45,6 @@ export class Live2DCurveGraph extends LitElement {
   declare clip: Clip | null;
   declare ranges: ReadonlyMap<string, Range>;
   declare visible: ReadonlySet<string>;
-  declare labels: ReadonlyMap<string, string>;
   declare selection: GraphSelection | null;
   declare playhead: number;
   declare snap: boolean;
@@ -64,7 +62,6 @@ export class Live2DCurveGraph extends LitElement {
     this.clip = null;
     this.ranges = new Map();
     this.visible = new Set();
-    this.labels = new Map();
     this.selection = null;
     this.playhead = 0;
     this.snap = true;
@@ -281,7 +278,7 @@ export class Live2DCurveGraph extends LitElement {
               <path class="curve-graph__line" d=${this.path(curve, range)}></path>
               ${
                 active
-                  ? svg`<text class="curve-graph__label" x=${this.width - PAD_X} y=${Math.max(RULER + 12, this.y(last.v, range) - 8)}>${this.labels.get(curve.id) ?? curve.id}</text>`
+                  ? svg`<text class="curve-graph__label" x=${this.width - PAD_X} y=${Math.max(RULER + 12, this.y(last.v, range) - 8)}>${curve.id}</text>`
                   : nothing
               }
             </g>

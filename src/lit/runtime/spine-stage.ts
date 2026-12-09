@@ -1,3 +1,8 @@
+// L3 — GEB
+// Input: Spine skeleton, atlas, textures, viewport and playback controls.
+// Output: WebGL stage, model tracks, interactive frame sampling and supersampled capture.
+// Pos: [Map](L2-2.md); shared by the viewer and image exports.
+// Effects/Dependencies: loads Spine and Three lazily and owns the visible render loop and GPU resources.
 import type * as Spine from "@esotericsoftware/spine-threejs";
 import type * as THREE from "three";
 import { viewerBufferSize } from "./viewer-resolution";
@@ -111,7 +116,36 @@ export class SpineStage {
   private authoredBounds?: { x: number; y: number; width: number; height: number };
   private skin = "";
 
-  constructor(private readonly host: HTMLElement) {}
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly onPlayback?: (position: number, ended: boolean) => void,
+  ) {}
+
+  animations() {
+    return this.active?.mesh.skeleton.data.animations.map(({ name }) => name) ?? [];
+  }
+  get duration() {
+    return this.active?.mesh.state.getCurrent(0)?.animationEnd ?? 0;
+  }
+  get fps() {
+    return this.active?.mesh.skeleton.data.fps || 30;
+  }
+  get position() {
+    return this.active?.mesh.state.getCurrent(0)?.getAnimationTime() ?? 0;
+  }
+  /** Sample the track directly while scrubbing. Offline seek also integrates elapsed physics. */
+  sample(seconds: number) {
+    const mesh = this.active?.mesh;
+    if (!mesh || !this.animation) return;
+    const time = Math.max(0, Math.min(this.duration, seconds));
+    this.setPaused(true);
+    mesh.state.clearTracks();
+    mesh.skeleton.setToSetupPose();
+    const track = mesh.state.setAnimation(0, this.animation, this.loop && time < this.duration);
+    track.trackTime = time;
+    mesh.update(0);
+    this.captureFrame();
+  }
 
   async load(entry: Entry, signal?: AbortSignal) {
     this.dispose();
@@ -144,7 +178,7 @@ export class SpineStage {
         import("three"),
         import("@esotericsoftware/spine-threejs"),
         readAsset(atlasUrl, controller.signal, (response) => response.text()),
-        readAsset(skeletonUrl, controller.signal, (response) => binary ? response.arrayBuffer() : response.json()),
+        readAsset(skeletonUrl, controller.signal, (response) => (binary ? response.arrayBuffer() : response.json())),
       ]);
       check();
       const atlas = new spine.TextureAtlas(atlasText);
@@ -193,11 +227,9 @@ export class SpineStage {
       if (initialSkin) mesh.skeleton.setSkinByName(initialSkin);
       this.skin = initialSkin;
       mesh.skeleton.setToSetupPose();
+      const names = skeletonData.animations.map(({ name }) => name);
       this.animation =
-        (entry.animations || []).find((name) => name === "f_idle") ||
-        (entry.animations || []).find((name) => name === "idle") ||
-        entry.animations?.[0] ||
-        "";
+        ["f_idle", "idle", ...(entry.animations ?? [])].find((name) => names.includes(name)) ?? names[0] ?? "";
       if (this.animation) mesh.state.setAnimation(0, this.animation, this.loop);
       mesh.update(0);
       const renderer = new three.WebGLRenderer({ alpha: true, antialias: true });
@@ -266,8 +298,6 @@ export class SpineStage {
     if (!stage || !value || !this.skins().includes(value)) return false;
     stage.mesh.skeleton.setSkinByName(value);
     stage.mesh.skeleton.setToSetupPose();
-    if (this.animation) stage.mesh.state.setAnimation(0, this.animation, this.loop);
-    this.applyPlaybackRate(stage.mesh.state);
     stage.mesh.update(0);
     this.skin = value;
     this.bounds = undefined;
@@ -297,6 +327,7 @@ export class SpineStage {
     return this.setTransform({ offsetX: 0, offsetY: 0, scale: 1 });
   }
   setPaused(value: boolean) {
+    if (!value && this.duration > 0 && this.position >= this.duration) this.replay();
     this.paused = value;
     this.lastFrame = 0;
     this.renderLoop?.request();
@@ -313,9 +344,10 @@ export class SpineStage {
   }
   setLoop(value: boolean) {
     this.loop = value;
-    if (this.active && this.animation) {
-      this.active.mesh.state.setAnimation(0, this.animation, value);
-      this.applyPlaybackRate(this.active.mesh.state);
+    const track = this.active?.mesh.state.getCurrent(0);
+    if (track && track.loop !== value && !(this.paused && this.position === this.duration)) {
+      track.trackTime = this.position;
+      track.loop = value;
     }
     this.renderLoop?.request();
   }
@@ -376,7 +408,10 @@ export class SpineStage {
       return false;
     }
     stage.renderer.render(stage.scene, stage.camera);
-    return !this.paused && !!this.animation;
+    const ended = !this.loop && this.position >= this.duration;
+    if (ended && this.onPlayback) this.paused = true;
+    this.onPlayback?.(this.position, ended);
+    return !this.paused && this.duration > 0;
   };
   private readonly contextRestored = () => {
     this.lastFrame = 0;

@@ -1,3 +1,8 @@
+// L3 — GEB
+// Input: Spine catalogue, model metadata and viewer preferences.
+// Output: Model browser, shared stage layout, transport and animation, skin and display controls.
+// Pos: [Map](L2-2.md); Spine collection and entity pages.
+// Effects/Dependencies: owns the SpineStage lifecycle, navigation, gestures and PNG capture.
 import { pickerField } from "./ui/date-field";
 import { normalizeSearchText } from "../lib/search-text";
 import { unpublishedState } from "./ui/unpublished-state";
@@ -16,9 +21,15 @@ import { LitElement, html, nothing } from "lit";
 import { SpineStage } from "./runtime/spine-stage";
 import { catalogUrl, fetchJson, preferredLocale, uiText } from "./shared/catalog";
 import { collectionSkeleton, filterGroup, renderBrowse } from "./ui/browse";
-import { segmented } from "./ui/controls";
+import { iconButton, playbackSlider, segmented } from "./ui/controls";
 import { tile } from "./ui/tile";
-import { spineTileOptions, spineModelTitle, spineModelFamily, modelFacetValue, MODEL_METADATA_FACETS } from "./ui/model-tile";
+import {
+  spineTileOptions,
+  spineModelTitle,
+  spineModelFamily,
+  modelFacetValue,
+  MODEL_METADATA_FACETS,
+} from "./ui/model-tile";
 import { EXPANDED, matches, watchMedia } from "./ui/media";
 import { LazyImages } from "./ui/lazy-images";
 import { PaneFocus } from "./ui/pane";
@@ -318,7 +329,12 @@ export class SpineWorkspace extends LitElement {
   private modelHref(model: Value) {
     const entry = this.unionModels?.entries.get(model);
     const variant = entry?.perServer[entry.displayServer];
-    return resourcePath({ server: variant?.identity.server || readReleaseServer(), locale: preferredLocale(this.locale) as Locale, kind: "spine", id: variant?.id || String(model.id) });
+    return resourcePath({
+      server: variant?.identity.server || readReleaseServer(),
+      locale: preferredLocale(this.locale) as Locale,
+      kind: "spine",
+      id: variant?.id || String(model.id),
+    });
   }
   private selectModel(model: Value) {
     const entry = this.unionModels?.entries.get(model);
@@ -425,7 +441,11 @@ export class SpineWorkspace extends LitElement {
       await this.updateComplete;
       const host = this.querySelector<HTMLElement>("[data-spine-stage]");
       if (!host || generation !== this.generation || controller.signal.aborted || !this.isConnected) return;
-      const stage = new SpineStage(host);
+      const stage = new SpineStage(host, (time, ended) => {
+        if (this.stage !== stage) return;
+        if (ended && stage.duration) this.paused = true;
+        this.paintTime(time);
+      });
       this.stage = stage;
       await stage.load(detail, controller.signal);
       if (generation !== this.generation || controller.signal.aborted || !this.isConnected) {
@@ -509,7 +529,10 @@ export class SpineWorkspace extends LitElement {
     this.paused = false;
   }
   private playAnimation(name: string) {
-    if (this.stage?.play(name)) this.paused = false;
+    if (this.stage?.play(name)) {
+      this.paused = false;
+      this.requestUpdate();
+    }
   }
   private setPlaybackSpeed(value: number) {
     this.playbackSpeed = Math.min(2, Math.max(0.25, Number.isFinite(value) ? value : 1));
@@ -570,14 +593,18 @@ export class SpineWorkspace extends LitElement {
     return this.models
       .filter((model) => isContentListed("spine", model, String(model.id)))
       .filter((model) =>
-        Object.entries(this.metaFilters).every(([key, value]) => !value || modelFacetValue(model, key, "spine") === value),
+        Object.entries(this.metaFilters).every(
+          ([key, value]) => !value || modelFacetValue(model, key, "spine") === value,
+        ),
       )
       .filter(
         (model) =>
           (!this.familyFilter || model.family === this.familyFilter) &&
           (!this.versionFilter || model.spineVersion === this.versionFilter) &&
           (!needle ||
-            normalizeSearchText(`${this.modelTitle(model)} ${model.sourcePathKey || ""} ${model.family || ""} ${model.spineVersion || ""}`).includes(needle)),
+            normalizeSearchText(
+              `${this.modelTitle(model)} ${model.sourcePathKey || ""} ${model.family || ""} ${model.spineVersion || ""}`,
+            ).includes(needle)),
       )
       .sort((left, right) => {
         let result = String(left.id || "").localeCompare(String(right.id || ""), "en", { numeric: true });
@@ -593,7 +620,8 @@ export class SpineWorkspace extends LitElement {
       });
   }
   updated() {
-    if (this.entityId && this.detail && isContentVisible("spine", this.detail, this.entityId)) updateEntityHeading(this, this.modelTitle(this.detail));
+    if (this.entityId && this.detail && isContentVisible("spine", this.detail, this.entityId))
+      updateEntityHeading(this, this.modelTitle(this.detail));
     this.removeSsrStageWhenOwned();
     // Collection details are modal panes; canonical entity routes are ordinary
     // page flow and must leave focus in the shell/document.
@@ -603,8 +631,7 @@ export class SpineWorkspace extends LitElement {
     // tile() defers its artwork as `data-src`; this is what promotes it.
     this.lazyImages.observe(this);
     this.setDragCursor();
-    const skinSelect = this.querySelector<HTMLElement & { value: string }>("[data-spine-skin]");
-    if (skinSelect && this.skin && skinSelect.value !== this.skin) skinSelect.value = this.skin;
+    this.paintTime(this.stage?.position ?? 0);
   }
   private removeSsrStageWhenOwned() {
     if (this.ssrStageRemoved || !this.entityId) return;
@@ -853,13 +880,15 @@ export class SpineWorkspace extends LitElement {
     return "";
   }
   private renderModelCard(model: Value) {
-    return tile(spineTileOptions({
-      model,
-      locale: this.locale,
-      serverMark: catalogServerMark(this.unionModels?.entries.get(model), this.locale),
-      href: this.modelHref(model),
-      onOpen: () => this.selectModel(model),
-    }));
+    return tile(
+      spineTileOptions({
+        model,
+        locale: this.locale,
+        serverMark: catalogServerMark(this.unionModels?.entries.get(model), this.locale),
+        href: this.modelHref(model),
+        onOpen: () => this.selectModel(model),
+      }),
+    );
   }
   private renderSimpleList(models: Value[]) {
     return collectionList(
@@ -912,12 +941,158 @@ export class SpineWorkspace extends LitElement {
       ]),
     );
   }
+  private paintTime(seconds: number) {
+    const stage = this.stage;
+    if (!stage) return;
+    const frame = seconds >= stage.duration ? Math.ceil(stage.duration * stage.fps) : Math.round(seconds * stage.fps);
+    const slider = this.querySelector<HTMLElement & { value: number }>(".model-progress");
+    if (slider && slider.value !== frame) slider.value = frame;
+    const label = this.querySelector("[data-spine-time]");
+    const text = seconds.toFixed(2);
+    if (label && label.textContent !== text) label.textContent = text;
+  }
+  private sample(seconds: number) {
+    this.paused = true;
+    this.stage?.sample(seconds);
+    this.paintTime(this.stage?.position ?? 0);
+  }
+  private transport() {
+    const stage = this.stage,
+      duration = stage?.duration ?? 0,
+      fps = stage?.fps ?? 30;
+    const t = (key: string) => uiText(this.locale, key);
+    const step = (direction: number) => this.sample((Math.round((stage?.position ?? 0) * fps) + direction) / fps);
+    return html`
+      <div class="model-dock" ?inert=${this.modelPhase !== "ready"}>
+        <div class="model-transport" role="group" aria-label=${t("media.models.studio.transport")}>
+          ${iconButton({ label: t("media.models.studio.previousFrame"), icon: "skip_previous", disabled: !duration, onClick: () => step(-1) })}
+          ${iconButton({ label: t(this.paused ? "common.actions.play" : "common.actions.pause"), icon: this.paused ? "play_arrow" : "pause", variant: "filled", disabled: !duration, onClick: () => this.togglePaused() })}
+          ${iconButton({ label: t("media.models.studio.nextFrame"), icon: "skip_next", disabled: !duration, onClick: () => step(1) })}
+          <span class="model-time">
+            <strong data-spine-time>0.00</strong>
+            <small>${duration.toFixed(2)} s</small>
+          </span>
+          ${playbackSlider(t("common.actions.seek"), stage?.position ?? 0, duration, fps, (time) => this.sample(time))}
+          ${iconButton({ label: t("common.actions.replay"), icon: "replay", disabled: !duration, onClick: () => this.replay() })}
+          ${iconButton({ label: t("common.actions.loop"), icon: "repeat", toggle: true, pressed: this.loop, disabled: !duration, onClick: () => this.toggleLoop() })}
+        </div>
+        <span class="model-dock__tools">
+          ${iconButton({ label: t(this.stageFullscreen ? "common.actions.fullscreenExit" : "common.actions.fullscreen"), icon: this.stageFullscreen ? "fullscreen_exit" : "fullscreen", pressed: this.stageFullscreen, onClick: () => void this.fullscreen.toggle(this.querySelector(".model-studio__work")) })}
+          ${iconButton({ label: t("media.models.labels.screenshot"), icon: "photo_camera", disabled: this.capturing, onClick: () => void this.captureStage() })}
+        </span>
+      </div>
+    `;
+  }
+  private controls() {
+    const choices = (label: string, names: string[], selected: string, select: (name: string) => void) => {
+      if (!names.length) return nothing;
+      if (names.length === 1)
+        return html`
+          <dl class="spec-list">
+            <div>
+              <dt>${label}</dt>
+              <dd>${names[0]}</dd>
+            </div>
+          </dl>
+        `;
+      return html`
+        <section>
+          <h3 class="detail-section-title">${label}</h3>
+          <ul class="model-options" aria-label=${label}>
+            ${names.map(
+            (name) => html`
+              <li>
+                <button
+                  type="button"
+                  class="model-item"
+                  aria-current=${name === selected ? "true" : nothing}
+                  @click=${() => select(name)}
+                >
+                  ${name}
+                </button>
+              </li>
+            `,
+          )}
+          </ul>
+        </section>
+      `;
+    };
+    return html`
+      <div class="model-scroll">
+        ${choices(uiText(this.locale, "media.models.labels.animations"), this.stage?.animations() ?? [], this.stage?.animationName() ?? "", (name) => this.playAnimation(name))}
+        ${choices(uiText(this.locale, "media.spine.skins"), this.skins, this.skin, (name) => this.setSkin(name))}
+        ${this.displaySettings()}
+      </div>
+    `;
+  }
+  private displaySettings() {
+    const slider = (
+      key: string,
+      value: number,
+      min: number,
+      max: number,
+      step: number,
+      set: (v: number) => void,
+    ) => html`
+      <label>
+        <span>${uiText(this.locale, key)}</span>
+        <md-slider
+          .ariaLabel=${uiText(this.locale, key)}
+          min=${min}
+          max=${max}
+          step=${step}
+          .value=${value}
+          @input=${(event: Event) => set(Number((event.currentTarget as HTMLInputElement).value))}
+        ></md-slider>
+        <output>${Number(value.toFixed(2))}</output>
+      </label>
+    `;
+    const move = (key: keyof typeof this.placement, value: number) => {
+      this.placement = { ...this.placement, [key]: value };
+      this.applyPlacement();
+    };
+    return html`
+      <section class="viewer-behavior-controls">
+        <label class="viewer-background-color">
+          <span>${uiText(this.locale, "media.models.labels.backgroundColor")}</span>
+          <span class="viewer-background-color__controls">
+            ${pickerField(
+              "",
+              html`
+                <input
+                  type="color"
+                  .value=${this.backgroundColor}
+                  ?disabled=${this.backgroundTransparent}
+                  aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
+                  @input=${(event: Event) => {
+                    this.backgroundColor = String((event.target as HTMLInputElement).value || "#ecf0f1");
+                    this.applyBackground();
+                  }}
+                />
+              `,
+            )}
+            <md-switch
+              .selected=${!this.backgroundTransparent}
+              @change=${this.toggleBackground}
+              aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
+            ></md-switch>
+          </span>
+        </label>
+      </section>
+      <section class="viewer-transform-controls">
+        ${slider("media.playback.fields.speed", this.playbackSpeed, 0.25, 2, 0.05, (v) => this.setPlaybackSpeed(v))}
+        ${slider("media.models.labels.zoom", this.zoom, 0.25, 4, 0.01, (v) => move("scale", v))}
+        ${slider("media.models.labels.viewerModelPositionX", this.offsetX, Math.min(-2, this.offsetX), Math.max(2, this.offsetX), 0.01, (v) => move("offsetX", v))}
+        ${slider("media.models.labels.viewerModelPositionY", this.offsetY, Math.min(-2, this.offsetY), Math.max(2, this.offsetY), 0.01, (v) => move("offsetY", v))}
+        <button class="button button--text" type="button" @click=${this.resetPlacement}>
+          ${uiText(this.locale, "common.actions.reset")}
+        </button>
+      </section>
+    `;
+  }
   private renderModelDetail() {
     const detail = this.detail;
     const page = Boolean(this.entityId);
-    const animations = Array.isArray(detail?.animations) ? detail.animations : [];
-    const animationName = (animation: unknown) =>
-      typeof animation === "string" ? animation : String((animation as Value | undefined)?.name || "");
     const models = this.filteredModels();
     const modelIndex = models.findIndex((model) => String(model.id) === this.selected);
     const previewSrc = this.previewSource(detail);
@@ -979,114 +1154,70 @@ export class SpineWorkspace extends LitElement {
                 </header>
               `
         }
-        <div class="viewer-detail__body">
-          <div
-            class="viewer-stage viewer-detail__runtime"
-            aria-busy=${this.modelPhase === "loading"}
-            aria-label=${detail ? this.modelTitle(detail) : uiText(this.locale, "navigation.spine")}
-            style=${previewRatio ? `--viewer-stage-ratio: ${previewRatio};` : nothing}
-          >
-            ${
-              previewSrc
-                ? html`
-                    <img class="viewer-stage__preview" src=${previewSrc} alt="" aria-hidden="true" decoding="async" />
-                  `
-                : html`
-                    <span class="viewer-stage__preview viewer-stage__placeholder" aria-hidden="true"></span>
-                  `
-            }
+        <div class="viewer-detail__body model-studio" data-mode="model">
+          <div class="model-studio__work">
             <div
-              data-spine-stage
-              class="spine-stage"
-              style=${this.modelPhase === "ready" ? "touch-action: none" : nothing}
-              @pointerdown=${this.gestures.down}
-              @pointermove=${this.gestures.move}
-              @pointerup=${this.gestures.up}
-              @pointercancel=${this.gestures.up}
-              @lostpointercapture=${this.gestures.up}
-              @wheel=${this.gestures.wheel}
-            ></div>
-            ${
-              this.modelPhase === "loading"
-                ? html`
-                    <div class="viewer-state" role="status" aria-live="polite">
-                      ${loadingIndicator()}
-                      <span>${uiText(this.locale, "common.states.loading")}</span>
-                    </div>
-                  `
-                : nothing
-            }${
-              this.modelError && this.modelPhase === "error"
-                ? html`
-                    <div class="viewer-state" role="alert">
-                      <span>${this.modelError}</span>
-                      <button class="button button--tonal" type="button" @click=${this.retryModel}>
-                        ${uiText(this.locale, "common.actions.retry")}
-                      </button>
-                    </div>
-                  `
-                : nothing
-            }${
-              detail && this.modelPhase === "ready"
-                ? html`
-                    ${
-                      this.captureMessage
-                        ? html`
-                            <p class="viewer-capture-status" role="alert">${this.captureMessage}</p>
-                          `
-                        : nothing
-                    }
-                    <div class="viewer-controls">
-                      <button
-                        class="icon-button runtime-button"
-                        @click=${this.togglePaused}
-                        aria-label=${uiText(this.locale, this.paused ? "common.actions.play" : "common.actions.pause")}
-                      >
-                        <svg class="material-icon" width="22" height="22">
-                          <use href=${this.paused ? "/icons.svg#play_arrow" : "/icons.svg#pause"}></use>
-                        </svg>
-                      </button>
-                      <button
-                        class="icon-button runtime-button"
-                        @click=${this.replay}
-                        aria-label=${uiText(this.locale, "common.actions.replay")}
-                      >
-                        <svg class="material-icon" width="22" height="22"><use href="/icons.svg#replay"></use></svg>
-                      </button>
-                      <button
-                        class="icon-button runtime-button"
-                        ?disabled=${this.capturing}
-                        @click=${this.captureStage}
-                        aria-label=${uiText(this.locale, "media.models.labels.screenshot")}
-                      >
-                        <svg class="material-icon" width="22" height="22">
-                          <use href="/icons.svg#photo_camera"></use>
-                        </svg>
-                      </button>
-                      <button
-                        class="icon-button runtime-button"
-                        aria-pressed=${this.stageFullscreen}
-                        @click=${(event: Event) =>
-                          void this.fullscreen.toggle(
-                            (event.currentTarget as HTMLElement).closest<HTMLElement>(".viewer-stage"),
-                          )}
-                        aria-label=${uiText(this.locale, this.stageFullscreen ? "common.actions.fullscreenExit" : "common.actions.fullscreen")}
-                        title=${uiText(this.locale, this.stageFullscreen ? "common.actions.fullscreenExit" : "common.actions.fullscreen")}
-                      >
-                        <svg class="material-icon" width="22" height="22">
-                          <use
-                            href=${this.stageFullscreen ? "/icons.svg#fullscreen_exit" : "/icons.svg#fullscreen"}
-                          ></use>
-                        </svg>
-                      </button>
-                    </div>
-                  `
-                : nothing
-            }
+              class="viewer-stage viewer-detail__runtime model-stage"
+              aria-busy=${this.modelPhase === "loading"}
+              aria-label=${detail ? this.modelTitle(detail) : uiText(this.locale, "navigation.spine")}
+              style=${previewRatio ? `--viewer-stage-ratio: ${previewRatio};` : nothing}
+            >
+              ${
+                previewSrc
+                  ? html`
+                      <img class="viewer-stage__preview" src=${previewSrc} alt="" aria-hidden="true" decoding="async" />
+                    `
+                  : html`
+                      <span class="viewer-stage__preview viewer-stage__placeholder" aria-hidden="true"></span>
+                    `
+              }
+              <div
+                data-spine-stage
+                class="spine-stage"
+                style=${this.modelPhase === "ready" ? "touch-action: none" : nothing}
+                @pointerdown=${this.gestures.down}
+                @pointermove=${this.gestures.move}
+                @pointerup=${this.gestures.up}
+                @pointercancel=${this.gestures.up}
+                @lostpointercapture=${this.gestures.up}
+                @wheel=${this.gestures.wheel}
+              ></div>
+              ${
+                this.modelPhase === "loading"
+                  ? html`
+                      <div class="viewer-state" role="status" aria-live="polite">
+                        ${loadingIndicator()}
+                        <span>${uiText(this.locale, "common.states.loading")}</span>
+                      </div>
+                    `
+                  : nothing
+              }${
+                this.modelError && this.modelPhase === "error"
+                  ? html`
+                      <div class="viewer-state" role="alert">
+                        <span>${this.modelError}</span>
+                        <button class="button button--tonal" type="button" @click=${this.retryModel}>
+                          ${uiText(this.locale, "common.actions.retry")}
+                        </button>
+                      </div>
+                    `
+                  : nothing
+              }
+              ${
+                this.captureMessage
+                  ? html`
+                      <p class="viewer-capture-status" role="alert">${this.captureMessage}</p>
+                    `
+                  : nothing
+              }
+            </div>
+            ${this.transport()}
           </div>
-          <aside class="viewer-detail__info">
-
-            <div ?inert=${this.modelPhase !== "ready"}>
+          <section
+            class="model-panel model-studio__controls"
+            aria-label=${uiText(this.locale, "media.models.studio.inspector")}
+            ?inert=${this.modelPhase !== "ready"}
+          >
             ${
               this.phase === "error" && this.modelPhase === "ready"
                 ? html`
@@ -1099,119 +1230,8 @@ export class SpineWorkspace extends LitElement {
                   `
                 : nothing
             }
-            <section class="viewer-behavior-controls">
-              <h3>${uiText(this.locale, "navigation.settings")}</h3>
-              <label>
-                <span>${uiText(this.locale, "common.actions.loop")}</span>
-                <md-switch
-                  .selected=${this.loop}
-                  @change=${this.toggleLoop}
-                  aria-label=${uiText(this.locale, "common.actions.loop")}
-                ></md-switch>
-              </label>
-              <label class="viewer-background-color">
-                <span>${uiText(this.locale, "media.models.labels.backgroundColor")}</span>
-                <span class="viewer-background-color__controls">
-                  ${pickerField("", html`<input
-                    type="color"
-                    .value=${this.backgroundColor}
-                    ?disabled=${this.backgroundTransparent}
-                    aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
-                    @input=${(event: Event) => {
-                      this.backgroundColor = String((event.target as HTMLInputElement).value || "#ecf0f1");
-                      this.applyBackground();
-                    }}
-                  />`)}
-                  <md-switch
-                    .selected=${!this.backgroundTransparent}
-                    @change=${this.toggleBackground}
-                    aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
-                  ></md-switch>
-                </span>
-              </label>
-              <label>
-                <span>${uiText(this.locale, "media.playback.fields.speed")}</span>
-                <md-slider
-                  aria-label=${uiText(this.locale, "media.playback.fields.speed")}
-                  min="0.25"
-                  max="2"
-                  step="0.05"
-                  .value=${String(this.playbackSpeed)}
-                  @input=${(event: Event) =>
-                    this.setPlaybackSpeed(Number((event.target as HTMLElement & { value?: number }).value || 1))}
-                ></md-slider>
-              </label>
-            </section>
-            <section ?hidden=${!this.skins.length || this.modelPhase !== "ready"}>
-              <h3>${uiText(this.locale, "media.spine.skins")}</h3>
-              <md-outlined-select
-                data-spine-skin
-                class="viewer-inspector-select"
-                label=${uiText(this.locale, "media.spine.skins")}
-                .value=${this.skin}
-                @change=${(event: Event) =>
-                  this.setSkin(String((event.target as HTMLElement & { value?: string }).value || ""))}
-              >
-                ${this.skins.map(
-                  (name) => html`
-                    <md-select-option value=${name} ?selected=${this.skin === name}>
-                      <div slot="headline">${name}</div>
-                    </md-select-option>
-                  `,
-                )}
-              </md-outlined-select>
-            </section>
-            <section class="viewer-transform-controls">
-              <h3>${uiText(this.locale, "media.models.labels.transform")}</h3>
-              <label>
-                <span>${uiText(this.locale, "media.models.labels.zoom")}</span>
-                <md-slider
-                  aria-label=${uiText(this.locale, "media.models.labels.zoom")}
-                  min="0.25"
-                  max="4"
-                  step="0.01"
-                  .value=${String(this.zoom)}
-                  @input=${(event: Event) => {
-                    this.placement = {
-                      ...this.placement,
-                      scale: Number((event.target as HTMLElement & { value?: number }).value || 1),
-                    };
-                    this.applyPlacement();
-                  }}
-                ></md-slider>
-              </label>
-              <button class="button button--text viewer-panel-button" type="button" @click=${this.resetPlacement}>
-                ${uiText(this.locale, "common.actions.reset")}
-              </button>
-            </section>
-            ${
-              animations.length
-                ? html`
-                    <section>
-                      <h3>${uiText(this.locale, "media.models.labels.animations")}</h3>
-                      <md-outlined-select
-                        class="viewer-inspector-select"
-                        label=${uiText(this.locale, "media.models.labels.animations")}
-                        .value=${this.stage?.animationName() || ""}
-                        @change=${(event: Event) =>
-                          this.playAnimation(
-                            animationName((event.target as HTMLElement & { value?: string }).value || ""),
-                          )}
-                      >
-                        ${animations.map(
-                          (animation) => html`
-                            <md-select-option value=${animationName(animation)}>
-                              <div slot="headline">${animationName(animation)}</div>
-                            </md-select-option>
-                          `,
-                        )}
-                      </md-outlined-select>
-                    </section>
-                  `
-                : nothing
-            }
-            </div>
-          </aside>
+            ${this.controls()}
+          </section>
         </div>
       </aside>
     `;

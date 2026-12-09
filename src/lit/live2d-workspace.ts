@@ -1505,7 +1505,7 @@ export class Live2DWorkspace extends LitElement implements StudioView {
     const modelReady = this.modelPhase === "ready";
     return html`
       <div
-        class="viewer-stage viewer-detail__runtime l2d-stage"
+        class="viewer-stage viewer-detail__runtime model-stage"
         aria-busy=${this.modelPhase === "loading"}
         aria-label=${detail ? this.modelTitle(detail) : uiText(this.locale, "navigation.live2d")}
         style=${previewRatio ? `--viewer-stage-ratio: ${previewRatio};` : nothing}
@@ -1664,12 +1664,12 @@ export class Live2DWorkspace extends LitElement implements StudioView {
                 </header>
               `
         }
-        <div class="viewer-detail__body l2d-studio" data-mode=${mode}>
-          <div class="l2d-studio__work">
+        <div class="viewer-detail__body model-studio" data-mode=${mode}>
+          <div class="model-studio__work">
             ${this.renderStage(detail)}
-            <div class="l2d-dock" ?inert=${!modelReady}>
+            <div class="model-dock" ?inert=${!modelReady}>
               ${transport(this)}
-              <span class="l2d-dock__tools">
+              <span class="model-dock__tools">
                 ${iconButton({
                   label: uiText(
                     this.locale,
@@ -1677,7 +1677,7 @@ export class Live2DWorkspace extends LitElement implements StudioView {
                   ),
                   icon: this.stageFullscreen ? "fullscreen_exit" : "fullscreen",
                   pressed: this.stageFullscreen,
-                  onClick: () => void this.fullscreen.toggle(this.querySelector<HTMLElement>(".l2d-stage")),
+                  onClick: () => void this.fullscreen.toggle(this.querySelector<HTMLElement>(".model-stage")),
                 })}
                 ${iconButton({
                   label: uiText(this.locale, "media.models.labels.screenshot"),
@@ -1689,7 +1689,7 @@ export class Live2DWorkspace extends LitElement implements StudioView {
             ${graphPanel(this)}
           </div>
           <section
-            class="l2d-panel l2d-studio__controls"
+            class="model-panel model-studio__controls"
             aria-label=${uiText(this.locale, "media.models.studio.inspector")}
             ?inert=${!modelReady}
           >

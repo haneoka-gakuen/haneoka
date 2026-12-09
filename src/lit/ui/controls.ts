@@ -12,6 +12,15 @@ import { focusedValue } from "./focused-value";
  * aria-pressed; every icon-only control gets a label.
  */
 
+/** The last tick also reaches clips ending between two source frames. */
+export function playbackSlider(label: string, seconds: number, duration: number, fps: number, seek: (time: number) => void) {
+  const end = Math.ceil(duration * fps);
+  return html`<md-slider class="model-progress" .ariaLabel=${label} min="0" max=${end || 1} step="1"
+    .value=${seconds >= duration ? end : Math.round(seconds * fps)} ?disabled=${!duration}
+    @input=${(event: Event) => seek(Math.min(duration, Number((event.currentTarget as HTMLElement & {value: number}).value) / fps))}
+  ></md-slider>`;
+}
+
 export interface IconButtonOptions {
   label: string;
   shortcut?: string;

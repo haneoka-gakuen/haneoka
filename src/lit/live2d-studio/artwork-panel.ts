@@ -388,17 +388,15 @@ export class ArtworkPanel {
       ${
         this.catalogue
           ? html`
-              <label>
-                ${this.t("search")}
-                <input
-                  type="search"
-                  .value=${this.query}
-                  @input=${(e: Event) => {
+              <md-outlined-text-field
+                label=${this.t("search")}
+                type="search"
+                .value=${this.query}
+                @input=${(e: Event) => {
                     this.query = (e.target as HTMLInputElement).value;
                     this.redraw();
                   }}
-                />
-              </label>
+              ></md-outlined-text-field>
               <div class="viewer-art-gallery">
                 ${this.catalogue
                   .filter((x) => x.assetName.toLowerCase().includes(this.query.toLowerCase()))
@@ -527,15 +525,14 @@ export class ArtworkPanel {
         )}
         ${this.button("up", () => shift(1), undefined, this.selected === a.layers.length - 1)}${this.button("down", () => shift(-1), undefined, !this.selected)}
       </div>
-      <label>
-        ${t("text")}
-        <textarea
-          rows="2"
-          maxlength="16384"
-          .value=${live(l.text)}
-          @input=${(e: Event) => this.edit(() => (l.text = (e.target as HTMLTextAreaElement).value), "text")}
-        ></textarea>
-      </label>
+      <md-outlined-text-field
+        type="textarea"
+        label=${t("text")}
+        rows="2"
+        maxlength="16384"
+        .value=${live(l.text)}
+        @input=${(e: Event) => this.edit(() => (l.text = (e.target as HTMLTextAreaElement).value), "text")}
+      ></md-outlined-text-field>
       <details>
         <summary>${t("style")}</summary>
         ${choices((style) => this.edit(() => Object.assign(l, lettering(style, l.text))))}

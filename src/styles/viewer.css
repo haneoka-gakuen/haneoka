@@ -469,7 +469,8 @@
     border-radius: var(--md-sys-shape-corner-medium);
     color: var(--md-sys-color-on-error-container);
     background: var(--md-sys-color-error-container);
-    font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) / var(--md-sys-typescale-body-medium-line-height) var(--app-font);
+    font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) /
+      var(--md-sys-typescale-body-medium-line-height) var(--app-font);
   }
 }
 
@@ -748,5 +749,356 @@
     width: 100vw;
     height: 100vh;
     height: 100dvh;
+  }
+}
+
+/* Model workspace shared by Live2D and Spine. */
+@layer pages {
+  :is(live2d-workspace, spine-workspace) .viewer-detail--page > .viewer-detail__body.model-studio,
+  :is(live2d-workspace, spine-workspace) .viewer-detail__body.model-studio {
+    --model-gap: var(--md-sys-spacing-3);
+    --model-height: max(
+      560px,
+      calc(var(--shell-stage-block, 100dvh) - var(--shell-progress-height, 0px) - 2 * var(--pane-gutter, 16px))
+    );
+    display: grid;
+    width: 100%;
+    max-width: none;
+    height: var(--model-height);
+    margin: 0;
+    padding: var(--pane-gutter, 16px);
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 35%, 420px);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "work controls";
+    gap: var(--model-gap);
+    align-items: stretch;
+    overflow: hidden;
+  }
+  .model-studio__controls {
+    grid-area: controls;
+  }
+  .model-studio__work {
+    container: model-stage / inline-size;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    grid-area: work;
+    flex-direction: column;
+    gap: var(--md-sys-spacing-2);
+  }
+  .model-panel {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--md-sys-spacing-2);
+    padding: var(--md-sys-spacing-3);
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    background: var(--md-sys-color-surface-container-low);
+  }
+  .model-panel > .segmented {
+    flex: 0 0 auto;
+  }
+  .model-scroll {
+    display: grid;
+    min-height: 0;
+    flex: 1 1 auto;
+    align-content: start;
+    gap: var(--md-sys-spacing-2);
+    margin-inline: calc(-1 * var(--md-sys-spacing-1));
+    padding-inline: var(--md-sys-spacing-1);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .model-options {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    gap: 2px;
+    list-style: none;
+  }
+  .model-item {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+    padding: var(--md-sys-spacing-1) var(--md-sys-spacing-3);
+    color: var(--md-sys-color-on-surface);
+    border: 0;
+    border-radius: var(--md-sys-shape-corner-medium);
+    background: transparent;
+    font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) /
+      var(--md-sys-typescale-body-medium-line-height) var(--app-font);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .model-item > span {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .model-item {
+    overflow-wrap: anywhere;
+  }
+  .model-item:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  }
+  .model-item[aria-current="true"] {
+    color: var(--md-sys-color-on-secondary-container);
+    background: var(--md-sys-color-secondary-container);
+    font-weight: 600;
+  }
+  .model-item:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: -2px;
+  }
+  .model-studio .viewer-stage.model-stage,
+  .viewer-detail--page .model-studio .viewer-stage.model-stage {
+    position: relative;
+    top: auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    flex: 1 1 auto;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    box-shadow: none;
+  }
+  .model-dock {
+    display: flex;
+    min-height: 56px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+    padding: var(--md-sys-spacing-1) var(--md-sys-spacing-2);
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-low);
+  }
+  .model-dock__tools {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 2px;
+    padding-inline-start: var(--md-sys-spacing-2);
+    border-inline-start: 1px solid var(--md-sys-color-outline-variant);
+  }
+  .model-transport {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 2px;
+  }
+  .model-transport__spacer {
+    flex: 1 1 auto;
+  }
+  .model-time {
+    display: grid;
+    min-width: 92px;
+    padding-inline: var(--md-sys-spacing-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .model-time strong {
+    font: 600 var(--md-sys-typescale-body-medium-size) / 1.2 var(--app-font);
+  }
+  .model-time small {
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: var(--md-sys-typescale-label-small-size);
+  }
+  md-slider.model-progress {
+    min-width: 0;
+    width: auto;
+    flex: 1 1 auto;
+    height: 48px;
+  }
+  .model-speed {
+    font-variant-numeric: tabular-nums;
+  }
+  .model-transport .action-menu .button {
+    min-width: 48px;
+    padding-inline: var(--md-sys-spacing-2);
+  }
+
+  @media (pointer: coarse) {
+    .model-item {
+      min-height: 48px;
+    }
+  }
+  @media (max-width: 839px) {
+    :is(live2d-workspace, spine-workspace) .viewer-detail--page > .viewer-detail__body.model-studio,
+    :is(live2d-workspace, spine-workspace) .viewer-detail__body.model-studio {
+      display: flex;
+      height: auto;
+      flex-direction: column;
+      padding: var(--md-sys-spacing-2) max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
+        max(12px, env(safe-area-inset-left));
+      overflow: visible;
+    }
+    .model-studio__work {
+      position: sticky;
+      z-index: 2;
+      top: 0;
+      padding-bottom: var(--md-sys-spacing-1);
+      background: var(--md-sys-color-surface);
+    }
+    .model-studio .viewer-stage.model-stage,
+    .viewer-detail--page .model-studio .viewer-stage.model-stage {
+      height: clamp(240px, 42dvh, 460px);
+      flex: 0 0 auto;
+    }
+    .model-studio[data-mode="model"] .viewer-stage.model-stage {
+      height: clamp(280px, 50dvh, 520px);
+    }
+    .model-studio[data-mode="animation"] .model-studio__work {
+      position: static;
+    }
+    .model-scroll {
+      max-height: 70dvh;
+    }
+    .model-dock {
+      flex-wrap: wrap;
+      border-radius: var(--md-sys-shape-corner-extra-large);
+    }
+    .model-transport {
+      flex-wrap: wrap;
+    }
+    .model-progress {
+      order: 10;
+      flex-basis: 100%;
+    }
+    .model-time {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+  }
+  @media (max-width: 400px) {
+    .model-dock__tools {
+      border-inline-start: 0;
+      padding-inline-start: 0;
+    }
+  }
+  .viewer-detail--page .model-studio .viewer-stage.model-stage:is(:fullscreen, [data-app-fullscreen]),
+  .model-studio .viewer-stage.model-stage:is(:fullscreen, [data-app-fullscreen]) {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+  }
+  .viewer-detail--page .model-studio .viewer-stage.model-stage[data-stage-fullscreen],
+  .model-studio .viewer-stage.model-stage[data-stage-fullscreen] {
+    position: fixed;
+    z-index: 2147483000;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+
+@layer pages {
+  :is(live2d-workspace, spine-workspace) .model-panel > .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--md-sys-spacing-1);
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+  :is(live2d-workspace, spine-workspace) .model-panel > .segmented button {
+    min-width: 0;
+    min-height: 48px;
+    height: auto;
+    padding: var(--md-sys-spacing-1);
+    border-radius: var(--md-sys-shape-corner-large);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: var(--md-sys-typescale-label-medium-size);
+  }
+  :is(live2d-workspace, spine-workspace) .model-panel > .segmented button[aria-checked="false"] {
+    background: var(--md-sys-color-surface-container-high);
+  }
+  :is(live2d-workspace, spine-workspace) .model-panel > .segmented button span {
+    white-space: normal;
+  }
+  :is(live2d-workspace, spine-workspace) .model-scroll {
+    padding-block-start: var(--md-sys-spacing-2);
+  }
+  @container model-stage (max-width: 540px) {
+    .model-dock {
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: var(--md-sys-spacing-1);
+      border-radius: var(--md-sys-shape-corner-large);
+    }
+    .model-dock .model-transport {
+      display: contents;
+    }
+    .model-dock .model-time {
+      order: 8;
+      min-width: 0;
+      padding-inline: var(--md-sys-spacing-1);
+    }
+    .model-dock .model-progress {
+      order: 9;
+      flex: 1 1 40%;
+      width: 0;
+    }
+    .model-dock:has(.model-progress)::after {
+      content: "";
+      order: 7;
+      flex-basis: 100%;
+      height: 0;
+    }
+    .model-dock .model-transport__spacer {
+      display: none;
+    }
+    .model-dock .model-dock__tools {
+      border: 0;
+      padding: 0;
+    }
+    .model-dock .icon-button {
+      flex: none;
+    }
+  }
+}
+
+@layer pages {
+  spine-workspace .model-studio__work:is(:fullscreen, [data-app-fullscreen], [data-stage-fullscreen]) {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    width: 100%;
+    height: 100dvh;
+    padding: var(--md-sys-spacing-2);
+    background: var(--md-sys-color-surface);
+  }
+  spine-workspace .model-studio__work:is(:fullscreen, [data-app-fullscreen], [data-stage-fullscreen]) .model-stage {
+    flex: 1 1 auto;
+    height: auto;
+  }
+  spine-workspace .model-panel .spec-list { margin: 0; overflow-wrap: anywhere; }
+  spine-workspace .model-item {
+    min-height: 48px;
+  }
+  spine-workspace .viewer-transform-controls label {
+    grid-template-columns: minmax(72px, 0.9fr) minmax(0, 1.4fr) 5ch;
+  }
+  spine-workspace .viewer-transform-controls label md-slider {
+    grid-column: 2;
+  }
+  spine-workspace .viewer-transform-controls output {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-height: 600px) {
+    .model-studio .model-studio__work {
+      position: relative;
+    }
   }
 }

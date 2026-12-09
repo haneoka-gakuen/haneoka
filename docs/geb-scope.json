@@ -573,6 +573,8 @@
     "src/lit/live2d-studio/parameters.ts",
     "src/lit/live2d-studio/viewer.ts",
     "src/lib/story-excerpt-image.ts",
+    "src/lit/spine-workspace.ts",
+    "src/lit/runtime/spine-stage.ts",
     "src/lit/runtime/home-spot-stage.ts",
     "src/lit/runtime/home-spot-video.ts",
     "src/lit/song-puzzle.ts",

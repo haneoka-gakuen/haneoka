@@ -329,17 +329,15 @@ export class ViewerOutput implements ReactiveController {
       </label>
     `;
     const field = (key: string, value: string, placeholder: string, change: (v: string) => void) => html`
-      <label>
-        ${t(key)}
-        <input
-          .value=${live(value)}
-          placeholder=${placeholder}
-          @input=${(e: Event) => {
+      <md-outlined-text-field
+        label=${t(key)}
+        .value=${live(value)}
+        placeholder=${placeholder}
+        @input=${(e: Event) => {
             change((e.target as HTMLInputElement).value);
             update();
           }}
-        />
-      </label>
+      ></md-outlined-text-field>
     `;
     const { width, height } = this.dimensions();
     return html`
@@ -378,23 +376,21 @@ export class ViewerOutput implements ReactiveController {
                       update();
                     },
                   )}
-                  <label>
-                    ${t("duration")}
-                    <input
-                      type="number"
-                      min="0.04"
-                      max="600"
-                      step="any"
-                      .value=${String(this.length)}
-                      @change=${(e: Event) => {
+                  <md-outlined-text-field
+                    label=${t("duration")}
+                    type="number"
+                    min="0.04"
+                    max="600"
+                    step="any"
+                    .value=${String(this.length)}
+                    @change=${(e: Event) => {
                         this.duration = Math.min(
                           600,
-                          Math.max(0.04, (e.target as HTMLInputElement).valueAsNumber || 0),
+                          Math.max(0.04, Number((e.target as HTMLInputElement).value) || 0),
                         );
                         update();
                       }}
-                    />
-                  </label>
+                  ></md-outlined-text-field>
                 `
               : nothing
           }
@@ -402,7 +398,7 @@ export class ViewerOutput implements ReactiveController {
           ${
             this.task
               ? html`
-                  <progress max="100" value=${this.progress}></progress>
+                  <md-linear-progress aria-label=${t("export")} .value=${this.progress / 100}></md-linear-progress>
                   <button class="button button--text" @click=${() => this.task?.abort()}>${t("cancel")}</button>
                 `
               : html`
@@ -427,7 +423,13 @@ export class ViewerOutput implements ReactiveController {
               )}
               ${toggle("motion", this.includeMotion, (v) => (this.includeMotion = v))}${toggle("expressionPath", this.includeExpression, (v) => (this.includeExpression = v))}
               ${toggle("position", this.includeTransform, (v) => (this.includeTransform = v))}${toggle("wait", this.wait, (v) => (this.wait = v))}
-              <textarea readonly rows="4" .value=${this.script()}></textarea>
+              <md-outlined-text-field
+                type="textarea"
+                label=${t("script")}
+                readonly
+                rows="4"
+                .value=${this.script()}
+              ></md-outlined-text-field>
               <button
                 class="button button--text"
                 @click=${() =>
