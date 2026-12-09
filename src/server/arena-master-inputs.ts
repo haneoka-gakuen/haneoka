@@ -1,5 +1,5 @@
 // L3 — GEB
-// Input: Staged immutable Arena Master files and the static build's pinned identity.
+// Input: Staged immutable Arena and trial music Master files and the static build's pinned identity.
 // Output: Verified Master JSON captured for offline locale rendering.
 // Pos: [Map](L2-2.md); private build input adapter, independent of the deployed Arena API.
 // Effects/Dependencies: Reads local files, verifies SHA-256, and uses the shared capture/replay store.

@@ -1,6 +1,6 @@
 // L3 — GEB
-// Input: An account's challenge draft, visible events with their pinned challenge tracks, release-scoped event rules and an optional event or ranking link.
-// Output: A scoring goal for one chart or event totals under the region's ranking rules, with a return link to the source.
+// Input: An account's challenge draft, visible events with their pinned challenge or trial tracks, and an optional event or ranking link.
+// Output: A scoring goal for a single trial or challenge chart or a ranked event total, with a return link to the source.
 // Pos: [Map](../L2-2.md); event challenge task in the shared team workspace.
 // Effects/Dependencies: Updates the challenge draft and current URL, delegates search and saving to the existing engine and results.
 import { html, nothing } from "lit";
@@ -10,13 +10,14 @@ import type { BuildSettings } from "./types";
 import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates } from "./build-tab";
 import { choiceField, sectionHeading } from "./catalog";
 import { renderResults, searchMobileAction } from "./results";
-import { renderScoreGoal, scoreGoal, scoreText, SCORE_GOALS } from "./score-goal";
+import { renderScoreGoal, scoreGoal, scoreGoalLabel } from "./score-goal";
 import { countChallengeSongs } from "../../lib/team-builder/challenge-total";
 import { ChallengeTotal, totalControls, totalResults } from "./challenge-total";
 import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { icon } from "../ui/icon";
 import { coverRail } from "../ui/cover-rail";
 import { GAME_RECORDS_REGIONS } from "../shared/game-records";
+import { ORIGINAL_SONG_RULES } from "../../lib/team-builder/arena";
 
 import { separator } from "../../lib/natural-text";
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
@@ -46,7 +47,13 @@ export class ChallengeController {
   }
   get settings(): BuildSettings {
     const s = this.host.settings;
-    if (this.unavailable) return { ...s, ...this.unavailable };
+    const selection = this.unavailable ? { ...s, ...this.unavailable } : s;
+    if (this.isTrial(selection.eventId)) {
+      const track = this.selectedTrack(selection.eventId, selection.songs[0]?.songId);
+      return { ...selection, challengeRules: false, challengeTotal: false,
+        songRules: { ...ORIGINAL_SONG_RULES, musicType: track?.musicType ?? 0 } };
+    }
+    if (this.unavailable) return selection;
     if (s.challengeTotal) return { ...s, songs: this.total.selected ? this.total.charts(s.eventId) : [],
       aggregation: this.total.shared ? "mean" : "individual", criterion: this.total.shared ? "mean" : "max",
       scoreTarget: "none", scoreTiming: this.total.mode === "best-timing" ? "best" : "nominal" };
@@ -60,9 +67,21 @@ export class ChallengeController {
       data?.events[String(id)]?.kind !== "planner-event") ?? [];
   }
 
+  isTrial(eventId: number | null) {
+    return eventId !== null && this.host.data?.events[String(eventId)]?.eventType === 2;
+  }
+
+  label(eventId: number | null) {
+    return this.isTrial(eventId) ? this.host.t("challenge.trial", "Trial Songs")
+      : this.host.t("nav.challenge", "Challenge song ranking");
+  }
+
   tracks(eventId: number | null) {
     const { catalog, data } = this.host;
     if (eventId === null || !catalog) return [];
+    const now = Date.now();
+    if (this.isTrial(eventId)) return (data?.trialMusic ?? []).filter(track =>
+      track.eventId === eventId && track.startAt <= now && catalog.difficultyRows(track.liveMusicId).length > 0);
     const regional = this.total.rankedEvent(eventId);
     // A challenge song may debut with its event, so the event's own tracks count as visible.
     return catalog.challengeSongs(eventId).filter(track =>
@@ -109,8 +128,8 @@ export class ChallengeController {
     if (this.wantedChart) {
       songs = selected && !waiting ? this.chart(selected.liveMusicId, difficulty) : [];
     } else if (requestedEvent !== null && current.eventId !== requestedEvent) songs = [];
-    const challengeTotal = this.route.get("ranking") === "total" ||
-      (!this.wantedEvent && !!current.challengeTotal);
+    const challengeTotal = !this.isTrial(event?.id ?? null) &&
+      (this.route.get("ranking") === "total" || (!this.wantedEvent && !!current.challengeTotal));
     const selection = { eventId: event?.id ?? null, eventLatestSeen: follow || requestedEvent !== null ? latest?.id ?? null : current.eventLatestSeen, songs, challengeTotal };
     if ((requestedEvent !== null && !event) || (this.wantedChart && !songs.length && !waiting)) {
       this.unavailable = selection;
@@ -195,9 +214,10 @@ export function renderChallengeTab(host: TeamBuilder) {
   const tracks = challenge.tracks(event?.id ?? null);
   const song = s.songs[0];
   const track = challenge.selectedTrack(event?.id ?? null, song?.songId, tracks);
-  const total = challenge.total.selected;
-  const title = host.t("challenge.title", "Challenge song ranking");
-  const goal = scoreText(host, SCORE_GOALS[scoreGoal(s)].label);
+  const trial = challenge.isTrial(event?.id ?? null);
+  const total = !trial && challenge.total.selected;
+  const title = trial ? challenge.label(s.eventId) : host.t("challenge.title", "Challenge song ranking");
+  const goal = scoreGoalLabel(host, scoreGoal(s), trial);
   const unavailable = host.t("unavailable", "Unavailable");
   const region = GAME_RECORDS_REGIONS.find(option => option.value === challenge.region);
   const scope = region && [
@@ -238,7 +258,7 @@ export function renderChallengeTab(host: TeamBuilder) {
         onSelect: value => challenge.select(Number(value)),
       })}</div>
       <div id="tb-songs" class="stack" data-tb-field tabindex="-1">
-        ${challenge.total.enabled(event?.id ?? null) ? choiceField({
+        ${!trial && challenge.total.enabled(event?.id ?? null) ? choiceField({
           type: "buttons", label: host.t("challenge.board", "Ranking"), value: total ? "all" : "single",
           options: [{ value: "single", label: host.t("challenge.single", "Single song"), disabled: !tracks.length },
             { value: "all", label: host.t("challenge.all", "All challenge songs") }],
@@ -246,7 +266,7 @@ export function renderChallengeTab(host: TeamBuilder) {
         }) : nothing}
         ${!total ? tracks.length ? coverRail({
           locale: host.locale,
-          label: host.t("planChallengeSongs", "Challenge songs"),
+          label: trial ? title : host.t("planChallengeSongs", "Challenge songs"),
           idPrefix: "tb-challenge-song",
           selected: track?.id ?? null,
           onSelect: (id) => challenge.select(event!.id, id),
@@ -258,8 +278,8 @@ export function renderChallengeTab(host: TeamBuilder) {
         ${total ? totalControls(host) : track ? html`
           <div id=${quickChart && !host.conditionsOpen ? nothing : "tb-challenge-difficulty"} data-tb-field tabindex="-1">${difficulty("buttons")}</div>` : nothing}
       </div>
-      <span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${total ? html`${separator()}${goal}` : nothing}</span>
-      ${total ? nothing : renderScoreGoal(host, s, patch => host.updateSettings(patch))}
+      ${trial ? nothing : html`<span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${total ? html`${separator()}${goal}` : nothing}</span>`}
+      ${total ? nothing : renderScoreGoal(host, s, patch => host.updateSettings(patch), trial)}
       ${playConditions(host, s)}
     </section>
     ${renderCandidates(host)}`, renderBuildRun(host), html`

@@ -160,8 +160,8 @@ def publish_index(server: str, store, release_id: str | None = None, local: Path
         """
         let input = "";
         for await (const part of process.stdin) input += part;
-        const { index, events, challenges } = JSON.parse(input);
-        const starts = eventSongReleases(events, challenges);
+        const { index, events, challenges, trials } = JSON.parse(input);
+        const starts = eventSongReleases(events, challenges, trials);
         for (const reference of Object.values(index.records)) if (reference.kind === "songs" && starts[reference.id]) {
           const raw = index.publications?.[`songs:${reference.id}`]?.publishedAt;
           const base = Number(Array.isArray(raw) ? raw.find(at => Number(at) > 0) : raw);
@@ -177,7 +177,8 @@ def publish_index(server: str, store, release_id: str | None = None, local: Path
     )
     completed = subprocess.run(["node", "--input-type=module", "--eval", program],
                                input=json.dumps({"index": index, "events": read("objects/master/MasterEvent.json"),
-                                                 "challenges": read("objects/master/MasterChallengeMusic.json")}),
+                                                 "challenges": read("objects/master/MasterChallengeMusic.json"),
+                                                 "trials": read("objects/master/MasterTryMusic.json")}),
                                text=True, capture_output=True, check=True)
     compiled = json.loads(completed.stdout)
     values = ([] if prepared_exists else [(target, compiled["index"])]) + ([] if times_exist else [

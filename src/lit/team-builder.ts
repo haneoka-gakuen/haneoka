@@ -119,6 +119,7 @@ import "./team-builder/online-room";
 import type { EventRoomDraft } from "../lib/team-builder/cooperative-room";
 import { ArenaController, renderArenaTab } from "./team-builder/arena-tab";
 import { ChallengeController, renderChallengeTab } from "./team-builder/challenge-tab";
+import { bhkImportLabel, openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/bhk-import-entry";
 import { stopParking } from "./team-builder/parking-view";
 import { availableOnServer, readFormation, type ComparisonSettings, type Formation } from "../lib/team-builder/song-comparison";
 import { activeSongRules, ORIGINAL_SONG_RULES } from "../lib/team-builder/arena";
@@ -1769,11 +1770,14 @@ export class TeamBuilder extends LitElement {
           ${icon("add", 18)}${this.t("quickEntry", "Quick add")}
         </button>
         <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openBox(); }}>
-          ${icon("upload_file", 18)}${this.t("boxImport.groupSave", "Game save")}
+          ${icon("inventory_2", 18)}${this.t("importBox", "Import")}
         </button>
-        <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openScreenshots(); }}>
+        <button class="button button--outlined" type="button" @click=${() => { close(); openBhkImport(this.locale); }}>
+          ${icon("login", 18)}${bhkImportLabel(this.locale)}
+        </button>
+        ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openScreenshots(); }}>
           ${icon("image", 18)}${this.t("boxImport.screenshots", "Screenshots or screen recording")}
-        </button>
+        </button>` : nothing}
       </div>
     </dialog>`;
   }
@@ -2033,9 +2037,10 @@ export class TeamBuilder extends LitElement {
       )
         return undefined;
       const challenge = challengeEventForGoal(goal);
+      const configuredRule = this.tab === "challenge" ? this.challenge.settings.songRules : this.settings.songRules;
       const rule =
         challenge === null
-          ? this.settings.songRules
+          ? configuredRule
           : { ...ORIGINAL_SONG_RULES, musicType: this.challengeSongType(challenge) ?? 0 };
       return activeSongRules(rule, goal.kind === "gekiso" || (goal.kind === "event" && !!goal.gekiso));
     }
@@ -3144,7 +3149,7 @@ export class TeamBuilder extends LitElement {
         </nav>`;
       return main ? tabs : scrollableTabBar(this.locale, tabs);
     };
-    const eventTabs = () => row([["challenge", this.t("nav.challenge", "Challenge song ranking")],
+    const eventTabs = () => row([["challenge", this.challenge.label(this.settings.eventId)],
       ["pt", this.t("nav.rewards", "Farming recommendations")]], this.tab, this.t("nav.event", "Event"));
     const origin = section === "box" ? this.profileReturn : undefined;
     const returnToTask = origin ? this.renderProfileReturn(origin) : nothing;
@@ -3179,7 +3184,7 @@ export class TeamBuilder extends LitElement {
       live: this.t("nav.findShort", "Team recommendations"),
       "song-comparison": this.t("nav.pickSong", "Song comparison"),
       room: this.t("nav.coOp", "Co-op rooms"),
-      challenge: this.t("nav.challenge", "Challenge song ranking"),
+      challenge: this.challenge.label(this.buildDrafts.challenge.eventId),
       pt: this.t("nav.rewards", "Farming recommendations"),
     };
     const chart = (origin === "arena" ? this.arena.settings.songs
@@ -3199,7 +3204,7 @@ export class TeamBuilder extends LitElement {
     const pages: Partial<Record<Tab, readonly (readonly [Tab, string])[]>> = {
       live: [["live", this.t("nav.findShort", "Team recommendations")], ["song-comparison", this.t("nav.pickSong", "Song comparison")],
         ["room", this.t("nav.coOp", "Co-op rooms")]],
-      challenge: [["challenge", this.t("nav.challenge", "Challenge song ranking")], ["pt", this.t("nav.rewards", "Farming recommendations")]],
+      challenge: [["challenge", this.challenge.label(this.settings.eventId)], ["pt", this.t("nav.rewards", "Farming recommendations")]],
       box: [["box", this.t("tabBox", "My cards")], ["account", this.t("tabAccount", "Account bonuses")], ["teams", this.t("nav.teams", "Saved teams")]],
     };
     const options = pages[section];

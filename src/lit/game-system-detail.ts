@@ -588,7 +588,7 @@ function renderSimulator(c: Controller, item: Item) {
         </md-outlined-select>
         <md-outlined-text-field
           type="number"
-          label=${simText(c, "useCount", "Recruitments")}
+          label=${simText(c, "useCount", "Draws")}
           suffix-text=${`= ${(uses * size).toLocaleString(locale)}`}
           .value=${String(uses)}
           min="1"
@@ -1222,9 +1222,12 @@ function renderChallengeLinks(c: Controller, item: Item) {
   const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
   if (!isPublicReleaseServer(server)) return nothing;
   const locale = c.settings.locale;
-  const label = clientText(locale, "tools.teamBuilder.challenge.title", "Challenge song ranking");
+  const trial = item.eventType === 2;
+  const label = trial ? clientText(locale, "tools.teamBuilder.challenge.trial", "Trial Songs")
+    : clientText(locale, "tools.teamBuilder.challenge.title", "Challenge song ranking");
   const buildLabel = clientText(locale, "catalog.events.labels.buildSongTeam", "Build a team");
   const tracks = item.challengeServer === server ? eventRows(item.challengeTracks).flatMap(track => {
+    if ((track.trial === true) !== trial) return [];
     const id = String(track.musicId);
     const song = (c.detailAux?.songs?.[id] ?? track) as Item;
     return (song.musicTitle || song.title || song.name) && isContentVisible("songs", song, id) ? [{ track, song, id }] : [];
@@ -1232,13 +1235,13 @@ function renderChallengeLinks(c: Controller, item: Item) {
   const event = String(item.id);
   return html`<section class="detail-section">
     ${renderDetailSectionHeading(label, "songs")}
-    ${releaseSongTotal(server, Number(event), item.totalMusicRankingEnabled) ? html`<a class="button button--tonal"
+    ${!trial && releaseSongTotal(server, Number(event), item.totalMusicRankingEnabled) ? html`<a class="button button--tonal"
       href=${eventChallengeHref(locale, server, event, undefined, undefined, true)}>
       ${clientText(locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
     </a>` : nothing}
     ${tracks.length ? html`<div class="collection collection--song">
       ${tracks.map(({ track, song, id }) => {
-        const options = c.songTileOptions(song);
+        const options = c.songTileOptions(trial ? { ...song, musicType: track.musicType } : song);
         return html`<div class="stack stack--tight">
           ${tile({ ...options, href: resourcePath({ server, locale, kind: "songs", id }) })}
           <a class="button button--tonal" style="--button-height: var(--md-comp-control-height-touch)"
@@ -1249,7 +1252,7 @@ function renderChallengeLinks(c: Controller, item: Item) {
         </div>`;
       })}
     </div>` : html`<a class="button button--tonal" href=${eventChallengeHref(locale, server, event)}>
-      ${clientText(locale, "tools.teamBuilder.planChallengeSongs", "Challenge songs")}
+      ${trial ? label : clientText(locale, "tools.teamBuilder.planChallengeSongs", "Challenge songs")}
     </a>`}
   </section>`;
 }
@@ -1280,7 +1283,7 @@ function renderEventRecruitments(c: Controller, item: Item) {
   if (!recruitments.length) return nothing;
   return html`
     <section class="detail-section">
-      ${renderDetailSectionHeading(eventText(c, "eventRecruitments", "Related recruitments"), "content", { count: recruitments.length })}
+      ${renderDetailSectionHeading(eventText(c, "eventRecruitments", "Related gacha"), "content", { count: recruitments.length })}
       <div class="collection collection--system">
         ${recruitments.map((gacha) => {
           const title = c.localized(gacha.title);

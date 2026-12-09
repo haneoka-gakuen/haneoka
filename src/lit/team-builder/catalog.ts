@@ -104,7 +104,8 @@ export class Catalog {
     if (challengeEventId !== undefined)
       return this.challengeSongs(challengeEventId).some((track) => track.liveMusicId === id);
     const source = this.songReleaseSource;
-    const releases = this.eventReleases ??= eventSongReleases(source.events, source.crossServer?.challengeMusics ?? source.challengeMusicTable?.rows);
+    const releases = this.eventReleases ??= eventSongReleases(source.events,
+      source.crossServer?.challengeMusics ?? source.challengeMusicTable?.rows, source.trialMusic);
     return isReleasedContent(withEventSongRelease(this.data.songs[String(id)] || {}, releases));
   }
   chartMetadata(song: SongRef) {

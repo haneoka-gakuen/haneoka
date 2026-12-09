@@ -23,6 +23,8 @@ import { ProfileRankings } from "./profile-rankings.ts";
 import { ArenaHistory } from "./arena-history";
 import type { ArenaHistoryBoard } from "../../../src/lib/arena-history";
 import type { HostContext } from "./containers";
+import { globalLoginConfiguration } from "../../../worker/official-account-jobs";
+import { parseBhkImport } from "../../../src/lib/save-workspace/bhk-contract";
 
 const REGIONS = ["jp", "tw", "en", "kr"] as const;
 type Region = (typeof REGIONS)[number];
@@ -142,6 +144,36 @@ env.OFFICIAL_RANKING_COLLECTOR = {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const log = (event: string, fields: Record<string, unknown> = {}) => console.log(JSON.stringify({ event, ...fields }));
+const activeBhkImports = new Set<string>();
+
+async function bhkImport(_env: unknown, input: unknown) {
+  const request = parseBhkImport(input);
+  if (!request) return { error: "bhk_invalid_request" };
+  const hash = createHmac("sha256", hostToken).update(`bhk-import/1:${request.email.toLowerCase()}`).digest();
+  const key = hash.toString("hex");
+  if (activeBhkImports.has(key) || activeBhkImports.size >= 3) return { error: "bhk_busy" };
+  hash[6] = (hash[6]! & 0x0f) | 0x40;
+  hash[8] = (hash[8]! & 0x3f) | 0x80;
+  const device = hash.subarray(0, 16).toString("hex").replace(/^(........)(....)(....)(....)(............)$/u, "$1-$2-$3-$4-$5");
+  activeBhkImports.add(key);
+  try {
+    const { playerProfile, sdkProfile, apiOrigin } = globalLoginConfiguration(
+      process.env.OFFICIAL_GLOBAL_LOGIN_CONFIG, device, request.region);
+    const version = newerOfficialClientVersion(playerProfile.client_version, clientVersions[request.region]);
+    const response = await fetch(new URL("/bhk-import", collectorOrigin), {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(45_000),
+      headers: { Authorization: `Bearer ${collectorToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...request, apiOrigin,
+        playerProfile: { ...playerProfile, client_version: version },
+        sdkProfile: { ...sdkProfile, common_params: { ...sdkProfile.common_params, app_ver: version } } }),
+    });
+    return response.ok ? await response.json() : { error: response.status === 429 ? "bhk_busy" : "bhk_unavailable" };
+  } catch {
+    return { error: "bhk_unavailable" };
+  } finally {
+    activeBhkImports.delete(key);
+  }
+}
 
 // ---------- the Worker's calls ----------
 
@@ -149,6 +181,7 @@ const COLLECTOR_METHODS = new Set(["status", "requestDemand", "requestArenaWindo
   "platformAccountView", "platformLoginView", "requestPlatformLogin", "guestJobView", "guestAccountView", "adoptConfiguredGuests",
   "requestGuestRegistration", "requestGuestVerification", "collectorRuntimeInfo"]);
 const MODULES: Record<string, Record<string, unknown>> = {
+  bhk: { import: bhkImport },
   history: {
     eventRankBuffer: (bindings: OfficialRankingStoreBindings, identity: EventRankIdentity, before: number, importLegacy: boolean) => {
       const [region, event, kind, challenge] = identity;

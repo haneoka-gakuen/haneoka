@@ -464,7 +464,7 @@
       "categories": {
         "1": "Tin tức",
         "2": "Sự kiện",
-        "3": "tuyển dụng",
+        "3": "Gacha",
         "4": "Chiến dịch",
         "6": "BẢO TRÌ",
         "7": "Các vấn đề đã biết"
@@ -1109,8 +1109,8 @@
       "totalSongRanking": "Tổng xếp hạng bài hát",
       "rankingOff": "Không có thứ hạng",
       "rewardCards": "Thẻ phần thưởng sự kiện",
-      "recruitments": "Tuyển dụng liên quan",
-      "recruitmentRelation": "Tuyển dụng có thẻ thưởng của sự kiện này.",
+      "recruitments": "Gacha liên quan",
+      "recruitmentRelation": "Gacha có thẻ thưởng của sự kiện này.",
       "upRate": "UP {rate}%",
       "episodeN": "Tập {count}",
       "storyUnlock": "Mở khóa tại {points} pt",
@@ -1291,7 +1291,7 @@
       "pickup": "Nhặt lên",
       "simulateDraw": "Mô phỏng các trận hòa {count}",
       "guaranteedDraws": "Ít nhất là {count} {rarity} hoặc cao hơn",
-      "simulationUnavailable": "Tỷ lệ hoàn chỉnh được yêu cầu để mô phỏng việc tuyển dụng này.",
+      "simulationUnavailable": "Cần đầy đủ tỷ lệ để mô phỏng gacha này.",
       "types": {
         "stars": "Ngôi sao",
         "ticket": "Vé",
@@ -1303,7 +1303,7 @@
       "viewStats": "Tổng hợp",
       "exportImage": "Save ảnh",
       "simulate": "Simulate",
-      "useCount": "tuyển dụng",
+      "useCount": "Lượt quay",
       "reset": "Cài lại",
       "total": "Tổng cộng"
     },
@@ -1661,7 +1661,7 @@
       "luckRetry": "Đánh giá",
       "luckCombined": "may mắn kết hợp",
       "luckPickupHigh": "Đánh giá SSR+",
-      "luckItemOnly": "mục tuyển dụng",
+      "luckItemOnly": "Gacha vật phẩm",
       "luckFixed": "Kết quả đảm bảo",
       "luckNoTarget": "Không đáp ứng phần thưởng",
       "luckUnavailable": "Odds không sẵn dùng",
@@ -2398,7 +2398,7 @@
       "gekisouJust": "GEKISO, JUST",
       "gekisouLuck": "GEKISO, LUCK",
       "gekisouTop": "GEKISO, xếp hạng hàng đầu",
-      "gacha": "tuyển dụng",
+      "gacha": "Gacha",
       "title": "Tiếng nói",
       "groups": {
         "normal": "Mỗi ngày",

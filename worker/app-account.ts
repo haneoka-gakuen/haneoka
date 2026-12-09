@@ -5,6 +5,10 @@
 // Effects/Dependencies: Better Auth, D1 sessions/codes and private account records.
 import { profileRegion } from "../src/lib/game-records";
 import { createAuth, getAuthSession } from "./auth";
+import { readBhkImport } from "./official-host";
+import { BHK_IMPORT_PATH, parseBhkImport } from "../src/lib/save-workspace/bhk-contract";
+import { parseSnapshot } from "../src/lib/save-workspace/schema";
+import { hashGameToolKey } from "../src/lib/game-tool-accounts";
 
 /**
  * The Haneoka app's account surface.
@@ -65,6 +69,40 @@ const readJson = async (request: Request): Promise<Record<string, unknown> | nul
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
+  }
+};
+
+const importBhk = async (request: Request, env: Env): Promise<Response> => {
+  if (request.method !== "POST") return error(405, "method_not_allowed", "Method not allowed");
+  if (!sameOrigin(request)) return error(403, "cross_origin_request", "Cross-origin requests are not allowed");
+  const session = await getAuthSession(request, env, { authoritative: true });
+  if (!session?.user.id) return error(401, "unauthenticated", "Sign in first");
+  if (request.headers.get("X-Haneoka-Expected-User") !== session.user.id)
+    return error(409, "account_changed", "The signed-in account changed");
+  const input = parseBhkImport(await readJson(request));
+  if (!input) return error(400, "bhk_invalid_request", "Invalid BHK import request");
+  if (env.COMMUNITY_RATE_LIMITER) {
+    const email = await hashGameToolKey(input.email.toLowerCase());
+    const attempts = await Promise.all([session.user.id, email].map(key =>
+      env.COMMUNITY_RATE_LIMITER.limit({ key: `bhk-import:${key}` })));
+    if (attempts.some(attempt => !attempt.success)) return error(429, "bhk_busy", "Try again shortly");
+  }
+  try {
+    const result = await readBhkImport(env, input);
+    if (!result.snapshot) {
+      const code = result.error;
+      if (code === "bhk_credentials") return error(422, code, "BHK sign-in rejected");
+      if (code === "bhk_no_role") return error(422, code, "No character on this server");
+      if (code === "bhk_busy") return error(429, code, "Try again shortly");
+      if (code === "bhk_game_session") return error(502, code, "Game sign-in rejected");
+      return error(503, "bhk_unavailable", "BHK import unavailable");
+    }
+    const snapshot = parseSnapshot(JSON.stringify(result.snapshot));
+    if (snapshot.server !== "intl" || profileRegion(String(snapshot.player._profileId ?? "")) !== input.region)
+      return error(502, "bhk_invalid_data", "The imported character belongs to another server");
+    return json({ snapshot, history: result.history, historyError: Boolean(result.historyError) });
+  } catch {
+    return error(503, "bhk_unavailable", "BHK import unavailable");
   }
 };
 
@@ -409,6 +447,7 @@ export const handleAppAccountRequest = async (request: Request, env: Env): Promi
   if (url.pathname === WEB_PATH) return webSession(request, env, url);
   if (url.pathname === OAUTH_PATH) return oauthStart(request, env, url);
   if (url.pathname === OAUTH_RETURN_PATH) return oauthReturn(request, env, url);
+  if (url.pathname === BHK_IMPORT_PATH) return importBhk(request, env);
   if (url.pathname === GAME_ACCOUNTS_PATH || url.pathname.startsWith(`${GAME_ACCOUNTS_PATH}/`))
     return gameAccounts(request, env, url);
   return null;

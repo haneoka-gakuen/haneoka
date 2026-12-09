@@ -11,6 +11,7 @@ RUN apt-get update \
 COPY cloud.py ./cloud.py
 COPY core/cloud_job.py core/lifecycle.py core/official_catalog.py core/regions.py core/transport.py core/http2.py core/arena.py core/demand.py ./core/
 COPY core/platform_login.py core/player_login.py core/account_job.py core/guest_registration.py core/guest_job.py ./core/
+COPY core/bhk_import.py ./core/
 COPY core/total-descriptors.pb core/intl-descriptors.pb ./core/
 USER collector
 EXPOSE 8080

@@ -63,7 +63,11 @@ def stage(store, output):
             if relative in seen:
                 raise ValueError("duplicate release path")
             seen.add(relative)
-            if relative.endswith(".json") and relative.startswith(("api/", "metadata/")):
+            if relative.endswith(".json") and (relative.startswith(("api/", "metadata/")) or relative in {
+                "objects/master/MasterEvent.json",
+                "objects/master/MasterChallengeMusic.json",
+                "objects/master/MasterTryMusic.json",
+            }):
                 selected.append(entry)
         def download(entry):
             destination = root.joinpath(*entry["path"].split("/"))

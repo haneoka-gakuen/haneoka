@@ -10,6 +10,7 @@ import { readRuntimeRulesDocument, type RuntimeMasterReader } from "../src/lib/t
 import { contentPublished } from "../src/lib/content-publication";
 import { contentListing, type ContentView } from "../src/lib/content-view";
 import type { VisibilityType } from "../src/lib/content-visibility-policy";
+import { trialMusicTracks } from "../src/lib/event-song-release";
 
 export type TeamBuilderCatalogReader = (request: Request) => Promise<Response | null>;
 export type TeamBuilderRuntimeMasterReader = RuntimeMasterReader;
@@ -48,6 +49,10 @@ async function presentTeamBuilderData(response: Response, view: ContentView): Pr
     const rows = dto[collection] as Record<string, Row> | undefined;
     const row = rows?.[id];
     if (row && contentListing(view, PENDING_KINDS[collection]!, row, id) === "hidden") delete rows[id];
+  }
+  if (dto.trialMusic) {
+    const events = dto.events as Record<string, Row>;
+    dto.trialMusic = trialMusicTracks(dto.trialMusic).filter(track => Object.hasOwn(events, String(track.eventId)));
   }
   const headers = new Headers(response.headers);
   headers.delete("content-length");

@@ -156,7 +156,7 @@
         "terms": "Baca aturan haneoka tentang akun, unggahan, berkas, dan penggunaan sumber daya.",
         "privacy": "Pelajari cara haneoka menggunakan data akun dan cookie serta cara mengelola privasi Anda.",
         "general": "Jelajahi {title} di haneoka, basis data dan wiki BanG Dream! Our Notes.",
-        "announcements": "Lihat pengumuman BanG Dream! Our Notes tentang acara, rekrutmen, dan pemeliharaan.",
+        "announcements": "Lihat pengumuman BanG Dream! Our Notes tentang acara, gacha, dan pemeliharaan.",
         "stampMaker": "Buat stiker dengan ilustrasi permainan atau gambar sendiri, lalu ekspor sebagai PNG transparan.",
         "chartEditor": "Buat dan edit chart ritme di peramban. Atur not dan periksa hasilnya dalam pratinjau.",
         "teamBuilder": "Bandingkan tim BanG Dream! Our Notes untuk pertunjukan, GEKISO, dan acara dengan kartu serta Snapshot Anda.",
@@ -464,7 +464,7 @@
       "categories": {
         "1": "Berita",
         "2": "Acara",
-        "3": "Rekrutmen",
+        "3": "Gacha",
         "4": "Kampanye",
         "6": "Pemeliharaan",
         "7": "Masalah yang diketahui"
@@ -1109,8 +1109,8 @@
       "totalSongRanking": "Total peringkat lagu",
       "rankingOff": "Tidak ada peringkat",
       "rewardCards": "Kartu hadiah acara",
-      "recruitments": "Rekrutmen terkait",
-      "recruitmentRelation": "Rekrutmen menampilkan kartu bonus acara ini.",
+      "recruitments": "Gacha terkait",
+      "recruitmentRelation": "Gacha yang menampilkan kartu bonus acara ini.",
       "upRate": "UP {rate}%",
       "episodeN": "Keterangan {count}",
       "storyUnlock": "Buka kunci di {points} pt",
@@ -1291,7 +1291,7 @@
       "pickup": "Menjemput",
       "simulateDraw": "Simulasikan undian {count}",
       "guaranteedDraws": "Setidaknya {count} {rarity} atau lebih tinggi",
-      "simulationUnavailable": "Tarif lengkap diperlukan untuk mensimulasikan perekrutan ini.",
+      "simulationUnavailable": "Probabilitas lengkap diperlukan untuk menyimulasikan gacha ini.",
       "types": {
         "stars": "Bintang",
         "ticket": "Tiket",
@@ -1303,7 +1303,7 @@
       "viewStats": "Kesimpulan",
       "exportImage": "Simpan Gambar",
       "simulate": "Simulasi",
-      "useCount": "Rekrutmen",
+      "useCount": "Jumlah tarikan",
       "reset": "Mengatur ulang",
       "total": "Total"
     },
@@ -2398,7 +2398,7 @@
       "gekisouJust": "GEKISO, JUST",
       "gekisouLuck": "GEKISO, LUCK",
       "gekisouTop": "GEKISO, peringkat atas",
-      "gacha": "Rekrutmen",
+      "gacha": "Gacha",
       "title": "Suara",
       "groups": {
         "normal": "setiap hari",

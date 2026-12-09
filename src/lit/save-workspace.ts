@@ -49,6 +49,7 @@ import { downloadBlob } from "../lib/canvas-capture";
 import { formatDate } from "../lib/date-format";
 import { appBarElement, setAppBarActions } from "../lib/app-bar";
 import { songProgressProfile } from "../lib/song-progress-profile";
+import { bhkImportLabel, openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/bhk-import-entry";
 
 import { separator } from "../lib/natural-text";
 const SAVE_SECTIONS = ["overview", "_characters", "_characterFriendships", "collection", "records", "saveData"] as const;
@@ -169,6 +170,7 @@ export class SaveWorkspace extends LitElement {
     this.selected = location.hash.slice(1);
     window.addEventListener("hashchange", this.route);
     window.addEventListener("haneoka-app-accounts", this.nativeChanged);
+    window.addEventListener("haneoka-save-import-complete", this.saveImported);
     void this.run(() => this.reload());
   }
   disconnectedCallback() {
@@ -179,9 +181,11 @@ export class SaveWorkspace extends LitElement {
     this.catalogServer = "";
     window.removeEventListener("hashchange", this.route);
     window.removeEventListener("haneoka-app-accounts", this.nativeChanged);
+    window.removeEventListener("haneoka-save-import-complete", this.saveImported);
     this.lazyImages.disconnect();
     this.restoreShell();
   }
+  private saveImported = () => { void this.run(() => this.reload()); };
   private route = () => {
     const selected = location.hash.slice(1);
     if (this.selected !== selected) {
@@ -1041,9 +1045,9 @@ export class SaveWorkspace extends LitElement {
         ` : html`<button
           class="button button--tonal"
           ?disabled=${this.busy}
-          @click=${() => this.querySelector<HTMLInputElement>("input[type=file]")?.click()}
+          @click=${() => openBhkImport(this.locale)}
         >
-          ${this.t("import")}
+          ${icon("login", 18)}${bhkImportLabel(this.locale)}
         </button>`}
       `,
     );
@@ -1058,7 +1062,7 @@ export class SaveWorkspace extends LitElement {
           record ? this.renderRecord(record) : html`
                 <section class="surface stack">
                   <h2 class="detail-section-title">${this.t("local")}</h2>
-                  <label>
+                  ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<label>
                     <span>${this.t("server")}</span>
                     <span class="field">
                       <md-outlined-select aria-label=${this.t("server")}
@@ -1071,7 +1075,7 @@ export class SaveWorkspace extends LitElement {
                         <md-select-option value="intl"><span slot="headline">${this.serverName("intl")}</span></md-select-option>
                       </md-outlined-select>
                     </span>
-                  </label>
+                  </label>` : nothing}
                   ${
                     this.records.length
                       ? html`
@@ -1129,11 +1133,11 @@ export class SaveWorkspace extends LitElement {
                     : nothing
                 }
                 ${
-                  inApp()
+                  SHOW_LOCAL_GAME_SAVE_IMPORT && inApp()
                     ? html`<a class="button button--tonal" href=${appSaveImportHref(this.locale)}>
                         ${clientText(this.locale, "account.page.openSaveImport", "Import a save in Account")}
                       </a>`
-                    : this.sources.length
+                    : SHOW_LOCAL_GAME_SAVE_IMPORT && this.sources.length
                     ? html`
                         <section class="surface stack">
                           <h2 class="detail-section-title">${this.t("sources")}</h2>

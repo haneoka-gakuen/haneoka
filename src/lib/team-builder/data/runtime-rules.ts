@@ -67,6 +67,7 @@ export async function readRuntimeRulesDocument(identity: RuntimeRulesIdentity, r
   }
   const challengePointTable = { ...await readTable("MasterLiveChallengePoint"), identity: { ...pin } };
   const challengeMusicTable = { ...await readTable("MasterChallengeMusic"), identity: { ...pin } };
+  const trialMusic = (await readTable("MasterTryMusic")).rows;
   const boosts = await Promise.all(Object.entries(BOOST_MASTER_TABLES).map(async ([key, table]) =>
     [key, { ...await readTable(table), identity: { ...pin } }] as const));
   const gekiso = await Promise.all(Object.entries(GEKISO_TIMELINE_MASTER_TABLES).map(async ([key, table]) =>
@@ -77,7 +78,7 @@ export async function readRuntimeRulesDocument(identity: RuntimeRulesIdentity, r
   try { characterRows = await readTable("MasterCharacter"); }
   catch { characterRows = { sourceTable: "MasterCharacter", status: "missing", rows: [] }; }
   return {
-    schema: "haneoka-team-runtime-rules-v1", ...pin, tables, challengePointTable, challengeMusicTable,
+    schema: "haneoka-team-runtime-rules-v1", ...pin, tables, challengePointTable, challengeMusicTable, trialMusic,
     boostTables: Object.fromEntries(boosts),
     gekisoTables: Object.fromEntries(gekiso),
     arenaTables: Object.fromEntries(arena),

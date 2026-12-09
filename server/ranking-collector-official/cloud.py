@@ -20,6 +20,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent/'core'))
 from cloud_job import CallbackError, Updates, callback_url, failure_info, report_failure, run_job, validate_job
 from account_job import run_account_job, validate_account_job
+from bhk_import import run_import
 from guest_job import run_guest_job, validate_guest_job
 from lifecycle import egress_proxy
 from regions import region_config
@@ -37,6 +38,7 @@ def serve():
     active_sweeps = {}
     private_regions = set()
     locks_guard = threading.Lock()
+    import_slots = threading.BoundedSemaphore(3)
 
     def slots(region):
         with locks_guard:
@@ -131,7 +133,7 @@ def serve():
             account_login = self.path in ('/account-sdk','/account-game')
             guest_job = self.path == '/guest-job'
             private_job = account_login or guest_job
-            if self.path not in ('/collect', '/account-sdk', '/account-game', '/guest-job'):
+            if self.path not in ('/collect', '/account-sdk', '/account-game', '/guest-job', '/bhk-import'):
                 self.reply(404, {'error': 'not_found'})
                 return
             lengths = self.headers.get_all('Content-Length', [])
@@ -142,7 +144,19 @@ def serve():
             self.connection.settimeout(10)
             try:
                 job = json.loads(self.rfile.read(int(lengths[0])))
-                if account_login:
+                if self.path == '/bhk-import':
+                    if not import_slots.acquire(blocking=False):
+                        self.reply(429, {'error': 'bhk_busy'})
+                        return
+                    try:
+                        result = run_import(job)
+                    except Exception:
+                        result = {'error': 'bhk_unavailable'}
+                    finally:
+                        import_slots.release()
+                    self.reply(200, result)
+                    return
+                elif account_login:
                     validate_account_job(job)
                     if job['action'] != ('sdk' if self.path == '/account-sdk' else 'game'):
                         raise ValueError('invalid_account_phase')

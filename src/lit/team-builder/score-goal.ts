@@ -92,7 +92,13 @@ export const SCORE_GOALS = {
   },
 } as const;
 
-export function renderScoreGoal(host: TeamBuilder, s: BuildSettings, set: (patch: Partial<BuildSettings>) => void): TemplateResult {
+export function scoreGoalLabel(host: TeamBuilder, goal: keyof typeof SCORE_GOALS, trial = false): string {
+  return trial && goal === "max"
+    ? host.t("challenge.trialMax", "Single-run high score")
+    : scoreText(host, SCORE_GOALS[goal].label);
+}
+
+export function renderScoreGoal(host: TeamBuilder, s: BuildSettings, set: (patch: Partial<BuildSettings>) => void, trial = false): TemplateResult {
   const goal = scoreGoal(s);
   const goals = s.goal === "score"
     ? (["mean", "max", "max-best-timing", "max-worst-timing", "min", "at-least", "capped"] as const)
@@ -100,7 +106,7 @@ export function renderScoreGoal(host: TeamBuilder, s: BuildSettings, set: (patch
   const selector = choiceField({
     type: "select",
     label: host.t("criterion", "Score goal"), value: goal,
-    options: goals.map(value => ({value, label: scoreText(host, SCORE_GOALS[value].label), disabled: s.aggregation === "mean"})),
+    options: goals.map(value => ({value, label: scoreGoalLabel(host, value, trial), disabled: s.aggregation === "mean"})),
     onSelect: value => set(
       value === "max-best-timing" || value === "max-worst-timing"
         ? {scoreTiming: value === "max-best-timing" ? "best" : "worst", criterion: "max", scoreTarget: "none"}

@@ -8,12 +8,15 @@ import {
   asRecord,
   fetchStaticApplicationJson,
   fetchStaticCatalog,
+  fetchStaticReleaseEntry,
   fetchStaticReleaseJson,
   hasLocalStaticCatalog,
   type StaticCatalogRelease,
 } from "../lib/static-catalog-source";
+import { hasStagedArenaInputs, stagedArenaMaster } from "./arena-master-inputs";
 import {
   eventSongAvailability,
+  trialMusicTracks,
   EMPTY_EVENT_SONG_AVAILABILITY,
   withEventSongAvailability,
   withEventSongsAvailability,
@@ -27,11 +30,10 @@ import { createPerformerRegistry, resolveSongPerformer } from "../lib/song-perfo
 import type { CatalogCollectionPayload } from "./catalog-collection";
 
 type Row = Record<string, unknown>;
-type ChallengeTrack = { id: number; eventId: number; musicId: number; musicType?: number };
-function eventTracks(value: unknown): ChallengeTrack[] {
+type EventTrack = { id: number; eventId: number; musicId: number; musicType?: number; trial?: true };
+function eventTracks(value: unknown, trials: unknown): EventTrack[] {
   const rows = Array.isArray(value) ? value : asRecord(value)?._allData;
-  if (!Array.isArray(rows)) return [];
-  return rows.flatMap(value => {
+  const challenges = (Array.isArray(rows) ? rows : []).flatMap(value => {
     const row = asRecord(value);
     if (!row) return [];
     const id = Number(row.id ?? row._id), eventId = Number(row.eventId ?? row._eventId);
@@ -41,31 +43,38 @@ function eventTracks(value: unknown): ChallengeTrack[] {
       ? [{ id, eventId, musicId, ...(musicType > 0 ? { musicType } : {}) }]
       : [];
   });
+  return [...challenges, ...trialMusicTracks(trials).map(({ liveMusicId, id, eventId, musicType }) =>
+    ({ musicId: liveMusicId, id, eventId, musicType, trial: true as const }))];
 }
 
-const releases = new Map<string, Promise<EventSongAvailability & { tracks: ChallengeTrack[] }>>();
+const releases = new Map<string, Promise<EventSongAvailability & { tracks: EventTrack[] }>>();
 export async function staticEventMusic(identity: StaticCatalogRelease) {
   const key = JSON.stringify(identity);
   let pending = releases.get(key);
   if (!pending) {
     pending = (async () => {
       if (hasLocalStaticCatalog(identity.server)) {
-        const [events, challenges] = await Promise.all(
-          ["MasterEvent", "MasterChallengeMusic"].map((table) =>
-            fetchStaticReleaseJson(`objects/master/${table}.json`, identity.server, identity),
-          ),
+        const [events, challenges, trials] = await Promise.all(
+          ["MasterEvent", "MasterChallengeMusic", "MasterTryMusic"].map(async (table) => {
+            const path = `objects/master/${table}.json`;
+            return (await fetchStaticReleaseEntry(path, identity.server, identity))
+              ? fetchStaticReleaseJson(path, identity.server, identity)
+              : null;
+          }),
         );
-        return { ...eventSongAvailability(events, challenges), tracks: eventTracks(challenges) };
+        return { ...eventSongAvailability(events, challenges, trials), tracks: eventTracks(challenges, trials) };
       }
       const data = (await fetchStaticApplicationJson(`/api/v1/team-builder/${identity.server}?v=${TEAM_DATA_VERSION}`, identity)) as {
         identity: StaticCatalogRelease;
         events: unknown;
         challengeMusicTable?: { rows: unknown[] };
+        trialMusic?: unknown;
       };
       if (data.identity.releaseId !== identity.releaseId || data.identity.sourceId !== identity.sourceId)
         throw new Error("Event music release mismatch");
       const rows = data.challengeMusicTable?.rows;
-      return { ...eventSongAvailability(data.events, rows), tracks: eventTracks(rows) };
+      const trials = hasStagedArenaInputs() ? await stagedArenaMaster(identity, "MasterTryMusic") : data.trialMusic;
+      return { ...eventSongAvailability(data.events, rows, trials), tracks: eventTracks(rows, trials) };
     })().catch(() => ({ ...EMPTY_EVENT_SONG_AVAILABILITY, tracks: [] }));
     releases.set(key, pending);
   }
@@ -147,9 +156,9 @@ async function eventSongCards(payload: EntityPayload, identity: StaticCatalogRel
     return [...byId.values()];
   };
   const primaryCard = primary && related[String(primary.musicId)];
-  const challengeTracks = tracks.flatMap(({ id, eventId, musicId }) => {
-    const song = related[String(musicId)];
-    return song ? [{ id, eventId, musicId, ...publicationFields(song) }] : [];
+  const challengeTracks = tracks.flatMap(track => {
+    const song = related[String(track.musicId)];
+    return song ? [{ ...track, ...publicationFields(song) }] : [];
   });
   return {
     ...payload,
@@ -168,8 +177,12 @@ async function eventSongCards(payload: EntityPayload, identity: StaticCatalogRel
 export async function eventSongPayload(payload: EntityPayload): Promise<EntityPayload> {
   if (!payload.sourceId) return payload;
   const identity = { server: payload.server, releaseId: payload.releaseId, sourceId: payload.sourceId };
-  if (payload.resource === "events" && payload.item.kind === "game-event")
-    return payload.item.challengeServer === payload.server && payload.aux?.songs ? payload : eventSongCards(payload, identity);
+  if (payload.resource === "events" && payload.item.kind === "game-event") {
+    const tracks = Array.isArray(payload.item.challengeTracks) ? payload.item.challengeTracks : [];
+    const complete = payload.item.challengeServer === payload.server && payload.aux?.songs &&
+      (payload.item.eventType !== 2 || tracks.some(track => asRecord(track)?.trial === true));
+    return complete ? payload : eventSongCards(payload, identity);
+  }
   const songs = payload.aux?.songs as Record<string, Record<string, unknown>> | undefined;
   // Primary publication metadata remains stable after the song's own release time.
   if (

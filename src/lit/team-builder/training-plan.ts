@@ -13,8 +13,7 @@ import type { CatalogCost } from "../../lib/catalog-cost-summary";
 import { formatDate } from "../../lib/date-format";
 import { loadGrowthCatalog, stageDisplay, type GrowthPageData } from "../../lib/growth-catalog";
 import { parseSnapshot, saveRecords, type SaveSnapshot } from "../../lib/save-workspace/snapshot";
-import { clientText } from "../../i18n/client";
-import { appCall, appSaveImportHref, appSupports, inApp } from "../../lib/app-bridge";
+import { appCall, appSupports } from "../../lib/app-bridge";
 import type { EngineHit, EngineRequest } from "../../lib/team-builder/engine/api";
 import { completeResponse } from "../../lib/team-builder/engine/execution";
 import {
@@ -25,8 +24,10 @@ import {
   type TrainingPlan,
 } from "../../lib/team-builder/training-plan";
 import type { TeamBuilder } from "../team-builder";
+import { bhkImportLabel, openBhkImport } from "../shared/bhk-import-entry";
 import { accordion } from "../ui/accordion";
 import { iconButton } from "../ui/controls";
+import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
 import { tileMedia } from "../ui/tile";
 import { resultMetric } from "./result-metric";
@@ -403,7 +404,10 @@ export class TeamTrainingPlan {
                       : nothing
               }
             </span>
-            <a class="button button--text" href=${inApp() ? appSaveImportHref(host.locale) : `/${host.locale}/saves/`}>${inApp() ? clientText(host.locale, "account.page.openSaveImport", "Import a save in Account") : t("saves")}</a>
+            <button class="button button--text" type="button" @click=${() => openBhkImport(host.locale)}>
+              ${icon("login", 18)}${bhkImportLabel(host.locale)}
+            </button>
+            <a class="button button--text" href=${`/${host.locale}/saves/`}>${t("saves")}</a>
             ${
               selection === "manual" && materials.length
                 ? accordion({

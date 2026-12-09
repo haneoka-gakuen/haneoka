@@ -11,6 +11,8 @@ import {
 import { adaptTeamBuilderData, nativeInputAreaOffsets, objectRow, type TeamBuilderData } from "../lib/team-builder/data";
 import { hydrateRuntimeDocuments } from "../lib/team-builder/data/complete";
 import { readRuntimeRulesDocument } from "../lib/team-builder/data/runtime-rules";
+import { trialMusicTracks } from "../lib/event-song-release";
+import { hasStagedArenaInputs, stagedArenaMaster } from "./arena-master-inputs";
 import type { fetchCatalogVisuals } from "../lib/catalog-visuals";
 import { nativePuzzle } from "../lib/song-puzzle/native";
 import { stampChoices, mergeTextlessStampManifests, type TextlessStampManifest } from "../lib/stamp-maker/catalog";
@@ -200,6 +202,10 @@ export function teamSource(server: string): Promise<TeamBuilderData> {
             ...data.liveTools,
             judgementAreaOffsets: nativeInputAreaOffsets(await fetchStaticCatalog("options", server, identity)),
           };
+        }
+        if (hasStagedArenaInputs()) {
+          const trialMusic = trialMusicTracks(await stagedArenaMaster(identity, "MasterTryMusic"));
+          if (trialMusic.length) return { ...data, trialMusic };
         }
         return data;
       }

@@ -7,6 +7,7 @@ import type { PowerStats, ReleaseIdentity } from "./model";
 import { adaptArenaCatalog, type ArenaCatalog } from "./arena";
 import { projectEventDetail } from "./data/events";
 import { adaptChallengeMusicTable, type ChallengeMusicTable } from "./data/resource-stage";
+import { trialMusicTracks, type TrialMusicTrack } from "../event-song-release";
 import { adaptRuntimeRules, adaptChallengePointTable, adaptBoostTables, adaptGekisoTimelineTables, GEKISO_TIMELINE_MASTER_TABLES, type RuntimeRules, type LiveChallengePointTable } from "./data/runtime-rules";
 import { adaptMasterCharacterRoster } from "./data/character-rank-scope";
 import { nativeRuleSupports } from "./solver/native-rule-profile";
@@ -84,6 +85,7 @@ export interface TeamBuilderData {
   runtimeRules?: RuntimeRules;
   challengePointTable?: LiveChallengePointTable;
   challengeMusicTable?: ChallengeMusicTable;
+  trialMusic?: TrialMusicTrack[];
   gaps: string[];
   /** Complete source Master box; account completeness is a separate private declaration. */
   masterCharacterRoster?: import("./data/character-rank-scope").MasterCharacterRosterSource;
@@ -251,6 +253,7 @@ export function adaptTeamBuilderData(
   const growth = Object.fromEntries(growthKeys.map((key) => [key, dataRows(progression[key]).map(nativeRow)]));
   const challengePointTable = adaptChallengePointTable(identity, objectRow(documents["runtime-rules"]).challengePointTable);
   const challengeMusicTable = adaptChallengeMusicTable(identity, objectRow(documents["runtime-rules"]).challengeMusicTable);
+  const trialMusic = trialMusicTracks(objectRow(documents["runtime-rules"]).trialMusic);
   const boosts = adaptBoostTables(identity, objectRow(documents["runtime-rules"]).boostTables);
   const liveTools = compactNative(
     pick(objectRow(documents["live-tools"]), [
@@ -380,6 +383,7 @@ export function adaptTeamBuilderData(
     runtimeRules: adaptRuntimeRules(identity, documents["runtime-rules"]),
     ...(challengePointTable ? { challengePointTable } : {}),
     ...(challengeMusicTable ? { challengeMusicTable } : {}),
+    ...(trialMusic.length ? { trialMusic } : {}),
     gaps: [
       "full-player-and-song-power-stacking-unresolved",
       ...(!nativeSnapshotEquipRuleKnown(identity) ? ["native-snapshot-equip-rule-unverified-for-source"] : []),

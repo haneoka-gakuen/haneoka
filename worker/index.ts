@@ -2170,9 +2170,9 @@ function releaseEventMusic(env: Env, release: Release): Promise<EventSongAvailab
   const key = `${release.server}:${release.releaseId}`;
   const existing = eventMusicByRelease.get(key);
   if (existing) return existing;
-  const pending = Promise.all(["MasterEvent", "MasterChallengeMusic"].map((table) =>
+  const pending = Promise.all(["MasterEvent", "MasterChallengeMusic", "MasterTryMusic"].map((table) =>
     readReleaseJson(env, release, `objects/master/${table}.json`),
-  )).then(([events, challenges]) => eventSongAvailability(events, challenges));
+  )).then(([events, challenges, trials]) => eventSongAvailability(events, challenges, trials));
   pending.catch(() => eventMusicByRelease.delete(key));
   boundedPromiseCache(eventMusicByRelease, key, pending, 4);
   return pending;
@@ -2231,13 +2231,18 @@ async function resourceContentIndex(env: Env, ctx: ExecutionContext, slug: strin
       if (isJsonObject(prepared) && prepared.schema === "haneoka-content-index-v1" && prepared.server === slug && prepared.releaseId === release.releaseId && prepared.sourceId === release.sourceId) {
         const result = prepared as unknown as ContentResourceIndex;
         await attachCardRarities(env, release, result);
-        const { releases, challengeEvents } = await releaseEventMusic(env, release);
-        if (!result.eventSongReleasesPrepared) {
-          for (const reference of Object.values(result.records)) if (reference.kind === "songs" && releases[reference.id]) {
+        const { releases, trialReleases, challengeEvents } = await releaseEventMusic(env, release);
+        const opening = result.eventSongReleasesPrepared ? trialReleases : releases;
+        if (Object.keys(opening).length) {
+          for (const reference of Object.values(result.records)) if (reference.kind === "songs" && opening[reference.id]) {
             const raw = result.publications?.[`songs:${reference.id}`]?.publishedAt;
             const base = Number(Array.isArray(raw) ? raw.find((at) => Number(at) > 0) : raw);
             if (!base || contentPublished(reference.publication, base)) reference.publication.eventPublishedAt = releases[reference.id];
           }
+        }
+        for (const song of Object.keys(trialReleases)) {
+          const publication = result.publications?.[`songs:${song}`];
+          if (publication) publication.eventPublishedAt = releases[song];
         }
         for (const [song, events] of Object.entries(challengeEvents)) {
           const publication = result.publications?.[`songs:${song}`];
@@ -2607,11 +2612,13 @@ async function handleCatalogApiRequest(
   if (tail === "song-release-times") {
     const response = await edgeCached(releaseCacheRequest(request, release.releaseId), ctx, API_CACHE_TTL, async () => {
       const prepared = await readR2Json(env, `content-index/v4/${release.server}/${release.releaseId}/song-release-times.json`, IMMUTABLE_R2_TTL);
+      const { releases, trialReleases } = await releaseEventMusic(env, release);
       if (isJsonObject(prepared) && isJsonObject(prepared.identity) && isJsonObject(prepared.releases) &&
-        prepared.identity.server === release.server && prepared.identity.releaseId === release.releaseId && prepared.identity.sourceId === release.sourceId)
+        prepared.identity.server === release.server && prepared.identity.releaseId === release.releaseId && prepared.identity.sourceId === release.sourceId) {
+        const trialStarts = Object.fromEntries(Object.keys(trialReleases).map(song => [song, releases[song]!]));
         return jsonResponse(request, { identity: { server: release.server, releaseId: release.releaseId, sourceId: release.sourceId },
-          releases: prepared.releases }, CATALOG_API_CACHE_CONTROL);
-      const { releases } = await releaseEventMusic(env, release);
+          releases: { ...prepared.releases, ...trialStarts } }, CATALOG_API_CACHE_CONTROL);
+      }
       return jsonResponse(request, { identity: { server: release.server, releaseId: release.releaseId, sourceId: release.sourceId },
         releases }, CATALOG_API_CACHE_CONTROL);
     }, CATALOG_API_CACHE_CONTROL);
@@ -2946,6 +2953,7 @@ const TEAM_BUILDER_RUNTIME_MASTER_TABLES: ReadonlySet<string> = new Set([
   "MasterLiveMusicBoostBonus",
   "MasterChallengeMusicBoostBonus",
   "MasterChallengeMusic",
+  "MasterTryMusic",
   "MasterLiveGekisouRankingScoreBonus",
   "MasterLiveGekisouLuckBasePoint",
   "MasterLiveGekisouLuckBonusLot",

@@ -8,6 +8,7 @@ import { modal } from "../ui/modal";
 import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
 import type { TeamBuilder } from "../team-builder";
+import { bhkImportLabel, openBhkImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "../shared/bhk-import-entry";
 import { cardScopeLabel } from "./card-input-controls";
 import { SCORE_GOALS, scoreGoal, scoreRankName, scoreText } from "./score-goal";
 
@@ -134,8 +135,11 @@ export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) 
     ? host.t("emptyBox", "No cards yet")
     : cardIssue?.message ?? host.t("eligibleCharacters", "{count}/5 eligible characters", { count: 5 });
   if (cardIssue?.rosterFix === "add" && !host.classicLayout) cardActions.push(
-    { label: host.t("boxImport.groupSave", "Game save"), run: () => host.imports.openBox() },
-    { label: host.t("boxImport.screenshots", "Screenshots or screen recording"), run: () => host.imports.openScreenshots() },
+    { label: bhkImportLabel(host.locale), run: () => openBhkImport(host.locale) },
+    ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? [
+      { label: host.t("boxImport.groupSave", "Game save"), run: () => host.imports.openBox() },
+      { label: host.t("boxImport.screenshots", "Screenshots or screen recording"), run: () => host.imports.openScreenshots() },
+    ] : []),
   );
   return html`
     <section class="surface tb-results tb-checklist" role=${host.submitted && issues.length ? "alert" : nothing}>

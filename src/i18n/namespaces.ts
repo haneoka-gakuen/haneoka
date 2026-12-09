@@ -69,7 +69,7 @@ const namespaceRootKeys: Readonly<Record<MainI18nNamespace, readonly string[]>> 
     ...["addToPlaylist", "addedToPlaylist", "alreadyInPlaylist", "cancel", "loading", "noResults", "notFound", "playlistFull", "signInRequired", "songCount", "unavailable"]
       .map(key => `community.page.playlistPage.${key}`),
   ],
-  catalog: ["catalog", "community.stories.assetRegions.jp", "community.stories.assetRegions.intl", "tools.playerProfile", "tools.teamBuilder.challenge.title", "tools.teamBuilder.challenge.all", "tools.teamBuilder.planChallengeSongs", "editors.chart.labels.notes", "editors.chart.labels.combo", "editors.chart.importGbp", "story.labels.eventStory", "story.labels.extraStory", "story.labels.anotherStory"],
+  catalog: ["catalog", "community.stories.assetRegions.jp", "community.stories.assetRegions.intl", "tools.playerProfile", "tools.teamBuilder.challenge.title", "tools.teamBuilder.challenge.trial", "tools.teamBuilder.challenge.all", "tools.teamBuilder.planChallengeSongs", "editors.chart.labels.notes", "editors.chart.labels.combo", "editors.chart.importGbp", "story.labels.eventStory", "story.labels.extraStory", "story.labels.anotherStory"],
   home: ["home"],
   download: ["download"],
   calendar: ["tools.calendar"],

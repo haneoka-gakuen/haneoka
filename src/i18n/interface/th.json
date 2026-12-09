@@ -1109,7 +1109,7 @@
       "totalSongRanking": "อันดับเพลงทั้งหมด",
       "rankingOff": "ไม่มีการจัดอันดับ",
       "rewardCards": "บัตรรางวัลกิจกรรม",
-      "recruitments": "การสรรหาที่เกี่ยวข้อง",
+      "recruitments": "กาชาที่เกี่ยวข้อง",
       "recruitmentRelation": "การรับสมัครที่มีการ์ดโบนัสของกิจกรรมนี้",
       "upRate": "UP {rate}%",
       "episodeN": "ตอนที่ {count}",
@@ -1291,7 +1291,7 @@
       "pickup": "หยิบ",
       "simulateDraw": "จำลองการดึง {count}",
       "guaranteedDraws": "อย่างน้อย {count} {rarity} หรือสูงกว่า",
-      "simulationUnavailable": "ต้องใช้อัตราที่สมบูรณ์เพื่อจำลองการสรรหาบุคลากรนี้",
+      "simulationUnavailable": "ต้องมีข้อมูลอัตราการออกทั้งหมดเพื่อจำลองกาชานี้",
       "types": {
         "stars": "ดาว",
         "ticket": "ตั๋ว",

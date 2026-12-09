@@ -1,6 +1,6 @@
 # L3 — GEB
 # Input: Captured release identities or published pointers and read access to the resource bucket.
-# Output: Hash-verified Arena Master inputs keyed by immutable release identity.
+# Output: Hash-verified Arena and trial music Master inputs keyed by immutable release identity.
 # Pos: [Map](L2-2.md); read-only inputs for the first static Arena publication.
 # Effects/Dependencies: Reads R2 through the pipeline store or local Wrangler; writes local inputs only.
 from __future__ import annotations
@@ -20,7 +20,10 @@ from core.manifests import write_json
 from core.storage import cas_key
 from publish.r2 import R2Store, _current_release_manifest
 
-LOOKUPS = {"MasterLiveMusic", "MasterText", "MasterDegree", "MasterExchange", "MasterBattleLivePlace", "MasterParameter"}
+LOOKUPS = {
+    "MasterLiveMusic", "MasterText", "MasterDegree", "MasterExchange",
+    "MasterBattleLivePlace", "MasterParameter", "MasterTryMusic",
+}
 
 
 class WranglerReader:
