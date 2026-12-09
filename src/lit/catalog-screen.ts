@@ -202,7 +202,9 @@ import {
   type ResourceKind,
 } from "../lib/resource-route";
 import { isPublicReleaseServer, normalizeReleaseServer, type ReleaseServer } from "../lib/release-server";
-import { isLocale, LOCALES, type Locale } from "../i18n/locales";
+import { orderedSkills, skillPageId } from "../lib/skill-page";
+import { skillDescription } from "./shared/skill-description";
+import { isLocale, type Locale } from "../i18n/locales";
 import { metaScatter } from "./shared/meta-scatter";
 
 import { separator } from "../lib/natural-text";
@@ -6865,29 +6867,21 @@ export class CatalogScreen extends LitElement {
     );
   }
 
-  private skillDescription(skill: Item, requestedLevel?: number, group?: string, slot = 0) {
+  private skillDetails(item: Item, skill: Item, group: string, slot: number) {
+    const level = this.skillLevel(group, item, slot);
     const skills = asItems((this.detailAux.associations as Item | undefined)?.skills);
-    const display = skills.find((entry) => entry.group === group && Number(entry.slot) === slot);
-    const level = asItems(display?.levels).find((entry) => Number(entry.level) === requestedLevel);
-    if (level) return this.localized(level.description);
-    const raw = localizedText(skill.description, this.settings.locale);
-    if (!raw || !this.skillText) return "";
-    const effects = Array.isArray(skill.effects) ? (skill.effects as Item[]) : [];
-    const reference = this.skillText.buildSkillReferenceIndex(this.detailAux["skill-reference"] || {});
-    const selected = this.skillText.resolveSkillLevelEffects(effects, reference, requestedLevel).effects;
-    return this.skillText.stripSkillDescriptionMarkup(
-      this.skillText.resolveSkillDescription(raw, selected, (value) => this.localized(value)),
-    );
-  }
-  private skillDescriptionLanguage(skill: Item, level: number, group: string, slot: number) {
-    const display = asItems((this.detailAux.associations as Item | undefined)?.skills).find(
-      (entry) => entry.group === group && Number(entry.slot) === slot,
-    );
-    const selected = asItems(display?.levels).find((entry) => Number(entry.level) === level);
-    const source = Array.isArray(selected?.descriptionLocales)
-      ? selected.descriptionLocales[LOCALES.indexOf(this.settings.locale as Locale)]
-      : undefined;
-    return typeof source === "string" ? source : this.localizedLanguage(skill.description);
+    const display = skills.find(entry => entry.group === group && Number(entry.slot) === slot)
+      ?? this.skillText?.skillDisplay({ resolvedSkills: { [group]: skill } }, (this.detailAux["skill-reference"] || {}) as Item)[0];
+    const levels = asItems(display?.levels);
+    const description = skillDescription(levels, level, this.settings.locale);
+    const name = this.localized(skill.skillName) || group;
+    const href = skill.id && !this.isProvider() ? resourcePath({
+      server: this.itemSourceServer(item), locale: this.settings.locale as Locale, kind: "skills",
+      id: skillPageId({ family: group, id: String(skill.id) }),
+    }) : undefined;
+    return html`<small>${this.label(`${group}Skill`, group)}${description === nothing ? "" : ` Lv.${level}`}</small>
+      <strong lang=${this.localizedLanguage(skill.skillName)}>${href ? html`<a href=${href}>${name}</a>` : name}</strong>
+      ${description === nothing ? nothing : html`<p>${description}</p>`}`;
   }
   private skillLevel(group: string, item: Item, slot = 0) {
     const data = this.cardControlData(item);
@@ -7249,10 +7243,7 @@ export class CatalogScreen extends LitElement {
       const value = this.fieldValue(item, key);
       return value ? [{ key, value }] : [];
     });
-    const skillOrder = ["leader", "live", "gekisou", "support", "gekisouSupport"];
-    const skills = (
-      item.resolvedSkills && typeof item.resolvedSkills === "object" ? Object.entries(item.resolvedSkills as Item) : []
-    ).sort((left, right) => skillOrder.indexOf(left[0]) - skillOrder.indexOf(right[0]));
+    const skills = orderedSkills((item.resolvedSkills as Item) || {});
     const difficulty = Array.isArray(item.difficulty) ? (item.difficulty as Item[]) : [];
     const bandLevels = Array.isArray(item.levels) ? (item.levels as Item[]) : [];
     const bandEffects = Array.isArray(item.effects) ? (item.effects as Item[]) : [];
@@ -7412,21 +7403,8 @@ export class CatalogScreen extends LitElement {
                                   : nothing
                               }
                               <span>
-                                <small>${this.label(`${group}Skill`, group)}</small>
-                                <strong lang=${this.localizedLanguage((skill as Item).skillName)}>
-                                  ${this.localized((skill as Item).skillName) || group}
-                                </strong>
-                                ${
-                                  this.skillDescription(skill as Item, this.skillLevel(group, item, slot), group, slot)
-                                    ? html`
-                                        <p
-                                          lang=${this.skillDescriptionLanguage(skill as Item, this.skillLevel(group, item, slot), group, slot)}
-                                        >
-                                          ${this.skillDescription(skill as Item, this.skillLevel(group, item, slot), group, slot)}
-                                        </p>
-                                      `
-                                    : nothing
-                                }${this.renderSkillCost(group, item)}
+                                ${this.skillDetails(item, skill as Item, group, slot)}
+                                ${this.renderSkillCost(group, item)}
                               </span>
                             </div>
                           `,

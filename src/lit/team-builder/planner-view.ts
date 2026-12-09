@@ -20,7 +20,7 @@ import type { EventEffectRow, RewardRow, ScoreRankRow, BoostRow } from "../../li
 import { PLAYER_SCORE_RANKS } from "../../lib/team-builder/engine/api";
 import { scoreRankName } from "./score-goal";
 import { skillDisplay } from "../shared/skill-text";
-import { resolveLocalizedText } from "../../lib/localized-text";
+import { skillDescription } from "../shared/skill-description";
 import { contentPublished } from "../../lib/content-publication";
 import { CARD_RARITY_ORDER, cardRarityName } from "../../lib/card-rarity";
 import { filterChip, iconButton, segmented } from "../ui/controls";
@@ -338,7 +338,7 @@ function cardEditor(host: Host) {
                           <div>
                             <dt>${host.common("catalog.fields.effects", "Effects")}</dt>
                             <dd>
-                              ${resolveLocalizedText(levels.find((row) => row.level === level)?.description, host.locale).text}
+                              ${skillDescription(levels, level, host.locale)}
                             </dd>
                           </div>
                         </div>

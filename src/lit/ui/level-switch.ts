@@ -89,7 +89,7 @@ export function renderLevelSwitch(
     update(next);
   };
   return html`
-    <div class="detail-level-switch">
+    <div class="detail-level-switch" data-level-value=${shown}>
       <span class="detail-level-switch__value">
         <small>${label}</small>
         <strong></strong>

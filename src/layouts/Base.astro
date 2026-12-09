@@ -61,7 +61,7 @@ const publicRoute = canonicalRoute ?? (isLocalizedRoute ? localePath(route, loca
 const resource = parseResourceRoute(publicRoute);
 // The body is rendered first so the head describes exactly what the page shows.
 const rendered = await Astro.slots.render("default");
-const content = pageContent(rendered);
+const content = pageContent(rendered, locale);
 // The discussion as published at build time; the page's comment section loads the live thread.
 const comments = Astro.props.comments ?? (resource?.id ? await pageComments(publicRoute) : []);
 const escapeText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -119,7 +119,10 @@ const visible = content.text.length >= 80 ? content.text : "";
 // Story modes share the entity route shape but list stories.
 const entity = Boolean(resource?.id) && !(resource?.kind === "stories" && (STORY_MODES as readonly string[]).includes(resource.id!));
 // An entity is described by its own text and facts; any other page by what it lists or says.
-const summary = clip(route === "/" ? template : entity
+const detail = entity && content.detail
+  ? [joinNatural([...new Set(subject)], locale), content.detail].filter(Boolean).join("\n")
+  : "";
+const summary = detail || clip(route === "/" ? template : entity
   ? (shows && described.length >= 40 && described.length >= ((fromCatalogue ? 0 : own?.length) ?? 0) * 0.6
       ? described
       : (!fromCatalogue && own) || (shows ? described : written || visible || own || template))

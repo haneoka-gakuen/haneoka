@@ -17,9 +17,9 @@ import { accordion } from "../ui/accordion";
 import { icon } from "../ui/icon";
 import type { TeamBuilder } from "../team-builder";
 import type { Catalog } from "./catalog";
-import { stripSkillDescriptionMarkup } from "../shared/skill-text";
+import { localizedSkillLevel } from "../../lib/skill-description";
+import { skillDescription } from "../shared/skill-description";
 import { skillDisplay } from "../shared/skill-text";
-import { resolveLocalizedText } from "../../lib/localized-text";
 
 interface Resource {
   data?: GrowthPageData;
@@ -275,7 +275,10 @@ export function cardEditorPreview(host: TeamBuilder) {
     const source = catalog.data.skills[sourceGroup]?.[String(id)];
     if(planning){const definition=planning.skills[kind==="members"?(group==="leader"?0:group==="live"?1:2):(group==="support"?slot:slot+2)];if(definition)host.planner.describeSkill(definition);}
     const local=planning&&source?skillDisplay({resolvedSkills:{[group]:source}},catalog.data.skillReference)[0]:undefined;
-    const data = detail?.skills.find((skill) => skill.group === group && skill.slot === slot) ?? (local?{name:catalog.text(source?.skillName),levels:(local.levels as {level:number;description:unknown}[]).map(row=>({level:row.level,description:resolveLocalizedText(row.description,host.locale).text}))}:undefined);
+    const data = detail?.skills.find((skill) => skill.group === group && skill.slot === slot) ?? (local ? {
+      name: catalog.text(source?.skillName),
+      levels: (local.levels as { level: number; description: unknown }[]).map(row => localizedSkillLevel(row, host.locale)),
+    } : undefined);
     const level = (value: GrowthState) => {
       if (group === "live") return value.live ?? null;
       if (group === "gekisou") return value.gekisou ?? null;
@@ -294,33 +297,12 @@ export function cardEditorPreview(host: TeamBuilder) {
         ? host.t("growthUnset", "Not entered")
         : selected === 0
           ? host.t("editorPreview.locked", "Locked")
-          : data?.levels.find((level) => level.level === selected)?.description !== undefined
-            ? stripSkillDescriptionMarkup(data.levels.find((level) => level.level === selected)!.description)
-            : resource.error
-              ? "—"
-              : host.t("editorPreview.skillsLoading", "Loading skill effects…");
-    const changedEffect = () => {
-      const text = effect(value),
-        prior = effect(previous);
-      if (!data || value === previous || previous === null || value === null || text === prior) return text;
-      let start = 0,
-        end = text.length,
-        priorEnd = prior.length;
-      while (start < end && start < priorEnd && text[start] === prior[start]) start++;
-      while (end > start && priorEnd > start && text[end - 1] === prior[priorEnd - 1]) {
-        end--;
-        priorEnd--;
-      }
-      while (start > 0 && /[\d.,%]/u.test(text[start - 1])) start--;
-      while (end < text.length && /[\d.,%]/u.test(text[end])) end++;
-      // prettier-ignore
-      const marked = html`<mark>${text.slice(start, end)}</mark>`;
-      return [text.slice(0, start), marked, text.slice(end)];
-    };
+          : skillDescription(data?.levels ?? [], selected, host.locale,
+              resource.error ? "—" : host.t("editorPreview.skillsLoading", "Loading skill effects…"));
     const levelLabel = (value: number | null) =>
       value === null ? "—" : value === 0 ? host.t("editorPreview.locked", "Locked") : `Lv.${value}`;
     const currentEffect =
-      resource.error && (group === "leader" || (group === "support" && slot === 0)) ? skillsStatus : changedEffect();
+      resource.error && (group === "leader" || (group === "support" && slot === 0)) ? skillsStatus : effect(value);
     return panel(
       source?.icon ? html`<img src=${source.icon} alt="" width="32" height="32" />` : nothing,
       data?.name ?? catalog.text(source?.skillName),
@@ -328,11 +310,7 @@ export function cardEditorPreview(host: TeamBuilder) {
         <p class="tb-editor-skill__effect tb-editor-skill__effect--current">
           ${data?.levels.map(
             (level) => html`
-              <span
-                class="tb-editor-skill__measure"
-                aria-hidden="true"
-                .textContent=${stripSkillDescriptionMarkup(level.description)}
-              ></span>
+              <span class="tb-editor-skill__measure" aria-hidden="true">${effect(level.level)}</span>
             `,
           )}
           <span class=${resource.error ? "tb-editor-skill__error" : nothing}>${currentEffect}</span>

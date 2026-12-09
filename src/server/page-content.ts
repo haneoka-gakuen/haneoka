@@ -19,6 +19,7 @@ export interface PageMedia {
 export interface PageContent {
   /** The localized name an entity's detail pane carries. */
   name?: string;
+  detail?: string;
   lead?: string;
   facts: [string, string][];
   items: { href: string; name: string }[];
@@ -36,9 +37,9 @@ const classes = (node: Element) => (attr(node, "class") ?? "").split(/\s+/u);
 const clean = (value: string) => value.replace(/\s+/gu, " ").trim();
 
 /** Elements the reader does not see, and the full-view variants the public page replaces. */
-function hiddenFromPublic(node: Element): boolean {
+function hiddenFromPublic(node: Element, collapsed = false): boolean {
   const view = attr(node, "data-content-view");
-  return view === "full" || view === "preview" || attr(node, "aria-hidden") === "true" || attr(node, "hidden") !== undefined
+  return view === "full" || view === "preview" || attr(node, "aria-hidden") === "true" || (!collapsed && attr(node, "hidden") !== undefined)
     || attr(node, "data-pagefind-ignore") !== undefined
     // Readers' comments are about the page, not what the page itself says.
     || attr(node, "data-comments") !== undefined;
@@ -52,6 +53,34 @@ function textOf(node: Node): string {
   return /^(?:p|div|li|dt|dd|h[1-6]|section|article|tr|td|th|br)$/u.test(node.tagName) ? ` ${parts.join("")} ` : parts.join("");
 }
 
+/** Follow the public detail pane in reading order, including expandable facts. */
+function detailText(root: Element, locale: string): string {
+  const skip = new Set(["image-gallery", "detail-section-title__count", "state", "loading", "segmented"]);
+  const read = (node: Node): string => {
+    if (node.nodeName === "#text") return (node as DefaultTreeAdapterMap["textNode"]).value.replace(/\s+/gu, " ");
+    if (!("tagName" in node)) return "";
+    const names = classes(node);
+    const tag = node.tagName;
+    if (hiddenFromPublic(node, names.includes("md-accordion__panel")) || names.some(name => skip.has(name))
+      || (SKIPPED.has(tag) && !names.includes("md-accordion__trigger"))
+      || ["image-gallery", "form", "textarea", "input", "menu", "canvas"].includes(tag)) return "";
+    if (tag === "br") return "\n";
+    if (tag === "img") return attr(node, "alt") ?? "";
+    if (tag === "a" && attr(node, "aria-label")) return `\n${attr(node, "aria-label")}\n`;
+    if (names.includes("detail-level-switch")) {
+      const value = attr(node, "data-level-value");
+      return value ? `\n${labelled(clean(textOf(node)), value, locale)}\n` : "";
+    }
+    const text = node.childNodes.map(read).join("");
+    if (tag === "dt") return clean(text) + (/^(zh|ja)/u.test(locale) ? "：" : ": ");
+    if (tag === "dd") return text.trim() + "\n";
+    if (tag === "td" || tag === "th") return clean(text) + " ";
+    if (/^(?:h[1-6]|p|div|section|li|tr|article|button|header)$/u.test(tag)) return `\n${text.trim()}\n`;
+    return text;
+  };
+  return read(root).split("\n").map(clean).filter(Boolean).join("\n");
+}
+
 function parseMedia(value: string | undefined): { images: PageMedia[]; videos: PageMedia[] } | undefined {
   if (!value) return;
   try {
@@ -63,7 +92,7 @@ function parseMedia(value: string | undefined): { images: PageMedia[]; videos: P
 }
 
 /** Reads the `<main>` region of rendered page HTML. */
-export function pageContent(html: string): PageContent {
+export function pageContent(html: string, locale: string): PageContent {
   const content: PageContent = { facts: [], items: [], images: [], videos: [], paragraphs: [], text: "" };
   const document = parse(html);
   let main: Element | undefined;
@@ -83,8 +112,10 @@ export function pageContent(html: string): PageContent {
     }
     if (SKIPPED.has(node.tagName) || hiddenFromPublic(node)) return;
     const names = classes(node);
-    if (!content.name && node.tagName === "article" && attr(node, "data-detail-pane") !== undefined)
+    if (!content.detail && node.tagName === "article" && attr(node, "data-detail-pane") !== undefined) {
       content.name = clean(attr(node, "aria-label") ?? "") || undefined;
+      content.detail = detailText(node, locale);
+    }
     if (!content.lead && names.includes("detail-description")) content.lead = clean(textOf(node)) || undefined;
     // Loading, empty and error states are interface, not content.
     if (names.some((name) => name === "state" || name.startsWith("state__") || name.startsWith("loading"))) return;

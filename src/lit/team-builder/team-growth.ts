@@ -3,6 +3,7 @@
 // Output: Shared training priorities, budgeted plans and same-team / rebuilt-team scenario details.
 // Pos: [Map](../L2-2.md); in-workspace growth comparison controller and dialog.
 // Effects/Dependencies: Native searches, cached responses and release-bound material JSON; no Box writes.
+import { skillDescription } from "../shared/skill-description";
 import { icon } from "../ui/icon";
 import { html, nothing } from "lit";
 import type { EngineHit, EngineRequest, EngineResponse, TeamEvaluation } from "../../lib/team-builder/engine/api";
@@ -556,11 +557,11 @@ export class TeamGrowthComparison {
                       <dl class="spec-list">
                         <div>
                           <dt>${this.host.t("level", "Level")} ${before}</dt>
-                          <dd>${skill.levels.find((row) => row.level === before)?.description ?? "—"}</dd>
+                          <dd>${skillDescription(skill.levels, before, this.host.locale, "—")}</dd>
                         </div>
                         <div>
                           <dt>${this.host.t("level", "Level")} ${after}</dt>
-                          <dd>${skill.levels.find((row) => row.level === after)?.description ?? "—"}</dd>
+                          <dd>${skillDescription(skill.levels, after, this.host.locale, "—")}</dd>
                         </div>
                       </dl>
                     </section>

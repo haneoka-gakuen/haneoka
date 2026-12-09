@@ -8,7 +8,7 @@ export interface GrowthSkill {
   group: string;
   slot: number;
   name: string;
-  levels: { level: number; description: string }[];
+  levels: { level: number; description: string; language?: string; ranges?: number[] }[];
 }
 export interface GrowthCatalogCard extends GrowthCard {
   id: number;

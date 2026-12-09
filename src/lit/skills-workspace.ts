@@ -13,6 +13,7 @@ import { resourcePath } from "../lib/resource-route";
 import { readPageData } from "../lib/page-data";
 import type { Locale } from "../i18n/locales";
 import type { SkillCatalogEntry, SkillCatalogPayload, SkillFamily } from "../server/skill-catalog";
+import { skillDescription } from "./shared/skill-description";
 import { skillPageId } from "../lib/skill-page";
 import { setAppBarSearch } from "../lib/app-bar";
 import { renderBrowse } from "./ui/browse";
@@ -159,18 +160,6 @@ export class SkillsWorkspace extends LitElement {
     const low = Math.min(...levels);
     const high = Math.max(...levels);
     return low === high ? `Lv.${low}` : `Lv.${low}–${high}`;
-  }
-  private lines(value: unknown) {
-    const text = this.name(value).trim();
-    if (!text) return this.text("common.states.unavailable", "Unavailable");
-    return text.split(/\r?\n/u).map((line, index) =>
-      index
-        ? html`
-            <br />
-            ${line}
-          `
-        : line,
-    );
   }
   private skillTitle(entry: SkillCatalogEntry) {
     return html`
@@ -454,9 +443,7 @@ export class SkillsWorkspace extends LitElement {
                         (level) => html`
                           <div>
                             <dt>Lv.${level.level}</dt>
-                            <dd lang=${resolveLocalizedText(level.description, this.locale).locale}>
-                              ${this.lines(level.description)}
-                            </dd>
+                            <dd>${skillDescription(entry.levels, level.level, this.locale, this.text("common.states.unavailable", "Unavailable"))}</dd>
                           </div>
                         `,
                       )}

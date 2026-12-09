@@ -154,7 +154,7 @@ const excludedBodyNode = (attrs) =>
   (attrs.hidden !== undefined && !hasClass(attrs, "md-accordion__panel")) ||
   attrs["aria-hidden"] === "true" || attrs.inert !== undefined || attrs.role === "dialog" ||
   attrs["data-content-view"] === "full" || attrs["data-content-view"] === "preview" || attrs["data-pagefind-ignore"] === "all" ||
-  /(?:^|\s)(?:browse__filters|browse__filter-group|detail-level-switch|story-transcript__media)(?:\s|$)/u.test(attrs.class || "");
+  /(?:^|\s)(?:browse__filters|browse__filter-group|story-transcript__media)(?:\s|$)/u.test(attrs.class || "");
 
 function galleryImage(node) {
   if (node.tagName === "img") return attrsOf(node);
@@ -228,11 +228,16 @@ export function markdownDocument(html, sourcePath) {
     )
       return "";
     const children = () => (node.childNodes || []).map(render).join("");
+    if (hasClass(attrs, "detail-level-switch")) {
+      const value = attrs["data-level-value"];
+      return value ? `\n- **${compact(children())}**: ${markdownEscape(value)}\n` : "";
+    }
     if (tag === "button") {
       const label = hasClass(attrs, "md-accordion__trigger") && compact(children());
       return label ? `\n\n### ${label}\n\n` : "";
     }
     if (tag === "br") return "\n";
+    if (hasClass(attrs, "skill-description")) return children().replace(/\n/gu, "\\\n");
     if (tag === "image-gallery") {
       const image = galleryImage(node);
       const mirrored = /"(\/public-media\/[a-f0-9]{64}\.[a-z0-9]+)"/u.exec(image?.["data-candidates"] || "")?.[1];
@@ -245,8 +250,10 @@ export function markdownDocument(html, sourcePath) {
       return text && text !== attrs.datetime ? `${text} (${markdownEscape(attrs.datetime)})` : markdownEscape(attrs.datetime);
     }
     if (tag === "a") {
-      const text = compact(children());
+      const tile = hasClass(attrs, "tile") && attrs["aria-label"];
+      const text = tile ? markdownEscape(compact(tile)) : compact(children());
       const target = href(attrs.href);
+      if (tile && target) return `\n- [${text}](${target})\n`;
       return text && target ? `[${text}](${target})` : text;
     }
     if (/^h[1-6]$/u.test(tag || "")) {
@@ -282,7 +289,7 @@ export function markdownDocument(html, sourcePath) {
     }
     if (tag === "li") return `\n- ${children().trim().replace(/\n/g, "\n  ")}\n`;
     if (tag === "dt") return `\n- **${compact(children())}**: `;
-    if (tag === "dd") return `${children().trim()}\n`;
+    if (tag === "dd") return `${children().trim().replace(/\n/gu, "\n  ")}\n`;
     if (tag === "hr") return "\n\n---\n\n";
     if (["audio", "video", "source"].includes(tag))
       return href(attrs.src) ? `\n\n[${tag}](${href(attrs.src)})\n\n` : children();

@@ -2795,11 +2795,6 @@
     line-height: var(--md-sys-typescale-body-medium-line-height);
     white-space: pre-line;
   }
-  .team-builder .tb-editor-skill__effect mark {
-    color: var(--md-sys-color-primary);
-    background: transparent;
-    font-weight: var(--md-sys-typescale-title-small-weight);
-  }
   .team-builder .tb-editor-skill__effect--current { display: grid; white-space: normal; }
   .team-builder .tb-editor-skill__effect--current > span { grid-area: 1 / 1; white-space: pre-line; }
   .team-builder .tb-editor-skill__effect--current > .tb-editor-skill__error { white-space: normal; }

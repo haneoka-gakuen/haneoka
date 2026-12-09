@@ -159,3 +159,9 @@
   border-radius: var(--md-sys-shape-corner-small);
   background: var(--md-sys-color-surface-container-high);
 }
+
+.skill-description strong {
+  color: var(--md-sys-color-primary);
+  font-weight: var(--md-sys-typescale-emphasized-label-weight);
+  font-variant-numeric: tabular-nums;
+}

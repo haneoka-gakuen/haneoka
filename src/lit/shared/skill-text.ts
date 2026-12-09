@@ -1,13 +1,12 @@
 // L3 — GEB
 // Input: Localized skill templates, effect rows and reference tables.
-// Output: Shared skill descriptions and condition/effect display data.
+// Output: Plain skill descriptions, language and changing expression ranges for each level.
 // Pos: [Map](../L2-2.md); browser-safe skill text for entities and card editors.
 // Effects/Dependencies: Pure formatting with reference indexes cached by document identity.
-import { resolveLocalizedText } from "../../lib/localized-text";
+import { resolveLocalizedText, TEXT_LOCALES as LOCALES } from "../../lib/localized-text";
 
 type LocalizedValue = unknown;
 type ArchiveLocale = string;
-const LOCALES = ["ja", "en", "zh-TW", "zh-CN", "ko"] as const;
 const localizeArchiveValue = (value: unknown, locale: string): string => {
   if (typeof value === "string") return value;
   const list = Array.isArray(value)
@@ -314,36 +313,56 @@ const renderBranch = (
   return { resolved: true, value: output.join("") };
 };
 
-export const resolveSkillDescription = (
-  template: string,
-  levelEffects: SkillEffect[],
-  localize: (value: LocalizedValue | null | undefined) => string,
-): string => {
-  const source = { effects: levelEffects };
-  return template.replace(/\{([^{}]+)\}/g, (token, body: string) => {
-    const conditional = body.match(/^0\s*<\s*(effects(?:\[\d+])(?:[.\w]|\[\d+])*)\s*\?\s*(.*?)\s*:\s*(.*)$/);
-    if (conditional) {
-      const rawCondition = valueAtPath(source, conditional[1]!);
-      if (typeof rawCondition !== "number") return token;
-      const branch = renderBranch(rawCondition > 0 ? conditional[2]! : conditional[3]!, source, localize);
-      return branch.resolved ? branch.value : token;
-    }
-    const rendered = renderValue(body, source, localize);
-    return rendered.resolved ? rendered.value : token;
-  });
+const expressionText = (body: string, effects: SkillEffect[], localize: (value: LocalizedValue) => string): string => {
+  const source = { effects };
+  const conditional = body.match(/^0\s*<\s*(effects(?:\[\d+])(?:[.\w]|\[\d+])*)\s*\?\s*(.*?)\s*:\s*(.*)$/);
+  const condition = conditional && valueAtPath(source, conditional[1]!);
+  const result = conditional
+    ? typeof condition === "number"
+      ? renderBranch(condition > 0 ? conditional[2]! : conditional[3]!, source, localize)
+      : unresolved()
+    : renderValue(body, source, localize);
+  return result.resolved ? result.value : `{${body}}`;
 };
 
 export const unresolvedSkillDescriptionTokens = (description: string): string[] => [
   ...new Set(description.match(/\{[^{}]+\}/g) || []),
 ];
 
-export const stripSkillDescriptionMarkup = (value: string): string =>
+const plain = (value: string) =>
   value
-    .replace(/<color=[^>]+>/gi, "")
-    .replace(/<\/color>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/\\n/g, "\n")
-    .trim();
+    .replace(/\\n/g, "\n");
+
+// Compare each authored substitution across levels, including conditional phrases.
+// Offsets refer to the final plain text, so search and accessible labels need no markup.
+function describeLevels(template: string, effects: SkillEffect[][], locale: string) {
+  const parts = template.split(/\{([^{}]+)\}/g).map((part, index) => {
+    if (!(index % 2)) return { values: [plain(part)], variable: false };
+    const values = effects.map((rows) =>
+      plain(expressionText(part, rows, (value) => resolveLocalizedText(value, locale).text)),
+    );
+    return { values, variable: new Set(values).size > 1 };
+  });
+  return effects.map((_, index) => {
+    let text = "";
+    const ranges: number[] = [];
+    for (const part of parts) {
+      const value = part.values[index] ?? part.values[0]!;
+      if (part.variable && value.trim()) {
+        const start = text.length + value.length - value.trimStart().length;
+        const end = text.length + value.trimEnd().length;
+        const previous = ranges.at(-1);
+        if (previous !== undefined && !text.slice(previous).trim()) ranges[ranges.length - 1] = end;
+        else ranges.push(start, end);
+      }
+      text += value;
+    }
+    const offset = text.length - text.trimStart().length;
+    return { text: text.trim(), ranges: ranges.map((position) => position - offset), locale };
+  });
+}
 
 const displayReferenceIndexes = new WeakMap<SkillEffect, SkillReferenceIndex>();
 /** Resolve each authored skill level once for all supported archive text locales. */
@@ -359,30 +378,30 @@ export function skillDisplay(item: SkillEffect, reference: SkillEffect): SkillEf
       const levels = [...new Set(effects.map((effect) => Number(effect.level ?? rawOf(effect)._level)))]
         .filter((level) => Number.isFinite(level) && level > 0)
         .sort((a, b) => a - b);
+      const numbers = levels.length ? levels : [1];
+      const selected = numbers.map((level) => resolveSkillLevelEffects(effects, index, level).effects);
+      const translations = LOCALES.map((locale) => {
+        const source = resolveLocalizedText(skill.description, locale);
+        return describeLevels(source.text, selected, source.locale);
+      });
       return {
         group,
         slot,
         name: skill.skillName ?? skill.name,
-        levels: (levels.length ? levels : [1]).map((level) => {
-          const selected = resolveSkillLevelEffects(effects, index, level).effects;
-          const localized = LOCALES.map((locale) => resolveLocalizedText(skill.description, locale));
-          const rendered = localized.map((source) =>
-            stripSkillDescriptionMarkup(
-              resolveSkillDescription(
-                source.text,
-                selected,
-                (value) => resolveLocalizedText(value, source.locale).text,
-              ),
-            ),
-          );
-          const unresolved = [...new Set(rendered.flatMap(unresolvedSkillDescriptionTokens))];
-          const valid = (text: string) => text.length > 0 && !unresolvedSkillDescriptionTokens(text).length;
-          const fallback = rendered.findIndex(valid);
-          const description = rendered.map((text) => (valid(text) ? text : fallback >= 0 ? rendered[fallback] : ""));
-          const descriptionLocales = rendered.map((text, slot) =>
-            valid(text) ? localized[slot].locale : fallback >= 0 ? localized[fallback].locale : "und",
-          );
-          return { level, description, descriptionLocales, ...(unresolved.length ? { unresolved } : {}) };
+        levels: numbers.map((level, i) => {
+          const rendered = translations.map((rows) => rows[i]!);
+          const unresolved = [...new Set(rendered.flatMap((row) => unresolvedSkillDescriptionTokens(row.text)))];
+          const valid = (row: (typeof rendered)[number]) =>
+            row.text && !unresolvedSkillDescriptionTokens(row.text).length;
+          const fallback = rendered.find(valid) ?? { text: "", locale: "und", ranges: [] };
+          const resolved = rendered.map((row) => (valid(row) ? row : fallback));
+          return {
+            level,
+            description: resolved.map((row) => row.text),
+            descriptionLocales: resolved.map((row) => row.locale),
+            descriptionRanges: resolved.map((row) => row.ranges),
+            ...(unresolved.length ? { unresolved } : {}),
+          };
         }),
       };
     }),

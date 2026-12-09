@@ -1,4 +1,5 @@
 import { asRecord, type RecordValue } from "../lib/static-catalog-source";
+import { localizedSkillLevel } from "../lib/skill-description";
 import { associationRows } from "../lib/entity-associations";
 import { resolveLocalizedText } from "../lib/localized-text";
 import type { GrowthAction, GrowthStage, GrowthStat, GrowthTrack } from "../lib/growth-comparison";
@@ -97,7 +98,7 @@ export function projectGrowthCard(
     group: String(skill.group),
     slot: Number(skill.slot),
     name: text(skill.name),
-    levels: rows(skill.levels).map((level) => ({ level: Number(level.level), description: text(level.description) })),
+    levels: rows(skill.levels).map((level) => localizedSkillLevel(level, locale)),
   }));
   if (tracks.break) {
     const keys = new Set(

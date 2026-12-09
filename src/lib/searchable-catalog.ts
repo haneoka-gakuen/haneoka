@@ -1,6 +1,7 @@
 import { resolveSongPerformer } from "./song-performer";
 import { LOCALES, type Locale } from "../i18n/locales";
 import { t } from "../i18n/messages";
+import { orderedSkills } from "./skill-page";
 import { LABEL_ENTRIES } from "../config/catalog-labels";
 import { resolveLocalizedText } from "./localized-text";
 import { disambiguateTitles } from "./title-disambiguation";
@@ -456,15 +457,8 @@ function factsFor(
     if (stats) ["performance", "technique", "visual"].forEach((key) => push(key, stats[key]));
     const skills = asRecord(value.resolvedSkills);
     if (skills) {
-      Object.entries(skills).forEach(([group, skill]) => {
-        const labelKey =
-          group === "leader"
-            ? "leaderSkill"
-            : group === "live"
-              ? "liveSkill"
-              : group === "support"
-                ? "supportSkill"
-                : "gekisouSkill";
+      orderedSkills(skills).forEach(([group, skill]) => {
+        const labelKey = `${group}Skill`;
         collectSkillNames(skill, locale)
           .filter((name, index, all) => all.indexOf(name) === index)
           .forEach((name) => facts.push({ key: labelKey, value: name }));

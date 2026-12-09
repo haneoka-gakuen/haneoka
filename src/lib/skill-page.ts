@@ -8,3 +8,8 @@ export const SKILL_FAMILY_RESOURCES = {
   support: "support-skills",
   gekisouSupport: "gekisou-support-skills",
 } as const;
+
+const families = Object.keys(SKILL_FAMILY_RESOURCES);
+export function orderedSkills(skills: Record<string, unknown>) {
+  return Object.entries(skills).sort(([a], [b]) => families.indexOf(a) - families.indexOf(b));
+}

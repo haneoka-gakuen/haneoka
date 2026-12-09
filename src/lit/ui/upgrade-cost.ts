@@ -30,7 +30,7 @@ function renderUpgradeCost(options: UpgradeCostOptions) {
         <strong>${options.label}</strong>
         <span>
           ${options.from}
-          <span aria-hidden="true">→</span>
+          →
           ${options.to}
         </span>
       </header>
