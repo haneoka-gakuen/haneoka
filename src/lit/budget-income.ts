@@ -16,7 +16,7 @@ import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { live } from "lit/directives/live.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { clientText } from "../i18n/client";
-import { labelled, separator } from "../lib/natural-text";
+import { separator } from "../lib/natural-text";
 import type { Locale } from "../i18n/locales";
 import {
   emptyIncomeCatalog,
@@ -26,7 +26,6 @@ import {
   matchesStampSlot,
   monthlyIncome,
   readCampaigns,
-  START_DASH_DAYS,
   startDashDeadline,
   startDashIssue,
   updateStampMonths,
@@ -216,7 +215,7 @@ class BudgetIncome extends LitElement {
       content: html`
         <div class="stack">
           <div class="budget-entry-head">
-            <span>${this.t("tutorialWindow", { days: START_DASH_DAYS })}</span>
+            <span>${this.t("tutorialWindow", { days: rule.slots.length })}</span>
             <a class="button button--text" href=${rule.source} data-astro-reload>${this.t("source")}</a>
           </div>
           <div class="budget-claim-time">${pickerField(this.t("tutorialAt"), html`<input aria-label=${this.t("tutorialAt")} type="datetime-local" name="start-dash-tutorial" step="1"
@@ -462,30 +461,32 @@ class BudgetIncome extends LitElement {
         const instant = time ? Date.parse(date + "T" + time + "+09:00") : undefined;
         const at = instant !== undefined && budgetGameDay(this.server, instant) < date ? instant + 86_400_000 : instant;
         this.updateDraft({
-          estimates: [...this.draft.estimates.filter((entry) => entry.date !== date),
-            { date, amount, ...(at === undefined ? {} : { at }) }]
+          estimates: [...this.draft.estimates,
+            { date, amount, name: String(values.get("source") ?? "").trim(), ...(at === undefined ? {} : { at }) }]
             .sort((a, b) => a.date.localeCompare(b.date)),
         });
         (form.elements.namedItem("stars") as MdOutlinedTextField).value = "";
+        (form.elements.namedItem("source") as MdOutlinedTextField).value = "";
         const timeField = form.elements.namedItem("estimate-time") as HTMLInputElement | null;
         if (timeField) timeField.value = "";
       }}>
         ${pickerField(this.t("gameDay"), html`<input aria-label=${this.t("gameDay")} type="date" name="date" required min=${dates[0]} max=${dates.at(-1)}
             .value=${dates[0]!} />`)}
+        <md-outlined-text-field label=${this.t("source")} name="source" maxlength="80"></md-outlined-text-field>
         <md-outlined-text-field label=${this.t("freeStars")} type="number" name="stars" required min="1" max="1000000000" step="1"></md-outlined-text-field>
         ${pickerField(this.t("estimateTime"), html`<input aria-label=${this.t("estimateTime")} type="time" name="estimate-time" step="1" />`)}
         <button type="submit" class="button button--tonal">${this.t("setEstimate")}</button>
       </form>
       ${this.draft.estimates.length ? html`
         <ul class="budget-entries">
-          ${this.draft.estimates.map(({ date, amount, at }) => html`
+          ${this.draft.estimates.map(({ date, amount, at, name }, index) => html`
             <li data-estimate-date=${date}>
               <div class="budget-entry-head">
-                <span>${labelled(formatCalendarDay(this.locale, date), this.num(amount), this.locale)}${at === undefined ? nothing : html`
+                <span>${name ? html`${name}${separator(this.locale)}` : nothing}<time datetime=${date}>${formatCalendarDay(this.locale, date)}</time>${separator(this.locale)}${this.num(amount)}${at === undefined ? nothing : html`
                   ${separator(this.locale)}<time datetime=${new Date(at).toISOString()}>${formatDate(this.locale, at, { time: true })}</time>`}</span>
                 <button type="button" class="button button--text"
-                  aria-label=${`${this.t("remove")} ${date}`}
-                  @click=${() => this.updateDraft({ estimates: this.draft.estimates.filter((entry) => entry.date !== date) })}>
+                  aria-label=${[this.t("remove"), name, formatCalendarDay(this.locale, date)].filter(Boolean).join(" ")}
+                  @click=${() => this.updateDraft({ estimates: this.draft.estimates.filter((_, i) => i !== index) })}>
                   ${this.t("remove")}
                 </button>
               </div>
@@ -513,7 +514,7 @@ class BudgetIncome extends LitElement {
     }, catalog);
     const total = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
     const selected = { ...this.draft, campaigns };
-    const startDash = this.server === "intl" ? catalog.startDash : undefined;
+    const startDash = catalog.startDash;
     const loginChanged = JSON.stringify(this.draft.startDash) !== JSON.stringify(this.appliedStartDash);
     const stampsChanged = JSON.stringify(this.draft.stampReceipts) !== JSON.stringify(this.appliedStampReceipts ?? []);
     const missingClaimTime = announcements.some(({ id }) => {
@@ -598,7 +599,7 @@ class BudgetIncome extends LitElement {
             content: this.stampReceipts(stamps, dates),
           }) : nothing}
           ${startDash ? this.startDash(startDash, startDash.slots.reduce(
-            (sum, slot) => sum + (bySource.get(`login:2:day:${slot.day}`) ?? 0), 0,
+            (sum, slot) => sum + (bySource.get(`login:${startDash.id}:day:${slot.day}`) ?? 0), 0,
           )) : nothing}
           ${limited.length ? accordion({
             id: "budget-income-campaigns",

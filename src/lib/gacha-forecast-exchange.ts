@@ -35,6 +35,7 @@ function commonExchangeWindow(pool: Record<string, unknown>, targets: GachaTarge
 export function projectForecastExchanges(
   pool: Record<string, unknown>,
   targets: GachaTargetProgress[] | undefined,
+  mode:"automatic"|"manual"="automatic",
 ): ForecastExchanges | undefined {
   if (!targets) return undefined;
   const result: ForecastExchanges = {};
@@ -44,15 +45,21 @@ export function projectForecastExchanges(
       .map((row) => `${row.resourceType}:${row.resourceId}`),
   );
   const offers = targets.filter(({ reward }) => featured.has(`${reward.resourceType}:${reward.resourceId}`));
-  if (offers.length && !commonExchangeWindow(pool, offers)) return undefined;
-  const index = (Array.isArray(pool.endAt) ? pool.endAt : []).findIndex((stamp) => typeof stamp === "number" && stamp > 0);
+  if (mode==="automatic" && offers.length && !commonExchangeWindow(pool, offers)) return undefined;
+  const index = (Array.isArray(pool.endAt) ? pool.endAt : []).findIndex(
+    (stamp) => typeof stamp === "number" && stamp > 0,
+  );
   for (const target of offers) {
     const { resourceType, resourceId, count } = target.reward;
     if (resourceType !== 2 && resourceType !== 3) continue;
     if (count !== 1 || target.pointCost === null || target.resetType !== 1) return undefined;
     const key = `${resourceType === 2 ? "member" : "support"}:${resourceId}`;
     const end = Math.min(target.exchangeEndAt?.[index] || Infinity, target.endAt?.[index] || Infinity);
-    (result[key] ??= []).push({ cost: target.pointCost, limit: target.limitCount, through: Number.isFinite(end) ? end : undefined });
+    (result[key] ??= []).push({
+      cost: target.pointCost,
+      limit: target.limitCount,
+      through: Number.isFinite(end) ? end : undefined,
+    });
   }
   for (const stock of Object.values(result)) stock.sort((a, b) => a.cost - b.cost);
   return result;
@@ -65,4 +72,42 @@ export function forecastExchangeCosts(exchanges: ForecastExchanges, key: string,
     for (let i = 0; i < copies; i++) costs.push(offer.cost);
   }
   return costs;
+}
+
+/** Only changes to prices, availability, probabilities or redemption invalidate a saved calculation. */
+export function forecastRulesKey(pool: Record<string, unknown>, exchanges?: ForecastExchanges) {
+  const rows = (value: unknown) => (Array.isArray(value) ? value : []);
+  const rules = JSON.stringify([
+    pool.startAt,
+    pool.endAt,
+    pool.guaranteeRule,
+    pool.pickUpSelectCount,
+    pool.ceilings,
+    rows(pool.drawOptions).map((o) => [
+      o.id,
+      o.drawCount,
+      o.price,
+      o.firstPrice,
+      o.gachaPoint,
+      o.guaranteedRarity,
+      o.guaranteedType,
+      o.guaranteedCount,
+      o.guaranteedNew,
+      o.limitCount,
+      o.resetType,
+      o.paymentType,
+      o.currencyImage?.split("?")[0],
+    ]),
+    rows(pool.rates).map((r) => [
+      r.weight,
+      r.rate,
+      r.rarity,
+      r.resourceType,
+      rows(r.prizes).map((p) => [p.resourceType, p.resourceId, p.count, p.rate, p.rarity, p.pickup]),
+    ]),
+    Object.entries(exchanges ?? {}).sort(([a], [b]) => a.localeCompare(b, "en")),
+  ]);
+  let hash = 14695981039346656037n;
+  for (const c of new TextEncoder().encode(rules)) hash = BigInt.asUintN(64, (hash ^ BigInt(c)) * 1099511628211n);
+  return hash.toString(16);
 }

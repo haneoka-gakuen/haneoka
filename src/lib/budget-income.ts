@@ -19,6 +19,7 @@ export interface DailyIncome {
 }
 
 interface DatedAmount {
+  name?:string;
   date: string;
   amount: number;
   at?: number;
@@ -61,6 +62,7 @@ export interface IncomeChoice {
 }
 
 export interface StartDashIncome {
+  id:string;
   title: string;
   source: string;
   startsAt: number;
@@ -74,9 +76,9 @@ export interface StartDashPlan {
   claims: Record<number, number | null>;
 }
 
-export const START_DASH_DAYS = 7;
+
 export const startDashDeadline = (rule: StartDashIncome, tutorialAt: number) =>
-  Math.min(rule.endsAt ?? Infinity, tutorialAt + START_DASH_DAYS * 86_400_000 - 1);
+  Math.min(rule.endsAt ?? Infinity, tutorialAt + rule.slots.length * 86_400_000 - 1);
 
 const lastCalendarTime = Date.parse("9999-12-31T23:59:59.999+09:00");
 const gameDayNumber = (at: number) => calendarDateUtc(budgetGameDay("intl", at)) / 86_400_000;
@@ -169,7 +171,7 @@ export function readCampaigns(value: unknown, catalog: IncomeCatalog, legacyMont
   const saved = value as Record<string, IncomeChoice>;
   for (const rule of catalog.campaigns) {
     const oldId = catalog.legacyIds[rule.id];
-    const legacy = saved[oldId];
+    const legacy = saved[oldId]??(oldId?Object.entries(catalog.legacyIds).filter(([,alias])=>alias===oldId).map(([key])=>saved[key]).find(Boolean):undefined);
     const entry = saved[rule.id] ?? legacy;
     if (!entry) continue;
     const at = entry.at ?? (legacy && legacyMonth && rule.endsAt !== undefined && budgetGameDay(server, rule.endsAt).startsWith(legacyMonth + "-")
@@ -224,12 +226,12 @@ export function monthlyIncome(
     );
     if (amount) rows.push({ date, id: rule.id, amount, category: "announced", at: choice.at });
   }
-  if (server === "intl" && catalog.startDash && startDash && !startDashIssue(catalog.startDash, startDash)) {
+  if (catalog.startDash && startDash && !startDashIssue(catalog.startDash, startDash)) {
     for (const { day, amount } of catalog.startDash.slots) {
       const at = startDash.claims[day];
       if (at == null) continue;
       const date = budgetGameDay(server, at);
-      if (date.startsWith(month + "-")) rows.push({ date, id: `login:2:day:${day}`, amount, category: "announced", at });
+      if (date.startsWith(month + "-")) rows.push({ date, id: `login:${catalog.startDash!.id}:day:${day}`, amount, category: "announced", at });
     }
   }
   for (const estimate of settings?.estimates ?? []) {
@@ -338,13 +340,11 @@ export function readIncome(value: unknown, server: string, month: string, catalo
     if (withinGameDay(server, date, at)) settings.dailyClaimTimes[date] = at;
   }
   if (Array.isArray(saved.estimates)) {
-    const seen = new Set<string>();
     for (const entry of saved.estimates) {
-      if (entry && dates.has(entry.date) && !seen.has(entry.date) && Number.isInteger(entry.amount) &&
+      if (entry && dates.has(entry.date) && Number.isInteger(entry.amount) &&
         entry.amount > 0 && entry.amount <= 1_000_000_000) {
         const at = withinGameDay(server, entry.date, entry.at) ? entry.at : undefined;
-        settings.estimates.push({ date: entry.date, amount: entry.amount, at });
-        seen.add(entry.date);
+        settings.estimates.push({ date: entry.date, amount: entry.amount, at,name:entry.name });
       }
     }
   }

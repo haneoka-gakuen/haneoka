@@ -35,9 +35,11 @@ export async function catalogPageData(
   )
     throw new Error(`Page projection identity differs: ${server}/${resource}/${id}`);
   if (resource === "gacha" && (server === "jp" || server === "intl")) {
-    const { catalogForecastExchanges } = await import("../lib/gacha-exchange-targets.ts");
+    const { forecastOptions } = await import("./forecast-options");
     const catalog = await fetchStaticCatalog("gacha", server, identity);
-    payload.aux.forecastExchanges = catalogForecastExchanges(payload.item, catalog, server === "jp" ? "jp" : "global-hmt");
+    const options = await forecastOptions(payload.item, catalog, server, identity);
+    payload.aux.forecastExchanges = options.exchanges;
+    payload.item = { ...payload.item, forecastOptions: options.supplemental };
   }
   if (["jp", "intl"].includes(server) && isCrossCatalogResource(resource)) {
     const pin = await staticCatalogRelease(server);

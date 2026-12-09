@@ -1,9 +1,16 @@
 // L3 — GEB
-// Input: 区服、资料版本、卡池、抽取商品、目标持有量和可用兑换档。
-// Output: 整个商品结算后的抽齐概率、抽数与消耗。
-// Pos: [Map](L2-2.md)；卡池预测的独立计算线程。
-// Effects/Dependencies: 通过 Worker 消息返回预测，不读取全局账号或本地存档。
-import { FORECAST_MAX_STATES, forecastGacha, type ForecastSource, type ForecastTarget } from "../lib/gacha-forecast";
+// Input: Published pool tables, purchase order, exchange stock and optional player scenarios.
+// Output: Selected forecast and incremental comparison rows.
+// Pos: [Map](L2-2.md); recruitment forecast worker.
+// Effects/Dependencies: Pure calculations, posts progress to the owning page.
+import {
+  FORECAST_MAX_STATES,
+  forecastGacha,
+  type ForecastSettings,
+  type ForecastSource,
+  type ForecastTarget,
+  type ForecastResult,
+} from "../lib/gacha-forecast";
 import { forecastExchangeCosts, type ForecastExchanges } from "../lib/gacha-forecast-exchange";
 
 export interface ForecastRequest {
@@ -12,18 +19,37 @@ export interface ForecastRequest {
   option: Record<string, unknown>;
   targets: ForecastTarget[];
   exchanges?: ForecastExchanges;
+  settings: ForecastSettings;
+  scenarios?: ForecastTarget[][];
 }
-
+export interface Comparison {
+  targets: ForecastTarget[];
+  base: ForecastResult;
+  extra: ForecastResult;
+}
 self.onmessage = ({ data }: MessageEvent<ForecastRequest>) => {
-  const targets = data.targets.map((target) => ({
-    ...target,
-    exchangeCosts: data.exchanges
-      ? forecastExchangeCosts(
-          data.exchanges,
-          target.key,
-          Math.min(FORECAST_MAX_STATES - 1, Math.max(0, target.wanted - target.owned)),
-        )
-      : undefined,
-  }));
-  self.postMessage(forecastGacha(data.item, data.option, targets, data.source));
+  const { source, item, option, settings, exchanges } = data;
+  const stock = { ...exchanges };
+  if (exchanges) for (const [key, offer] of Object.entries(settings.manualExchange ?? {})) stock[key] = [offer];
+  function solve(targets: ForecastTarget[], bonus: boolean) {
+    return forecastGacha(
+      item,
+      option,
+      targets.map((t) => ({
+        ...t,
+        exchangeCosts: exchanges
+          ? forecastExchangeCosts(stock, t.key, Math.min(FORECAST_MAX_STATES, Math.max(0, t.wanted - t.owned)))
+          : undefined,
+      })),
+      source,
+      bonus ? settings : { ...settings, rewards: [] },
+    );
+  }
+  const compare = (targets: ForecastTarget[]): Comparison => {
+    const base = solve(targets, false);
+    return { targets, base, extra: settings.rewards?.length ? solve(targets, true) : base };
+  };
+  self.postMessage({ selected: compare(data.targets) });
+  for (const targets of data.scenarios ?? []) self.postMessage({ row: compare(targets) });
+  self.postMessage({ done: true });
 };

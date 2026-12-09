@@ -1,0 +1,39 @@
+{
+  "jp": {
+    "event:7": "light-through-my-fingers",
+    "pass:season-12:10": "light-through-my-fingers-pass",
+    "notice:110": "maintenance-120",
+    "notice:113": "issues-110",
+    "notice:87": "abracadabra-missions"
+  },
+  "intl": {
+    "event:6": "maru-points",
+    "event:7": "light-points",
+    "pass:season-11:10": "maru-pass-lv10",
+    "pass:season-12:10": "light-pass-lv10",
+    "pass:season-7:2": "season-1-pass-lv2",
+    "pass:season-13:2": "season-2-pass-lv2",
+    "pass:season-7:5": "season-1-pass-lv5",
+    "pass:season-13:5": "season-2-pass-lv5",
+    "pass:season-7:10": "season-1-pass-lv10",
+    "pass:season-13:10": "season-2-pass-lv10",
+    "pass:season-7:15": "season-1-pass-lv15",
+    "pass:season-13:15": "season-2-pass-lv15",
+    "login:12": "mygo-kobe-login",
+    "story:eventstory_10_01": "maru-story-1001",
+    "story:eventstory_10_02": "maru-story-1002",
+    "story:eventstory_10_03": "maru-story-1003",
+    "story:eventstory_10_04": "maru-story-1004",
+    "story:eventstory_10_05": "maru-story-1005",
+    "story:eventstory_10_06": "maru-story-1006",
+    "story:eventstory_10_07": "maru-story-1007",
+    "story:anotherstory_10989": "maru-story-1008",
+    "story:anotherstory_10990": "maru-story-1009",
+    "notice:79": "maintenance-120",
+    "notice:78": "issues-110",
+    "notice:4503599627470570": "maintenance-120",
+    "notice:4503599627470569": "issues-110",
+    "notice:2251799813785325": "maintenance-120",
+    "notice:2251799813785324": "issues-110"
+  }
+}

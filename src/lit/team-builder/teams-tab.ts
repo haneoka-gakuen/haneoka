@@ -14,7 +14,7 @@ import { specList } from "../ui/spec";
 import { sectionHeading } from "./catalog";
 import { songRulesControl } from "./song-rules";
 import { formation, manualTimingTools, renderResultDetails, resultCard, resultSong, saveFormation, saveFormationCopyButton, teamFormation } from "./results";
-import { renderOpponentComparison } from "./opponent-score";
+import { opponentTable, renderOpponentComparison } from "./opponent-score";
 import { accordion } from "../ui/accordion";
 import { attachManualResults, clearManualOrders, manualOrderScore, manualResultHit, manualResultRequest, manualResultSettings, snapshotManualResults } from "./manual-results";
 import { resultRequest, resultSettings } from "./score-goal";
@@ -67,8 +67,8 @@ export async function evaluate(host: TeamBuilder) {
   if (!manualReady(host) || !host.engine || !host.manualGoal().songs.length || host.running) return;
   if (!manualSamplingReady(host)) return;
   const goal = host.manualGoal();
-  const opponentPower = goal.kind === "score" && goal.challengeEventId === null && goal.songs.length === 1
-    ? displayedPower(host, goal.songs[0]!, host.songRules(goal)?.musicType) : undefined;
+  const opponentPower = goal.kind === "score" && goal.challengeEventId === null && goal.songs.length > 0
+    ? displayedPower(host) : undefined;
   if (opponentPower === null) {
     host.error = host.t("invalidIntegerRange", "Enter an integer from {min} to {max}", { min: 1, max: 2147483647 });
     host.requestUpdate();
@@ -659,7 +659,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               { challengeEventId: challengeSongIds ? eventId ?? undefined : undefined, poolAction: useChallengeSongsButton(host, challengeSongIds ?? [], (songs) => host.updateSettings({ songs })) },
             )}
               ${songRulesControl(host)}
-              ${showSkipScore && !manualChallengeRules && songs.length === 1 ? renderOpponentPower(host, songs[0]!, manualReady(host)) : nothing}
+              ${showSkipScore && !manualChallengeRules && songs.length > 0 ? renderOpponentPower(host, manualReady(host)) : nothing}
             </section>
             <section class="surface stack">
               ${sectionHeading({ icon: "piano", label: host.t("farm.conditions", "Play and account conditions") })}
@@ -728,6 +728,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
                   ${swap ? nothing : baselineBar(host, !!results && !stale && manualReady(host))}
                 </div>
                 <div class="stack stack--flex stack--loose">
+                  ${showLiveScore && !manualChallengeRules && results ? opponentTable(host, results, stale) : nothing}
                   ${rows.map(({ song, row }) => {
                     const hit = row ? manualResultHit(row) : null;
                     const key = `manual:${song.songId}:${song.difficulty}`;

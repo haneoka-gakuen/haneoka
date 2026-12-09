@@ -3,7 +3,7 @@
 // Output: A budget snapshot, its point deadline and a same-tab link to the matching tool or forecast.
 // Pos: [Map](L2-2.md); gacha forecasts and the spending budget.
 // Effects/Dependencies: Saves the cross-page selection in session storage.
-import type { ForecastResult, ForecastTarget } from "./gacha-forecast";
+import type { ForecastResult, ForecastTarget, ForecastSettings } from "./gacha-forecast";
 import { calendarDayAt } from "./calendar-model";
 
 export interface RecruitmentWindow {
@@ -11,16 +11,16 @@ export interface RecruitmentWindow {
   closes: number;
 }
 
-// Ver.1.1.0 changed the reset from midnight to 04:00 JST.
-const resetChangeDay = "2026-10-29";
-const resetChange = Date.parse(resetChangeDay + "T00:00:00+09:00");
-const regionalReset = (server: string) => server === "jp" || server === "intl";
-
-export const budgetGameDay = (server: string, timestamp: number) =>
-  calendarDayAt(timestamp - (regionalReset(server) && timestamp >= resetChange ? 4 * 3_600_000 : 0), "Asia/Tokyo");
-
-export const budgetDayStart = (server: string, day: string) =>
-  Date.parse(day + (regionalReset(server) && day >= resetChangeDay ? "T04:00:00+09:00" : "T00:00:00+09:00"));
+import calendar from "./budget-calendar.json" with { type: "json" };
+export const budgetLaunchDay = calendar.launch;
+export const budgetDayStart = (_server: string, day: string) => {
+  const hour = calendar.resetHoursJST.findLast((rule) => day >= rule.from)?.hour ?? 0;
+  return Date.parse(day + "T00:00:00+09:00") + hour * 3600000;
+};
+export const budgetGameDay = (server: string, timestamp: number) => {
+  const day = calendarDayAt(timestamp, "Asia/Tokyo");
+  return timestamp < budgetDayStart(server, day) ? calendarDayAt(timestamp - 86400000, "Asia/Tokyo") : day;
+};
 
 export type GoalBasis = "mean" | "p95";
 export interface BudgetGoal {
@@ -30,8 +30,10 @@ export interface BudgetGoal {
   product: string;
   redeem: boolean;
   exchangeThrough?: number;
+  rules?: string;
+  settings?: ForecastSettings;
   targets: Pick<ForecastTarget, "key" | "wanted" | "owned">[];
-  result: Pick<ForecastResult, "meanDraws" | "meanCost" | "p95Draws" | "p95Cost">;
+  result: Pick<ForecastResult, "meanDraws" | "meanCost" | "p95Draws" | "p95Cost" | "meanCharges" | "p95Charges">;
 }
 
 const nonnegative = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0;

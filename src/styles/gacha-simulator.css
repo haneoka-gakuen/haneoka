@@ -26,9 +26,138 @@
     width: 100%;
     min-width: 0;
   }
+  .gacha-forecast .gacha-forecast__tool {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--md-sys-spacing-4);
+  }
+  .gacha-forecast .gacha-forecast__settings,
+  .gacha-forecast .gacha-forecast__results,
+  .gacha-forecast .gacha-forecast__compare {
+    min-width: 0;
+  }
+  .gacha-forecast .gacha-forecast__compare {
+    margin-block-start: var(--md-sys-spacing-4);
+  }
+  .gacha-forecast .gacha-forecast__primary {
+    width: 100%;
+  }
+  .gacha-forecast .gacha-forecast__summary {
+    display: grid;
+    gap: var(--md-sys-spacing-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gacha-forecast .gacha-forecast__rules {
+    display: grid;
+    gap: var(--md-sys-spacing-3);
+    margin: 0;
+    padding: 0;
+  }
+  .gacha-forecast ul.gacha-forecast__rules {
+    list-style: none;
+  }
+  .gacha-forecast .gacha-forecast__order {
+    padding-inline-start: var(--md-sys-spacing-6);
+  }
+  .gacha-forecast .gacha-forecast__order > li::marker {
+    color: var(--md-sys-color-on-surface-variant);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) / var(--md-sys-typescale-label-large-line-height) var(--app-font);
+  }
+  .gacha-forecast .gacha-forecast__rule {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)) auto;
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+  }
+  .gacha-forecast .gacha-forecast__rule-title,
+  .gacha-forecast .gacha-forecast__rule--final {
+    grid-column: 1 / -1;
+  }
+  .gacha-forecast .gacha-forecast__rule--final {
+    min-height: var(--md-comp-control-height-touch, 48px);
+    display: flex;
+    align-items: center;
+  }
+  .gacha-forecast .gacha-forecast__identity {
+    display: flex;
+    align-items: center;
+    gap: var(--md-sys-spacing-2);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+    font-weight: inherit;
+  }
+  .gacha-forecast .gacha-forecast__identity img {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--md-sys-shape-corner-small);
+    object-fit: cover;
+  }
+  .gacha-forecast .gacha-forecast__identity small {
+    display: block;
+  }
+  .gacha-forecast .gacha-forecast__row-actions {
+    flex-wrap: nowrap;
+    justify-content: end;
+  }
+  .gacha-forecast .gacha-forecast__legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--md-sys-spacing-2) var(--md-sys-spacing-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gacha-forecast .gacha-forecast__letter {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) / 1 var(--app-font);
+  }
+  .gacha-forecast .gacha-forecast__matrix :is(th, td) {
+    padding-inline: var(--md-sys-spacing-2);
+    vertical-align: middle;
+  }
+  .gacha-forecast .gacha-forecast__matrix thead th {
+    white-space: nowrap;
+  }
+  .gacha-forecast .gacha-forecast__pair {
+    display: grid;
+    justify-items: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .gacha-forecast .gacha-forecast__pair > span + span {
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .gacha-forecast .gacha-forecast__target {
+    display: inline-grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 0 var(--md-sys-spacing-2);
+    font-weight: inherit;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .gacha-forecast md-linear-progress {
+    width: 100%;
+  }
+  @container gacha-forecast (min-width: 840px) {
+    .gacha-forecast .gacha-forecast__tool {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
   @container gacha-forecast (max-width: 430px) {
     .gacha-forecast .gacha-forecast__card {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .gacha-forecast .gacha-forecast__rule {
+      grid-template-columns: minmax(0, 1fr) auto;
     }
   }
   .gacha-sim__controls {

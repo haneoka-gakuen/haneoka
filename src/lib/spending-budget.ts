@@ -3,7 +3,7 @@
 // Output: Itemized purchases and day, Monday-week or month totals by currency, retaining unresolved quantities.
 // Pos: [Map](L2-2.md); spending calculation for the budget tool.
 // Effects/Dependencies: Pure calculation over the supplied plans and product identities.
-export type BudgetKind = "dailyDraw" | "materials" | "shards" | "event" | "birthday" | "target";
+export type BudgetKind = "dailyDraw" | "materials" | "shards" | "event" | "birthday" | "target" | "pack";
 export type BudgetPeriod = "day" | "week" | "month";
 
 export interface BudgetProduct {
@@ -22,6 +22,7 @@ export interface BudgetPlan {
   id: string;
   kind: BudgetKind;
   start: string;
+  estimated?: boolean;
   weekday?: number;
   dailyThrough?: string;
   quantity: number;
@@ -30,6 +31,7 @@ export interface BudgetPlan {
 }
 
 export interface BudgetEntry {
+  estimated?: boolean;
   date: string;
   planId: string;
   kind: BudgetKind;
@@ -61,7 +63,7 @@ const weekdayOf = (day: number) => (((day + 4) % 7) + 7) % 7;
 const weekOf = (day: number) => day - ((weekdayOf(day) + 6) % 7);
 const money = (amount: number) => Math.round(amount * 1e8) / 1e8;
 
-function periodOf(date: string, period: BudgetPeriod): string {
+export function periodOf(date: string, period: BudgetPeriod): string {
   if (period === "day") return date;
   if (period === "month") return date.slice(0, 7);
   return isoDay(weekOf(dayOf(date)));
@@ -84,7 +86,9 @@ function schedules(plans: readonly BudgetPlan[]): Schedule[] {
     .map((plan) => {
       const product = plan.product;
       let start = dayOf(plan.start);
-      const step = plan.dailyThrough ? 1 : { dailyDraw: 1, materials: 1, shards: 7, event: 0, birthday: 0, target: 0 }[plan.kind];
+      const step = plan.dailyThrough
+        ? 1
+        : { dailyDraw: 1, materials: 1, shards: 7, event: 0, birthday: 0, target: 0, pack: 0 }[plan.kind];
       if (step === 7) start += ((plan.weekday ?? 1) - weekdayOf(start) + 7) % 7;
       return {
         plan,
@@ -166,6 +170,7 @@ export function spendingLedger(plans: readonly BudgetPlan[], from: string, throu
         const state = uses === 0 ? "priced" : !inRange ? "unavailable" : shared ? "unknown" : "priced";
         entries.push({
           date,
+          estimated: plan.estimated,
           planId: plan.id,
           kind: plan.kind,
           currency: product.currency,
@@ -190,6 +195,7 @@ export function spendingLedger(plans: readonly BudgetPlan[], from: string, throu
       function append(state: BudgetEntry["state"], quantity: number, purchases: number, unitPrice: number | null) {
         entries.push({
           date,
+          estimated: plan.estimated,
           planId: plan.id,
           kind: plan.kind,
           currency: product.currency,
@@ -235,7 +241,7 @@ export function groupSpending(entries: readonly BudgetEntry[], by: BudgetPeriod)
   let group: BudgetGroup | undefined;
   let totals = new Map<string, BudgetTotal>();
   let date = "";
-  for (const entry of entries) {
+  for (const entry of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
     if (date !== entry.date) {
       date = entry.date;
       const period = periodOf(date, by);

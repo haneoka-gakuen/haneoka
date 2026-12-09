@@ -1,6 +1,6 @@
 /* L3 — GEB
    Input: Budget views, editor, plans, outcomes and dated purchase rows.
-   Output: View header, outcomes beside inputs on wide panes and a single column on phones.
+   Output: View header, outcomes beside inputs and plan comparison beside assumptions on wide panes; one column on phones.
    Pos: [Map](L2-2.md)
    Effects/Dependencies: Shared surfaces, tabs, segmented buttons, chips, detail rows and accordion tokens. */
 @layer pages {
@@ -8,6 +8,27 @@
     display: grid;
     gap: var(--pane-gap);
     container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  spending-budget :is(.stack, budget-income, budget-funding, budget-balance, .budget-header, .tab-scroll, .budget-scope, .cluster, .surface, .table-scroll) {
+    min-inline-size: 0;
+  }
+  spending-budget :is(.stack, budget-balance:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  spending-budget :is(md-outlined-select, md-outlined-text-field, .number-field, .button, .chip) {
+    max-inline-size: 100%;
+  }
+  spending-budget .budget-overview .budget-assumptions > .cluster {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  }
+  spending-budget .budget-assumptions summary {
+    min-block-size: 48px;
+  }
+  spending-budget .budget-assumptions [aria-pressed="true"] {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
   }
   spending-budget .budget-header {
     display: flex;
@@ -190,7 +211,31 @@
   spending-budget budget-income time {
     white-space: nowrap;
   }
+  spending-budget .budget-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--pane-gap);
+  }
+  spending-budget .budget-compare,
+  spending-budget .budget-assumptions {
+    min-inline-size: 0;
+  }
+  spending-budget .budget-assumptions > .cluster > * {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+  spending-budget .budget-known {
+    justify-self: start;
+  }
+  spending-budget .budget-compare .data-table th[scope="row"],
+  spending-budget .budget-compare .data-table tbody th {
+    white-space: nowrap;
+  }
   @container (max-width: 720px) {
+    spending-budget .budget-overview {
+      grid-template-columns: minmax(0, 1fr);
+    }
     spending-budget .budget-layout {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "outcome" "inputs" "ledger" "ahead";

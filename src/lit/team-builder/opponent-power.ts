@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Selected Free LIVE chart, account, release and displayed opponent power.
-// Output: The per-chart power field and parsed manual evaluation input.
+// Output: The shared lineup power field and parsed manual evaluation input.
 // Pos: [Map](../L2-2.md); Free LIVE opponent input in the manual formation workspace.
 // Effects/Dependencies: Keeps entered values in this workspace session.
 import { html } from "lit";
@@ -28,13 +28,14 @@ export function parseScore(raw: string): number | null {
 
 const opponentPowers = new WeakMap<TeamBuilder, Map<string, string>>();
 
-export function displayedPower(host: TeamBuilder, song: SongRef, musicType?: number) {
-  const raw = opponentPowers.get(host)?.get(chartScope(host, song, musicType));
+const powerScope = (host: TeamBuilder) => JSON.stringify([host.checkpointOwner,host.server]);
+export function displayedPower(host: TeamBuilder) {
+  const raw = opponentPowers.get(host)?.get(powerScope(host));
   return raw ? parseScore(raw) || null : undefined;
 }
 
-export function renderOpponentPower(host: TeamBuilder, song: SongRef, ready: boolean) {
-  const scope = chartScope(host, song, host.songRules(host.manualGoal())?.musicType);
+export function renderOpponentPower(host: TeamBuilder, ready: boolean) {
+  const scope = powerScope(host);
   const raw = opponentPowers.get(host)?.get(scope) ?? "";
   return html`<md-outlined-text-field id="tb-opponent-power" inputmode="numeric"
     label=${host.t("opponent.theirPower", "Opponent’s displayed power")} .value=${live(raw)}

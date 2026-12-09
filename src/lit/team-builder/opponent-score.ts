@@ -7,6 +7,7 @@ import "@material/web/progress/linear-progress.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import { live } from "lit/directives/live.js";
+import { repeat } from "lit/directives/repeat.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import type { EngineHit, EngineRequest, OrderTiming, TeamEvaluation } from "../../lib/team-builder/engine/api";
 import { resolveBox } from "../../lib/team-builder/engine/box";
@@ -89,18 +90,10 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
   const { song, score } = hit;
   if (input?.goal.kind !== "score" || input.goal.challengeEventId !== null || !song || !score) return nothing;
   const scope = chartScope(host, hit.song!, input.songRules?.musicType);
-  const entry = actualScores.get(host)?.get(scope);
-  const raw = entry?.value ?? "";
-  const actual = parseScore(raw);
-  const validate = () => {
-    if (entry && actual === null && !entry.invalid) {
-      entry.invalid = true;
-      host.requestUpdate();
-    }
-  };
+  const actual = parseScore(actualScores.get(host)?.get(scope)?.value ?? "");
   const id = `tb-opponent-${song.songId}-${song.difficulty}`;
   const open = host.expanded.has(id);
-  const power = host.manualGoal().songs.length === 1 ? displayedPower(host, song, input.songRules?.musicType) : undefined;
+  const power = displayedPower(host);
   const custom = power !== undefined;
   const matched = calculated && calculated.power === power && calculated.orderCount === ORDERS.length && !stale ? calculated : undefined;
   const range = custom ? matched : score;
@@ -125,20 +118,7 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
       <span>${host.t("parking.unsupportedTeam", "Unsupported skill")}</span>
       ${guard([hit, host.catalog, host.locale], () => templateSkills(host, hit, input))}
     </div>` : open ? html`<div class="stack">
-      <md-outlined-text-field id=${`tb-actual-${song.songId}-${song.difficulty}`} inputmode="numeric"
-        label=${host.t("opponent.actual", "My score")} .value=${live(raw)}
-        .error=${entry?.invalid ?? false}
-        @focusout=${validate}
-        @keydown=${(event: KeyboardEvent) => {
-          if (event.key === "Enter" && !event.isComposing) validate();
-        }}
-        @input=${(event: Event) => {
-          const value = (event.currentTarget as MdOutlinedTextField).value;
-          let records = actualScores.get(host);
-          if (!records) actualScores.set(host, records = new Map());
-          if (value === "") records.delete(scope); else records.set(scope, { value, invalid: false });
-          host.requestUpdate();
-        }}></md-outlined-text-field>
+      ${scoreField(host, scope)}
       ${custom && power ? html`<strong>${host.t("opponent.theirPower", "Opponent’s displayed power")}${separator()}${format(power)}</strong>` : nothing}
       ${range ? specList([
         { label: host.t("opponent.range", "Nominal range ({count} skill orders)", { count: score.orders.length }),
@@ -192,9 +172,82 @@ export function renderOpponentComparison(host: TeamBuilder, hit: EngineHit, stal
 export function actualTimingGap(host: TeamBuilder, hit: EngineHit, timing: OrderTiming | undefined | null) {
   const input = manualResultSource(hit)?.input;
   if (!timing?.guideAvailable || input?.goal.kind !== "score" || input.goal.challengeEventId !== null) return nothing;
-  if (host.manualGoal().songs.length === 1 && displayedPower(host, hit.song!, input.songRules?.musicType) !== undefined) return nothing;
+  if (displayedPower(host) !== undefined) return nothing;
   const actual = parseScore(actualScores.get(host)?.get(chartScope(host, hit.song!, input.songRules?.musicType))?.value ?? "");
   return actual === null ? nothing : html`
     <div><dt>${host.t("opponent.planGap", "My score − selected order’s timing plan")}</dt>
       <dd data-opponent-plan-gap>${signed(host, actual - timing.best)}</dd></div>`;
+}
+
+function scoreField(host: TeamBuilder, scope: string, chart?: string) {
+  const entry = actualScores.get(host)?.get(scope);
+  const label = host.t("opponent.actual", "My score");
+  const validate = () => {
+    if (entry && !entry.invalid && parseScore(entry.value) === null) {
+      entry.invalid = true;
+      host.requestUpdate();
+    }
+  };
+  return html`<md-outlined-text-field inputmode="numeric" autocomplete="off"
+    label=${chart ? nothing : label} aria-label=${chart ? `${chart}${separator()}${label}` : nothing}
+    .value=${live(entry?.value ?? "")} .error=${entry?.invalid ?? false}
+    @focusout=${validate}
+    @keydown=${(event: KeyboardEvent) => {
+      if (event.key === "Enter" && !event.isComposing) validate();
+    }}
+    @input=${(event: Event) => {
+      const { value } = event.currentTarget as MdOutlinedTextField;
+      let records = actualScores.get(host);
+      if (!records) actualScores.set(host, records = new Map());
+      if (value === "") records.delete(scope); else records.set(scope, { value, invalid: false });
+      host.requestUpdate();
+    }}></md-outlined-text-field>`;
+}
+
+export function opponentTable(host: TeamBuilder, results: TeamEvaluation[], stale: boolean) {
+  const power = displayedPower(host);
+  if (!power || results.length < 2) return nothing;
+  const catalog = host.catalog!;
+  const musicType = host.songRules(host.manualGoal())?.musicType;
+  const format = (value: number) => value.toLocaleString(host.locale);
+  const rows = results.map(({ song, opponent, unsupported }) => {
+    const scope = chartScope(host, song, musicType);
+    const match = !stale && !unsupported?.length && opponent?.power === power && opponent.orderCount === ORDERS.length ? opponent : null;
+    const actual = parseScore(actualScores.get(host)?.get(scope)?.value ?? "");
+    return {
+      scope, song, match, unsupported: !!unsupported?.length,
+      difficulty: catalog.difficultyLabel(song.songId, song.difficulty),
+      gap: match && actual !== null ? actual - match.timingMax : null,
+    };
+  });
+  const gapCell = (row: typeof rows[number]) => {
+    if (row.gap !== null) {
+      const sign = row.gap > 0 ? "up" : row.gap < 0 ? "down" : "same";
+      return html`<span class="tb-delta" data-sign=${sign}>${signed(host, row.gap)}${separator()}${
+        sign === "up" ? host.t("opponent.above", "Above") : sign === "down" ? host.t("opponent.below", "Below") : host.t("opponent.tied", "Tied")}</span>`;
+    }
+    if (row.unsupported) return host.t("parking.unsupportedTeam", "Unsupported skill");
+    return row.match ? "—" : host.t("opponent.recalculate", "Recalculate for this power");
+  };
+  return html`<section class="stack">
+    <h3 class="detail-section-title">${host.t("opponent.title", "Compare with opponent template")}</h3>
+    <div class="table-scroll" tabindex="0" role="region" aria-label=${host.t("opponent.title", "Compare with opponent template")}>
+      <table class="data-table data-table--numeric">
+        <thead><tr>
+          <th scope="col" class="is-sticky">${host.t("songs", "Songs")}</th>
+          <th scope="col">${host.t("opponent.actual", "My score")}</th>
+          <th scope="col" class="is-numeric">${host.t("opponent.range", "Nominal range ({count} skill orders)", { count: ORDERS.length })}</th>
+          <th scope="col" class="is-numeric">${host.t("opponent.best", "Modeled timing maximum ({count} orders)", { count: ORDERS.length })}</th>
+          <th scope="col" class="is-numeric">${host.t("opponent.bestGap", "My score − modeled timing maximum")}</th>
+        </tr></thead>
+        <tbody>${repeat(rows, row => row.scope, row => html`<tr>
+          <th scope="row" class="is-sticky">${catalog.songTitleContent(row.song.songId)}<br><span class="supporting-text">${row.difficulty}</span></th>
+          <td>${scoreField(host, row.scope, `${catalog.songTitle(row.song.songId)}${separator()}${row.difficulty}`)}</td>
+          <td class="is-numeric">${row.match ? `${format(row.match.min)} – ${format(row.match.max)}` : "—"}</td>
+          <td class="is-numeric">${row.match ? format(row.match.timingMax) : "—"}</td>
+          <td class="is-numeric">${gapCell(row)}</td>
+        </tr>`)}</tbody>
+      </table>
+    </div>
+  </section>`;
 }
