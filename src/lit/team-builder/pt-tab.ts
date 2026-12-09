@@ -361,6 +361,7 @@ export class PtController {
     this.error = "";
   }
   async start(resume: boolean, scope?: PtScope, untilProven = false) {
+    if (!await this.host.ensureCurrentRelease()) return;
     this.sync();
     const host = this.host;
     host.submitted = true;

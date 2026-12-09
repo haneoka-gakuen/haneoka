@@ -64,6 +64,7 @@ function manualSamplingReady(host: TeamBuilder): boolean {
 }
 /** Evaluates the manual team; a stale baseline is evaluated again under the same conditions. */
 export async function evaluate(host: TeamBuilder) {
+  if (!await host.ensureCurrentRelease()) return;
   if (!manualReady(host) || !host.engine || !host.manualGoal().songs.length || host.running) return;
   if (!manualSamplingReady(host)) return;
   const goal = host.manualGoal();
@@ -180,6 +181,7 @@ function baselineBar(host: TeamBuilder, ready: boolean) {
 }
 /** Best cards for one slot with the other four fixed (exact constrained search). */
 async function suggest(host: TeamBuilder, slot: number) {
+  if (!await host.ensureCurrentRelease()) return;
   const base = host.request(host.manualGoal());
   if (!base || !host.engine || !manualReady(host) || host.running) return;
   if (!manualSamplingReady(host)) return;

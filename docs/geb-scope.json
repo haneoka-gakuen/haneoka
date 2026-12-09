@@ -202,6 +202,7 @@
     "src/server/static-input-store.ts",
     "src/server/static-transform-cache.ts",
     "src/server/static-entity-render.ts",
+    "src/lib/team-builder/data/live-release.ts",
     "src/server/prepare-static-inputs.ts",
     "src/server/static-visibility.ts",
     "src/server/event-song-release.ts",

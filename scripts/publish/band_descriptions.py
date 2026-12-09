@@ -116,7 +116,7 @@ def prepare(store, config, projection, staging):
             "sourceId": identity["sourceId"], "noOp": False}
 
 
-def publish(store, config, prepared, staging):
+def publish(store, config, prepared, staging, *, prepare_visibility=False):
     pointer_key = f"servers/{config.id}/current.json"
     if store.get_json(pointer_key) != prepared["pointer"]:
         raise ValueError("current changed during band projection; no promotion")
@@ -136,6 +136,9 @@ def publish(store, config, prepared, staging):
         list(executor.map(index, range(256)))
     manifest_key = f"servers/{config.id}/releases/{release_id}/release.json"
     store.put_json(manifest_key, manifest, IMMUTABLE_CACHE)
+    if prepare_visibility:
+        from publish.content_index import publish_index
+        publish_index(config.id, store, release_id)
     _publish_release_identity(store, f"servers/{config.id}/releases/{release_id}/release-identity.json",
                               release_identity_descriptor(config.id, release_id, manifest))
     pointer = {**prepared["pointer"], "releaseId": release_id, "releaseManifest": manifest_key,

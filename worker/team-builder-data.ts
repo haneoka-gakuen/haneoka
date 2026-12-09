@@ -4,6 +4,7 @@
 // Pos: [Map](L2.md)；配队资料的 Worker 组合与边缘缓存。
 // Effects/Dependencies: 调用注入读取器并读写边缘缓存；格式版本参与缓存键。DTO 由整个版本生成，按读者筛选后返回。
 import { isPublicReleaseServer as isPublicResourceServer } from "../src/lib/temporary-public-routing";
+import { TEAM_DATA_VERSION, teamDataObject } from "../src/lib/team-builder/data/version";
 import { teamBuilderDataResponse } from "../src/lib/team-builder/data/response";
 import { readRuntimeRulesDocument, type RuntimeMasterReader } from "../src/lib/team-builder/data/runtime-rules";
 import { contentPublished } from "../src/lib/content-publication";
@@ -14,8 +15,6 @@ export type TeamBuilderCatalogReader = (request: Request) => Promise<Response | 
 export type TeamBuilderRuntimeMasterReader = RuntimeMasterReader;
 export type TeamBuilderNativeRuleEvidenceReader = (identity: Parameters<RuntimeMasterReader>[0]) => Promise<unknown | null>;
 
-/** Bump whenever data/response.ts changes the DTO, so edge copies built by older code are not served. */
-const DTO_CACHE_VERSION = "5";
 /** Entries not yet published when the DTO was built: `[collection, id, time]`. */
 const PENDING_HEADER = "x-haneoka-pending-publications";
 const PENDING_KINDS: Record<string, VisibilityType> = { members: "cards", snapshots: "support-cards", events: "events" };
@@ -66,6 +65,7 @@ export async function handleTeamBuilderData(
   readNativeRuleEvidence?: TeamBuilderNativeRuleEvidenceReader,
   waitUntil?: (promise: Promise<unknown>) => void,
   readView?: () => Promise<ContentView | null>,
+  prepared?: R2Bucket,
 ): Promise<Response | null> {
   const url = new URL(request.url),
     match = /^\/api\/v1\/team-builder\/([^/]+)\/?$/u.exec(url.pathname);
@@ -112,7 +112,7 @@ export async function handleTeamBuilderData(
   // Worker time), but its content is fixed by (server, release, source): serve it
   // from the edge cache, and let a release-pinned URL live in the browser cache.
   const cacheKey = new Request(
-    `https://team-builder.cache.invalid/v${DTO_CACHE_VERSION}/${encodeURIComponent(server)}/${releaseId}/${encodeURIComponent(sourceId)}`,
+    `https://team-builder.cache.invalid/v${TEAM_DATA_VERSION}/${encodeURIComponent(server)}/${releaseId}/${encodeURIComponent(sourceId)}`,
   );
   const clientCacheControl = !isPublicResourceServer(server) ? "private, no-store" : releases[0] ? "public, max-age=31536000, immutable" : "public, max-age=0, must-revalidate";
   const toClient = async (stored: Response) => {
@@ -120,10 +120,11 @@ export async function handleTeamBuilderData(
     const { response, until } = view ? await presentTeamBuilderData(stored, view) : { response: stored, until: null };
     const headers = new Headers(response.headers);
     headers.delete(PENDING_HEADER);
-    const personal = response !== stored;
+    if (until) headers.set("x-haneoka-team-next", String(until));
+    const personal = response !== stored || Boolean(readView && !view);
     // While anything is unpublished the copy depends on the reader and on the clock.
     headers.set("cache-control", personal
-      ? `private, max-age=${Math.max(0, Math.min(3600, Math.floor(((until ?? Date.now() + 3_600_000) - Date.now()) / 1000)))}`
+      ? "private, no-store"
       : clientCacheControl);
     headers.set("vary", personal ? "accept-encoding, cookie, authorization" : "accept-encoding");
     for (const [name, value] of Object.entries(CORS)) headers.set(name, value);
@@ -133,7 +134,10 @@ export async function handleTeamBuilderData(
   const hit = await cache?.match(cacheKey).catch(() => undefined);
   if (hit) return toClient(hit);
   try {
-    const built = await teamBuilderDataResponse({
+    const identity = { server, releaseId, sourceId };
+    const evidence = await readNativeRuleEvidence?.(identity);
+    const ready = prepared && await readPrepared(prepared, identity, evidence).catch(() => undefined);
+    const built = ready ?? await teamBuilderDataResponse({
       identity: { server, releaseId, sourceId },
       readCollection: read,
       readEntity: (resource, id) => read(`${resource}/${encodeURIComponent(id)}`),
@@ -141,9 +145,14 @@ export async function handleTeamBuilderData(
         ? { readRuntimeRules: () => readRuntimeRulesDocument({ server, releaseId, sourceId }, readRuntimeMaster) }
         : {}),
       ...(readNativeRuleEvidence
-        ? { readNativeRuleEvidence: () => readNativeRuleEvidence({ server, releaseId, sourceId }) }
+        ? { readNativeRuleEvidence: () => evidence }
         : {}),
     });
+    if (!ready && prepared && built.ok && waitUntil) {
+      const bytes = built.clone().body!.pipeThrough(new CompressionStream("gzip"));
+      waitUntil(new Response(bytes).arrayBuffer().then(body => prepared.put(teamDataObject(server, releaseId), body,
+        { httpMetadata: { contentType: "application/gzip", cacheControl: "private, no-store" } })).catch(() => undefined));
+    }
     let response = built;
     if (built.ok) {
       const body = await built.text();
@@ -168,4 +177,18 @@ export async function handleTeamBuilderData(
         : "team_data_unavailable",
     );
   }
+}
+
+async function readPrepared(bucket: R2Bucket, identity: { server: string; releaseId: string; sourceId: string }, evidence: unknown) {
+  const object = await bucket.get(teamDataObject(identity.server, identity.releaseId));
+  if (!object) return;
+  const body = await new Response(object.body.pipeThrough(new DecompressionStream("gzip"))).text();
+  const data = JSON.parse(body);
+  if (data.schema !== "haneoka-team-builder-data-v1" || data.identity?.server !== identity.server ||
+      data.identity.releaseId !== identity.releaseId || data.identity.sourceId !== identity.sourceId ||
+      JSON.stringify(data.identity.nativeRuleEvidence ?? null) !== JSON.stringify(evidence ?? null)) return;
+  return new Response(body, { headers: {
+    "content-type": "application/json", "x-content-type-options": "nosniff",
+    "x-haneoka-release-id": identity.releaseId, "x-haneoka-source-id": identity.sourceId,
+  } });
 }

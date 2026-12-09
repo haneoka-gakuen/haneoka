@@ -45,6 +45,7 @@ import { clientText } from "../i18n/client";
 import { beginLoading } from "../lib/loading-progress";
 import { COMPACT, watchMedia } from "./ui/media";
 import { isPublicReleaseServer, readReleaseServer } from "../lib/release-server";
+import { currentTeamPage } from "../lib/team-builder/data/live-release";
 import { fetchCatalogVisuals } from "../lib/catalog-visuals";
 import { fetchCrossServerTeamBuilderData, mergeTeamBuilderData } from "../lib/team-builder/data/cross-server";
 import { visibleContentServers } from "../lib/content-sources";
@@ -251,7 +252,7 @@ export class TeamBuilder extends LitElement {
   readonly challenge = new ChallengeController(this);
   private task: { token: symbol; kind: string } | null = null;
   acquireTask(kind: string) {
-    if (this.task || this.running || this.manualBusy) return null;
+    if (this.task || this.running || this.manualBusy || this.livePage) return null;
     const token = Symbol(kind);
     this.task = { token, kind };
     this.running = true;
@@ -614,6 +615,84 @@ export class TeamBuilder extends LitElement {
     return this.loadedReleaseSources;
   }
   private pendingPageData?: TeamBuilderPageData;
+  private livePage?: TeamBuilderPageData;
+  private checkingRelease?: Promise<boolean>;
+  private releaseController?: AbortController;
+  private releaseTimer?: number;
+  private checkedAt = 0;
+  private forceRelease = false;
+  private seedTime = Date.now();
+  private checkVisibleRelease = () => {
+    if (document.visibilityState === "visible") void this.ensureCurrentRelease(false);
+  };
+  private refreshSessionRelease = () => {
+    this.forceRelease = true;
+    this.stopReleaseCheck();
+    this.checkVisibleRelease();
+  };
+  private stopReleaseCheck() {
+    this.releaseController?.abort();
+    this.releaseController = undefined;
+    this.checkingRelease = undefined;
+    this.checkedAt = 0;
+    this.livePage = undefined;
+  }
+  async ensureCurrentRelease(report = true): Promise<boolean> {
+    if (!this.isConnected || !this.engine || !this.loadedServer) return false;
+    if (!navigator.onLine) return !this.livePage;
+    if (this.livePage && this.pageDataBusy) {
+      if (report) snackbar(clientText(this.locale, "common.states.updateAvailable"));
+      return false;
+    }
+    if (Date.now() - this.checkedAt < 10000 && !this.forceRelease && !this.livePage) return true;
+    if (!this.checkingRelease) {
+      const controller = this.releaseController = new AbortController();
+      const signal = controller.signal, server = this.server;
+      const timeout = window.setTimeout(() => controller.abort(), 30000);
+      const pending = this.livePage;
+      this.checkingRelease = currentTeamPage(server, pending ?? this.pageData, signal, this.forceRelease, this.seedTime).then(page => {
+        if (signal.aborted || !this.isConnected || server !== this.server) return false;
+        this.livePage = page ?? pending;
+        if (this.livePage && !this.pageDataBusy) this.installLivePage();
+        this.checkedAt = Date.now();
+        this.forceRelease = false;
+        return !this.livePage;
+      }).catch(() => false).finally(() => {
+        clearTimeout(timeout);
+        if (this.releaseController === controller) this.checkingRelease = undefined;
+      });
+    }
+    const ready = await this.checkingRelease;
+    if (!ready && report && this.isConnected)
+      snackbar(this.livePage ? clientText(this.locale, "common.states.updateAvailable") :
+        this.t("loadFailed", "Card data could not be loaded."), { error: !this.livePage });
+    return ready && this.isConnected;
+  }
+  private installLivePage() {
+    const page = this.livePage;
+    if (!page || page.server !== this.server) return;
+    this.applyPageData(page);
+    this.livePage = undefined;
+    this.pendingPageData = undefined;
+    this.activeSearch = null;
+    this.analysis.close();
+    this.teamGrowth.close();
+    this.songComparison.dispose();
+    this.arena.dispose();
+    this.challenge.total.dispose();
+    this.pt.dispose();
+    this.taskResults.clear();
+    this.comparisons.clear();
+    this.manualResults = null;
+    this.manualSuggestions = null;
+    this.manualBaseline = null;
+    this.autoEvaluated = "";
+    this.growth = null;
+    this.refreshTemporaryView();
+    this.imports.rebase();
+    void this.pt.restore();
+    this.requestUpdate();
+  }
   private get pageDataBusy(): boolean {
     return Boolean(
       this.running ||
@@ -621,9 +700,12 @@ export class TeamBuilder extends LitElement {
       this.task ||
       this.slotPicker ||
       this.requiredPicker ||
+      this.excludedPicker ||
+      this.temporaryDraft ||
+      this.temporaryPicker ||
       this.editing ||
       this.songPicker ||
-      this.querySelector("dialog[open]"),
+      this.querySelector("dialog[open]:not(.tb-conditions)"),
     );
   }
   /** League named by `?tab=arena&league=`, applied once the owner's Arena draft is restored. */
@@ -700,7 +782,10 @@ export class TeamBuilder extends LitElement {
     if (payload?.schema === "haneoka-team-builder-page-v1") this.preparePage(payload);
     super.connectedCallback();
     this.disposeSongDisplay = observeSongDisplay(() => this.requestUpdate());
-    this.disposeVisibility = observeSpoilerContent(() => this.refreshVisibleData());
+    this.disposeVisibility = observeSpoilerContent(() => {
+      this.refreshVisibleData();
+      this.refreshSessionRelease();
+    });
     this.disposePickerMedia = watchMedia(COMPACT, () => {
       if (this.songPicker) this.requestUpdate();
     });
@@ -725,6 +810,12 @@ export class TeamBuilder extends LitElement {
     const server = isPublicReleaseServer(linkedServer) ? linkedServer : readReleaseServer();
     window.addEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.gameAccountsChanged);
     window.addEventListener("haneoka:session-changed", this.prepareSongFavorites);
+    const visibility = document.querySelector<HTMLMetaElement>('meta[name="haneoka-static-visibility"]');
+    this.seedTime = Number(visibility?.dataset.at) || Date.now();
+    document.addEventListener("visibilitychange", this.checkVisibleRelease);
+    window.addEventListener("haneoka:session-changed", this.refreshSessionRelease);
+    window.addEventListener("online", this.checkVisibleRelease);
+    this.releaseTimer = window.setInterval(this.checkVisibleRelease, 60000);
     void this.loadToolEntry(server, params);
     void this.updateComplete.then(() => {
       if (!this.isConnected) return;
@@ -778,8 +869,6 @@ export class TeamBuilder extends LitElement {
     }
   }
   preparePage(payload: TeamBuilderPageData, server = payload.server, allowedServers?: readonly string[]) {
-    this.pageData = payload;
-    this.server = server;
     const visible =
       allowedServers ??
       payload.sources
@@ -789,19 +878,32 @@ export class TeamBuilder extends LitElement {
     sources.sort((a, b) => Number(b.identity.server === server) - Number(a.identity.server === server));
     if (sources[0]?.identity.server !== server) throw new Error("Static team source unavailable");
     const source = mergeTeamBuilderData(sources, payload.unavailableServers);
+    const publicData = visibleTeamBuilderData(source);
+    const working = this.planner.hasDefinitions && this.snapshot ? this.visiblePlanningData(source, publicData) : publicData;
+    const master = compileFromTeamData(working);
+    const catalog = new Catalog(this, working, master, source);
+    const visuals = payload.visuals[server]!;
+    catalog.setVisuals({ ...visuals, marks: new Map(visuals.marks) });
+    this.catalog?.dispose();
+    this.pageData = payload;
+    this.server = server;
     this.sourceData = source;
     this.loadedReleaseSources = sources;
-    this.publicData = visibleTeamBuilderData(source);
-    this.data = this.planner.hasDefinitions && this.snapshot ? this.visiblePlanningData(source) : this.publicData;
-    this.master = compileFromTeamData(this.data);
-    this.catalog = new Catalog(this, this.data, this.master, source);
-    const visuals = payload.visuals[server]!;
-    this.catalog.setVisuals({ ...visuals, marks: new Map(visuals.marks) });
+    this.publicData = publicData;
+    this.data = working;
+    this.master = master;
+    this.catalog = catalog;
     this.view = readBox({});
   }
   adoptPageData(): boolean {
     const payload = readPageData<TeamBuilderPageData>(this);
     if (payload?.schema !== "haneoka-team-builder-page-v1") return false;
+    if (this.engine && payload.sources.some(source =>
+      this.loadedReleaseSources.some(active => active.identity.server === source.identity.server &&
+        active.identity.releaseId !== source.identity.releaseId))) {
+      this.refreshSessionRelease();
+      return true;
+    }
     if (this.pageDataBusy) {
       this.pendingPageData = payload;
       return true;
@@ -819,7 +921,6 @@ export class TeamBuilder extends LitElement {
       return true;
     }
     const view = this.view;
-    this.catalog?.dispose();
     this.preparePage(payload, this.server);
     this.view = this.snapshot ? this.readVisibleBox(this.temporary.merge(this.planner.merge(this.snapshot.entries))) : view;
     if (this.snapshot) this.persistentBoxView = this.readVisibleBox(this.snapshot.entries);
@@ -840,6 +941,11 @@ export class TeamBuilder extends LitElement {
     super.update(changed);
   }
   disconnectedCallback() {
+    this.stopReleaseCheck();
+    window.clearInterval(this.releaseTimer);
+    document.removeEventListener("visibilitychange", this.checkVisibleRelease);
+    window.removeEventListener("haneoka:session-changed", this.refreshSessionRelease);
+    window.removeEventListener("online", this.checkVisibleRelease);
     this.disposeNavigation?.();
     window.removeEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.gameAccountsChanged);
     window.removeEventListener("haneoka:session-changed", this.prepareSongFavorites);
@@ -929,6 +1035,19 @@ export class TeamBuilder extends LitElement {
   }
   private releaseSearch?: () => void;
   protected updated() {
+    if (this.livePage && !this.pageDataBusy && this.isConnected) {
+      if (navigator.onLine && Date.now() - this.checkedAt >= 10000) {
+        void this.ensureCurrentRelease(false);
+        return;
+      }
+      try {
+        this.installLivePage();
+      } catch {
+        this.livePage = undefined;
+        this.checkedAt = 0;
+      }
+      return;
+    }
     if (this.pendingPageData && !this.pageDataBusy && this.isConnected) {
       const payload = this.pendingPageData;
       this.pendingPageData = undefined;
@@ -1042,6 +1161,8 @@ export class TeamBuilder extends LitElement {
     const scopeOwner = gameToolOwner();
     if (this.loadedServer === server && this.gameAccount?.id === account.id && this.gameAccountOwner === scopeOwner)
       return;
+    this.stopReleaseCheck();
+    this.pendingPageData = undefined;
     if (this.loadedServer) this.challenge.clearOwnerRoute();
     const retained = this.sourceData?.identity.server === server ? this.publicData : null;
     const reuseEngine = !!retained && this.data === retained && !!this.engine;
@@ -1142,6 +1263,7 @@ export class TeamBuilder extends LitElement {
       void this.prepareSongFavorites();
       this.unsubscribe = this.store.subscribe((snapshot) => this.adopt(snapshot));
       if (!this.catalog?.visuals?.marks.size) void this.loadCatalogMetadata();
+      this.checkVisibleRelease();
     } catch {
       if (!loadController.signal.aborted) {
         this.loadError = this.t("loadFailed", "Card data could not be loaded.");
@@ -1302,9 +1424,9 @@ export class TeamBuilder extends LitElement {
     this.notice = this.t("temporarySaved", "Saved to My cards");
     return true;
   }
-  private visiblePlanningData(source: TeamBuilderData): TeamBuilderData {
+  private visiblePlanningData(source: TeamBuilderData, publicData = this.publicData!): TeamBuilderData {
     const projected = projectPlannerData(source, this.planner.document, (id) => this.catalog?.characterFace(id) ?? "");
-    return projected === source ? this.publicData! : visibleTeamBuilderData(projected);
+    return projected === source ? publicData : visibleTeamBuilderData(projected);
   }
   private useWorkingData(data: TeamBuilderData) {
     if (this.activeSearch) this.activeSearch.stop();
@@ -2820,6 +2942,7 @@ export class TeamBuilder extends LitElement {
     ]);
   }
   async run(mode: boolean | "extend" = false) {
+    if (!await this.ensureCurrentRelease()) return;
     if (this.tab === "pt" && this.settings.rewardMode === "recommendation") {
       await this.pt.start(false);
       return;

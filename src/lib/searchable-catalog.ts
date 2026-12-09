@@ -572,10 +572,10 @@ async function fetchCollection(
   };
 }
 
-async function buildSearchableCatalogPages(server: ReleaseServer): Promise<SearchableCatalogPage[]> {
+export async function buildSearchableCatalogPages(server: ReleaseServer, resources?: readonly string[]): Promise<SearchableCatalogPage[]> {
   const release = await staticCatalogRelease(server);
   const [collections, bandsSource] = await Promise.all([
-    Promise.all(COLLECTIONS.map((definition) => fetchCollection(definition, server, release))),
+    Promise.all(COLLECTIONS.filter(definition => !resources || resources.includes(definition.resource)).map((definition) => fetchCollection(definition, server, release))),
     fetchStaticCatalog("bands", server, release),
   ]);
   const bandsDocument = asRecord(bandsSource);

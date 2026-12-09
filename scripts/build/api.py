@@ -2746,16 +2746,16 @@ def _comics(data: BuildData) -> dict[str, Any]:
 
 def _enrich_image_variants(data: BuildData, documents: dict[str, Any]) -> None:
     collections = [
-        *(documents[name] for name in (
+        *(documents.get(name, {}) for name in (
             "bands", "characters", "cards", "support-cards", "songs", "comics", "stamps", "live2d"
         )),
         documents["items"].get("items", {}),
         documents["band-items"].get("items", {}),
-        *(documents[name].get("entries", {}) for name in (
+        *(documents.get(name, {}).get("entries", {}) for name in (
             "events", "real-lives", "home-banners", "gacha", "login-campaigns", "shop", "exchange", "circle", "challenge",
             "missions", "passes", "stickers", "backgrounds", "tgw-card",
         )),
-        *(documents["stories"].get(name, {}) for name in ("chapters", "episodes", "homeSpots")),
+        *(documents.get("stories", {}).get(name, {}) for name in ("chapters", "episodes", "homeSpots")),
     ]
     for collection in collections:
         if not isinstance(collection, dict):
@@ -6101,7 +6101,7 @@ def _home_spot_spine_runtime(
     )
 
 
-def _stories(data: BuildData, live2d: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _stories(data: BuildData, live2d: dict[str, dict[str, Any]], *, metadata_only: bool = False) -> dict[str, Any]:
     advs = {int(row.get("_id") or 0): row for row in data.rows("MasterAdv")}
     adv_play_times = {
         int(row.get("_id") or 0): int(row.get("_playTime") or 0)
@@ -6223,8 +6223,8 @@ def _stories(data: BuildData, live2d: dict[str, dict[str, Any]]) -> dict[str, An
             metadata = {"chapterId": chapter_id, "episodeNumber": adv_id, "characterIds": []}
         chapter_id = int(metadata.get("chapterId") or 0)
         chapter = chapters[str(chapter_id)]
-        commands = _story_commands(data, asset_name)
-        assets = _story_assets(data, asset_name, commands, live2d)
+        commands = None if metadata_only else _story_commands(data, asset_name)
+        assets = None if metadata_only else _story_assets(data, asset_name, commands, live2d)
         story = _present(
             advId=adv_id,
             sourceTable="MasterAdv",
@@ -6255,6 +6255,9 @@ def _stories(data: BuildData, live2d: dict[str, dict[str, Any]]) -> dict[str, An
         )
         episodes[story_id] = story
         chapter["episodes"].append(story_id)
+
+    if metadata_only:
+        return {"chapters": chapters, "episodes": episodes}
 
     spots = {}
     tap_rows = data.rows("MasterStoryHomeSpotTapTalkEpisode")
@@ -8706,6 +8709,31 @@ def _resource_count(name: str, document: Any) -> int:
     return len(document) if isinstance(document, dict) else 0
 
 
+def gameplay_skills(data: BuildData) -> dict[str, dict]:
+    leader_skills = _skills(
+        data, "MasterLeaderSkill", "MasterLeaderSkillEffect", "_leaderSkillID", "leaderSkillId"
+    )
+    live_skills = _skills(
+        data, "MasterLiveSkill", "MasterLiveSkillEffect", "_liveSkillID", "liveSkillId"
+    )
+    support_skills = _skills(
+        data, "MasterSupportSkill", "MasterSupportSkillEffect",
+        "_supportSkillID", "supportSkillId",
+    )
+    gekisou_skills = _skills(
+        data, "MasterGekisouSkill", "MasterGekisouSkillEffect",
+        "_gekisouSkillID", "gekisouSkillId",
+    )
+    gekisou_support_skills = _skills(
+        data, "MasterGekisouSupportSkill", "MasterGekisouSupportSkillEffect",
+        "_gekisouSupportSkillID", "gekisouSupportSkillId",
+    )
+    return {
+        "leader-skills": leader_skills, "skills": live_skills, "support-skills": support_skills,
+        "gekisou-skills": gekisou_skills, "gekisou-support-skills": gekisou_support_skills,
+    }
+
+
 def build_api(
     config: ServerConfig,
     source_id: str,
@@ -8811,24 +8839,7 @@ def build_api(
             song["musicVideos"] = music_videos
             song["mvUrl"] = next(iter(music_videos.values()))["playableUrl"]
             song_metadata.setdefault(music_id, {})["musicVideos"] = music_videos
-    leader_skills = _skills(
-        data, "MasterLeaderSkill", "MasterLeaderSkillEffect", "_leaderSkillID", "leaderSkillId"
-    )
-    live_skills = _skills(
-        data, "MasterLiveSkill", "MasterLiveSkillEffect", "_liveSkillID", "liveSkillId"
-    )
-    support_skills = _skills(
-        data, "MasterSupportSkill", "MasterSupportSkillEffect",
-        "_supportSkillID", "supportSkillId",
-    )
-    gekisou_skills = _skills(
-        data, "MasterGekisouSkill", "MasterGekisouSkillEffect",
-        "_gekisouSkillID", "gekisouSkillId",
-    )
-    gekisou_support_skills = _skills(
-        data, "MasterGekisouSupportSkill", "MasterGekisouSupportSkillEffect",
-        "_gekisouSupportSkillID", "gekisouSupportSkillId",
-    )
+    skills = gameplay_skills(data)
     stories = project("stories", _stories, data, live2d)
     story_runtime = project("story-runtime", _story_runtime, data, stories)
     story_assets = project("story-assets", _story_assets_catalog, data, stories, source_id)
@@ -8858,11 +8869,7 @@ def build_api(
         "character-missions": project("character-missions", _character_missions, data),
         "friendships": project("friendships", _friendships, data),
         "band-items": project("band-items", _band_items, data),
-        "leader-skills": leader_skills,
-        "skills": live_skills,
-        "support-skills": support_skills,
-        "gekisou-skills": gekisou_skills,
-        "gekisou-support-skills": gekisou_support_skills,
+        **skills,
         "skill-reference": project("skill-reference", _skill_reference, data),
         "gekisou": project("gekisou", _gekisou, data),
         "videos": videos,

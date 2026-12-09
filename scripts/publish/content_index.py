@@ -25,9 +25,7 @@ KINDS = {
 }
 
 
-def _publish_ownership_index(server: str, store) -> dict:
-    pointer = store.get_json(f"servers/{server}/current.json")
-    release_id = pointer["releaseId"]
+def _publish_ownership_index(server: str, store, release_id: str, local: Path | None) -> dict:
     target = f"content-index/v3/{server}/{release_id}.json"
     if store.head(target):
         return {"server": server, "releaseId": release_id, "reused": True}
@@ -39,7 +37,8 @@ def _publish_ownership_index(server: str, store) -> dict:
         entry = entries[path]
         if entry["bytes"] > 16 * 1024 * 1024:
             raise ValueError(f"catalog metadata exceeds byte budget: {path}")
-        body = store.get_bytes(cas_key(entry["sha256"]))
+        file = local / path if local else None
+        body = file.read_bytes() if file and file.is_file() else store.get_bytes(cas_key(entry["sha256"]))
         if body is None or len(body) != entry["bytes"] or hashlib.sha256(body).hexdigest() != entry["sha256"]:
             raise ValueError(f"catalog metadata identity differs: {path}")
         return json.loads(body)
@@ -121,14 +120,17 @@ def _publish_ownership_index(server: str, store) -> dict:
     return {"server": server, "releaseId": release_id, "records": len(result["records"]), "assets": count, "assetShards": len(shards), "reused": False}
 
 
-def publish_index(server: str, store) -> dict:
-    ownership = _publish_ownership_index(server, store)
+def publish_index(server: str, store, release_id: str | None = None, local: Path | None = None) -> dict:
+    release_id = release_id or store.get_json(f"servers/{server}/current.json")["releaseId"]
+    ownership = _publish_ownership_index(server, store, release_id, local)
     release_id = ownership["releaseId"]
     target = f"content-index/v4/{server}/{release_id}.json"
     times_target = f"content-index/v4/{server}/{release_id}/song-release-times.json"
+    timeline = f"content-index/v4/{server}/{release_id}/team-times.json"
+    timeline_exists = store.head(timeline) is not None
     prepared_exists = store.head(target) is not None
     times_exist = store.head(times_target) is not None
-    if prepared_exists and times_exist:
+    if prepared_exists and times_exist and timeline_exists:
         return {**ownership, "prepared": True, "reused": True}
     manifest_key = f"servers/{server}/releases/{release_id}/release.json"
     manifest = store.get_json(manifest_key)
@@ -144,7 +146,8 @@ def publish_index(server: str, store) -> dict:
             return None
         if entry["bytes"] > 16 * 1024 * 1024:
             raise ValueError(f"event metadata exceeds byte budget: {path}")
-        body = store.get_bytes(cas_key(entry["sha256"]))
+        file = local / path if local else None
+        body = file.read_bytes() if file and file.is_file() else store.get_bytes(cas_key(entry["sha256"]))
         if body is None or len(body) != entry["bytes"] or hashlib.sha256(body).hexdigest() != entry["sha256"]:
             raise ValueError(f"event metadata identity differs: {path}")
         return json.loads(body)
@@ -152,6 +155,7 @@ def publish_index(server: str, store) -> dict:
     root = Path(__file__).resolve().parents[2]
     program = (
         f'import {{ eventSongReleases }} from {json.dumps((root / "src/lib/event-song-release.ts").as_uri())};'
+        f'import {{ publicationTimes }} from {json.dumps((root / "src/lib/publication-times.ts").as_uri())};'
         f'import {{ contentPublished }} from {json.dumps((root / "src/lib/content-publication.ts").as_uri())};'
         """
         let input = "";
@@ -166,7 +170,9 @@ def publish_index(server: str, store) -> dict:
         for (const [song, start] of Object.entries(starts))
           if (index.publications?.[`songs:${song}`]) index.publications[`songs:${song}`].eventPublishedAt = start;
         index.eventSongReleasesPrepared = true;
-        process.stdout.write(JSON.stringify({ index, releases: starts }));
+        const times = publicationTimes(Object.entries(index.publications || {})
+          .filter(([key]) => /^(cards|support-cards|events|songs):/.test(key)).map(([, value]) => value));
+        process.stdout.write(JSON.stringify({ index, releases: starts, times }));
         """
     )
     completed = subprocess.run(["node", "--input-type=module", "--eval", program],
@@ -177,6 +183,8 @@ def publish_index(server: str, store) -> dict:
     values = ([] if prepared_exists else [(target, compiled["index"])]) + ([] if times_exist else [
         (times_target, {"identity": {"server": server, "releaseId": release_id, "sourceId": manifest["sourceId"]},
                         "releases": compiled["releases"]})])
+    if not timeline_exists:
+        values.append((timeline, {"times": compiled["times"]}))
     for key, value in values:
         try:
             store.put_json(key, value, IMMUTABLE_CACHE, if_absent=True)

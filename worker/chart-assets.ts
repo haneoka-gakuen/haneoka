@@ -40,6 +40,33 @@ export async function chartAssets(
   read: (source: string) => Promise<unknown>,
   bandId?: number,
 ) {
+  const { files, names } = chartAssetSelection(tree, bandId);
+  const descriptors = await Promise.all(names.map(async source => {
+    const value = await read(source);
+    const rows = value && typeof value === "object" && "outputs" in value ? value.outputs : null;
+    if (!Array.isArray(rows)) throw new Error(`Chart descriptor missing: ${source}`);
+    const fields = value as Record<string, unknown>;
+    const descriptor = {
+      sourcePath: source,
+      outputs: rows.flatMap(row => row && typeof row === "object"
+      && typeof row.type === "string" && typeof row.path === "string"
+        ? [{ type: row.type, path: row.path,
+          ...(typeof row.objectId === "string" || typeof row.objectId === "number" ? { objectId: row.objectId } : {}),
+          ...(typeof row.serializedFile === "string" ? { serializedFile: row.serializedFile } : {}) }] : []),
+      runtimeObjects: Array.isArray(fields.runtimeObjects) ? fields.runtimeObjects.flatMap(row => row && typeof row === "object"
+        && typeof row.type === "string" && typeof row.path === "string" ? [{ type: row.type, path: row.path }] : []) : [],
+      ...(typeof fields.serializedFile === "string" ? { serializedFile: fields.serializedFile } : {}),
+      ...(typeof fields.runtimeProjectionPolicy === "string" ? { runtimeProjectionPolicy: fields.runtimeProjectionPolicy } : {}),
+      ...(Array.isArray(fields.preloadObjectReferences) ? { preloadObjectReferences: fields.preloadObjectReferences.flatMap(row =>
+        row && typeof row === "object" && typeof row.serializedFile === "string" && typeof row.pathId === "string"
+          ? [{ serializedFile: row.serializedFile, pathId: row.pathId }] : []) } : {}),
+    } satisfies HaneokaChartAssetSource;
+    return [source, descriptor] as const;
+  }));
+  return { files, sources: Object.fromEntries(descriptors) };
+}
+
+export function chartAssetSelection(tree: unknown, bandId?: number) {
   const files: string[] = [];
   const walk = (value: unknown, path: string) => {
     if (typeof value === "number") { if (renderSource(path)) files.push(path); }
@@ -68,27 +95,5 @@ export async function chartAssets(
       || path === SCENE || path === `${LIVE}Images/NonAtlas/LiveStartAnim/lane_mesh.fbx`
       || path === `${LIVE}Materials/LiveStartAnim/white_line.mat` || path === `${LIVE}Materials/LiveStartAnim/white_star.mat`));
   }
-  const descriptors = await Promise.all(names.map(async source => {
-    const value = await read(source);
-    const rows = value && typeof value === "object" && "outputs" in value ? value.outputs : null;
-    if (!Array.isArray(rows)) throw new Error(`Chart descriptor missing: ${source}`);
-    const fields = value as Record<string, unknown>;
-    const descriptor = {
-      sourcePath: source,
-      outputs: rows.flatMap(row => row && typeof row === "object"
-      && typeof row.type === "string" && typeof row.path === "string"
-        ? [{ type: row.type, path: row.path,
-          ...(typeof row.objectId === "string" || typeof row.objectId === "number" ? { objectId: row.objectId } : {}),
-          ...(typeof row.serializedFile === "string" ? { serializedFile: row.serializedFile } : {}) }] : []),
-      runtimeObjects: Array.isArray(fields.runtimeObjects) ? fields.runtimeObjects.flatMap(row => row && typeof row === "object"
-        && typeof row.type === "string" && typeof row.path === "string" ? [{ type: row.type, path: row.path }] : []) : [],
-      ...(typeof fields.serializedFile === "string" ? { serializedFile: fields.serializedFile } : {}),
-      ...(typeof fields.runtimeProjectionPolicy === "string" ? { runtimeProjectionPolicy: fields.runtimeProjectionPolicy } : {}),
-      ...(Array.isArray(fields.preloadObjectReferences) ? { preloadObjectReferences: fields.preloadObjectReferences.flatMap(row =>
-        row && typeof row === "object" && typeof row.serializedFile === "string" && typeof row.pathId === "string"
-          ? [{ serializedFile: row.serializedFile, pathId: row.pathId }] : []) } : {}),
-    } satisfies HaneokaChartAssetSource;
-    return [source, descriptor] as const;
-  }));
-  return { files, sources: Object.fromEntries(descriptors) };
+  return { files, names };
 }

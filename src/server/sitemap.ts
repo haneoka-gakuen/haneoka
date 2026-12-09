@@ -145,7 +145,7 @@ export const sitemapIndexXml = (entries: SitemapDocument[]) => {
   const names = entries.flatMap(({ name }) => /^en-[1-9]\d*$/u.test(name)
     ? [name, ...interfaceLanguages.map(({ value }) => `${value}${name.slice(2)}`)]
     : [name]);
-  const paths = [...names.map((name) => `/sitemap-${name}.xml`), ...COMMUNITY_SITEMAP_KINDS.map(communitySitemapPath)];
+  const paths = [...names.map((name) => `/sitemap-${name}.xml`), ...COMMUNITY_SITEMAP_KINDS.map(communitySitemapPath), "/sitemap-gameplay.xml"];
   return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((path) => `<sitemap><loc>${ORIGIN}${path}</loc></sitemap>`).join("")}</sitemapindex>`;
 };
 export const sitemapUrlXml = (entry: SitemapDocument) =>

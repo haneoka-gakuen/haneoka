@@ -45,6 +45,7 @@ const uiLabelPaths: Readonly<Record<string, string>> = {
 
 type RecordValue = Record<string, unknown>;
 interface SearchResult {
+  plainLabel?: string;
   song?: RecordValue;
   url: string;
   excerpt: string;
@@ -126,6 +127,27 @@ const resultData = (result: SearchResult): SearchResult => ({
 
 export class GlobalSearch extends LitElement {
   private serviceOffset = 0;
+  private async includeRecent(query: string, server: string, locale: string, current: () => boolean) {
+    if (this.scope !== "all" && this.scope !== "catalog") return;
+    const response = await fetch("/api/v1/gameplay/search");
+    if (!response.ok) return;
+    const entries = await response.json() as { path: string; titles: Record<string, string>; kind: string }[];
+    if (!current()) return;
+    const fold = (text: string) => foldSearchGlyphs(text).normalize("NFKC").toLowerCase();
+    const terms = fold(query).split(/\s+/u);
+    const existing = new Set(this.results.map(row => new URL(row.url, location.origin).pathname));
+    const extra = entries.flatMap(({ path, titles, kind }): SearchResult[] => {
+      if (!path.startsWith(`/${server}/${locale}/`) || existing.has(path) || (this.kind && this.kind !== kind)) return [];
+      const text = fold([path, ...Object.values(titles)].join(" "));
+      if (!terms.every(term => text.includes(term))) return [];
+      return [{ url: path, excerpt: "", plainLabel: titles[locale] || titles.ja || "",
+        ...(kind === "songs" ? { song: { musicTitle: titles } } : {}), meta: { kind } }];
+    });
+    if (!extra.length) return;
+    this.results = [...extra, ...this.results];
+    this.total += extra.length;
+    this.catalogError = "";
+  }
   private async releasedResults(rows: SearchResult[]): Promise<SearchResult[]> {
     const cache = crossServerPublicCache();
     const collections = new Map<string, Promise<Record<string, RecordValue>>>();
@@ -364,7 +386,7 @@ export class GlobalSearch extends LitElement {
     })));
     if (!current()) return true;
     this.serviceOffset = (append ? this.serviceOffset : 0) + data.hits.length;
-    this.results = append ? [...this.results, ...rows] : rows;
+    this.results = append ? [...this.results, ...rows.filter(row => !this.results.some(previous => previous.url === row.url))] : rows;
     this.total = data.total; this.kinds = data.kinds;
     this.catalogMore = this.serviceOffset < data.total;
     this.fromService = true;
@@ -409,7 +431,7 @@ export class GlobalSearch extends LitElement {
         this.consumed += batch.length; inspected += batch.length;
         const visible = await this.releasedResults(rows.filter((row) => scope === "all" || searchCategory(row.url).section === scope));
         if (!current()) return;
-        added.push(...visible); this.results = [...this.results, ...visible];
+        added.push(...visible); this.results = [...this.results, ...visible.filter(row => !this.results.some(previous => previous.url === row.url))];
       }
       if (!current()) return;
       this.catalogMore = this.consumed < this.hits.length;
@@ -421,7 +443,10 @@ export class GlobalSearch extends LitElement {
       }
     } catch (error) {
       if (current()) this.catalogError = String(error instanceof Error ? error.message : error);
-    } finally { if (current()) this.catalogBusy = false; }
+    } finally {
+      if (current() && !append) await this.includeRecent(query, server, locale, current).catch(() => undefined);
+      if (current()) this.catalogBusy = false;
+    }
   }
   private async loadCommunity(generation: number, append = false) {
     if (this.communityBusy || (append && !this.cursor)) return;
@@ -481,7 +506,7 @@ export class GlobalSearch extends LitElement {
         ${this.results.map((result) => html`<li><a class="search-result state-layer" href=${this.resultHref(result.url)}>
           ${this.image(result.meta.image)}<span class="search-result__copy">
             <span class="search-result__kind md-label-small">${this.kindLabel(String(result.meta.kind))}</span>
-            <strong lang=${result.song ? songTitle(result.song, this.locale).locale : nothing}>${result.song ? songTitle(result.song, this.locale).text : unsafeHTML(result.meta.label ?? "")}</strong>
+            <strong lang=${result.song ? songTitle(result.song, this.locale).locale : nothing}>${result.song ? songTitle(result.song, this.locale).text : result.plainLabel ?? unsafeHTML(result.meta.label ?? "")}</strong>
             ${result.excerpt ? html`<p>${unsafeHTML(result.excerpt)}</p>` : nothing}
           </span></a></li>`)}
       </ul>`;
@@ -511,7 +536,7 @@ export class GlobalSearch extends LitElement {
                   const target = result.sub_results?.find((row) => row.url.includes("#")) || result;
                   return html`<li><a class="search-result state-layer" href=${this.resultHref(target.url)}>
                     ${this.image(result.meta.image)}<span class="search-result__copy">
-                      <strong lang=${result.song ? songTitle(result.song, this.locale).locale : nothing}>${result.song ? songTitle(result.song, this.locale).text : result.meta.label || result.meta.title || target.url}</strong><p>${unsafeHTML(target.excerpt)}</p>
+                      <strong lang=${result.song ? songTitle(result.song, this.locale).locale : nothing}>${result.song ? songTitle(result.song, this.locale).text : result.plainLabel || result.meta.label || result.meta.title || target.url}</strong><p>${unsafeHTML(target.excerpt)}</p>
                     </span></a></li>`;
                 })}
               </ul></div>`)}

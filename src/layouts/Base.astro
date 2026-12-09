@@ -217,6 +217,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
         );
       }
     </script>
+    {process.env.PRIORITY_RELEASE_ROOT && <meta name="haneoka-priority" content="1" />}
     <ClientRouter fallback="none" />
     <script>
       import { stripDocumentVersion } from "../lib/document-address";

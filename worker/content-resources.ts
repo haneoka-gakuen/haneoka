@@ -3,6 +3,7 @@
 // Output: Authorized media or a filtered, versioned JSON representation.
 // Pos: [Map](L2.md); shared public-resource response boundary.
 // Effects/Dependencies: Uses internal edge caches after resolving current permissions; source objects remain immutable.
+import { publicationTimes } from "../src/lib/publication-times";
 import {
   criSourceShard,
   projectCriSources,
@@ -60,19 +61,8 @@ export function contentCacheEpoch(index: ContentResourceIndex | null | undefined
   if (!index) return `minute-${Math.floor(now / 60_000)}`;
   let timeline = publicationTimelines.get(index);
   if (!timeline) {
-    const times = new Set<number>();
-    const collect = (value: Record<string, unknown>) => {
-      for (const field of ["publicStartAt", "releasedAt", "publishedAt", "releaseAt", "startAt", "eventPublishedAt"]) {
-        const raw = value[field],
-          first = Array.isArray(raw) ? raw.find((at) => Number(at) > 0) : raw;
-        const at = typeof first === "string" && !Number.isFinite(Number(first)) ? Date.parse(first) : Number(first);
-        if (Number.isFinite(at) && at > 0) times.add(at);
-      }
-      if (value.catalogMetadata && typeof value.catalogMetadata === "object")
-        collect(value.catalogMetadata as Record<string, unknown>);
-    };
-    Object.values(index.records).forEach((reference) => { if (!isModelVisibilityType(reference.kind)) collect(reference.publication); });
-    timeline = [...times].sort((a, b) => a - b);
+    timeline = publicationTimes(Object.values(index.records)
+      .filter(reference => !isModelVisibilityType(reference.kind)).map(reference => reference.publication));
     publicationTimelines.set(index, timeline);
   }
   let low = 0,

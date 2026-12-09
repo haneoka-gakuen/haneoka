@@ -117,7 +117,7 @@ def refresh(store, config, output, *, pending_only=False):
         reused = [entry for entry in base["entries"] if entry["path"] not in changed_paths]
         release = write_release_identity_files(staging, config.id, pointer["sourceId"], sorted(reused + changed, key=lambda entry: entry["path"]))
         prepared = {"pointer": pointer, "pointerETag": head["ETag"], "manifest": release, "changedEntries": changed}
-        promoted = publish(store, config, prepared, staging)
+        promoted = publish(store, config, prepared, staging, prepare_visibility=pending_only)
         return {**result, "noOp": False, "releaseId": promoted["releaseId"], "baseReleaseId": pointer["releaseId"]}
 
 

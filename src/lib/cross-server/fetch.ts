@@ -1,3 +1,4 @@
+import type { CatalogPins } from "../gameplay-releases";
 import { crossServerPublicCache } from "./cache";
 import { loadCrossServerCatalog } from "./load";
 import { loadCrossServerCatalogs } from "./bundle";
@@ -26,10 +27,10 @@ export function crossCatalogSeedSources(catalogs: Partial<Record<CrossCatalogRes
 }
 
 /** Browser adapter: bounded public JSON cache, with short-lived current observations. */
-function reader(options: { signal?: AbortSignal; fetcher?: typeof fetch; revalidate?: boolean }): CrossCatalogReader {
+function reader(options: { pins?: CatalogPins; signal?: AbortSignal; fetcher?: typeof fetch; revalidate?: boolean }): CrossCatalogReader {
   const cache = crossServerPublicCache(options.fetcher);
   return {
-    readIdentity: (server) => cache.readIdentity(server, options.signal, options.revalidate),
+    readIdentity: async (server) => options.pins?.[server] ?? cache.readIdentity(server, options.signal, options.revalidate),
     readCollection: async (resource, identity) => {
       const value = await cache.readCollection(resource, identity, options.signal);
       if (resource !== "songs" || !Object.values(value as Record<string, Record<string, unknown>>).some(needsEventSongRelease)) return value;
@@ -48,7 +49,7 @@ export function fetchCrossServerCatalog(
 }
 export function fetchCrossServerCatalogs(
   resources: readonly CrossCatalogResource[], selectedServer: OfficialCatalogServer, locale: string,
-  options: { signal?: AbortSignal; fetcher?: typeof fetch; revalidate?: boolean; servers?: readonly OfficialCatalogServer[]; initialSources?: readonly CrossCatalogSnapshot[] } = {},
+  options: { signal?: AbortSignal; fetcher?: typeof fetch; revalidate?: boolean; pins?: CatalogPins; servers?: readonly OfficialCatalogServer[]; initialSources?: readonly CrossCatalogSnapshot[] } = {},
 ) {
   return loadCrossServerCatalogs(resources, { selectedServer, locale, reader: reader(options), servers: visibleContentServers(options.servers ?? OFFICIAL_CATALOG_SERVERS), initialSources: options.initialSources?.filter((source) => visibleContentServers([source.identity.server]).length > 0) })
     .then((catalogs) => { options.signal?.throwIfAborted(); return catalogs; });

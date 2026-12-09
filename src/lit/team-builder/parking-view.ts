@@ -89,7 +89,7 @@ function selectedTeams(host: TeamBuilder, d: ParkingDraft): Candidate[] {
   return selected.map(row => ({ ...row, inputs: host.manualInputs(row.team) }));
 }
 function inputKey(host: TeamBuilder, d: ParkingDraft, withTarget = true) {
-  return JSON.stringify([host.checkpointOwner, host.data!.identity, host.settings.eventId, host.settings.scope,
+  return JSON.stringify([host.checkpointOwner, host.data!.crossServer?.identities ?? host.data!.identity, host.settings.eventId, host.settings.scope,
     host.settings.frameRate, withTarget ? d.current : null, withTarget ? d.target : null, d.challenge, d.consumption, d.songId, d.difficulty,
     host.view!.player, selectedTeams(host, d)]);
 }
@@ -189,6 +189,8 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
 
   const run = async () => {
     if (d.running) { host.cancel(); return; }
+    const previous = host.engine;
+    if (!await host.ensureCurrentRelease() || previous !== host.engine) return;
     d.submitted = true; d.error = "";
     if (errors.length) { host.requestUpdate(); return; }
     if (already) {
@@ -203,7 +205,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     d.task = task; host.requestUpdate();
     try {
       for (const job of jobs) {
-        const cacheKey = JSON.stringify([d.owner, eventId, d.songId, d.difficulty, d.challenge, d.consumption, host.settings.frameRate, host.view!.player, job]);
+        const cacheKey = JSON.stringify([host.data?.crossServer?.identities ?? host.data?.identity, d.owner, eventId, d.songId, d.difficulty, d.challenge, d.consumption, host.settings.frameRate, host.view!.player, job]);
         const cached = d.evaluations.get(cacheKey);
         if (cached) { rows.push(cached); continue; }
         const row = (await engine.evaluate({ ...job.inputs, player: structuredClone(job.inputs.player!),

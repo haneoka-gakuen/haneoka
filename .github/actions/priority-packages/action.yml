@@ -1,0 +1,36 @@
+name: Retain compiled priority renderer dependencies
+description: Restore or persist the exact verified package and engine recipes outside the Actions cache
+inputs:
+  operation:
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        OPERATION: ${{ inputs.operation }}
+        AWS_EC2_METADATA_DISABLED: "true"
+        AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      run: |
+        storage=(aws --endpoint-url "https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com" --region auto)
+        for scope in packages team-engine; do
+          manifest=.output/compiled-packages/manifest.json
+          if [[ "$scope" == team-engine ]]; then manifest=.output/compiled-packages/team-engine.json; fi
+          key="$(node scripts/build/package-build-cache.mjs key "$scope")"
+          object="private/priority-packages/v1/$scope/$key.tar.zst"
+          archive="$RUNNER_TEMP/$key.tar.zst"
+          if [[ "$OPERATION" == restore ]]; then
+            if node scripts/build/package-build-cache.mjs verify "$scope"; then continue; fi
+            if "${storage[@]}" s3 cp --only-show-errors "s3://hotdori-assets/$object" "$archive"; then
+              tar --zstd --no-same-owner -xf "$archive"
+              node scripts/build/package-build-cache.mjs verify "$scope"
+            fi
+          elif [[ "$OPERATION" == save ]]; then
+            if "${storage[@]}" s3api head-object --bucket hotdori-assets --key "$object" >/dev/null 2>&1; then continue; fi
+            node scripts/build/package-build-cache.mjs verify "$scope"
+            { printf '%s\0' "$manifest"; jq -j '.files[] | .path, "\u0000"' "$manifest"; } |
+              tar --null --no-recursion --use-compress-program='zstd -T2 -1' -cf "$archive" -T -
+            "${storage[@]}" s3 cp --only-show-errors "$archive" "s3://hotdori-assets/$object" --cache-control no-store
+          fi
+          rm -f "$archive"
+        done

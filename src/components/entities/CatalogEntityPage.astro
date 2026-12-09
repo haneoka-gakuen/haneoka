@@ -30,6 +30,7 @@ import { CHART_PLAYBACK_DATA_ELEMENT_ID, type ChartPlaybackData } from "../../se
 
 interface Props {
   page: SearchableCatalogPage;
+  projected?: Awaited<ReturnType<typeof catalogPageData>>;
   locale: Locale;
   server?: ReleaseServer;
   canonical?: boolean;
@@ -61,7 +62,7 @@ const seoTitleValues = Object.fromEntries(
     ];
   }),
 ) as Record<Locale, string[]>;
-const payload = await eventStoryPayload(await eventSongPayload(await catalogPageData(server, page.resource, page.id, locale, "full")));
+const payload = await eventStoryPayload(await eventSongPayload(Astro.props.projected ?? await catalogPageData(server, page.resource, page.id, locale, "full")));
 const pageDataId=`catalog-page-${page.resource}-${page.id}`;
 const nativeMetaReference = process.env.NATIVE_META_REFERENCE_RECEIPTS_JSON && page.resource === "songs"
   ? nativeMetaPublicationFor(await staticCatalogRelease(server))

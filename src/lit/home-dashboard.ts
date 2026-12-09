@@ -23,6 +23,7 @@ import type { Catalog, MessageParams } from "@haneoka/i18n";
 import { readCommunityViewer, type CommunityViewer } from "../lib/community-viewer";
 import { resourceCollectionHref, entityHref } from "../lib/resource-route";
 import { isPublicReleaseServer, readReleaseServer } from "../lib/release-server";
+import { newerCatalogPins, pinnedCollection } from "../lib/gameplay-releases";
 import { fetchCrossServerCatalogs } from "../lib/cross-server/fetch";
 import { homeEventDisplay } from "../lib/home-event-display";
 import { pinCrossCatalogValue } from "../lib/cross-server/presentation";
@@ -381,7 +382,7 @@ export class HomeDashboard extends LitElement {
     if (!this.seed || this.seed.server !== readReleaseServer()) {
       void this.load();
       void this.loadProfiles();
-    }
+    } else void this.refreshCatalogs(this.seed).catch(() => undefined);
     window.addEventListener(SPOILER_CONTENT_EVENT, this.contentAccessChanged);
     window.addEventListener("haneoka:session-changed", this.onCommunityContextChange);
     window.addEventListener("haneoka:community-posts-changed", this.onCommunityContextChange);
@@ -824,6 +825,35 @@ export class HomeDashboard extends LitElement {
     }
     this.sourceRelations = relations;
   }
+  private async refreshCatalogs(seed: HomeSeed) {
+    const pins = await newerCatalogPins(seed.crossServerCatalogs?.cards?.identities ?? {});
+    const own = pins?.[seed.server];
+    if (!pins || !own || !this.isConnected || this.seed !== seed) return;
+    const signal = this.catalogRequests.begin();
+    const resources = ["cards", "support-cards", "songs", "events", "characters", "bands", "gacha"] as const;
+    const [catalogs, banners, marks] = await Promise.all([
+      fetchCrossServerCatalogs(resources, seed.server, this.locale, { signal, pins, servers: Object.keys(pins) }),
+      pinnedCollection<JsonRecord>(own, "home-banners", signal),
+      Promise.all(Object.values(pins).map(async identity =>
+        [identity.server, { identity, marks: await pinnedCollection<Record<string, string>>(identity, "ui-marks", signal) }] as const)),
+    ]);
+    if (!this.isConnected || this.seed !== seed || !this.catalogRequests.current(signal) ||
+        resources.some(resource => Object.values(pins).some(pin =>
+          catalogs[resource]?.sourceAvailability[pin.server] !== "loaded" ||
+          catalogs[resource]?.identities[pin.server]?.releaseId !== pin.releaseId))) return;
+    const serverMarks = Object.fromEntries(marks);
+    const documents: Record<string, JsonRecord> = { ...seed.documents, "home-banners": pinCrossCatalogValue(banners, own) as JsonRecord,
+      "ui-marks": serverMarks[seed.server]!.marks };
+    for (const resource of resources) {
+      const rows = catalogs[resource]?.documents[seed.server];
+      if (rows) documents[resource] = pinCrossCatalogValue(rows, own) as JsonRecord;
+    }
+    this.crossServerCatalogs = catalogs;
+    this.seed = { ...seed, documents, serverMarks, releaseId: own.releaseId, crossServerCatalogs: catalogs };
+    this.applyDocuments(documents);
+    this.requestUpdate();
+  }
+
   private async load() {
     const signal = this.catalogRequests.begin();
     const server = readReleaseServer();

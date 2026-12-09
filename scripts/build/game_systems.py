@@ -1978,6 +1978,7 @@ def build_game_systems(
     documents: dict[str, Any],
     resource_types: dict[int, str],
     stamp: Callable[[Any], list[int | None]],
+    *, include_missions: bool = True,
 ) -> dict[str, dict[str, Any]]:
     gacha = _gacha(data, documents, resource_types, stamp)
     exchange = _exchange(data, documents, resource_types, stamp)
@@ -1995,6 +1996,6 @@ def build_game_systems(
     joined = {**documents, **base}
     return {
         **base,
-        "missions": _missions(data, joined, resource_types, stamp),
+        **({"missions": _missions(data, joined, resource_types, stamp)} if include_missions else {}),
         "passes": _passes(data, joined, resource_types, stamp),
     }

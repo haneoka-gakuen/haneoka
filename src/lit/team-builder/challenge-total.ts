@@ -280,6 +280,7 @@ export class ChallengeTotal {
   }
 
   async run(mode: boolean | "extend" = false) {
+    if (!await this.host.ensureCurrentRelease()) return;
     const h = this.host, engine = h.engine, request = h.request();
     if (!engine || request?.goal.kind !== "score" || !this.selected) return;
     const token = h.acquireTask("challenge-total");

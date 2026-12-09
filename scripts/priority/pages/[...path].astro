@@ -1,0 +1,55 @@
+---
+import fs from "node:fs";
+import resources from "../../../config/priority-pages.json";
+import SongRankingPage from "../../../src/components/entities/SongRankingPage.astro";
+import CatalogEntityPage from "../../../src/components/entities/CatalogEntityPage.astro";
+import { LOCALES } from "../../../src/i18n/locales";
+import { chartPath, rankingPath, resourcePath, resourceKindForCollection } from "../../../src/lib/resource-route";
+import { buildCoreEntityPayloads } from "../../../src/lib/entity-graph";
+import { buildSearchableCatalogPages } from "../../../src/lib/searchable-catalog";
+import { forecastOptions } from "../../../src/server/forecast-options";
+import { staticCatalogRelease, fetchStaticCatalog } from "../../../src/lib/static-catalog-source";
+
+export async function getStaticPaths() {
+  if (process.env.PRIORITY_ASSETS_ONLY === "1") return [];
+  const { server, ids } = JSON.parse(fs.readFileSync(process.env.PRIORITY_SELECTION!, "utf8"));
+  const pages = await buildSearchableCatalogPages(server, [...resources, "characters"]);
+  const routes = [];
+  const labels: Record<string, unknown> = {};
+  const identity = await staticCatalogRelease(server);
+  for (const resource of resources) {
+    const peers = pages.filter(page => page.resource === resource);
+    const wanted = new Set<string>(ids[resource] ?? []);
+    if (!wanted.size) continue;
+    if (peers.filter(page => wanted.has(page.id)).length !== wanted.size) throw new Error(`Missing priority routes for ${resource}`);
+    const payloads = await buildCoreEntityPayloads(server, resource, [...wanted]);
+    for (const [index, page] of peers.entries()) {
+      if (!wanted.has(page.id)) continue;
+      const payload = payloads.get(page.id)!;
+      if (resource === "gacha") {
+        const options = await forecastOptions(payload.item, await fetchStaticCatalog(resource, server, identity), server, identity);
+        payload.aux.forecastExchanges = options.exchanges;
+        payload.item = { ...payload.item, forecastOptions: options.supplemental };
+      }
+      const kind = resourceKindForCollection(page.collection)!;
+      for (const locale of LOCALES) {
+        const href = (id: string) => resourcePath({ server, locale, kind, id });
+        const adjacent = (i: number) => peers[i] && ({ href: href(peers[i]!.id), title: peers[i]!.titles[locale] });
+        labels[href(page.id)] = page.titles;
+        routes.push({ params: { path: href(page.id).slice(1, -1) },
+          props: { server, locale, page, projected: payload, previous: adjacent(index - 1), next: adjacent(index + 1) } });
+        if (resource === "songs") {
+          const target = { server, locale, id: page.id };
+          routes.push({ params: { path: chartPath(target).slice(1, -1) },
+            props: { server, locale, page, projected: payload, chartPage: true } });
+          routes.push({ params: { path: rankingPath(target).slice(1, -1) },
+            props: { server, locale, page, ranking: true } });
+        }
+      }
+    }
+  }
+  fs.writeFileSync(".output/priority-labels.json", JSON.stringify(labels));
+  return routes;
+}
+---
+{Astro.props.ranking ? <SongRankingPage {...Astro.props} /> : <CatalogEntityPage {...Astro.props} canonical />}

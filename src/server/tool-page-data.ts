@@ -1,3 +1,4 @@
+import { TEAM_DATA_VERSION } from "../lib/team-builder/data/version";
 import {
   fetchStaticCatalog,
   fetchStaticApplicationJson,
@@ -184,7 +185,7 @@ export function teamSource(server: string): Promise<TeamBuilderData> {
       const identity = await staticCatalogRelease(server);
       if (!hasLocalStaticCatalog(server)) {
         const data = (await fetchStaticApplicationJson(
-          `/api/v1/team-builder/${encodeURIComponent(server)}?v=5`,
+          `/api/v1/team-builder/${encodeURIComponent(server)}?v=${TEAM_DATA_VERSION}`,
           identity,
         )) as TeamBuilderData;
         if (

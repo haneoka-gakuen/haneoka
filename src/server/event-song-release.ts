@@ -3,6 +3,7 @@
 // Output: Song publication dates, event detail cards and challenge track attributes for the tracker.
 // Pos: [Map](L2-2.md); shared catalogue enrichment for SSR and page snapshots.
 // Effects/Dependencies: Reads the pinned release and reuses its performer registry.
+import { TEAM_DATA_VERSION } from "../lib/team-builder/data/version";
 import {
   asRecord,
   fetchStaticApplicationJson,
@@ -56,7 +57,7 @@ export async function staticEventMusic(identity: StaticCatalogRelease) {
         );
         return { ...eventSongAvailability(events, challenges), tracks: eventTracks(challenges) };
       }
-      const data = (await fetchStaticApplicationJson(`/api/v1/team-builder/${identity.server}?v=5`, identity)) as {
+      const data = (await fetchStaticApplicationJson(`/api/v1/team-builder/${identity.server}?v=${TEAM_DATA_VERSION}`, identity)) as {
         identity: StaticCatalogRelease;
         events: unknown;
         challengeMusicTable?: { rows: unknown[] };

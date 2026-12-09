@@ -618,9 +618,9 @@ export async function buildEntityPayloads(
 
 const coreGraphs = new Map<ReleaseServer, Promise<Graph>>();
 export async function buildCoreEntityPayloads(
-  server: ReleaseServer, resource: "cards" | "support-cards" | "events" | "songs", ids: readonly string[],
+  server: ReleaseServer, resource: string, ids: readonly string[],
 ): Promise<Map<string, EntityPayload>> {
-  if (!["cards", "support-cards", "events", "songs"].includes(resource)) throw new Error("Unsupported core entity resource");
+  if (!isEntityPayloadResource(resource)) throw new Error("Unsupported core entity resource");
   let graph = coreGraphs.get(server);
   if (!graph) {
     graph = loadGraph(server, true);

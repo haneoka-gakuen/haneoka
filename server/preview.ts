@@ -398,7 +398,28 @@ type TeamBuilderDataHandler = (
 ) => Promise<Response | null>;
 let teamBuilderDataHandler: Promise<TeamBuilderDataHandler> | undefined;
 
+function gameplayWorkspace(server: string) {
+  const full = selectedWorkspace(server);
+  if (!full || workspaceSelectionsAreFixed) return full;
+  const file = path.join(full.serverRoot, "gameplay/current.json");
+  if (!fs.existsSync(file)) return full;
+  const pointer = readJsonFile(file);
+  if (!isJsonObject(pointer) || pointer.schema !== "haneoka-gameplay-pointer-v1" ||
+      pointer.server !== server || pointer.baseReleaseId !== full.releaseId ||
+      typeof pointer.releaseId !== "string") return full;
+  const early = selectedWorkspace(server, pointer.releaseId);
+  return early && releaseIdentity(early).sourceId === pointer.sourceId ? early : full;
+}
+
 async function serveTeamBuilderData(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  if (url.pathname === "/api/v1/gameplay") {
+    const pins = RELEASE_SERVERS.flatMap(server => {
+      const workspace = gameplayWorkspace(server);
+      return workspace ? [releaseIdentity(workspace)] : [];
+    });
+    json(res, 200, pins, "no-store");
+    return true;
+  }
   if (!/^\/api\/v1\/team-builder\/[^/]+\/?$/u.test(url.pathname)) return false;
   const handler = await (teamBuilderDataHandler ??= (async () => {
     const { build } = await import("esbuild");
@@ -419,6 +440,10 @@ async function serveTeamBuilderData(req: IncomingMessage, res: ServerResponse, u
   const host = req.socket.localAddress ?? "127.0.0.1";
   const origin = `http://${host.includes(":") ? `[${host}]` : host}:${req.socket.localPort ?? PORT}`;
   const target = new URL(url.pathname + url.search, origin);
+  if (!target.searchParams.has("release")) {
+    const workspace = gameplayWorkspace(url.pathname.split("/")[4] || "");
+    if (workspace) target.searchParams.set("release", workspace.releaseId);
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   res.once("close", abort);
@@ -437,6 +462,7 @@ async function serveTeamBuilderData(req: IncomingMessage, res: ServerResponse, u
     if (!response) return false;
     const body = Buffer.from(await response.arrayBuffer());
     const headers = Object.fromEntries(response.headers);
+    if (!url.searchParams.has("release")) headers["cache-control"] = "no-store";
     if (req.method !== "HEAD") headers["content-length"] = String(body.length);
     res.writeHead(response.status, headers);
     res.end(req.method === "HEAD" ? undefined : body);
@@ -863,7 +889,6 @@ const DOCUMENT_RESOURCE_NAMES: Readonly<Partial<Record<ResourceKind, string>>> =
   "band-items": "band-items",
   items: "items",
   events: "events",
-  "real-lives": "real-lives",
   gacha: "gacha",
   "login-campaigns": "login-campaigns",
   shop: "shop",

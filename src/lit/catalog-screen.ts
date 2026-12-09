@@ -62,6 +62,8 @@ import {
   type CrossCatalogResource,
   type OfficialCatalogServer,
 } from "../lib/cross-server/catalog";
+import priorityResources from "../../config/priority-pages.json";
+import { newerCatalogPins, type CatalogPins } from "../lib/gameplay-releases";
 import { fetchCrossServerCatalogs } from "../lib/cross-server/fetch";
 import { crossCatalogRows, isCrossCatalogResource } from "../lib/cross-server/definitions";
 import { crossServerPublicCache } from "../lib/cross-server/cache";
@@ -1404,13 +1406,13 @@ export class CatalogScreen extends LitElement {
       facetKeys,
     };
   }
-  private async loadUnionCollection(signal: AbortSignal): Promise<void> {
+  private async loadUnionCollection(signal: AbortSignal, pins?: CatalogPins): Promise<void> {
     const resource = this.unionResource()!;
     const selectedServer = this.dataServer() as OfficialCatalogServer;
     const scopeKey = this.unionPresentationScope();
     const current = () =>
       this.isConnected && this.catalogRequests.current(signal) && this.unionPresentationScope() === scopeKey;
-    const cached = [...unionPresentations.values()].reverse().find((snapshot) => snapshot.scopeKey === scopeKey);
+    const cached = pins ? undefined : [...unionPresentations.values()].reverse().find((snapshot) => snapshot.scopeKey === scopeKey);
     if (cached && current()) {
       unionPresentations.delete(cached.sourceKey);
       unionPresentations.set(cached.sourceKey, cached);
@@ -1421,12 +1423,14 @@ export class CatalogScreen extends LitElement {
         [resource, "characters", "bands"],
         selectedServer,
         this.settings.locale,
-        { signal, revalidate: !!cached },
+        { signal, revalidate: !!cached, ...(pins ? { pins, servers: Object.keys(pins) } : {}) },
       );
       if (!current()) return;
       const dto = catalogs[resource];
       if (!dto || (OFFICIAL_CATALOG_SERVERS).every((server) => dto.sourceAvailability[server] !== "loaded"))
         throw new Error("Cross-server catalogue unavailable");
+      if (pins && Object.keys(pins).some(server => [dto, catalogs.characters, catalogs.bands].some(catalog =>
+        catalog?.sourceAvailability[server] !== "loaded" || catalog.identities[server]?.releaseId !== pins[server]?.releaseId))) return;
       const sourceKey = this.unionPresentationSourceKey(dto, scopeKey);
       const samePin = unionPresentations.get(sourceKey);
       if (samePin?.complete) {
@@ -2891,6 +2895,13 @@ export class CatalogScreen extends LitElement {
         !this.settings.entityContext) {
       this.prepareCollection(inline, this.config);
       this.restoreLocationState();
+      const resource = this.unionResource();
+      if (resource && priorityResources.includes(resource)) {
+        void newerCatalogPins(inline.catalogs?.[resource]?.identities ?? {}).then(pins => {
+          if (pins && this.isConnected && this.catalogRequests.current(signal) && !this.selected)
+            return this.loadUnionCollection(signal, pins);
+        }).catch(() => undefined);
+      }
       return;
     }
     if (inline?.schema === "haneoka-entity-payload-v1" && inline.item && inline.id === this.selectedId) {

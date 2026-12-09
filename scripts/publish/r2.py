@@ -977,6 +977,19 @@ def _publish_release_identity(
     return True
 
 
+def _gameplay_objects(store, config, source_id, current):
+    if not current:
+        return set()
+    pointer = store.get_json(f"servers/{config.id}/gameplay/current.json")
+    if (not pointer or pointer.get("sourceId") != source_id
+            or pointer.get("baseReleaseId") != current["releaseId"]):
+        return set()
+    release_id = pointer["releaseId"]
+    key = f"servers/{config.id}/releases/{release_id}/release.json"
+    manifest = store.get_json(key)
+    return {entry["sha256"] for entry in _validate_release_manifest_for_gc(manifest, key, config.id, release_id)}
+
+
 def _transfer_scope(store, config, source_id):
     return [store.client.meta.endpoint_url, store.bucket, config.id, source_id,
             os.environ.get("GITHUB_RUN_ID"), os.environ.get("GITHUB_RUN_ATTEMPT")]
@@ -987,8 +1000,9 @@ def preupload_unity(store: R2Store, config: ServerConfig, source_id: str, root: 
     from build.media import media_type
     from core.process import walk_files
 
-    _, base = _current_release_manifest(store, config)
+    current, base = _current_release_manifest(store, config)
     known = {entry["sha256"] for entry in (base or {}).get("entries", [])}
+    known.update(_gameplay_objects(store, config, source_id, current))
     pending = {}
     for report in walk_files(root / "metadata/bundles"):
         if report.suffix != ".json":
@@ -1028,12 +1042,45 @@ def preupload_unity(store: R2Store, config: ServerConfig, source_id: str, root: 
     return {"transfer": {"uploadedObjects": len(sizes), "uploadedBytes": sum(sizes.values())}}
 
 
+def publish_release_index(store: R2Store, config: ServerConfig, manifest: dict) -> None:
+    release_id = manifest["releaseId"]
+    manifest_key = f"servers/{config.id}/releases/{release_id}/release.json"
+    shards: dict[str, dict[str, list[Any]]] = defaultdict(dict)
+    for entry in manifest["entries"]:
+        shard = release_index_shard(entry["path"])
+        shards[shard][entry["path"]] = [
+            entry["sha256"],
+            entry["bytes"],
+            entry["mediaType"],
+        ]
+
+    def publish_index(index: int) -> None:
+        shard = f"{index:02x}"
+        store.put_json(
+            release_index_key(config.id, release_id, shard),
+            {
+                "schema": "haneoka-resource-index-v1",
+                "server": config.id,
+                "releaseId": release_id,
+                "algorithm": RELEASE_INDEX_ALGORITHM,
+                "shard": shard,
+                "entries": shards.get(shard, {}),
+            },
+            IMMUTABLE_CACHE,
+        )
+
+    with ThreadPoolExecutor(max_workers=store.concurrency) as executor:
+        list(executor.map(publish_index, range(RELEASE_INDEX_SHARDS)))
+    store.put_json(manifest_key, manifest, IMMUTABLE_CACHE)
+
+
 def publish_release(
     store: R2Store,
     config: ServerConfig,
     release_id: str,
     check_hashes: bool = True,
     preupload_receipt: Path | None = None,
+    prepare_visibility: bool = False,
 ) -> dict[str, Any]:
     layout = release_layout(config.id, release_id)
     prefix = f"servers/{config.id}/releases/{release_id}/"
@@ -1099,6 +1146,8 @@ def publish_release(
         for entry in (previous_manifest or {}).get("entries", [])
         if isinstance(entry, dict)
     }
+    if preupload_receipt:
+        previous_digests.update(_gameplay_objects(store, config, manifest["sourceId"], current))
     objects: dict[str, dict[str, Any]] = {}
     for entry in manifest["entries"]:
         digest = str(entry["sha256"])
@@ -1127,33 +1176,10 @@ def publish_release(
         ),
     )
 
-    shards: dict[str, dict[str, list[Any]]] = defaultdict(dict)
-    for entry in manifest["entries"]:
-        shard = release_index_shard(entry["path"])
-        shards[shard][entry["path"]] = [
-            entry["sha256"],
-            entry["bytes"],
-            entry["mediaType"],
-        ]
-
-    def publish_index(index: int) -> None:
-        shard = f"{index:02x}"
-        store.put_json(
-            release_index_key(config.id, release_id, shard),
-            {
-                "schema": "haneoka-resource-index-v1",
-                "server": config.id,
-                "releaseId": release_id,
-                "algorithm": RELEASE_INDEX_ALGORITHM,
-                "shard": shard,
-                "entries": shards.get(shard, {}),
-            },
-            IMMUTABLE_CACHE,
-        )
-
-    with ThreadPoolExecutor(max_workers=store.concurrency) as executor:
-        list(executor.map(publish_index, range(RELEASE_INDEX_SHARDS)))
-    store.put_json(manifest_key, manifest, IMMUTABLE_CACHE)
+    publish_release_index(store, config, manifest)
+    if prepare_visibility:
+        from publish.content_index import publish_index
+        publish_index(config.id, store, release_id, layout.root)
     identity_published = _publish_release_identity(store, identity_key, identity)
 
     pointer = {
@@ -1177,6 +1203,14 @@ def publish_release(
         pointer_key, pointer, POINTER_CACHE,
         expected_etag=pointer_etag, if_absent=pointer_head is None,
     )
+    if prepare_visibility:
+        # Retire the provisional selection so rolling back the full pointer
+        # cannot reactivate an abandoned calculation release.
+        gameplay_key = f"servers/{config.id}/gameplay/current.json"
+        head = store.head(gameplay_key)
+        early = store.get_json(gameplay_key) if head else None
+        if early and early.get("baseReleaseId") == (current or {}).get("releaseId"):
+            store.put_json(gameplay_key, {"completedBy": release_id}, POINTER_CACHE, expected_etag=head["ETag"])
     return {
         **pointer,
         "releasePromoted": True,
@@ -1203,6 +1237,7 @@ def prune_releases(store: R2Store, config: ServerConfig, dry_run: bool = False) 
 
     root = f"servers/{config.id}/releases/"
     candidates: list[tuple[str, str, float, str]] = []
+    projections: set[str] = set()
     incomplete: list[tuple[str, str]] = []
     for prefix in store.iter_prefixes(root):
         release_id = prefix.removeprefix(root).strip("/")
@@ -1225,6 +1260,8 @@ def prune_releases(store: R2Store, config: ServerConfig, dry_run: bool = False) 
             raise ValueError(
                 f"refusing release cleanup: invalid {manifest_key}: {error}"
             ) from error
+        if any(entry["path"] == "metadata/gameplay.json" for entry in manifest["entries"]):
+            projections.add(release_id)
         modified = metadata.get("LastModified")
         if not hasattr(modified, "timestamp"):
             raise ValueError(
@@ -1248,6 +1285,9 @@ def prune_releases(store: R2Store, config: ServerConfig, dry_run: bool = False) 
         )
 
     keep = {current}
+    gameplay = store.get_json(f"servers/{config.id}/gameplay/current.json")
+    if gameplay and gameplay.get("baseReleaseId") == current:
+        keep.add(gameplay["releaseId"])
     offline = store.get_json(f"servers/{config.id}/offline/current.json")
     if isinstance(offline, dict) and offline.get("schema") == "haneoka-story-offline-v2" and offline.get("server") == config.id:
         offline_release = offline.get("releaseId")
@@ -1264,10 +1304,10 @@ def prune_releases(store: R2Store, config: ServerConfig, dry_run: bool = False) 
         key=lambda candidate: (candidate[2], candidate[0]),
         reverse=True,
     )
-    keep.update(
-        release_id
-        for release_id, _, _, _ in previous[: max(0, config.release_retention - 1)]
-    )
+    full = [row[0] for row in previous if row[0] not in projections]
+    early = [row[0] for row in previous if row[0] in projections]
+    keep.update(full[:max(0, config.release_retention - 1)])
+    keep.update(early[:config.release_retention])
     from publish.stages import recent_pipeline_stage_references
     _, stage_releases, stage_plans = recent_pipeline_stage_references(store, config.id)
     if stage_releases - {candidate[0] for candidate in candidates}:

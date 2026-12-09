@@ -1251,6 +1251,23 @@ def command_fetch_sonolus_inputs(args: argparse.Namespace) -> None:
     )
 
 
+def command_publish_team_data(args: argparse.Namespace) -> None:
+    from core.paths import release_layout
+    from publish.gameplay import publish_team_data
+
+    config = load_server_config(args.server)
+    _print(publish_team_data(R2Store(config), config, release_layout(config.id, args.release).root))
+
+
+def command_gameplay(args: argparse.Namespace) -> None:
+    from publish.gameplay import publish_gameplay
+
+    config = load_server_config(args.server)
+    delta = _delta_context(config, args.delta_plan) if args.delta_plan else None
+    _print(publish_gameplay(R2Store(config, args.concurrency), config, args.source,
+                            build_layout(config.id, args.build).root, delta))
+
+
 def command_preupload_unity(args: argparse.Namespace) -> None:
     config = load_server_config(args.server)
     _print(preupload_unity(R2Store(config, args.concurrency), config, args.source,
@@ -1266,6 +1283,7 @@ def command_publish_release(args: argparse.Namespace) -> None:
             args.release,
             check_hashes=not args.fast,
             preupload_receipt=args.preupload_receipt,
+            prepare_visibility=args.prepare_visibility,
         )
     )
 
@@ -1693,6 +1711,17 @@ def parser() -> argparse.ArgumentParser:
     sonolus_inputs.add_argument("--concurrency", type=int, default=12)
     sonolus_inputs.set_defaults(run=command_fetch_sonolus_inputs)
 
+    team = commands.add_parser("publish-team-data", help="precompute private calculation data for a sealed release")
+    team.add_argument("--release", required=True)
+    team.set_defaults(run=command_publish_team_data)
+
+    gameplay = commands.add_parser("publish-gameplay", help="publish pinned gameplay inputs without switching the full site")
+    gameplay.add_argument("--source", required=True)
+    gameplay.add_argument("--build", required=True)
+    gameplay.add_argument("--delta-plan")
+    gameplay.add_argument("--concurrency", type=int, default=32)
+    gameplay.set_defaults(run=command_gameplay)
+
     early = commands.add_parser("preupload-unity", help="stage Unity CAS objects without changing current")
     early.add_argument("--source", required=True)
     early.add_argument("--build", required=True)
@@ -1704,6 +1733,7 @@ def parser() -> argparse.ArgumentParser:
         "publish-release", help="publish and atomically promote an R2 release"
     )
     release_publish.add_argument("--release", required=True)
+    release_publish.add_argument("--prepare-visibility", action="store_true")
     release_publish.add_argument("--preupload-receipt", type=Path, help="trusted transfer receipt from this same runner and build")
     release_publish.add_argument(
         "--fast",

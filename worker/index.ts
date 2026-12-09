@@ -149,6 +149,7 @@ import { handleKofiSponsorRequest } from "./kofi-sponsors";
 import { handleSponsorFeedRequest } from "./sponsors";
 import { moveEventHistory, pruneEventHistory } from "./game-event-history";
 import { createRecognitionReferenceProvider } from "./recognition-reference";
+import priorityResources from "../config/priority-pages.json";
 import { handleTeamBuilderData } from "./team-builder-data";
 import { handlePublicProfileRequest } from "./public-profile";
 import { withD1Session, withPrimaryD1 } from "./d1-session";
@@ -2950,7 +2951,130 @@ const TEAM_BUILDER_RUNTIME_MASTER_TABLES: ReadonlySet<string> = new Set([
   "MasterLiveGekisouLuckBonusLot",
 ]);
 
+/** A calculation release is valid only on top of the full release it observed. */
+async function currentGameplayRelease(env: Env, route: ResourceServerRoute): Promise<Release | null> {
+  const [full, early] = await Promise.all([
+    currentRelease(env, route, true),
+    readR2Json(env, `${route.resourcePrefix}/gameplay/current.json`, 10).catch(() => null),
+  ]);
+  if (!full || !isJsonObject(early) || early.schema !== "haneoka-gameplay-pointer-v1" ||
+      early.server !== route.slug || early.baseReleaseId !== full.releaseId ||
+      typeof early.releaseId !== "string" || !RELEASE_ID_PATTERN.test(early.releaseId)) return full;
+  const selected = await requestedRelease(env, route, early.releaseId).catch(() => null);
+  return selected && selected.sourceId === early.sourceId ? selected : full;
+}
+
+const PRIORITY_ROOT = "private/priority-pages/v1";
+
+async function priorityIdentity(env: Env, pin: Release) {
+  const value = await readR2Json(env, `servers/${pin.server}/gameplay/pages.json`, 10).catch(() => null);
+  if (!isJsonObject(value) || value.server !== pin.server || value.sourceId !== pin.sourceId ||
+      typeof value.releaseId !== "string" || !RELEASE_ID_PATTERN.test(value.releaseId) || typeof value.index !== "string" || !/^[a-f0-9]{64}$/u.test(value.index)) return;
+  const site = await readR2Json(env, "private/haneoka-emergency/v1/website.json", 30).catch(() => null);
+  if (isJsonObject(site) && site[`${pin.server}Release`] === pin.releaseId) return;
+  return { releaseId: value.releaseId, index: value.index };
+}
+
+async function priorityPages(env: Env, pin: Release) {
+  const ready = await priorityIdentity(env, pin);
+  if (!ready) return;
+  const value = await readR2Json(env, `${PRIORITY_ROOT}/indexes/${ready.index}.json`, IMMUTABLE_R2_TTL);
+  if (!isJsonObject(value) || !isJsonObject(value.pages) || !isJsonObject(value.labels)) return;
+  return { releaseId: ready.releaseId, pages: value.pages, labels: value.labels };
+}
+
+async function discoverGameplay(request: Request, env: Env, ctx: ExecutionContext) {
+  const url = new URL(request.url);
+  const sitemap = url.pathname === "/sitemap-gameplay.xml";
+  const rows = (await Promise.all((await activeResourceServers(env)).map(async server => {
+    const pin = await currentGameplayRelease(env, server);
+    if (!pin) return [];
+    const ready = await priorityPages(env, pin);
+    if (!ready || !Object.keys(ready.pages).length) return [];
+    const index = await resourceContentIndex(env, ctx, pin.server, ready.releaseId);
+    if (!index) return [];
+    return Object.keys(ready.pages).flatMap(path => {
+      const route = parseResourceRoute(path);
+      if (!route?.id || route.server !== pin.server || !/^\/[A-Za-z0-9_/-]+\/$/u.test(path)) return [];
+      const publication = index.publications?.[`${visibilityType(route.kind)}:${route.id}`];
+      const titles = ready.labels[path];
+      if (!publication || !contentPublished(publication) || !isJsonObject(titles)) return [];
+      return [{ path, titles, kind: route.kind }];
+    });
+  }))).flat();
+  if (!sitemap) return jsonResponse(request, rows, "public, max-age=30");
+  const body = rows.map(row => `<url><loc>${siteOrigin(url)}${row.path}</loc></url>`).join("");
+  return new Response(request.method === "HEAD" ? null :
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</urlset>`,
+    { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=30" } });
+}
+
+async function priorityDocument(request: Request, env: Env, ctx: ExecutionContext, build: string) {
+  const path = new URL(request.url).pathname;
+  const route = parseResourceRoute(path);
+  if (!route?.id || route.view === "mv" || route.section || !priorityResources.includes(route.kind === "member-cards" ? "cards" : route.kind)) return;
+  const server = await activeResourceServer(env, route.server);
+  const current = server && await currentGameplayRelease(env, server);
+  if (!current) return;
+  const ready = await priorityPages(env, current);
+  const digest = ready?.pages[path];
+  if (!ready || typeof digest !== "string" || !/^[a-f0-9]{64}$/u.test(digest)) return;
+  // The complete static deployment takes precedence as soon as it contains this URL.
+  const direct = await env.ASSETS.fetch(request);
+  if (direct.status !== 404) return direct;
+  await direct.body?.cancel();
+  const index = await resourceContentIndex(env, ctx, route.server, ready.releaseId);
+  const kind = visibilityType(route.kind);
+  const publication = kind && index?.publications?.[`${kind}:${route.id}`];
+  if (!index || !publication) return;
+  const object = await env.ASSET_BUCKET.get(`${PRIORITY_ROOT}/html/${digest}`);
+  if (!object || object.customMetadata?.sha256 !== digest) return;
+  const page = new Response(object.body, { headers: { "Content-Type": "text/html; charset=utf-8", ETag: object.httpEtag } });
+  const now = Date.now();
+  const freshUntil = nextContentPublication(index, now);
+  const rendered = await applySiteSettings(request, page, build, env, {
+    epoch: contentCacheEpoch(index, now), publication, publications: index.publications!,
+    ...(freshUntil ? { freshUntil } : {}),
+  });
+  if (request.method !== "HEAD") return rendered;
+  await rendered.body?.cancel();
+  return new Response(null, { status: rendered.status, headers: rendered.headers });
+}
+
 async function handleTeamBuilderDataApi(env: Env, ctx: ExecutionContext, request: Request): Promise<Response | null> {
+  if (new URL(request.url).pathname === "/api/v1/gameplay" && ["GET", "HEAD"].includes(request.method)) {
+    return edgeCached(request, ctx, 5, async () => {
+      const results = await Promise.allSettled((await activeResourceServers(env)).map(async route => {
+        const pin = await currentGameplayRelease(env, route);
+        if (!pin) return null;
+        const timeline = await readR2Json(env, `content-index/v4/${pin.server}/${pin.releaseId}/team-times.json`, IMMUTABLE_R2_TTL);
+        const now = Date.now();
+        const epoch = isJsonObject(timeline) && Array.isArray(timeline.times)
+          ? timeline.times.reduce<number>((last, at) => typeof at === "number" && at <= now ? Math.max(last, at) : last, 0) : 0;
+        const ready = await priorityIdentity(env, pin);
+        const full = await currentRelease(env, route);
+        return { server: pin.server, releaseId: pin.releaseId, sourceId: pin.sourceId, epoch,
+          catalog: ready || full?.releaseId === pin.releaseId ? { releaseId: pin.releaseId, sourceId: pin.sourceId } :
+            full ? { releaseId: full.releaseId, sourceId: full.sourceId } : null };
+      }));
+      const pins = results.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
+      return jsonResponse(request, pins, "no-store");
+    }, "no-store");
+  }
+  const url = new URL(request.url);
+  const unpinned = /^\/api\/v1\/team-builder\/(jp|intl)\/?$/u.exec(url.pathname);
+  if (unpinned && !url.searchParams.has("release") && ["GET", "HEAD"].includes(request.method)) {
+    const route = await activeResourceServer(env, unpinned[1]!);
+    const pin = route && await currentGameplayRelease(env, route);
+    if (pin) {
+      url.searchParams.set("release", pin.releaseId);
+      const response = await handleTeamBuilderDataApi(env, ctx, new Request(url, request));
+      if (!response) return null;
+      const headers = new Headers(response.headers);
+      headers.set("cache-control", "private, no-store");
+      return new Response(response.body, { status: response.status, headers });
+    }
+  }
   // Per-request snapshot captured from the existing validated catalog pin.
   let pinned: Release | null = null;
   let pinnedServer: ResourceServerRoute | null = null;
@@ -3016,6 +3140,7 @@ async function handleTeamBuilderDataApi(env: Env, ctx: ExecutionContext, request
     },
     (promise) => ctx.waitUntil(promise),
     async () => (await isContentBuildRequest(request, env) ? null : requestContentView(request, env)),
+    env.CONTENT_BUILD_TOKEN ? env.ASSET_BUCKET : undefined,
   );
 }
 
@@ -4898,6 +5023,18 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   if (restricted)
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   if (request.method === "GET" || request.method === "HEAD") {
+    if (canonicalUrl.pathname.startsWith("/release-static/")) {
+      const key = `${PRIORITY_ROOT}/assets${canonicalUrl.pathname}`;
+      return edgeCached(request, ctx, IMMUTABLE_R2_TTL, async () => {
+        const asset = await env.ASSET_BUCKET.get(key);
+        if (!asset) return new Response("Not found", { status: 404 });
+        return new Response(asset.body, { headers: {
+          "Content-Type": asset.httpMetadata?.contentType || "application/octet-stream",
+          "X-Content-Type-Options": "nosniff", ETag: asset.httpEtag,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        } });
+      }, "public, max-age=31536000, immutable");
+    }
     const stamp = await serveGbpStamp(canonicalUrl.pathname, request, env, ctx);
     if (stamp) return stamp;
     const cleanedDocument = stripDocumentVersion(canonicalUrl);
@@ -5161,6 +5298,9 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   if (isSiteHostname(url.hostname) && url.protocol !== "https:") return redirectToHttps(url);
   const dynamicHost = isSiteHostname(url.hostname) || isLocalHostname(url.hostname);
   if (dynamicHost) {
+    if (["/sitemap-gameplay.xml", "/api/v1/gameplay/search"].includes(url.pathname) &&
+        ["GET", "HEAD"].includes(request.method))
+      return edgeCached(request, ctx, 30, () => discoverGameplay(request, env, ctx), "public, max-age=30");
     const communitySitemap = await serveCommunitySitemap(request, env, siteOrigin(url));
     if (communitySitemap) return communitySitemap;
     const discovery = await serveSiteDiscovery(request, env);
@@ -5424,6 +5564,10 @@ async function handleScopedRequest(request: Request, env: Env, ctx: ExecutionCon
   headers.delete("If-Range");
   const assetRequest = new Request(request, { headers });
   const { publicationId, webBuildId } = await staticPublicationContext(request, env);
+  if (request.method === "GET" || request.method === "HEAD") {
+    const priority = await priorityDocument(request, env, ctx, webBuildId).catch(() => undefined);
+    if (priority) return priority;
+  }
   const contentView = await requestContentView(request, env);
   const rawAssetDocument = isAssetBrowserDocument(url);
   const regionalDocument = ["jp", "intl"].includes(segments[0] || "");

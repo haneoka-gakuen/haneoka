@@ -116,7 +116,7 @@ export default defineConfig({
     },
   ],
   vite: {
-    define: { __WEB_BUILD_ID__: JSON.stringify(process.env.STATIC_BUILD_INPUT_MODE === "frozen" ? "" : webBuildId) },
+    define: { __WEB_BUILD_ID__: JSON.stringify(process.env.STATIC_BUILD_INPUT_MODE === "frozen" || process.env.PRIORITY_RELEASE_ROOT || process.env.PRIORITY_ASSETS_ONLY === "1" ? "" : webBuildId) },
     worker: { format: "es" },
     build: {
       cssMinify: "lightningcss",

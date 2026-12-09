@@ -114,6 +114,11 @@ function releaseManifestEntry(manifest: RecordValue, relative: string): RecordVa
 
 function localCatalog(server: string): ReleaseCatalog | null {
   assertStaticServer(server);
+  if (process.env.PRIORITY_RELEASE_ROOT && process.env.PRIORITY_SERVER === server) {
+    if (!localCatalogs.has(server))
+      localCatalogs.set(server, openReleaseCatalog(server, { releaseRoot: process.env.PRIORITY_RELEASE_ROOT }));
+    return localCatalogs.get(server)!;
+  }
   if (process.env.CATALOG_PAGE_RELEASE_ROOTS) {
     if (localCatalogs.has(server)) return localCatalogs.get(server) || null;
     const roots = JSON.parse(process.env.CATALOG_PAGE_RELEASE_ROOTS) as Record<string, string>;

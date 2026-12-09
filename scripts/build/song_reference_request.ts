@@ -1,6 +1,7 @@
 /** Materialize a fixed recipe from one explicit release directory.
  * The R2 wrapper stages only the selected catalogue/Master/chart files here.
  */
+import { gzipSync } from "node:zlib";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -19,7 +20,7 @@ const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
   const key = process.argv[i]!, value = process.argv[i + 1];
   if (!key.startsWith("--") || !value || args.has(key) ||
-      !["--release-root", "--server", "--release", "--source", "--recipe", "--calculated-at", "--max-ms", "--output"].includes(key))
+      !["--release-root", "--server", "--release", "--source", "--recipe", "--calculated-at", "--max-ms", "--output", "--team-output", "--evidence"].includes(key))
     throw new Error(`Invalid materializer argument:${key}`);
   args.set(key, value);
 }
@@ -30,8 +31,6 @@ const required = (key: string) => {
 };
 const root = fs.realpathSync(required("--release-root"));
 const identity = { server: required("--server"), releaseId: required("--release"), sourceId: required("--source") };
-const recipe = JSON.parse(fs.readFileSync(required("--recipe"), "utf8")) as TeamReferenceRecipe;
-const calculatedAt = required("--calculated-at");
 const maximum = Number(args.get("--max-ms") ?? "60000");
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const bundle = buildSync({
@@ -39,6 +38,7 @@ const bundle = buildSync({
     contents: [
       'export { openReleaseCatalog } from "./src/server/release-catalog.ts";',
       'export { teamBuilderDataResponse } from "./src/lib/team-builder/data/response.ts";',
+      'export { teamDataObject } from "./src/lib/team-builder/data/version.ts";',
       'export { readRuntimeRulesDocument } from "./src/lib/team-builder/data/runtime-rules.ts";',
       'export { materializeReferenceRequest } from "./src/lib/team-builder/data/reference-request.ts";',
       'export { nativeRuleSupports } from "./src/lib/team-builder/solver/native-rule-profile.ts";',
@@ -50,6 +50,7 @@ const bundle = buildSync({
 const compiled: { exports: {
   openReleaseCatalog: typeof openReleaseCatalog;
   teamBuilderDataResponse: typeof teamBuilderDataResponse;
+  teamDataObject: (server: string, releaseId: string) => string;
   readRuntimeRulesDocument: typeof readRuntimeRulesDocument;
   materializeReferenceRequest: typeof materializeReferenceRequest;
   nativeRuleSupports: typeof nativeRuleSupports;
@@ -97,13 +98,13 @@ const catalog = api.openReleaseCatalog(identity.server, { releaseRoot: root });
 if (catalog.identity.server !== identity.server || catalog.identity.releaseId !== identity.releaseId || catalog.identity.sourceId !== identity.sourceId)
   throw new Error("Materializer release identity mismatch");
 const verifiedEntityResources = new Set<string>();
-const evidenceFile = path.join(root, ".reference-source/native-rule-evidence.json");
+const evidenceFile = args.get("--evidence") ?? path.join(root, ".reference-source/native-rule-evidence.json");
 const response = await api.teamBuilderDataResponse({
   identity,
   readNativeRuleEvidence() {
     if (!fs.existsSync(evidenceFile)) return null;
     const real = fs.realpathSync(evidenceFile);
-    if (!real.startsWith(root + path.sep) || fs.statSync(real).size > 64 * 1024)
+    if ((!args.has("--evidence") && !real.startsWith(root + path.sep)) || fs.statSync(real).size > 64 * 1024)
       throw new Error("Materializer source evidence path/size mismatch");
     const observed = JSON.parse(fs.readFileSync(real, "utf8"));
     if (observed?.schema !== "haneoka-native-rule-evidence-v1" || observed.sourceId !== identity.sourceId)
@@ -125,11 +126,19 @@ const response = await api.teamBuilderDataResponse({
     return catalog.readEntity(resource, id);
   },
   readRuntimeRules: () => api.readRuntimeRulesDocument(identity, async (_pin, table) => {
-    const bytes = readBytes(`objects/master/${table}.json`, true);
+    const relative = `objects/master/${table}.json`;
+    const bytes = readBytes(relative, !args.has("--team-output") || !entries.has(relative));
     return bytes ? JSON.parse(bytes.toString("utf8")) : null;
   }),
 });
 const data = await response.json() as TeamBuilderData;
+if (args.has("--team-output")) {
+  fs.writeFileSync(required("--team-output"), gzipSync(JSON.stringify(data), { level: 1 }));
+  console.log(api.teamDataObject(identity.server, identity.releaseId));
+  process.exit(0);
+}
+const recipe = JSON.parse(fs.readFileSync(required("--recipe"), "utf8")) as TeamReferenceRecipe;
+const calculatedAt = required("--calculated-at");
 if (!api.nativeRuleSupports(data.identity, "normal-score"))
   throw new Error("reference-native-rule-unsupported");
 const files: Record<string, string> = {};

@@ -25,7 +25,7 @@ const { page, locale, server, returnTo } = Astro.props;
 const cards = await rankingCardsPageData();
 
 const pageDataId = `ranking-cards-${page.id}`;
-const snapshot = await songRankingSnapshot(defaultGameRecordsRegion(server, locale), page.id);
+const snapshot = process.env.PRIORITY_RELEASE_ROOT ? null : await songRankingSnapshot(defaultGameRecordsRegion(server, locale), page.id);
 const snapshotId = `${pageDataId}-snapshot`;
 const workspacePage = await renderSongRankingPage(cards, locale, server, page.id, snapshot);
 const rankingTitles = Object.fromEntries(

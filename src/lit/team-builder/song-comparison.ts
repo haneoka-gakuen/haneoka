@@ -231,6 +231,7 @@ export class SongComparison {
     this.selection = "";
   }
   async start(only?: SongRef) {
+    if (!await this.host.ensureCurrentRelease()) return;
     this.sync();
     this.submitted = true;
     this.validate();

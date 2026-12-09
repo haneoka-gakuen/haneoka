@@ -312,6 +312,13 @@ export function installNavigationPrefetch(): void {
       const next = new DOMParser().parseFromString(page.html, page.mediaType as DOMParserSupportedType);
       next.querySelectorAll("noscript").forEach((element) => element.remove());
       if (!next.querySelector('[name="astro-view-transitions-enabled"]')) return fallback();
+      // The short-lived renderer has its own module graph. Crossing that
+      // boundary must not register a second copy of the custom elements.
+      const marker = 'meta[name="haneoka-priority"]';
+      if (Boolean(next.querySelector(marker)) !== Boolean(document.querySelector(marker))) {
+        preparation.preventDefault();
+        return;
+      }
       preparation.newDocument = next;
       // Start immutable public hydration data alongside styles. Leave grant
       // selection to the page when the reader can receive a private variant.

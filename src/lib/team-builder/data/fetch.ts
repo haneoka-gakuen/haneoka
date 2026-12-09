@@ -1,3 +1,4 @@
+import { TEAM_DATA_VERSION } from "./version";
 import { adaptTeamBuilderData, nativeInputAreaOffsets, objectRow, type TeamBuilderData } from "../data";
 import { hydrateRuntimeDocuments } from "./complete";
 import { withNativeRuleEvidence } from "./native-rule-evidence";
@@ -45,12 +46,11 @@ export async function fetchTeamBuilderData(
   validServer(server);
   const prefix = `/api/v1/servers/${encodeURIComponent(server)}/`;
   signal?.throwIfAborted();
-  // The DTO of a release never changes: ask which release is current, then
-  // fetch the release-pinned URL, which the Worker marks immutable, so a repeat
-  // visit is served from the browser cache.
-  const current = identity ?? await fetchCurrentTeamBuilderIdentity(server, signal, fetcher).catch(() => null);
+  // The calculator can advance before the complete site. Only an explicit pin
+  // (for example a shared room) must stay on its historical release.
+  const current = identity;
   const compact = await fetcher(
-    `/api/v1/team-builder/${encodeURIComponent(server)}${current ? `?release=${encodeURIComponent(current.releaseId)}&v=5` : "?v=5"}`,
+    `/api/v1/team-builder/${encodeURIComponent(server)}${current ? `?release=${encodeURIComponent(current.releaseId)}&v=${TEAM_DATA_VERSION}` : `?v=${TEAM_DATA_VERSION}`}`,
     current ? { signal } : { cache: "no-store", signal },
   );
   if (compact.ok) {
@@ -58,6 +58,7 @@ export async function fetchTeamBuilderData(
     const data = (await compact.json()) as TeamBuilderData;
     if (
       data.schema !== "haneoka-team-builder-data-v1" ||
+      (current && (current.releaseId !== identity.releaseId || current.sourceId !== identity.sourceId)) ||
       data.identity?.server !== server ||
       data.identity.releaseId !== identity.releaseId ||
       data.identity.sourceId !== identity.sourceId

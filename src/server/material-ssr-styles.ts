@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 
-const STYLE_PREFIX = "/_astro/material-ssr/";
+const STYLE_PREFIX = process.env.PRIORITY_RELEASE_ROOT ? "/release-static/material-ssr/" : "/_astro/material-ssr/";
 type StyledConstructor = { elementStyles?: readonly { cssText: string }[] };
 
 export function createMaterialStyleRenderer(development: boolean): typeof LitElementRenderer {
@@ -19,7 +19,7 @@ export function createMaterialStyleRenderer(development: boolean): typeof LitEle
       asset = {
         href,
         css,
-        file: path.join(process.cwd(), development ? ".generated-public" : ".output/public", href.slice(1)),
+        file: path.join(process.cwd(), development ? ".generated-public" : process.env.PRIORITY_RELEASE_ROOT ? ".output/priority" : ".output/public", href.slice(1)),
       };
       assets.set(constructor, asset);
     }
@@ -62,7 +62,7 @@ export function createMaterialStyleRenderer(development: boolean): typeof LitEle
 function materialStyles(html: string): Set<string> {
   const hrefs = new Set<string>();
   for (const match of html.matchAll(
-    /<link\b(?=[^>]*\bdata-material-ssr(?:[=>\s]))[^>]*\bhref="(\/_astro\/material-ssr\/[a-f0-9]{64}\.css)"[^>]*>/gu,
+    /<link\b(?=[^>]*\bdata-material-ssr(?:[=>\s]))[^>]*\bhref="(\/(?:_astro|release-static)\/material-ssr\/[a-f0-9]{64}\.css)"[^>]*>/gu,
   ))
     hrefs.add(match[1]!);
   return hrefs;
