@@ -1159,6 +1159,50 @@
     padding-inline: 12px;
   }
 
+  .home-songs .home-card__actions {
+    margin-inline-start: auto;
+    min-inline-size: 0;
+  }
+  .home-songs .home-card__actions .button {
+    min-block-size: 48px;
+    min-inline-size: 48px;
+  }
+  .home-songs .home-card__actions .button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @container (max-width: 560px) {
+    .home-songs .home-card__actions {
+      flex: none;
+      gap: 0;
+    }
+    .home-songs .home-card__actions .button {
+      padding-inline: 0;
+    }
+    .home-songs .home-card__actions .button > span {
+      display: none;
+    }
+  }
+  @container (max-width: 420px) {
+    .home-songs .home-card__header {
+      gap: 0;
+    }
+    .home-songs .home-card__header h2 {
+      font-size: var(--md-sys-typescale-title-medium-size);
+      line-height: var(--md-sys-typescale-title-medium-line-height);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .home-songs .home-card__header h2 {
+        font-size: var(--md-sys-typescale-title-small-size);
+        line-height: var(--md-sys-typescale-title-small-line-height);
+      }
+      .home-songs .home-card__header h2 .material-icon {
+        display: none;
+      }
+    }
+  }
+
   /* ---- Carousel ---- */
   .home-carousel__track {
     transition: transform var(--motion-spring-spatial-slow-duration) var(--motion-spring-spatial-slow);

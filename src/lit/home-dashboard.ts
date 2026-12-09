@@ -1890,6 +1890,12 @@ export class HomeDashboard extends LitElement {
       // Release date first; same-day releases fall back to ID, both newest first.
       .sort((a, b) => b.time - a.time || Number(b.song.musicId) - Number(a.song.musicId))
       .slice(0, this.songLimit);
+    const actions = [
+      { route: "/catalog/song-rankings", label: clientText(this.locale, "navigation.songRankings", "Song Rankings"), mark: icon("leaderboard", 20) },
+      { route: "/catalog/chart-previews", label: clientText(this.locale, "navigation.chartPreviews", "Chart Previews"), mark: icon("music_note", 20) },
+    ];
+    const all = this.text("viewAll", "View all");
+    const server = this.sourceServer();
     return html`
       <section class="home-card home-songs" aria-labelledby="home-songs-title">
         ${this.moduleHeader(
@@ -1898,24 +1904,16 @@ export class HomeDashboard extends LitElement {
           "home-songs-title",
           html`
             <div class="home-card__actions">
-              <a
-                class="button button--text"
-                href=${resourceCollectionHref("/catalog/songs", this.sourceServer(), this.locale as Locale)}
-              >
-                ${this.text("viewAll", "View all")}${icon("arrow_forward", 18)}
-              </a>
+              ${actions.map(({ route, label, mark }) => html`
+                <a class="button button--text" href=${resourceCollectionHref(route, server, this.locale as Locale)}
+                  aria-label=${label} title=${label}>${mark}<span>${label}</span></a>
+              `)}
+              <a class="button button--text" href=${resourceCollectionHref("/catalog/songs", server, this.locale as Locale)}
+                aria-label=${all} title=${all}>${icon("grid_view", 20)}<span>${all}</span></a>
             </div>
           `,
           ".home-songs__grid",
         )}
-        <div class="cluster">
-          <a class="button button--text" href=${resourceCollectionHref("/catalog/song-rankings", this.sourceServer(), this.locale as Locale)}>
-            ${icon("leaderboard", 18)}${clientText(this.locale, "navigation.songRankings", "Song Rankings")}
-          </a>
-          <a class="button button--text" href=${resourceCollectionHref("/catalog/chart-previews", this.sourceServer(), this.locale as Locale)}>
-            ${icon("music_note", 18)}${clientText(this.locale, "navigation.chartPreviews", "Chart Previews")}
-          </a>
-        </div>
         ${
           songs.length
             ? html`
