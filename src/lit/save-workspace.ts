@@ -1051,7 +1051,7 @@ export class SaveWorkspace extends LitElement {
   render() {
     const record = this.record;
     return html`
-      ${this.historyHelpOpen ? gameHistoryHelp(key => this.t(key), () => { this.historyHelpOpen = false; }) : nothing}
+      ${this.historyHelpOpen ? gameHistoryHelp(key => this.t(key), () => { this.historyHelpOpen = false; }, this.locale) : nothing}
       <input type="file" multiple hidden @change=${this.file} />
       <div class="save-workspace stack" aria-busy=${this.busy}>
         ${

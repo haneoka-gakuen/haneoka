@@ -26,7 +26,7 @@ import { selectionPane } from "../ui/selection-pane";
 import type { TeamBuilder } from "../team-builder";
 import { ANDROID_CHANNELS, readAndroidFiles } from "@haneoka/game-data-exporter";
 import { prepareScreenshot, FULL_SCREENSHOT, type ScreenshotCrop } from "../../lib/team-builder/screenshot-image";
-import { appSaveImportHref, inApp, type AppBoxImport } from "../../lib/app-bridge";
+import { appImportGuideHref, appSaveImportHref, inApp, type AppBoxImport } from "../../lib/app-bridge";
 import { navigationDocumentUrl } from "../../lib/document-url";
 
 import { separator } from "../../lib/natural-text";
@@ -773,7 +773,7 @@ export class ImportController {
             this.closeBox();
             location.assign(`/${host.locale}/gacha-history/`);
           },
-          appHref: inApp() ? undefined : `/${host.locale}/download/`,
+          appHref: inApp() ? undefined : appImportGuideHref(host.locale),
           appAccount: inApp() ? () => {
             this.closeBox();
             location.assign(appSaveImportHref(host.locale));

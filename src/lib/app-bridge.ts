@@ -3,6 +3,7 @@
 // Output: App 身份、平台与原生方法的 Promise 调用。
 // Pos: [Map](L2-2.md)；网页与 App 外壳之间的唯一接口。
 // Effects/Dependencies: 调用原生存档、游戏服务器读取、系统浏览器登录、全屏方向与移动端音乐队列与剧情离线队列。
+import { interfaceLanguageFromPath, interfacePath } from "../i18n/interface-route";
 
 export interface OfflineStoryItem {
   server: "jp" | "intl" | "community" | `${"gbp" | "sekai"}.${string}`;
@@ -189,6 +190,13 @@ interface HaneokaApp {
 export const inApp = (): boolean => typeof navigator !== "undefined" && /\bHaneokaApp\//u.test(navigator.userAgent);
 
 export const appSaveImportHref = (locale: string): string => `/${locale}/account/games/#device-game-saves`;
+
+export const APP_IMPORT_GUIDE_ID = "game-save-import-guide";
+export function appImportGuideHref(locale: string): string {
+  const path = `/${locale}/account/games/#${APP_IMPORT_GUIDE_ID}`;
+  const language = typeof location === "undefined" ? undefined : interfaceLanguageFromPath(location.pathname);
+  return language ? interfacePath(path, language.value) : path;
+}
 
 export function appPlatform(): string | undefined {
   return (window as Window & { haneokaApp?: HaneokaApp }).haneokaApp?.platform;

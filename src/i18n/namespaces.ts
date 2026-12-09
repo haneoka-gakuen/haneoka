@@ -65,6 +65,7 @@ export type MainI18nNamespace = (typeof I18N_NAMESPACES)[number];
 const namespaceRootKeys: Readonly<Record<MainI18nNamespace, readonly string[]>> = {
   common: [
     "common", "navigation", "settings", "app.offline", "media.audio", "tools.teamBuilder.favoriteSong", "tools.teamBuilder.favoriteSongs", "media.images", "media.capture", "catalog.bands.names", "community.page.forums", "account.page.openSaveImport", "account.page.saveImportGuide", "account.page.toolAccounts",
+    "account.page.appImportGuide.open", "account.page.appImportGuide.brief",
     ...["addToPlaylist", "addedToPlaylist", "alreadyInPlaylist", "cancel", "loading", "noResults", "notFound", "playlistFull", "signInRequired", "songCount", "unavailable"]
       .map(key => `community.page.playlistPage.${key}`),
   ],

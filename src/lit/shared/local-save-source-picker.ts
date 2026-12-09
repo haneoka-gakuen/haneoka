@@ -1,5 +1,5 @@
-import { html } from "lit";
-import { inApp } from "../../lib/app-bridge";
+import { html, nothing } from "lit";
+import { appImportGuideHref, inApp } from "../../lib/app-bridge";
 import { clientText } from "../../i18n/client";
 import type { GachaHistoryImportSource } from "../../lib/gacha-history-view";
 import { iconButton } from "../ui/controls";
@@ -33,6 +33,18 @@ export function renderLocalSaveSourcePicker<T extends SaveSource>(options: {
       </header>
       <div class="selection-pane__body">
         <ul class="list">
+          ${accountImport ? nothing : html`
+            <li>
+              <a class="list-item list-item--interactive" href=${appImportGuideHref(options.locale)} @click=${options.onClose}>
+                <span class="list-item__leading">${icon("install_mobile")}</span>
+                <span class="list-item__body">
+                  <span class="list-item__headline">${clientText(options.locale, "account.page.appImportGuide.open", "Import with the Haneoka App")}</span>
+                  <span class="list-item__supporting">${clientText(options.locale, "account.page.appImportGuide.brief", "Download the app and follow the steps for your device.")}</span>
+                </span>
+                <span class="list-item__trailing">${icon("chevron_right")}</span>
+              </a>
+            </li>
+          `}
           ${options.sources.map(
             (source) => html`
               <li>

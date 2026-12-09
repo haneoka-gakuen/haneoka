@@ -304,12 +304,14 @@ export function placementControl(host: TeamBuilder): TemplateResult {
           set({ gekisoRanks });
         })
       : html`
+          <p class="supporting-text">${host.t("opponentScoresHelp", "Enter up to four scores for each section, separated by spaces.")}</p>
           <div class="tb-number-grid">
             ${[0, 1, 2].map(
               (range) => html`
                 <div class="stack">
                   <md-outlined-text-field
                     label=${`${host.t("gekisoRange", "Range {n}", { n: range + 1 })} ${missionSummary([...new Set(s.songs.map((song) => missions(song)[range]!))])}`}
+                    placeholder="1200000 1500000"
                     .value=${live(s.gekisoOpponents[range])}
                     ?error=${host.submitted && parseOpponents(s.gekisoOpponents).invalid[range]}
                     @change=${(event: Event) => {
@@ -587,15 +589,18 @@ export function playSection(
     ></md-outlined-text-field>
   `;
   return html`
-    ${segmented({
-      label: host.t("playJudgements", "Play judgements"),
-      value: s.playMode,
-      options: [
-        { value: "ap", label: host.t("playAp", "All Perfect"), icon: "workspace_premium" },
-        { value: "custom", label: host.t("playCustom", "My accuracy"), icon: "tune", disabled: !CUSTOM_ACCURACY },
-      ],
-      onSelect: (playMode) => set({ playMode }),
-    })}
+    <div class="row row--between row--wrap">
+      ${segmented({
+        label: host.t("playJudgements", "Play judgements"),
+        value: s.playMode,
+        options: [
+          { value: "ap", label: host.t("playAp", "All Perfect"), icon: "workspace_premium" },
+          { value: "custom", label: host.t("playCustom", "My accuracy"), icon: "tune", disabled: !CUSTOM_ACCURACY },
+        ],
+        onSelect: (playMode) => set({ playMode }),
+      })}
+      ${CUSTOM_ACCURACY ? gekisoHelpButton(host, "playJudgements") : nothing}
+    </div>
     ${s.goal === "score" ? html`<div class="tb-field">
       <span class="tb-field__label">${host.t("frameRate", "Game frame rate (FPS)")}</span>
       ${segmented({

@@ -648,7 +648,7 @@ export class GachaHistory extends LitElement {
     const viewTab = this.tab === "records" || this.tab === "collection";
     return html`
       <div class="gacha-history">
-        ${this.readHelpOpen ? gameHistoryHelp(key => this.t(key), () => { this.readHelpOpen = false; }) : nothing}
+        ${this.readHelpOpen ? gameHistoryHelp(key => this.t(key), () => { this.readHelpOpen = false; }, this.locale) : nothing}
         ${this.renderAccountPicker()}
         ${this.renderImagePreview()}
         ${

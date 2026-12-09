@@ -96,6 +96,14 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
             onClick: actions.appAccount,
           })
         : nothing}
+      ${actions.appHref
+        ? importSourceRow({
+            glyph: "install_mobile",
+            title: clientText(actions.locale ?? "en", "account.page.appImportGuide.open", "Import with the Haneoka App"),
+            hint: clientText(actions.locale ?? "en", "account.page.appImportGuide.brief", "Download the app and follow the steps for your device."),
+            href: actions.appHref,
+          })
+        : nothing}
       ${importSourceRow({
         glyph: "upload_file",
         title: t("sourceFile", "Save or export file"),
@@ -141,14 +149,6 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
             hint: t("saveFolderHint", "The game's data folder on this device"),
             onClick: actions.folder.open,
             after: actions.folder.input,
-          })
-        : nothing}
-      ${actions.appHref
-        ? importSourceRow({
-            glyph: "install_mobile",
-            title: t("sourceApp", "Haneoka App"),
-            hint: t("sourceAppHint", "Reads the save on your phone, then syncs here"),
-            href: actions.appHref,
           })
         : nothing}
     `)}

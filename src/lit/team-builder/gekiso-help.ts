@@ -1,7 +1,7 @@
 // L3 — GEB
 // Input: The active team-builder locale, scoring controls and release timing rows.
-// Output: Shared GEKISO help buttons and an accessible help dialog.
-// Pos: [Map](../L2-2.md); explanations and examples beside GEKISO conditions.
+// Output: Shared help buttons and an accessible dialog for play and GEKISO settings.
+// Pos: [Map](../L2-2.md); help beside the settings it explains.
 // Effects/Dependencies: Keeps the current help topic per workspace and uses the shared modal lifecycle.
 import { html, nothing } from "lit";
 import type { TeamBuilder } from "../team-builder";
@@ -9,14 +9,19 @@ import { icon } from "../ui/icon";
 import { modal, isBackdropClick, backdropPress } from "../ui/modal";
 import { justBaseWindow } from "./workspace-state";
 
-type Topic = "members" | "combo" | "just" | "luck" | "placements" | "sections" | "accuracy";
+type Topic = "members" | "combo" | "just" | "luck" | "placements" | "sections" | "accuracy" | "playJudgements";
 const topics = new WeakMap<TeamBuilder, Topic>();
+const helpTitle = (host: TeamBuilder, topic: Topic) =>
+  topic === "playJudgements"
+    ? host.t("playJudgements", "Play judgements")
+    : host.t(`gekisoHelp.${topic}Title`, topic);
+
 export function gekisoHelpButton(host: TeamBuilder, topic: Topic) {
   return html`
     <button
       class="icon-button"
       type="button"
-      aria-label=${host.t("gekisoHelp.open", "Help: {topic}", { topic: host.t(`gekisoHelp.${topic}Title`, topic) })}
+      aria-label=${host.t("gekisoHelp.open", "Help: {topic}", { topic: helpTitle(host, topic) })}
       @click=${() => {
       topics.set(host, topic);
       host.requestUpdate();
@@ -46,11 +51,11 @@ export function renderGekisoHelp(host: TeamBuilder) {
       }}
     >
       <header class="dialog__header">
-        <h2 id="tb-gekiso-help-title">${host.t(`gekisoHelp.${topic}Title`, topic)}</h2>
+        <h2 id="tb-gekiso-help-title">${helpTitle(host, topic)}</h2>
       </header>
       <div class="dialog__body stack">
         <p>${host.t(`gekisoHelp.${topic}Body`, "", values)}</p>
-        <p>${host.t(`gekisoHelp.${topic}Example`, "", values)}</p>
+        ${topic === "playJudgements" ? nothing : html`<p>${host.t(`gekisoHelp.${topic}Example`, "", values)}</p>`}
         ${
         topic === "members" && [...(host.master?.gekisoSkills.values() ?? [])].some((skill) => skill.missionType === 4)
           ? html`

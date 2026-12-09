@@ -19,7 +19,7 @@ import { chartCountChanges, countImportChanges, playCount, playCountKey, songPla
 import type { StoredSave } from "../lib/save-workspace/snapshot";
 import type { BoxSnapshot } from "../lib/team-builder/sync/box-store";
 import { clientText } from "../i18n/client";
-import { appCall, appSaveImportHref, appSupports, inApp } from "../lib/app-bridge";
+import { appCall, appImportGuideHref, appSaveImportHref, appSupports, inApp } from "../lib/app-bridge";
 import { chooseAppAccount } from "./ui/app-account-chooser";
 import { snackbar } from "../lib/snackbar";
 import { songProgressProfile, type SongProgressProfile } from "../lib/song-progress-profile";
@@ -174,11 +174,15 @@ export class ProgressCounts {
   renderImportMenu() {
     return actionMenu({ id: "song-progress-import", label: html`${icon("folder_open", 24)}<span>${uiText(this.options.locale(), "common.actions.import")}</span>`,
       items: [
-        ...(inApp() ? [{
+        inApp() ? {
           label: clientText(this.options.locale(), "account.page.openSaveImport", "Import a save in Account"),
           leading: icon("sports_esports", 20),
           run: () => location.assign(appSaveImportHref(this.options.locale())),
-        }] : []),
+        } : {
+          label: clientText(this.options.locale(), "account.page.appImportGuide.open", "Import with the Haneoka App"),
+          leading: icon("install_mobile", 20),
+          run: () => location.assign(appImportGuideHref(this.options.locale())),
+        },
         { label: this.t("import", "Read original save"), leading: icon("folder_open", 20), run: () => this.openFiles() },
         { label: this.t("pick", "Choose saved data"), leading: icon("description", 20), run: () => void this.pick() },
       ],

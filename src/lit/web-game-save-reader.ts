@@ -7,12 +7,13 @@ import { LitElement, html, nothing } from "lit";
 import "@material/web/switch/switch.js";
 import { ANDROID_CHANNELS, readAndroidFiles } from "@haneoka/game-data-exporter";
 import { clientText } from "../i18n/client";
-import type { DeviceSave } from "../lib/app-bridge";
+import { APP_IMPORT_GUIDE_ID, type DeviceSave } from "../lib/app-bridge";
 import { preferredLocale } from "./shared/catalog";
 import { readReleaseServer } from "../lib/release-server";
 import { snackbar } from "../lib/snackbar";
 import { icon } from "./ui/icon";
 import { iconButton } from "./ui/controls";
+import { accordion } from "./ui/accordion";
 import { modal } from "./ui/modal";
 import { renderLocalSaveSourcePicker } from "./shared/local-save-source-picker";
 import { GAME_TOOL_ACCOUNTS_CHANGED, gameToolOwner, refreshGameToolAccounts } from "../lib/game-tool-account-store";
@@ -28,6 +29,7 @@ export class WebGameSaveReader extends LitElement {
   private cloud: CloudGameSave[] = [];
   private source = false;
   private usbChoice = false;
+  private guideSections = new Set<string>();
   private usb?: typeof import("@haneoka/game-data-exporter/webusb");
   private busy = false;
   private abort = new AbortController();
@@ -48,6 +50,9 @@ export class WebGameSaveReader extends LitElement {
     this.deviceSaves = [];
   }
   createRenderRoot() { return this; }
+  protected firstUpdated() {
+    if (location.hash === `#${APP_IMPORT_GUIDE_ID}`) this.querySelector(`#${APP_IMPORT_GUIDE_ID}`)?.scrollIntoView();
+  }
   connectedCallback() {
     super.connectedCallback();
     this.abort = new AbortController();
@@ -137,6 +142,54 @@ export class WebGameSaveReader extends LitElement {
       });
     } else if (local) open(local);
   }
+  private renderImportGuide(locale: string) {
+    const t = (key: string) => clientText(locale, `account.page.appImportGuide.${key}`, "");
+    const steps = (keys: string[]) => html`
+      <ol class="stack stack--tight md-body-medium">${keys.map(key => html`<li>${t(key)}</li>`)}</ol>
+    `;
+    const details = (key: string, glyph: string, stepKeys: string[], links: unknown = nothing) => accordion({
+      id: `${APP_IMPORT_GUIDE_ID}-${key}`,
+      label: t(`${key}Title`),
+      leading: icon(glyph, 20),
+      expanded: this.guideSections.has(key),
+      onExpandedChange: expanded => {
+        if (expanded) this.guideSections.add(key);
+        else this.guideSections.delete(key);
+        this.requestUpdate();
+      },
+      content: html`<div class="stack">${steps(stepKeys)}${links}</div>`,
+    });
+    return html`
+      <section id=${APP_IMPORT_GUIDE_ID} class="stack" aria-labelledby="game-save-import-title">
+        <h3 id="game-save-import-title" class="detail-section-title">${icon("install_mobile", 22)}${t("title")}</h3>
+        <p class="md-body-medium">${t("intro")}</p>
+        <div class="row row--wrap">
+          <a class="button button--filled" href=${`/${locale}/download/`}>${icon("download", 18)}${t("download")}</a>
+        </div>
+        <h4 class="md-title-medium">${t("startTitle")}</h4>
+        ${steps(["start1", "start2"])}
+        ${details("android", "phone_android", [
+          "android1", "developer1", "developer2", "android2", "android3", "android4", "android5", "android6", "android7", "android8",
+        ], html`
+          <div class="row row--wrap">
+            <a class="button button--text" href="https://shizuku.rikka.app/download/" target="_blank" rel="noopener noreferrer">${t("shizukuDownload")}</a>
+            <a class="button button--text" href="https://shizuku.rikka.app/guide/setup/" target="_blank" rel="noopener noreferrer">${t("shizukuSetup")}</a>
+            <a class="button button--text" href="https://developer.android.com/studio/debug/dev-options" target="_blank" rel="noopener noreferrer">${t("developerDocs")}</a>
+          </div>
+        `)}
+        ${details("usb", "usb", ["developer1", "developer2", "usb1", "usb2", "usb3", "usb4"])}
+        ${details("ios", "phone_iphone", ["ios1", "ios2"], html`
+          <div class="row row--wrap">
+            <a class="button button--text" href="https://support.apple.com/108796" target="_blank" rel="noopener noreferrer">${t("appleBackupMac")}</a>
+            <a class="button button--text" href="https://support.apple.com/108967" target="_blank" rel="noopener noreferrer">${t("appleBackupWindows")}</a>
+          </div>
+        `)}
+        ${details("files", "folder_open", ["files1", "files2"])}
+        ${details("after", "check_circle", ["after1", "after2", "after3"])}
+        ${details("history", "history", ["history1", "history2"])}
+      </section>
+    `;
+  }
   render() {
     const locale = preferredLocale();
     const title = this.t(this.native ? "cloudSaves" : "browserSaves", this.native ? "Cloud game saves" : "Game saves");
@@ -147,10 +200,17 @@ export class WebGameSaveReader extends LitElement {
     const ids = new Set([...this.native ? [] : this.local.map(row => row.id), ...shownCloud.map(row => row.id)]);
     if (this.native && !ids.size) return nothing;
     return html`<section id="browser-game-saves" class="surface stack account-block" aria-busy=${String(this.busy)}>
-      <div class="row row--between">
+      <div class="row row--between row--wrap">
         <h2 class="detail-section-title">${icon(this.native ? "cloud_done" : "save", 22)}${title}</h2>
-        ${!this.native ? html`<button class="button button--tonal" type="button" ?disabled=${this.busy}
-          @click=${() => { this.source = true; this.requestUpdate(); }}>${icon("download", 18)}${read}</button>` : nothing}
+        ${!this.native ? html`
+          <div class="row row--wrap">
+            <a class="button button--filled" href=${`#${APP_IMPORT_GUIDE_ID}`}>
+              ${icon("install_mobile", 18)}${clientText(locale, "account.page.appImportGuide.open", "Import with the Haneoka App")}
+            </a>
+            <button class="button button--tonal" type="button" ?disabled=${this.busy}
+              @click=${() => { this.source = true; this.requestUpdate(); }}>${icon("download", 18)}${read}</button>
+          </div>
+        ` : nothing}
       </div>
       ${ids.size ? html`<ul class="detail-object-list" role="list">${[...ids].map(id => {
         const local = this.local.find(row => row.id === id);
@@ -182,6 +242,7 @@ export class WebGameSaveReader extends LitElement {
             @change=${(event: Event) => this.setOption(key, (event.currentTarget as HTMLElement & { selected: boolean }).selected)}></md-switch>
         </label></li>`)}
       </ul>` : nothing}
+      ${this.native ? nothing : this.renderImportGuide(locale)}
       <input hidden type="file" data-source="files" multiple @change=${this.files} />
       <input hidden type="file" data-source="folder" webkitdirectory multiple @change=${this.files} />
       ${this.source ? renderLocalSaveSourcePicker({
