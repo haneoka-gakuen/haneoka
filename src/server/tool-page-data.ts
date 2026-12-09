@@ -11,8 +11,6 @@ import {
 import { adaptTeamBuilderData, nativeInputAreaOffsets, objectRow, type TeamBuilderData } from "../lib/team-builder/data";
 import { hydrateRuntimeDocuments } from "../lib/team-builder/data/complete";
 import { readRuntimeRulesDocument } from "../lib/team-builder/data/runtime-rules";
-import { trialMusicTracks } from "../lib/event-song-release";
-import { hasStagedArenaInputs, stagedArenaMaster } from "./arena-master-inputs";
 import type { fetchCatalogVisuals } from "../lib/catalog-visuals";
 import { nativePuzzle } from "../lib/song-puzzle/native";
 import { stampChoices, mergeTextlessStampManifests, type TextlessStampManifest } from "../lib/stamp-maker/catalog";
@@ -21,7 +19,7 @@ import type { HaneokaReleaseIdentity } from "../../packages/api-client/src/haneo
 import { rankingCardCatalog } from "../lib/ranking-card-catalog";
 import { PUBLIC_RELEASE_SERVERS, isPublicReleaseServer } from "../lib/temporary-public-routing.ts";
 import { staticBuildJson } from "./static-input-store";
-import { staticEventSongs } from "./event-song-release";
+import { staticEventSongs, staticTrialMusic } from "./event-song-release";
 type RankingCardsPageData = Record<"intl" | "jp", Awaited<ReturnType<typeof rankingCardCatalog>>>;
 const rankingCards = new Map<boolean, Promise<RankingCardsPageData>>();
 export function rankingCardsPageData(includeCardIdentities = false) {
@@ -203,11 +201,8 @@ export function teamSource(server: string): Promise<TeamBuilderData> {
             judgementAreaOffsets: nativeInputAreaOffsets(await fetchStaticCatalog("options", server, identity)),
           };
         }
-        if (hasStagedArenaInputs()) {
-          const trialMusic = trialMusicTracks(await stagedArenaMaster(identity, "MasterTryMusic"));
-          if (trialMusic.length) return { ...data, trialMusic };
-        }
-        return data;
+        const trialMusic = await staticTrialMusic(identity, data.trialMusic);
+        return trialMusic.length ? { ...data, trialMusic } : data;
       }
       const read = (resource: string) => fetchStaticCatalog(resource, server, identity);
       const documents = Object.fromEntries(

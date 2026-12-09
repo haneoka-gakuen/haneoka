@@ -14,6 +14,7 @@ import {
   type StaticCatalogRelease,
 } from "../lib/static-catalog-source";
 import { hasStagedArenaInputs, stagedArenaMaster } from "./arena-master-inputs";
+import { staticBuildJson } from "./static-input-store";
 import {
   eventSongAvailability,
   trialMusicTracks,
@@ -31,6 +32,17 @@ import type { CatalogCollectionPayload } from "./catalog-collection";
 
 type Row = Record<string, unknown>;
 type EventTrack = { id: number; eventId: number; musicId: number; musicType?: number; trial?: true };
+
+export function staticTrialMusic(identity: StaticCatalogRelease, projected: unknown) {
+  return staticBuildJson(
+    `trial-music-v1:${identity.server}:${identity.releaseId}:${identity.sourceId}`,
+    "native-catalog",
+    async () => trialMusicTracks(hasStagedArenaInputs()
+      ? (await stagedArenaMaster(identity, "MasterTryMusic")) ?? projected
+      : projected),
+  );
+}
+
 function eventTracks(value: unknown, trials: unknown): EventTrack[] {
   const rows = Array.isArray(value) ? value : asRecord(value)?._allData;
   const challenges = (Array.isArray(rows) ? rows : []).flatMap(value => {
@@ -73,7 +85,7 @@ export async function staticEventMusic(identity: StaticCatalogRelease) {
       if (data.identity.releaseId !== identity.releaseId || data.identity.sourceId !== identity.sourceId)
         throw new Error("Event music release mismatch");
       const rows = data.challengeMusicTable?.rows;
-      const trials = hasStagedArenaInputs() ? await stagedArenaMaster(identity, "MasterTryMusic") : data.trialMusic;
+      const trials = await staticTrialMusic(identity, data.trialMusic);
       return { ...eventSongAvailability(data.events, rows, trials), tracks: eventTracks(rows, trials) };
     })().catch(() => ({ ...EMPTY_EVENT_SONG_AVAILABILITY, tracks: [] }));
     releases.set(key, pending);
