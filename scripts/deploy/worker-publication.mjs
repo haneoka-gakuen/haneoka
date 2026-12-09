@@ -687,6 +687,7 @@ if (mode === "prepare") {
 
 async function publish() {
   const manifest = readManifest();
+  if (!manifest.workerOnly) localFileCache.prepareAssetHashes();
   if (values.local && (manifest.frontendSource || process.env.HANEOKA_PUBLICATION_ARTIFACT_RUN_ID))
     throw new Error("Local publication requires an artifact prepared from this checkout");
   const inspection = { allowContainerChanges: !!manifest.buildContainers };

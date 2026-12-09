@@ -64,6 +64,7 @@ import { chartRates } from "./chart-rates";
 import { staticBuildJson, captureStaticBuildFile, finishStaticBuildInputs } from "./static-input-store";
 import { highScoreRatingPageData } from "./high-score-rating-page-data";
 import { growthPageData } from "./growth-page-data";
+import { entityComments } from "./entity-comments";
 import { captureStaticVisibility } from "./static-visibility";
 
 async function prepareAll(tasks: Array<() => Promise<unknown>>): Promise<void> {
@@ -126,25 +127,19 @@ export async function prepareStaticInputs(): Promise<void> {
         `native-publications:${JSON.stringify(pin)}`,
         "publication-registry",
         async () => {
-          for (const page of entityPages) {
-            const payload = await catalogEntityData(server, page.resource, page.id);
-            const entity = payload?.schema === ENTITY_PAYLOAD_SCHEMA ? await eventSongPayload(payload) : undefined;
-            recordPublication(
-              server,
-              resourceKindForCollection(page.collection) || page.resource,
-              page.id,
-              entity?.item,
-            );
-          }
-          for (const page of stories) {
-            const payload = await catalogEntityData(server, "stories", page.storyId);
-            recordPublication(
-              server,
-              "stories",
-              page.storyId,
-              payload?.schema === STORY_PAYLOAD_SCHEMA ? payload.episodes[page.storyId] : undefined,
-            );
-          }
+          // Fetch independent records concurrently, then retain the canonical publication order.
+          const rows = [
+            ...entityPages.map(page => ({ resource: page.resource, kind: resourceKindForCollection(page.collection) || page.resource, id: page.id })),
+            ...stories.map(page => ({ resource: "stories", kind: "stories", id: page.storyId })),
+          ];
+          const fields: Record<string, unknown>[] = [];
+          await prepareAll(rows.map(({ resource, id }, index) => async () => {
+            const payload = await catalogEntityData(server, resource, id);
+            const item = payload?.schema === ENTITY_PAYLOAD_SCHEMA ? (await eventSongPayload(payload)).item
+              : payload?.schema === STORY_PAYLOAD_SCHEMA ? payload.episodes[id] : undefined;
+            fields[index] = publicationFields(item && typeof item === "object" ? item as Record<string, unknown> : {});
+          }));
+          rows.forEach(({ kind, id }, index) => recordPublication(server, kind, id, fields[index]));
           for (const page of await searchableModelPages(server))
             recordPublication(server, page.kind, page.id, page.model);
           for (const page of await searchableHelpPages(server))
@@ -160,11 +155,12 @@ export async function prepareStaticInputs(): Promise<void> {
           return publications[server] || {};
         },
       );
-      for (const page of entityPages)
-        if (!hasCatalogEntityData(pin, page.resource, page.id)) await catalogEntityData(server, page.resource, page.id);
-      for (const page of stories)
-        if (!hasCatalogEntityData(pin, "stories", page.storyId))
-          await catalogEntityData(server, "stories", page.storyId);
+      await prepareAll([
+        ...entityPages.filter(page => !hasCatalogEntityData(pin, page.resource, page.id))
+          .map(page => () => catalogEntityData(server, page.resource, page.id)),
+        ...stories.filter(page => !hasCatalogEntityData(pin, "stories", page.storyId))
+          .map(page => () => catalogEntityData(server, "stories", page.storyId)),
+      ]);
     }
     await prepareAll(
       ENTITY_PAYLOAD_RESOURCES.flatMap((resource) =>
@@ -208,6 +204,7 @@ export async function prepareStaticInputs(): Promise<void> {
     appRelease,
     sponsorList,
     publicForumDirectory,
+    entityComments,
     () => themeCharacters("en"),
     rankingCardsPageData,
     eventTrackerPageData,

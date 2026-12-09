@@ -1,6 +1,7 @@
 // Input: Complete rendered files, frozen publication metadata and verified media mappings.
 // Output: Public page selections, byte-preserving URL rewrites and complete Markdown records.
 // Pos: Build-only workers owned by finalize-frontend.mjs.
+import { staticTransform } from "../../src/server/static-transform-cache.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -77,34 +78,76 @@ if (!isMainThread) {
   const module = await import("../../src/server/public-static-documents.ts");
   const { publicStaticStagingRoot, isPublicStaticDocument } = await import("../../src/server/static-documents.ts");
   const { publicMediaRewrite } = await import("./public-static-media.mjs");
-  const { markdownDocument } = await import("./search-metadata.mjs");
+  const { markdownDocument, withSearchMetadata } = await import("./search-metadata.mjs");
   const { output, documentsRoot, options, media, urlMap, urlTokens } = workerData;
   const tokens = urlTokens && new Map(urlTokens);
   const tokenCache = new Map();
   let mediaFor;
   const mapped = urlMap && module.publicUrlMapRewrite(urlMap);
   const rewrites = new Map();
+  // A fully published page stays public as time advances, provided each
+  // publication it looked up (including missing cross-server rows) is unchanged.
+  // Timed, private and preview pages always go through the current policy.
+  function materialize(html, target) {
+    const registry = options.publications;
+    const servers = Object.keys(registry).sort();
+    const render = () => {
+      const reads = new Map();
+      const publications = Object.fromEntries(
+        servers.map((server) => [
+          server,
+          new Proxy(registry[server], {
+            get(rows, key) {
+              if (typeof key === "string")
+                reads.set(JSON.stringify([server, key]), [server, key, JSON.stringify(rows[key]) ?? null]);
+              return rows[key];
+            },
+          }),
+        ]),
+      );
+      const references = new Map();
+      const functional = target.scope === "global" && /\/team-builder\/$/u.test(target.path);
+      const page = module.materializePublicStaticDocument(html, target, {
+        ...options,
+        publications,
+        ...(media && {
+          rewriteUrl(url, site) {
+            if (!(functional && "script" in site)) references.set(url, (references.get(url) || 0) + 1);
+            return undefined;
+          },
+        }),
+      });
+      return page && { page, references: [...references], reads: [...reads.values()], at: options.now };
+    };
+    return staticTransform(
+      JSON.stringify(["public-html", target, servers, Boolean(media), Boolean(options.build)]),
+      html,
+      render,
+      (entry) =>
+        Boolean(
+          entry &&
+          options.build &&
+          !entry.page.descriptor.build &&
+          !entry.page.privateData &&
+          !entry.page.descriptor.unreleased &&
+          !entry.page.descriptor.differs &&
+          !entry.page.descriptor.preview &&
+          !entry.page.descriptor.functional &&
+          !entry.page.descriptor.next &&
+          entry.at <= options.now &&
+          entry.reads.every(([server, key, value]) => (JSON.stringify(registry[server]?.[key]) ?? null) === value),
+        ),
+    );
+  }
   parentPort.on("message", (job) => {
     try {
       let value;
       if (job.kind === "materialize") {
         const html = fs.readFileSync(path.join(output, job.sourcePath), "utf8");
-        const references = new Map();
-        const functional = job.target.scope === "global" && /\/team-builder\/$/u.test(job.target.path);
-        const published =
-          !isPublicStaticDocument(html) &&
-          module.materializePublicStaticDocument(html, job.target, {
-            ...options,
-            ...(media && {
-              rewriteUrl(url, site) {
-                if (!(functional && "script" in site)) references.set(url, (references.get(url) || 0) + 1);
-                return undefined;
-              },
-            }),
-          });
+        const published = !isPublicStaticDocument(html) && materialize(html, job.target);
         if (published) {
-          module.stagePublicStaticDocument(documentsRoot, job.sourcePath, published.html);
-          value = { references: [...references], privateData: published.privateData };
+          module.stagePublicStaticDocument(documentsRoot, job.sourcePath, published.page.html);
+          value = { references: published.references, privateData: published.page.privateData };
         }
       } else if (job.kind === "tokenize") {
         const file = path.join(job.staged ? publicStaticStagingRoot(documentsRoot) : output, job.sourcePath);
@@ -162,8 +205,7 @@ if (!isMainThread) {
         let next;
         if (tokens) {
           next = module.resolveStaticUrlTokens(html, tokens, rewrites.get(job.locale));
-          if (job.staged && module.publicStaticTarget(job.sourcePath)?.scope !== "entity")
-            next = module.externalizePublicPageData(next, externalize);
+          if (job.staged) next = module.externalizePublicPageData(next, externalize);
         } else
           next = module.rewriteStaticDocumentUrls(html, rewrites.get(job.locale), job.staged ? externalize : undefined);
         if (job.contentsOnly) value = next;
@@ -172,7 +214,13 @@ if (!isMainThread) {
           value = true;
         }
       } else if (job.kind === "markdown") {
-        value = markdownDocument(job.content, job.sourcePath);
+        value = staticTransform(`markdown:${job.sourcePath}`, job.content, () =>
+          markdownDocument(job.content, job.sourcePath),
+        );
+      } else if (job.kind === "search") {
+        value = staticTransform(`search:${job.sourcePath}`, job.content, () =>
+          withSearchMetadata(job.content, job.sourcePath),
+        );
       } else throw new Error(`Unknown static document operation: ${job.kind}`);
       parentPort.postMessage({ value });
     } catch (error) {

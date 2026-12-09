@@ -3,6 +3,8 @@
 // Output: Each entity's public comments, keyed by entity type and id and by every page that shows the entity.
 // Pos: [Map](L2-2.md); lets entity pages carry their discussion in the prerendered document.
 // Effects/Dependencies: Pages through the guest feed once per build; a failed read leaves pages without comments.
+import { staticBuildJson } from "./static-input-store";
+
 const ORIGIN = (process.env.STATIC_CATALOG_ORIGIN || "https://haneoka.org").replace(/\/+$/u, "");
 const PAGES = 40;
 
@@ -31,7 +33,7 @@ export async function pageComments(path: string): Promise<EntityComment[]> {
 
 /** Comments by `${type}:${id}` and by page, oldest first, as a guest reads them. */
 export function entityComments(): Promise<Map<string, EntityComment[]>> {
-  return (comments ??= (async () => {
+  return (comments ??= staticBuildJson("community:entity-comments", "public-data", async () => {
     const byEntity = new Map<string, EntityComment[]>();
     let cursor: string | null = null;
     for (let page = 0; page < PAGES; page++) {
@@ -69,6 +71,6 @@ export function entityComments(): Promise<Map<string, EntityComment[]>> {
       if (!cursor) break;
     }
     for (const list of byEntity.values()) list.sort((a, b) => a.createdAt - b.createdAt);
-    return byEntity;
-  })());
+    return [...byEntity];
+  }).then(entries => new Map(entries)));
 }

@@ -4,10 +4,7 @@
 // Output: Public pages, private data, complete search and Markdown indexes, and packed static documents.
 // Pos: [Map](L2-2.md); partition materialization and complete locale finalization.
 // Effects/Dependencies: Writes local outputs; public image fetching remains one complete pass per locale.
-import {
-  assertPublicStaticDocumentPath,
-  withSearchMetadata,
-} from "./search-metadata.mjs";
+import { assertPublicStaticDocumentPath } from "./search-metadata.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -30,6 +27,7 @@ import {
 } from "../../src/server/static-documents.ts";
 import { staticDocumentShard, staticDocumentLookupPath } from "../../src/lib/static-documents.ts";
 import { restrictShardCoverage } from "./static-build-shards.mjs";
+import { withoutInlineJson } from "../../src/server/semantic-html.ts";
 import { staticRenderPartition } from "../../src/server/static-build.ts";
 
 const started = performance.now();
@@ -62,10 +60,6 @@ console.log("finalized browser-only public output");
 // Without a searchable main, Pagefind otherwise indexes the surrounding shell.
 function indexable(html) {
   return /<main\b[^>]*\bdata-pagefind-body(?:\s|=|>)/iu.test(html);
-}
-
-function withServerFilter(html, sourcePath) {
-  return withSearchMetadata(html, sourcePath);
 }
 
 const localeOf = (pathname) =>
@@ -393,7 +387,7 @@ if (!materializeOnly) {
             (staged || isPublicStaticDocument(content)) &&
             /^(?:(?:jp|intl)\/)?(?:en|ja|ko|zh-CN|zh-TW)\//u.test(sourcePath)
           ) {
-            const markdown = await markdownWorkers.run({ kind: "markdown", content, sourcePath });
+            const markdown = await markdownWorkers.run({ kind: "markdown", content: withoutInlineJson(content), sourcePath });
             if (markdown) {
               const alternate = stageMarkdownDocument(markdownStaging, markdownEntries, sourcePath, markdown);
               if (!content.includes(alternate)) {
@@ -404,7 +398,8 @@ if (!materializeOnly) {
               }
             }
           }
-          const result = await index.addHTMLFile({ sourcePath, content: withServerFilter(content, sourcePath) });
+          const searchable = await markdownWorkers.run({ kind: "search", content: withoutInlineJson(content), sourcePath });
+          const result = await index.addHTMLFile({ sourcePath, content: searchable });
           if (result.errors.length)
             throw new Error(`Search indexing failed for ${sourcePath}: ${result.errors.join("; ")}`);
           indexed += 1;

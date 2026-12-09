@@ -1,6 +1,12 @@
 name: Finalize complete static locale
 description: Merge every verified render partition and seal one immutable locale part
 inputs:
+  transform_revision:
+    default: ""
+  transform_access:
+    default: ""
+  transform_secret:
+    default: ""
   prepared:
     default: "false"
   own_partition:
@@ -109,6 +115,16 @@ runs:
         path: data/static-catalog/blobs/v1
         key: static-public-media-v1-${{ runner.os }}-${{ steps.media-identity.outputs.key }}-${{ hashFiles('scripts/build/public-static-media.mjs') }}
         restore-keys: static-public-media-v1-${{ runner.os }}-
+    - uses: ./.github/actions/static-transform-cache
+      if: steps.parts.outputs.complete != 'true' && inputs.transform_access != ''
+      continue-on-error: true
+      with:
+        operation: restore
+        partition: ${{ inputs.locale }}-markdown
+        revision: ${{ inputs.transform_revision }}
+        account: ${{ inputs.cloudflare_account_id }}
+        access: ${{ inputs.transform_access }}
+        secret: ${{ inputs.transform_secret }}
     - name: Merge every rendered page, then index and pack once
       if: steps.parts.outputs.complete != 'true'
       shell: bash
@@ -132,16 +148,10 @@ runs:
         pnpm finalize:frontend
         node scripts/build/static-build-shards.mjs seal --root "$PWD" --locale "$STATIC_BUILD_LOCALE" --plan .output/static-shard-plan.json --inputs .output/static-frozen-inputs/manifest.json --output .output/static-part
         if [[ "$VERIFY_UPLOADS" == "true" ]]; then node scripts/deploy/preupload-assets.mjs --dry-run; fi
-        preupload_pid=""
         if [[ "$PREUPLOAD" == "true" ]]; then
           node scripts/deploy/preupload-assets.mjs --budget-seconds 360 > .output/preupload.log 2>&1 &
-          preupload_pid=$!
         fi
         tar --use-compress-program="zstd -T2 -3" -cf .output/static-part.tar.zst -C .output/static-part .
-        if [[ -n "$preupload_pid" ]]; then
-          wait "$preupload_pid"
-          cat .output/preupload.log
-        fi
     - uses: actions/upload-artifact@v7
       if: steps.parts.outputs.complete != 'true'
       with:
@@ -152,3 +162,17 @@ runs:
         retention-days: 8
         overwrite: false
         if-no-files-found: error
+    - uses: ./.github/actions/static-transform-cache
+      if: steps.parts.outputs.complete != 'true' && inputs.transform_access != ''
+      continue-on-error: true
+      with:
+        operation: save
+        partition: ${{ inputs.locale }}-markdown
+        revision: ${{ inputs.transform_revision }}
+        account: ${{ inputs.cloudflare_account_id }}
+        access: ${{ inputs.transform_access }}
+        secret: ${{ inputs.transform_secret }}
+    - name: Report speculative transfers before Wrangler reconciles the complete manifest
+      if: steps.parts.outputs.complete != 'true' && inputs.preupload == 'true'
+      shell: bash
+      run: cat .output/preupload.log

@@ -3,6 +3,8 @@
 // Output: What the page shows: entity name, lead text, facts, linked items, images and clips.
 // Pos: [Map](L2-2.md); build-time source for each page's description, title and structured data.
 // Effects/Dependencies: Parses with parse5; skips the full-view variants that public pages drop, hidden and control text.
+import { withoutInlineJson } from "./semantic-html";
+import { staticTransform } from "./static-transform-cache";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { labelled, separator } from "../lib/natural-text";
 
@@ -93,6 +95,11 @@ function parseMedia(value: string | undefined): { images: PageMedia[]; videos: P
 
 /** Reads the `<main>` region of rendered page HTML. */
 export function pageContent(html: string, locale: string): PageContent {
+  html = withoutInlineJson(html);
+  return staticTransform(`seo:${locale}`, html, () => extractPageContent(html, locale));
+}
+
+function extractPageContent(html: string, locale: string): PageContent {
   const content: PageContent = { facts: [], items: [], images: [], videos: [], paragraphs: [], text: "" };
   const document = parse(html);
   let main: Element | undefined;

@@ -4,6 +4,7 @@
 // Pos: [Map](../L2.md); local publication digest receipts.
 // Effects/Dependencies: Reads publication files; stores SHA and bigint stat metadata only under RUNNER_TEMP.
 import { createHash, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -35,9 +36,33 @@ export function createPublicationFileCache({ root, env = process.env }) {
       directory = undefined;
     }
   }
+  const archive = directory && env.STATIC_TRANSFORM_CACHE;
+  const assetKey = entry => entry.sha256 + ":" + path.extname(entry.path).slice(1);
+  let previous, blake3;
+  function assetHash(entry, body) {
+    if (!archive || !entry.path.startsWith(".output/public/")) return;
+    if (!previous) {
+      previous = new Map();
+      try {
+        const file = fs.readFileSync(path.join(archive, "previous", "hashes"), "utf8");
+        const data = file.slice(65);
+        if (file.slice(0, 65) === digest(data) + "\n") previous = new Map(JSON.parse(data));
+      } catch {
+        // A cold or damaged archive takes the normal byte hashing path.
+      }
+    }
+    const cached = previous.get(assetKey(entry));
+    if (/^[a-f0-9]{32}$/u.test(cached)) {
+      counts.reusedAssetHashes++;
+      return cached;
+    }
+    const require = createRequire(import.meta.url);
+    blake3 ??= createRequire(require.resolve("wrangler/package.json"))("blake3-wasm");
+    return blake3.hash(body.toString("base64") + path.extname(entry.path).slice(1)).toString("hex").slice(0, 32);
+  }
   const observed = new Map();
   let current;
-  const counts = { hits: 0, hashedFiles: 0, hashedBytes: 0, seededFiles: 0 };
+  const counts = { hits: 0, hashedFiles: 0, hashedBytes: 0, seededFiles: 0, reusedAssetHashes: 0 };
 
   function record(relative) {
     const file = path.join(root, relative);
@@ -57,11 +82,12 @@ export function createPublicationFileCache({ root, env = process.env }) {
       }
     }
     const descriptor = fs.openSync(file, "r");
-    let value, stable;
+    let value, stable, hash;
     try {
       const before = identityStat(fs.fstatSync(descriptor, { bigint: true }));
       const body = fs.readFileSync(descriptor);
       value = { path: relative, bytes: body.length, sha256: digest(body) };
+      hash = assetHash(value, body);
       const after = identityStat(fs.fstatSync(descriptor, { bigint: true }));
       const selected = identityStat(fs.statSync(file, { bigint: true }));
       if (sameStat(before, after) && sameStat(after, selected)) stable = after;
@@ -71,7 +97,7 @@ export function createPublicationFileCache({ root, env = process.env }) {
     counts.hashedFiles++;
     counts.hashedBytes += value.bytes;
     if (stable) {
-      const entry = { ...value, stat: stable };
+      const entry = { ...value, stat: stable, hash };
       observed.set(relative, entry);
       if (expected && expected.sha256 === value.sha256 && expected.bytes === value.bytes)
         current.entries.set(relative, entry);
@@ -148,5 +174,22 @@ export function createPublicationFileCache({ root, env = process.env }) {
     save();
   }
 
-  return { record, bind, save, seal, statistics: () => ({ enabled: !!directory, ...counts }) };
+  function prepareAssetHashes() {
+    if (!archive || !current) return;
+    const hashes = new Map();
+    const local = Object.create(null);
+    for (const entry of current.entries.values()) {
+      if (!entry.path.startsWith(".output/public/") || !/^[a-f0-9]{32}$/u.test(entry.hash)) continue;
+      hashes.set(assetKey(entry), entry.hash);
+      local[path.join(root, entry.path)] = { stat: entry.stat, hash: entry.hash };
+    }
+    const file = path.join(directory, "sealed-assets.json");
+    fs.writeFileSync(file, JSON.stringify(local), { mode: 0o600 });
+    env.HANEOKA_SEALED_ASSET_HASHES = file;
+    const data = JSON.stringify([...hashes]);
+    fs.mkdirSync(path.join(archive, "next"), { recursive: true });
+    fs.writeFileSync(path.join(archive, "next", "hashes"), digest(data) + "\n" + data);
+  }
+
+  return { record, bind, save, seal, prepareAssetHashes, statistics: () => ({ enabled: !!directory, ...counts }) };
 }

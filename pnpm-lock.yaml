@@ -162,7 +162,7 @@ overrides:
 
 patchedDependencies:
   '@sonolus/sonolus.js-compiler@1.8.4': b4092411ca8732214adbdda1d1166b1677a4e0614101e6f26a91f6c45fdbde5b
-  wrangler@4.111.0: b5e9825c6e002c6004cc59ce7d9237b0b7928928685bddee8b069a10606f66c9
+  wrangler@4.111.0: f21156ff1f3bc2fdcb22800127722713e8b20b76816aecfc8ec553819316256b
 
 importers:
 
@@ -453,7 +453,7 @@ importers:
         version: 8.62.1(eslint@10.6.0(jiti@2.7.0))(typescript@6.0.3)
       wrangler:
         specifier: 'catalog:'
-        version: 4.111.0(patch_hash=b5e9825c6e002c6004cc59ce7d9237b0b7928928685bddee8b069a10606f66c9)
+        version: 4.111.0(patch_hash=f21156ff1f3bc2fdcb22800127722713e8b20b76816aecfc8ec553819316256b)
 
   .dependencies/altair:
     dependencies:
@@ -13168,7 +13168,7 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20260710.1
       '@cloudflare/workerd-windows-64': 1.20260710.1
 
-  wrangler@4.111.0(patch_hash=b5e9825c6e002c6004cc59ce7d9237b0b7928928685bddee8b069a10606f66c9):
+  wrangler@4.111.0(patch_hash=f21156ff1f3bc2fdcb22800127722713e8b20b76816aecfc8ec553819316256b):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.1(unenv@2.0.0-rc.24)(workerd@1.20260710.1)

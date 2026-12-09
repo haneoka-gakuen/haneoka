@@ -72,6 +72,21 @@ export async function catalogCacheKey() {
     ]),
   ].sort();
   assert(servers.every(isPublicReleaseServer), "Static catalogs require public release servers");
+  if (process.env.STATIC_RELEASE_IDENTITIES) {
+    assert.equal(process.env.STATIC_BUILD_INPUT_MODE, "capture");
+    const pins = servers.map(server => {
+      const { schema, server: owner, releaseId, sourceId } = JSON.parse(
+        fs.readFileSync(path.join(process.env.STATIC_RELEASE_IDENTITIES, `${server}.json`), "utf8"),
+      );
+      assert.equal(schema, "haneoka-resource-release-identity-v1");
+      assert.equal(owner, server);
+      assert.match(releaseId, /^r-[a-f0-9]{20}$/u);
+      assert.match(sourceId, /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u);
+      return { server, releaseId, sourceId };
+    });
+    assert.deepEqual(await captureCatalogPins(pins), pins, "Captured release pair differs from selected identities");
+    return sha256(JSON.stringify(pins));
+  }
   const pins = await Promise.all(
     servers.map(async (server) => {
       const response = await fetch(

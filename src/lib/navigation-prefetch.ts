@@ -3,7 +3,10 @@
 // Output: Page documents fetched before the click, kept for revisits, and handed to the router's loader.
 // Pos: [Map](L2-2.md); page navigation latency for the shell's client router.
 // Effects/Dependencies: Fetches HTML documents early (at most four on-screen links per page, on fast connections only) and keeps up to sixteen in memory for five minutes, refreshing copies older than 30 s after use; falls back to the router's own loader when no document arrives.
+import "../styles/components/async-region.css";
 import type { TransitionBeforePreparationEvent } from "astro:transitions/client";
+import { externalPageText } from "./page-data";
+import { STATIC_BUILD_BASELINE, WEB_BUILD_ATTRIBUTE } from "./web-build-id";
 import { stripDocumentVersion } from "./document-address";
 
 interface Prefetched {
@@ -60,7 +63,7 @@ function load(url: URL, force = false): Promise<Prefetched | null> {
         return null;
       }
       return {
-        html: await response.text(),
+        html: await readDocument(response),
         mediaType,
         redirected: response.redirected ? response.url : undefined,
         shared: !/\b(?:private|no-store)\b/iu.test(response.headers.get("cache-control") ?? ""),
@@ -97,8 +100,14 @@ let viewport: IntersectionObserver | undefined;
  */
 function prefetchVisible(): void {
   viewport?.disconnect();
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  if (!("IntersectionObserver" in window) || connection?.saveData || (connection?.effectiveType && connection.effectiveType !== "4g")) return;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } })
+    .connection;
+  if (
+    !("IntersectionObserver" in window) ||
+    connection?.saveData ||
+    (connection?.effectiveType && connection.effectiveType !== "4g")
+  )
+    return;
   let budget = VIEWPORT_BUDGET;
   const timers = new Map<Element, number>();
   viewport = new IntersectionObserver((entries) => {
@@ -108,15 +117,18 @@ function prefetchVisible(): void {
         timers.delete(entry.target);
         continue;
       }
-      timers.set(entry.target, window.setTimeout(() => {
-        timers.delete(entry.target);
-        viewport?.unobserve(entry.target);
-        const url = target(entry.target);
-        if (!url || budget <= 0) return;
-        budget -= 1;
-        prefetch(url);
-        if (!budget) viewport?.disconnect();
-      }, VIEWPORT_DWELL));
+      timers.set(
+        entry.target,
+        window.setTimeout(() => {
+          timers.delete(entry.target);
+          viewport?.unobserve(entry.target);
+          const url = target(entry.target);
+          if (!url || budget <= 0) return;
+          budget -= 1;
+          prefetch(url);
+          if (!budget) viewport?.disconnect();
+        }, VIEWPORT_DWELL),
+      );
     }
   });
   document.querySelectorAll<HTMLAnchorElement>("main a[href]").forEach((anchor) => viewport!.observe(anchor));
@@ -134,22 +146,111 @@ function prefetchAdjacent(): void {
   else window.setTimeout(run, 1000);
 }
 
-function preloadStyles(next: Document): Promise<unknown>[] {
-  return [...next.querySelectorAll<HTMLLinkElement>("head link[rel=stylesheet]")].flatMap((sheet) => {
-    const href = sheet.getAttribute("href");
-    if (!href || document.querySelector(`link[rel=stylesheet][href="${CSS.escape(href)}"]`)) return [];
+const styles = new Map<string, Promise<void>>();
+
+function preloadStyles(head: ParentNode, base: string): Promise<void>[] {
+  const active = new Set(
+    Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'), (link) => link.href),
+  );
+  return Array.from(head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href],link[data-material-ssr-preload][href]')).flatMap((sheet) => {
+    const url = new URL(sheet.getAttribute("href")!, base);
+    if (
+      url.origin !== location.origin ||
+      active.has(url.href) ||
+      sheet.disabled ||
+      (sheet.media && !matchMedia(sheet.media).matches)
+    )
+      return [];
+    const pending = styles.get(url.href);
+    if (pending) return [pending];
     const link = document.createElement("link");
     link.rel = "preload";
     link.as = "style";
-    link.href = href;
-    return [
-      new Promise((resolve) => {
-        link.addEventListener("load", resolve, { once: true });
-        link.addEventListener("error", resolve, { once: true });
-        document.head.append(link);
-      }),
-    ];
+    link.href = url.href;
+    if (sheet.crossOrigin !== null) link.crossOrigin = sheet.crossOrigin;
+    if (sheet.integrity) link.integrity = sheet.integrity;
+    const ready = new Promise<void>((resolve) => {
+      const finish = () => {
+        link.onload = link.onerror = null;
+        clearTimeout(timeout);
+        styles.delete(url.href);
+        link.remove();
+        resolve();
+      };
+      const timeout = window.setTimeout(finish, 15000);
+      link.onload = link.onerror = finish;
+      document.head.append(link);
+    });
+    styles.set(url.href, ready);
+    return [ready];
   });
+}
+
+// Start CSS while large inline page payloads are still arriving. A template
+// keeps scripts and images inert, including on speculative requests.
+async function readDocument(response: Response): Promise<string> {
+  if (!response.body) return response.text();
+  if (typeof TextDecoderStream === "undefined") return response.text();
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let html = "";
+  let scanning = true;
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) return html;
+    const offset = html.length;
+    html += chunk.value;
+    if (!scanning) continue;
+    const end = html.indexOf("</head>", Math.max(0, offset - 7));
+    if (end < 0 && html.length < 256 * 1024) continue;
+    scanning = false;
+    const template = document.createElement("template");
+    template.innerHTML = html.slice(0, end < 0 ? 256 * 1024 : end);
+    preloadStyles(template.content, response.url);
+  }
+}
+
+function pendingPage(event: TransitionBeforePreparationEvent): () => void {
+  const main = document.querySelector<HTMLElement>(".app-shell__body > main");
+  if (!main || event.to.pathname === location.pathname || event.signal.aborted) return () => {};
+  const placeholder = document.createElement("div");
+  placeholder.className = "app-shell__main navigation-pending";
+  placeholder.setAttribute("aria-hidden", "true");
+  const link = event.sourceElement?.closest("a");
+  const heading = document.createElement("span");
+  heading.className = "navigation-pending-title";
+  heading.textContent = (
+    link?.getAttribute("aria-label") ||
+    link?.querySelector("h2, h3, [data-i18n]")?.textContent ||
+    link?.textContent?.trim() ||
+    link?.querySelector("img")?.alt ||
+    document.querySelector("[data-page-progress-control]")?.getAttribute("aria-label") ||
+    ""
+  ).trim();
+  const list = document.createElement("div");
+  list.className = "async-region__placeholder";
+  for (let i = 0; i < 5; i++) {
+    const row = document.createElement("div");
+    row.className = "async-region__skeleton";
+    row.append(document.createElement("span"), document.createElement("span"));
+    list.append(row);
+  }
+  placeholder.append(list);
+  const timer = window.setTimeout(() => {
+    main.after(placeholder);
+    main.parentElement?.querySelector("[data-top-app-bar]")?.append(heading);
+  }, 120);
+  const clear = () => {
+    clearTimeout(timer);
+    placeholder.remove();
+    heading.remove();
+    event.signal.removeEventListener("abort", clear);
+    document.removeEventListener("astro:after-swap", clear);
+    window.removeEventListener("pagehide", clear);
+  };
+  event.signal.addEventListener("abort", clear, { once: true });
+  document.addEventListener("astro:after-swap", clear, { once: true });
+  window.addEventListener("pagehide", clear, { once: true });
+  return clear;
 }
 
 let installed = false;
@@ -191,7 +292,7 @@ export function installNavigationPrefetch(): void {
     const preparation = event as TransitionBeforePreparationEvent;
     if (preparation.formData) return;
     const fallback = preparation.loader;
-    preparation.loader = async () => {
+    const prepare = async () => {
       const key = cacheKey(preparation.to);
       const entry = pages.get(key);
       const age = entry ? Date.now() - entry.at : Infinity;
@@ -200,7 +301,8 @@ export function installNavigationPrefetch(): void {
         if (page.shared) void load(preparation.to, true);
         else page = await load(preparation.to, true);
       }
-      if (!page || preparation.signal.aborted) return fallback();
+      if (preparation.signal.aborted) return;
+      if (!page) return fallback();
       if (page.redirected) {
         const redirected = new URL(page.redirected);
         if (redirected.origin !== preparation.to.origin) return fallback();
@@ -211,8 +313,26 @@ export function installNavigationPrefetch(): void {
       next.querySelectorAll("noscript").forEach((element) => element.remove());
       if (!next.querySelector('[name="astro-view-transitions-enabled"]')) return fallback();
       preparation.newDocument = next;
-      const styles = preloadStyles(next);
-      if (styles.length && !preparation.signal.aborted) await Promise.all(styles);
+      // Start immutable public hydration data alongside styles. Leave grant
+      // selection to the page when the reader can receive a private variant.
+      if (next.documentElement.getAttribute(WEB_BUILD_ATTRIBUTE) === STATIC_BUILD_BASELINE)
+        for (const seed of next.querySelectorAll<HTMLScriptElement>('script[type="application/json"][data-src]')) {
+          const source = seed.dataset.src;
+          if (source && /^\/entity-data\/v1\/[a-f0-9]{64}\.json$/u.test(source)) void externalPageText(source);
+        }
+      const pending = preloadStyles(next.head, preparation.to.href);
+      if (pending.length)
+        await Promise.race([Promise.all(pending), new Promise((resolve) => setTimeout(resolve, 150))]);
+    };
+    preparation.loader = async () => {
+      const clear = pendingPage(preparation);
+      try {
+        await prepare();
+        if (preparation.defaultPrevented || preparation.signal.aborted) clear();
+      } catch (error) {
+        clear();
+        throw error;
+      }
     };
   });
 }

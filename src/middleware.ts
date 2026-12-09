@@ -106,13 +106,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
       return context.rewrite(target);
     }
   }
-  let response = chartShell
+  const reuse = import.meta.env.PROD && context.isPrerendered && process.env.STATIC_TRANSFORM_CACHE
+    ? await (await import("./server/static-entity-render")).entityRenderEntry(context)
+    : undefined;
+  const cached = reuse?.read();
+  let response = cached ? new Response(cached.html, { headers: cached.headers }) : chartShell
     ? await context.rewrite(new URL(`${chartShell}${context.url.search}`, context.url))
     : await next();
   if (response.body && response.status === 200 && response.headers.get("Content-Type")?.startsWith("text/html")) {
     const headers = new Headers(response.headers);
     for (const name of ["Content-Length", "Content-Encoding", "ETag"]) headers.delete(name);
-    const rendered = withMaterialStylePreloads(await response.text());
+    const rendered = cached?.html ?? withMaterialStylePreloads(await response.text());
+    if (!cached && reuse && !headers.has("set-cookie"))
+      reuse.write({ html: rendered, headers: [...headers] });
     const html = import.meta.env.DEV ? communityVisibilityHtml(rendered, community, context.url.origin) : rendered;
     response = new Response(
       storyPath

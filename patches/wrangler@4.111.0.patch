@@ -1,6 +1,6 @@
 --- a/wrangler-dist/cli.js
 +++ b/wrangler-dist/cli.js
-@@ -154203,13 +154203,14 @@
+@@ -154189,13 +154189,14 @@
        logger.info(
          `\u{1F300} Found ${numberFilesToUpload} new or modified static asset${numberFilesToUpload > 1 ? "s" : ""} to upload. Proceeding with upload...`
        );
@@ -19,3 +19,36 @@
            if (manifestEntry === void 0) {
              throw new FatalError(
                `A file was requested that does not appear to exist.`,
+@@ -154371,6 +154372,14 @@
+       const files = await fs$1.readdir(dir4, { recursive: true });
+       logReadFilesFromDirectory(dir4, files);
+       const manifest = {};
++      let sealedHashes;
++      if (process.env.HANEOKA_SEALED_ASSET_HASHES) {
++        try {
++          sealedHashes = JSON.parse(fs6.readFileSync(process.env.HANEOKA_SEALED_ASSET_HASHES, "utf8"));
++        } catch {
++          logger.warn("Reading asset hashes from files");
++        }
++      }
+       const { assetsIgnoreFunction, assetsIgnoreFilePresent } = await createAssetsIgnoreFunction(dir4);
+       await Promise.all(
+         files.map(async (relativeFilepath) => {
+@@ -154405,8 +154414,16 @@
+                 { telemetryMessage: "Asset too large" }
+               );
+             }
++            const cached = sealedHashes?.[filepath];
++            let hash;
++            if (/^[a-f0-9]{32}$/.test(cached?.hash)) {
++              const stat = await fs$1.stat(filepath, { bigint: true });
++              if (["dev", "ino", "size", "mtimeNs", "ctimeNs", "mode"].every(key => String(stat[key]) === cached.stat?.[key])) {
++                hash = cached.hash;
++              }
++            }
+             manifest[normalizeFilePath(relativeFilepath)] = {
+-              hash: hashFile(filepath),
++              hash: hash ?? hashFile(filepath),
+               size: filestat.size
+             };
+           }

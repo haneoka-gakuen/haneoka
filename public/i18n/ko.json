@@ -2033,21 +2033,6 @@
     },
     "comics": {
       "numbered": "제{number}화"
-    },
-    "versions": {
-      "title": "버전 기록",
-      "comparing": "파일 비교 중",
-      "error": "변경 내용을 불러올 수 없음",
-      "added": "추가",
-      "changed": "변경",
-      "removed": "삭제",
-      "folder": "폴더",
-      "unchanged": "파일 변경 없음",
-      "loading": "버전 불러오는 중",
-      "listError": "버전 기록을 불러올 수 없음",
-      "empty": "아직 버전이 없음",
-      "current": "현재",
-      "client": "클라이언트"
     }
   },
   "story": {

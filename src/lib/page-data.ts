@@ -13,7 +13,7 @@ const parsedPages = new WeakMap<Element, Map<string, { scope: string; value: unk
 const externalReads = new Map<string, Promise<string | undefined>>();
 const externalOwners = new WeakSet<Element>();
 const preparedOwners = new WeakSet<Element>();
-function externalPageText(source: string): Promise<string | undefined> {
+export function externalPageText(source: string): Promise<string | undefined> {
   let pending = externalReads.get(source);
   if (!pending) {
     pending = fetch(source, { cache: "force-cache" })

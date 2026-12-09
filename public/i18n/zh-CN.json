@@ -2033,21 +2033,6 @@
     },
     "comics": {
       "numbered": "第{number}话"
-    },
-    "versions": {
-      "title": "版本记录",
-      "comparing": "正在比较文件",
-      "error": "无法读取变更",
-      "added": "新增",
-      "changed": "变更",
-      "removed": "删除",
-      "folder": "目录",
-      "unchanged": "没有文件变更",
-      "loading": "正在读取版本",
-      "listError": "无法读取版本记录",
-      "empty": "暂无版本",
-      "current": "当前",
-      "client": "客户端"
     }
   },
   "story": {

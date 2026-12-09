@@ -4,6 +4,7 @@
 // Pos: [Map](L2-2.md)；构建期复用 Lit 工作区的渲染桥。
 // Effects/Dependencies: 安装全局 DOM shim，设置国际化／文档上下文并序列化 light DOM。
 import "@lit-labs/ssr/lib/install-global-dom-shim.js";
+import { staticTransform } from "./static-transform-cache";
 import { render, LitElementRenderer } from "@lit-labs/ssr";
 import { createMaterialStyleRenderer } from "./material-ssr-styles";
 import { collectResultSync } from "@lit-labs/ssr/lib/render-result.js";
@@ -106,9 +107,12 @@ export function renderCatalogueCollection<T>(
 }
 
 function markup(value: unknown): string {
-  const fragment = parseFragment(collectResultSync(render(value, { deferHydration: true, elementRenderers: [MaterialStyleRenderer, LitElementRenderer] })));
-  lightDom(fragment);
-  return serialize(fragment);
+  const html = collectResultSync(render(value, { deferHydration: true, elementRenderers: [MaterialStyleRenderer, LitElementRenderer] }));
+  return staticTransform("light-dom", html, () => {
+    const fragment = parseFragment(html);
+    lightDom(fragment);
+    return serialize(fragment);
+  });
 }
 export function renderWorkspacePage(workspace: Workspace, locale: Locale, route: string, previewFor?: (refs: ContentReference[]) => Preview | undefined): StaticWorkspacePage {
   useStaticLocale(locale, route);

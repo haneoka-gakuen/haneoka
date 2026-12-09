@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -976,11 +977,63 @@ def _publish_release_identity(
     return True
 
 
+def _transfer_scope(store, config, source_id):
+    return [store.client.meta.endpoint_url, store.bucket, config.id, source_id,
+            os.environ.get("GITHUB_RUN_ID"), os.environ.get("GITHUB_RUN_ATTEMPT")]
+
+
+def preupload_unity(store: R2Store, config: ServerConfig, source_id: str, root: Path, receipt: Path) -> dict:
+    """Transfer immutable Unity outputs while runtime producers work on the same build."""
+    from build.media import media_type
+    from core.process import walk_files
+
+    _, base = _current_release_manifest(store, config)
+    known = {entry["sha256"] for entry in (base or {}).get("entries", [])}
+    pending = {}
+    for report in walk_files(root / "metadata/bundles"):
+        if report.suffix != ".json":
+            continue
+        bundle = read_json(report)
+        files = [report]
+        for item in [bundle.get("objectArchive"), *(output for row in bundle.get("sources", [])
+                                                   for output in row.get("outputs", []))]:
+            if not item or item.get("sha256") in known:
+                continue
+            name = validate_release_path(item["path"])
+            if name.split("/", 1)[0] in {"assets", "runtime", "objects"}:
+                files.append(root / name)
+        for file in files:
+            if file.is_file():
+                digest = sha256_file(file)
+                if digest not in known:
+                    pending.setdefault(digest, file)
+
+    def send(pair):
+        digest, file = pair
+        # Texture packaging can replace a file after enumeration. Only upload a
+        # private copy whose bytes still agree with its content address.
+        with tempfile.TemporaryDirectory(dir=receipt.parent) as directory:
+            copy = Path(directory) / file.name
+            shutil.copyfile(file, copy)
+            store.upload_cas(copy, digest, media_type(file))
+            return digest, copy.stat().st_size
+
+    sizes = {}
+    with ThreadPoolExecutor(max_workers=store.concurrency) as pool:
+        for digest, size in pool.map(send, pending.items()):
+            sizes[digest] = size
+    temporary = receipt.with_suffix(".tmp")
+    write_json(temporary, {"scope": _transfer_scope(store, config, source_id), "objects": sizes})
+    temporary.replace(receipt)
+    return {"transfer": {"uploadedObjects": len(sizes), "uploadedBytes": sum(sizes.values())}}
+
+
 def publish_release(
     store: R2Store,
     config: ServerConfig,
     release_id: str,
     check_hashes: bool = True,
+    preupload_receipt: Path | None = None,
 ) -> dict[str, Any]:
     layout = release_layout(config.id, release_id)
     prefix = f"servers/{config.id}/releases/{release_id}/"
@@ -1056,6 +1109,12 @@ def publish_release(
     pending = [
         entry for digest, entry in objects.items() if digest not in previous_digests
     ]
+    uploaded = {}
+    if preupload_receipt and preupload_receipt.is_file():
+        receipt = read_json(preupload_receipt)
+        if receipt.get("scope") == _transfer_scope(store, config, manifest["sourceId"]):
+            uploaded = receipt["objects"]
+    remaining = [entry for entry in pending if uploaded.get(entry["sha256"]) != entry["bytes"]]
     transfer = _upload_cas_delta(
         store,
         (
@@ -1064,7 +1123,7 @@ def publish_release(
                 layout.root.joinpath(*entry["path"].split("/")),
                 entry["mediaType"],
             )
-            for entry in pending
+            for entry in remaining
         ),
     )
 
@@ -1125,6 +1184,7 @@ def publish_release(
         "identityPublished": identity_published,
         "transfer": {
             **transfer,
+            "preuploadedObjects": len(pending) - len(remaining),
             "reusedObjects": len(objects) - len(pending),
             "indexObjects": RELEASE_INDEX_SHARDS,
         },

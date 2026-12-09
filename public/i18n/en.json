@@ -2033,21 +2033,6 @@
     },
     "comics": {
       "numbered": "Comic {number}"
-    },
-    "versions": {
-      "title": "Version History",
-      "comparing": "Comparing files",
-      "error": "Changes unavailable",
-      "added": "Added",
-      "changed": "Changed",
-      "removed": "Removed",
-      "folder": "Folder",
-      "unchanged": "No file changes",
-      "loading": "Loading versions",
-      "listError": "Versions unavailable",
-      "empty": "No versions yet",
-      "current": "Current",
-      "client": "Client"
     }
   },
   "story": {

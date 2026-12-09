@@ -29,7 +29,7 @@ import { decodePageData, serializePageData } from "../lib/page-data-codec.ts";
 import { parseHtmlJson } from "../lib/html-json.ts";
 import { parseResourceRoute, RESOURCE_KINDS, STORY_MODES, type ResourceRoute } from "../lib/resource-route.ts";
 import { isSiteOrigin } from "../lib/site-origin.ts";
-import { WEB_BUILD_ATTRIBUTE } from "../lib/web-build-id.ts";
+import { STATIC_BUILD_BASELINE, WEB_BUILD_ATTRIBUTE } from "../lib/web-build-id.ts";
 import { isCommunityPagePath } from "../lib/site-community.ts";
 import { PUBLIC_STATIC_MARKER, publicStaticStagingRoot } from "./static-documents.ts";
 
@@ -401,6 +401,10 @@ const isJsonLd = (node: Element): boolean => node.tagName === "script" && attr(n
 const isPageData = (node: Element): boolean =>
   node.tagName === "script" && attr(node, "type") === "application/json" && attr(node, "id") !== "haneoka-i18n-seed";
 
+const externalSeed = (id: string) => id === "team-builder-page" ||
+  id.startsWith("catalog-collection-") || id.startsWith("catalog-page-") || id.startsWith("story-page-");
+const INLINE_SEED_BYTES = 128 * 1024;
+
 /**
  * Replace URLs in a complete prerender where the callback names a public copy
  * of the same bytes. Every other byte, including untouched page data, stays as rendered.
@@ -451,8 +455,8 @@ export function rewriteStaticDocumentUrls(
       if (
         externalize &&
         !inTemplate &&
-        (id === "team-builder-page" || id.startsWith("catalog-collection-")) &&
-        Buffer.byteLength(rewritten) > 128 * 1024
+        externalSeed(id) &&
+        Buffer.byteLength(rewritten) > INLINE_SEED_BYTES
       ) {
         const source = externalize(id, rewritten);
         edits.push({ from: startOffset - 1, to: endOffset, text: ` data-src="${escapeAttribute(source)}">` });
@@ -464,31 +468,14 @@ export function rewriteStaticDocumentUrls(
 }
 
 export function externalizePublicPageData(html: string, write: (id: string, text: string) => string): string {
+  if (html.length < INLINE_SEED_BYTES / 3 || Buffer.byteLength(html) <= INLINE_SEED_BYTES) return html;
   const edits: Edit[] = [];
-  const visit = (node: Node): void => {
-    if ("tagName" in node && isPageData(node)) {
-      const id = attr(node, "id") ?? "";
-      const text = node.childNodes[0];
-      const location = node.sourceCodeLocation;
-      if (
-        (id === "team-builder-page" || id.startsWith("catalog-collection-")) &&
-        text?.nodeName === "#text" &&
-        "value" in text &&
-        location?.startTag &&
-        location.endTag &&
-        Buffer.byteLength(text.value) > 128 * 1024
-      ) {
-        const source = write(id, text.value);
-        edits.push({
-          from: location.startTag.endOffset - 1,
-          to: location.endTag.startOffset,
-          text: ` data-src="${escapeAttribute(source)}">`,
-        });
-      }
-    }
-    if ("childNodes" in node) for (const child of node.childNodes) visit(child);
-  };
-  visit(parse(html, { sourceCodeLocationInfo: true }));
+  visitPageScripts(html, externalSeed, (id, from, to) => {
+    const text = html.slice(from, to);
+    if (Buffer.byteLength(text) <= INLINE_SEED_BYTES) return;
+    const source = write(id, text);
+    edits.push({ from: from - 1, to, text: ` data-src="${escapeAttribute(source)}">` });
+  });
   return edits.length ? applyEdits(html, edits) : html;
 }
 
@@ -521,6 +508,7 @@ export function materializePublicStaticDocument(
   let preview = false;
   let emptied = false;
   let pendingFull: string | undefined;
+  let buildOffset = -1;
   let headEnd = -1;
   let primary: Record<string, unknown> | undefined;
   let ignored = false;
@@ -609,16 +597,9 @@ export function materializePublicStaticDocument(
     }
     if (node.tagName === "html") {
       if (attr(node, "data-pagefind-ignore") === "all") ignored = true;
-      const attributes = [
-        ...(options.build && !attr(node, WEB_BUILD_ATTRIBUTE)
-          ? [`${WEB_BUILD_ATTRIBUTE}="${escapeAttribute(options.build)}"`]
-          : []),
-        ...(functional ? ['data-content-functional="1"'] : []),
-      ];
-      if (attributes.length) {
-        const at = node.sourceCodeLocation!.startTag!.endOffset - 1;
-        edits.push({ from: at, to: at, text: ` ${attributes.join(" ")}` });
-      }
+      const at = node.sourceCodeLocation!.startTag!.endOffset - 1;
+      if (!attr(node, WEB_BUILD_ATTRIBUTE)) buildOffset = at;
+      if (functional) edits.push({ from: at, to: at, text: ' data-content-functional="1"' });
     }
     if (inMain && attr(node, "data-page-data") !== undefined) {
       if (!PRIVATE_DATA_OWNERS.has(node.tagName)) unsupportedOwner = true;
@@ -681,9 +662,16 @@ export function materializePublicStaticDocument(
     [...ownerSeeds].some((id) => changedSeeds.has(id))
       ? { ids: [...ownerSeeds].sort(), types: untyped || !types.size ? [...VISIBILITY_TYPES] : [...types].sort() }
       : undefined;
+  // Only entirely public documents can share an identity across releases.
+  // Grants and timed visibility remain bound to the complete publication.
+  const direct = options.build && !unreleased && !differs && !preview && !functional && !privateData;
+  const build = direct ? undefined : options.build;
+  const updateBaseline = direct ? STATIC_BUILD_BASELINE : build;
+  if (updateBaseline && buildOffset >= 0)
+    edits.push({ from: buildOffset, to: buildOffset, text: ` ${WEB_BUILD_ATTRIBUTE}="${escapeAttribute(updateBaseline)}"` });
   const descriptor: PublicStaticDescriptor = {
     schema: 1,
-    ...(options.build ? { build: options.build } : {}),
+    ...(build ? { build } : {}),
     path: target.path,
     unreleased,
     differs,
@@ -709,6 +697,12 @@ const PAGE_DATA_ATTRIBUTES = ["data-page-data", "data-view-data", "data-collecti
 export function pageDataScripts(html: string, ids: readonly string[]): Map<string, string> | undefined {
   const wanted = new Set(ids);
   const scripts = new Map<string, string>();
+  visitPageScripts(html, id => wanted.has(id), (id, from, to) => scripts.set(id, html.slice(from, to)));
+  return scripts.size === wanted.size ? scripts : undefined;
+}
+
+function visitPageScripts(html: string, select: (id: string) => boolean,
+  visit: (id: string, from: number, to: number) => void): void {
   const parser = new SAXParser({ sourceCodeLocationInfo: true });
   let templateDepth = 0;
   let pending: { id: string; from: number } | undefined;
@@ -721,7 +715,7 @@ export function pageDataScripts(html: string, ids: readonly string[]): Map<strin
       attr(token, "type") === "application/json" &&
       id &&
       id !== "haneoka-i18n-seed" &&
-      wanted.has(id)
+      select(id)
     )
       pending = { id, from: token.sourceCodeLocation!.endOffset };
   });
@@ -729,12 +723,11 @@ export function pageDataScripts(html: string, ids: readonly string[]): Map<strin
     if (token.tagName === "template" && templateDepth) templateDepth--;
     if (token.tagName === "script" && pending) {
       const to = token.sourceCodeLocation!.startOffset;
-      if (to > pending.from) scripts.set(pending.id, html.slice(pending.from, to));
+      if (to > pending.from) visit(pending.id, pending.from, to);
       pending = undefined;
     }
   });
   parser.end(html);
-  return scripts.size === wanted.size ? scripts : undefined;
 }
 
 export const PRIVATE_PAGE_DATA_SCHEMA = "haneoka-private-page-data-v1";

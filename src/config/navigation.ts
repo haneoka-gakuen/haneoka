@@ -80,7 +80,6 @@ export const INFORMATION_DESTINATIONS = [
   { route: "/terms", icon: "description", label: "legal.terms.title" },
   { route: "/privacy", icon: "privacy_tip", label: "legal.privacy.title" },
   // { route: "/changelog", icon: "history", label: "navigation.changelog" },
-  { route: "/catalog/versions", icon: "update", label: "catalog.versions.title" },
 ] as const;
 
 const eventItems = [
@@ -115,7 +114,7 @@ export const PRIMARY_DESTINATIONS: PrimaryDestination[] = [
     icon: "category",
     label: "navigation.catalog",
     match: ["/catalog"],
-    exclude: ["/catalog/stories", "/catalog/live2d", "/catalog/spine", "/catalog/assets", "/catalog/versions", "/catalog/help", ...eventItems.map((item) => item.route), ...dataItems.map((item) => item.route)],
+    exclude: ["/catalog/stories", "/catalog/live2d", "/catalog/spine", "/catalog/assets", "/catalog/help", ...eventItems.map((item) => item.route), ...dataItems.map((item) => item.route)],
   },
   { id: "data", route: "/data", icon: "monitoring", label: "navigation.dataHub", match: ["/data", ...dataItems.map((item) => item.route)] },
   {

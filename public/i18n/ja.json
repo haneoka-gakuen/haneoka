@@ -2033,21 +2033,6 @@
     },
     "comics": {
       "numbered": "第{number}話"
-    },
-    "versions": {
-      "title": "バージョン履歴",
-      "comparing": "ファイルを比較中",
-      "error": "変更内容を取得できません",
-      "added": "追加",
-      "changed": "変更",
-      "removed": "削除",
-      "folder": "フォルダ",
-      "unchanged": "ファイルの変更なし",
-      "loading": "バージョンを読み込み中",
-      "listError": "バージョン履歴を取得できません",
-      "empty": "バージョンはまだありません",
-      "current": "現在",
-      "client": "クライアント"
     }
   },
   "story": {

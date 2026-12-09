@@ -59,13 +59,22 @@ export function createMaterialStyleRenderer(development: boolean): typeof LitEle
   };
 }
 
-export function withMaterialStylePreloads(html: string): string {
+function materialStyles(html: string): Set<string> {
   const hrefs = new Set<string>();
   for (const match of html.matchAll(
     /<link\b(?=[^>]*\bdata-material-ssr(?:[=>\s]))[^>]*\bhref="(\/_astro\/material-ssr\/[a-f0-9]{64}\.css)"[^>]*>/gu,
   ))
     hrefs.add(match[1]!);
-  const preloads = [...hrefs]
+  return hrefs;
+}
+
+/** A cache hit skips Lit and therefore cannot emit a missing shadow stylesheet. */
+export function hasMaterialStyles(html: string): boolean {
+  return [...materialStyles(html)].every(href => fs.existsSync(path.join(".output/public", href.slice(1))));
+}
+
+export function withMaterialStylePreloads(html: string): string {
+  const preloads = [...materialStyles(html)]
     .filter((href) => !html.includes(`data-material-ssr-preload="${href}"`))
     .map(
       (href) =>

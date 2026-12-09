@@ -125,6 +125,7 @@ def restore_stamp_inputs(root: Path, index: dict, delta) -> None:
     digests = {output["bundleSha256"] for name, entry in index["sources"].items()
                if name.startswith("Assets/AddressableResources/Stamp/")
                for output in entry.get("outputs", [])}
+    inputs = {}
     for digest in sorted(digests):
         entry = delta.plan_entry(digest)
         if entry is None:
@@ -132,9 +133,16 @@ def restore_stamp_inputs(root: Path, index: dict, delta) -> None:
         paths = [entry["report"], entry["archive"], *entry["media"]]
         for item in paths:
             relative = validate_release_path(item.get("rel") or item["path"])
-            target = root / relative
-            if not target.is_file() or sha256_file(target) != item["sha256"]:
-                delta.fetch_release_path(relative, target)
+            if inputs.setdefault(relative, item["sha256"]) != item["sha256"]:
+                raise ValueError(f"conflicting stamp input: {relative}")
+
+    def restore(relative):
+        target = root / relative
+        if not target.is_file() or sha256_file(target) != inputs[relative]:
+            delta.fetch_release_path(relative, target)
+
+    with ThreadPoolExecutor(max_workers=16) as executor:
+        list(executor.map(restore, inputs))
 
 
 def delta_input_restorer(root: Path, delta):
@@ -248,7 +256,7 @@ def unchanged_source_records(manifest: dict | None, server: str, source_id: str,
 
 def build_textless_stamps(server: str, source_id: str, build_id: str, *, model: Path | None = None,
                           delta=None, seed_manifest: Path | None = None, allow_model_download: bool = True,
-                          reuse_manifest: dict | None = None, restore_output=None,
+                          reuse_manifest: dict | None = None, restore_output=None, defer_generation: bool = False,
                           seed_provenance: Path | None = None, repair_cache_manifest: Path | None = None,
                           id_cache=None, previous_manifests: list[dict] | None = None) -> dict:
     if server not in SERVERS:
@@ -298,7 +306,8 @@ def build_textless_stamps(server: str, source_id: str, build_id: str, *, model: 
     available = set(entities) - {row['stampId'] for row in unavailable}
     retained = unchanged_source_records(own, server, source_id, entities)
     native_ids = available - set(retained)
-    restore_stamp_inputs(layout.root, index, delta)
+    if native_ids:
+        restore_stamp_inputs(layout.root, index, delta)
     restore_input = delta_input_restorer(layout.root, delta) if delta is not None else None
     inventory = (producer.catalog_inventory(layout.api / "stamps.json", layout.root, layout.assets, server,
                                            stamp_ids=native_ids, allow_unavailable=True,
@@ -321,6 +330,13 @@ def build_textless_stamps(server: str, source_id: str, build_id: str, *, model: 
             del seeds[stamp_id]
     seeds = {key: record for key, record in seeds.items() if key in current}
     pending = set(current) - set(pool) - set(seeds)
+    deferred = {}
+    if defer_generation:
+        for key in sorted(pending, key=int):
+            variants = current.pop(key)["variants"]
+            deferred[key] = {"fingerprint": input_fingerprint(variants),
+                             "bundles": sorted({variant["bundleSha256"] for variant in variants})}
+        pending = set()
     current.update({key: {'stampId': key, 'id': record['id'], 'variants': []} for key, record in retained.items()})
     base_recipe = {"producer": sha256_file(Path(producer.__file__)), "pipeline": sha256_file(Path(__file__))}
     if pending:
@@ -403,6 +419,11 @@ def build_textless_stamps(server: str, source_id: str, build_id: str, *, model: 
             rows.append(row); records.append(record)
         result = stage_records(layout.root, server, source_id, rows, records, recipe, production_recipe,
                                unchanged_source_ids=frozenset(retained))
+        if deferred:
+            document = read_json(layout.root / MANIFEST)
+            document["pending"] = deferred
+            write_json(layout.root / MANIFEST, document)
+            result["deferred"] = len(deferred)
         if id_cache is not None:
             public = read_json(layout.root / MANIFEST)
             for record in public["records"]:

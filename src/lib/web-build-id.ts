@@ -6,4 +6,5 @@ export function publishedWebBuildId(value: { id?: unknown; web?: unknown }): str
   return id;
 }
 
+export const STATIC_BUILD_BASELINE = "page-v1-public";
 export const WEB_BUILD_ATTRIBUTE = "data-web-build-id";

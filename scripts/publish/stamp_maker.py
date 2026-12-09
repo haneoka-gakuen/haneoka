@@ -1,7 +1,7 @@
 """Refresh stamp derivatives from published originals without rebuilding Unity/CRI."""
 from __future__ import annotations
 import argparse
-import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import sys
 import tempfile
@@ -13,17 +13,22 @@ from build.stamp_pipeline import build_textless_stamps, unchanged_source_records
 from core.config import load_server_config
 from core.manifests import read_json, write_json, stable_json
 from core.paths import build_layout, validate_release_path
-from core.storage import cas_key, fnv1a32_shard
+from core.storage import cas_key, fnv1a32_shard, release_index_key, release_index_shard
 from publish.band_descriptions import document, entry_json, publish
-from publish.r2 import R2Store, current_release_document
+from publish.r2 import R2Store
 from verify.release import release_entries, write_release_identity_files
 
 
-def refresh(store, config, output):
+def refresh(store, config, output, *, pending_only=False):
     pointer_key = f"servers/{config.id}/current.json"
     head = store.head(pointer_key)
     pointer = document(store, pointer_key, 4096)
-    base = document(store, pointer["releaseManifest"])
+    if pending_only:
+        shard = document(store, release_index_key(config.id, pointer["releaseId"], release_index_shard(MANIFEST)))
+        row = shard["entries"].get(MANIFEST)
+        if not row or not entry_json(store, {"sha256": row[0], "bytes": row[1]}).get("pending"):
+            return {"noOp": True, "releaseId": pointer["releaseId"]}
+    base = document(store, pointer["releaseManifest"], 512 * 1024 * 1024)
     entries = {entry["path"]: entry for entry in base["entries"]}
     loaded = {}
     def read(path):
@@ -37,23 +42,23 @@ def refresh(store, config, output):
     layout.metadata.mkdir(parents=True, exist_ok=True)
     write_json(layout.api / "stamps.json", stamps)
     with StampIdCache(store) as cache:
-        previous = []
-        snapshot = current_release_document(store, config, MANIFEST)
-        if snapshot:
-            previous.append(snapshot["document"])
+        previous = [read(MANIFEST)] if MANIFEST in entries else []
+        pending = previous[0].get("pending", {}) if previous else {}
         retained = unchanged_source_records(previous[0] if previous else None, config.id, pointer['sourceId'], stamps)
         current = {key: row for key, row in stamps.items() if row.get("image") and key not in retained}
         original_paths = set()
         selected_sources = {}
-        source_manifest = read("metadata/source-index/manifest.json")
-        parts = source_manifest["sources"]
-        reports = set()
-        for row in current.values():
+
+        reports = {digest for item in pending.values() for digest in item["bundles"]}
+        for key, row in current.items():
             image = row["image"]
             variants = set([image, *row.get("imageVariants", {}).get(image, {}).values()])
             for value in variants:
                 logical = validate_release_path(value.removeprefix(f"/assets/{config.id}/"))
                 original_paths.add('assets/' + logical)
+                if key in pending:
+                    continue
+                parts = read("metadata/source-index/manifest.json")["sources"]
                 shard = fnv1a32_shard(logical)
                 source = read(parts["prefix"] + shard + ".json").get(logical)
                 if source is None:
@@ -69,19 +74,19 @@ def refresh(store, config, output):
             entry = entries[path]
             store.download_file(cas_key(entry["sha256"]), layout.root / path,
                                 expected_bytes=entry["bytes"], expected_sha256=entry["sha256"])
-        for path in sorted(original_paths):
-            restore(path)
         for digest in sorted(reports):
-            report_path = f"metadata/bundles/{digest}.json"
+            report_path = validate_release_path(f"metadata/bundles/{digest}.json")
             report = read(report_path)
             write_json(layout.root / report_path, report)
-            restore(report["objectArchive"]["path"])
+            original_paths.add(report["objectArchive"]["path"])
             for source in report.get("sources", []):
                 if not source.get("basePath", source.get("sourcePath", "")).startswith("Assets/AddressableResources/Stamp/"):
                     continue
                 for item in source.get("outputs", []):
                     if item["path"] in entries:
-                        restore(item["path"])
+                        original_paths.add(item["path"])
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            list(executor.map(restore, sorted(original_paths)))
         write_json(layout.metadata / "source-index.json", {"server": config.id, "sourceId": pointer["sourceId"], "sources": selected_sources})
         result = build_textless_stamps(config.id, pointer["sourceId"], layout.root.name,
                                        id_cache=cache, previous_manifests=previous, restore_output=lambda path, target:
@@ -91,6 +96,9 @@ def refresh(store, config, output):
         staging = Path(folder)
         manifest = read_json(layout.root / MANIFEST)
         prior = next((value for value in previous if value["server"] == config.id), None)
+        completed = {record["stampId"]: record["inputFingerprint"] for record in manifest["records"]}
+        if any(completed.get(key) != item["fingerprint"] for key, item in pending.items()):
+            raise ValueError("deferred stamp output does not match the pinned original")
         if prior == manifest:
             return {**result, "noOp": True, "releaseId": pointer["releaseId"]}
         target = staging / MANIFEST
@@ -117,9 +125,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", choices=SERVERS, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--pending-only", action="store_true")
     args = parser.parse_args()
     config = load_server_config(args.server)
-    result = refresh(R2Store(config, 8), config, args.output)
+    result = refresh(R2Store(config, 8), config, args.output, pending_only=args.pending_only)
     write_json(args.output / "stamp-publication.json", result)
     print(stable_json(result))
 

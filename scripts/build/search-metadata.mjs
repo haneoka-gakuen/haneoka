@@ -3,6 +3,7 @@
 // Output: Search-only metadata and complete public Markdown records and buckets.
 // Pos: [Map](L2-2.md); semantic document projection for frontend finalization.
 // Effects/Dependencies: Parses public main content for Markdown and excludes page-data scripts.
+import { withoutInlineJson } from "../../src/server/semantic-html.ts";
 import { searchCategory } from "../../src/lib/search-categories.ts";
 import { foldSearchGlyphs } from "../../src/lib/search-text.ts";
 import { stripDocumentVersion } from "../../src/lib/document-address.ts";
@@ -12,32 +13,6 @@ import { parse, parseFragment, serialize } from "parse5";
 
 const plainText = (node) => (node.nodeName === "#text" ? node.value : (node.childNodes || []).map(plainText).join(""));
 const compact = (text) => text.replace(/\s+/gu, " ").trim();
-const SCRIPT_START = /<!--|<script\b[^>]*>/giu;
-const SCRIPT_END = /<\/script\s*>/giu;
-const JSON_TYPE = /\stype\s*=\s*(?:"application\/json"|'application\/json'|application\/json(?=[\s>]))/iu;
-
-function withoutInlineJson(html) {
-  const parts = [];
-  let copied = 0;
-  SCRIPT_START.lastIndex = 0;
-  for (let match; (match = SCRIPT_START.exec(html));) {
-    if (match[0] === "<!--") {
-      const end = html.indexOf("-->", SCRIPT_START.lastIndex);
-      if (end < 0) break;
-      SCRIPT_START.lastIndex = end + 3;
-      continue;
-    }
-    const headerEnd = SCRIPT_START.lastIndex;
-    SCRIPT_END.lastIndex = headerEnd;
-    const end = SCRIPT_END.exec(html);
-    if (!end) break;
-    SCRIPT_START.lastIndex = SCRIPT_END.lastIndex;
-    if (!JSON_TYPE.test(match[0])) continue;
-    parts.push(html.slice(copied, headerEnd), end[0]);
-    copied = SCRIPT_END.lastIndex;
-  }
-  return copied ? parts.join("") + html.slice(copied) : html;
-}
 const escapeText = (text) => text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
 function documentTitle(html) {
   const opening = /<head\b[^>]*>/iu.exec(html);

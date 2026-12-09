@@ -1,0 +1,46 @@
+name: Reuse private document transforms
+description: Exchange one bounded generation per locale and stage in private object storage
+inputs:
+  operation:
+    required: true
+  partition:
+    required: true
+  revision:
+    required: true
+  account:
+    required: true
+  access:
+    required: true
+  secret:
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        OPERATION: ${{ inputs.operation }}
+        PART: ${{ inputs.partition }}
+        REVISION: ${{ inputs.revision }}
+        ACCOUNT: ${{ inputs.account }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.access }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.secret }}
+        AWS_EC2_METADATA_DISABLED: "true"
+        AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      run: |
+        [[ "$PART" =~ ^[a-zA-Z0-9-]+$ && "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+        dir="$RUNNER_TEMP/document-transforms/$PART"
+        key="s3://hotdori-assets/private/document-transforms/v1/$PART.tar.zst"
+        transfer=(aws --endpoint-url "https://$ACCOUNT.r2.cloudflarestorage.com" --region auto s3 cp --only-show-errors)
+        if [[ "$OPERATION" == restore ]]; then
+          echo "STATIC_TRANSFORM_CACHE=$dir" >> "$GITHUB_ENV"
+          echo "STATIC_TRANSFORM_REVISION=$REVISION" >> "$GITHUB_ENV"
+          mkdir -p "$dir/incoming"
+          if "${transfer[@]}" "$key" "$dir/archive" && tar --zstd -xf "$dir/archive" -C "$dir/incoming" --no-same-owner; then
+            mv "$dir/incoming" "$dir/previous"
+          else
+            echo "::notice::No complete transform cache for $PART. Render from frozen inputs."
+          fi
+        elif [[ "$OPERATION" == save && -d "$dir/next" ]]; then
+          tar --use-compress-program='zstd -T2 -1' -cf "$dir/archive" -C "$dir/next" .
+          "${transfer[@]}" "$dir/archive" "$key" --cache-control no-store
+        fi

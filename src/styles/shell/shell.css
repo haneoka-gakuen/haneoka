@@ -105,6 +105,10 @@
     display: none;
   }
 }
+.top-app-bar:has(> .navigation-pending-title) > :not(.top-app-bar__leading, .navigation-pending-title) {
+  display: none;
+}
+.top-app-bar > .navigation-pending-title,
 .top-app-bar > h1 {
   flex: 0 1 auto;
   min-width: 0;
@@ -310,6 +314,15 @@
   overscroll-behavior: contain;
   background: var(--md-sys-color-surface);
   scrollbar-gutter: stable;
+}
+.app-shell__body > main:has(+ .navigation-pending) {
+  grid-area: 3 / 1;
+  visibility: hidden;
+}
+.navigation-pending {
+  grid-area: 3 / 1;
+  padding: 16px;
+  overflow-wrap: anywhere;
 }
 .app-shell__main--contained {
   overflow: hidden;

@@ -68,6 +68,7 @@ from publish.r2 import (
     prune_sources,
     prune_upload_checkpoints,
     prune_package_leases,
+    preupload_unity,
     publish_release,
     publish_source,
     restore_release_object,
@@ -977,7 +978,7 @@ def command_build_textless_stamps(args: argparse.Namespace) -> None:
                 previous.append(snapshot["document"])
         _print(build_textless_stamps(config.id, args.source, identity,
                                      model=Path(args.model) if args.model else None,
-                                     delta=delta, id_cache=id_cache, previous_manifests=previous,
+                                     delta=delta, id_cache=id_cache, previous_manifests=previous, defer_generation=args.defer_generation,
                                      seed_manifest=Path(args.seed_manifest) if args.seed_manifest else None,
                                      seed_provenance=Path(args.seed_provenance) if args.seed_provenance else None,
                                      repair_cache_manifest=Path(args.repair_cache_manifest) if args.repair_cache_manifest else None))
@@ -1250,6 +1251,12 @@ def command_fetch_sonolus_inputs(args: argparse.Namespace) -> None:
     )
 
 
+def command_preupload_unity(args: argparse.Namespace) -> None:
+    config = load_server_config(args.server)
+    _print(preupload_unity(R2Store(config, args.concurrency), config, args.source,
+                           build_layout(config.id, args.build).root, args.receipt))
+
+
 def command_publish_release(args: argparse.Namespace) -> None:
     config = load_server_config(args.server)
     _print(
@@ -1258,6 +1265,7 @@ def command_publish_release(args: argparse.Namespace) -> None:
             config,
             args.release,
             check_hashes=not args.fast,
+            preupload_receipt=args.preupload_receipt,
         )
     )
 
@@ -1575,6 +1583,7 @@ def parser() -> argparse.ArgumentParser:
     stamp_build.add_argument("--build")
     stamp_build.add_argument("--delta-plan")
     stamp_build.add_argument("--reuse-current", action="store_true", help="reuse generated stamp IDs across Intl and Intl test")
+    stamp_build.add_argument("--defer-generation", action="store_true", help="publish verified derivatives and queue missing images for stamp_maker")
     stamp_build.add_argument("--model", help="verified detector; defaults to the pinned download/cache")
     stamp_build.add_argument("--seed-manifest", help="content-verified reviewed local images for initial cache population")
     stamp_build.add_argument("--seed-provenance", help="portable reviewed repair metadata bound into the production recipe")
@@ -1684,10 +1693,18 @@ def parser() -> argparse.ArgumentParser:
     sonolus_inputs.add_argument("--concurrency", type=int, default=12)
     sonolus_inputs.set_defaults(run=command_fetch_sonolus_inputs)
 
+    early = commands.add_parser("preupload-unity", help="stage Unity CAS objects without changing current")
+    early.add_argument("--source", required=True)
+    early.add_argument("--build", required=True)
+    early.add_argument("--receipt", type=Path, required=True)
+    early.add_argument("--concurrency", type=int, default=32)
+    early.set_defaults(run=command_preupload_unity)
+
     release_publish = commands.add_parser(
         "publish-release", help="publish and atomically promote an R2 release"
     )
     release_publish.add_argument("--release", required=True)
+    release_publish.add_argument("--preupload-receipt", type=Path, help="trusted transfer receipt from this same runner and build")
     release_publish.add_argument(
         "--fast",
         action="store_true",

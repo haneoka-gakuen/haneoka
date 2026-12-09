@@ -112,7 +112,7 @@ import {
 } from "../lib/provider-entity-data";
 import { appBarTakeover } from "../lib/app-bar-takeover";
 import type { Locale } from "@haneoka/i18n";
-import { readPageData } from "../lib/page-data";
+import { readPageData, waitForPageData } from "../lib/page-data";
 import { SPOILER_CONTENT_EVENT } from "../lib/spoiler-content";
 import { isListedContent, isReleasedContent } from "../lib/content-release";
 import { contentPublished, eventStoryStarts, withEventStart } from "../lib/content-publication";
@@ -697,6 +697,9 @@ export class StoryWorkspace extends LitElement {
     if (this.isProvider() && !this.reader) void this.load();
   };
   connectedCallback() {
+    const seed = this.getAttribute("data-page-data");
+    if (seed && this.ownerDocument.getElementById(seed)?.hasAttribute("data-src") &&
+        waitForPageData(this, () => this.connectedCallback())) return;
     super.connectedCallback();
     if (this.reader) {
       addEventListener("haneoka:locale-ready", this.onLocale);

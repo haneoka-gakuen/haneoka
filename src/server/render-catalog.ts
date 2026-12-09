@@ -1,3 +1,7 @@
+import { staticTransform } from "./static-transform-cache";
+import { hasMaterialStyles } from "./material-ssr-styles";
+import { staticVisibilityTime } from "./static-visibility";
+import { contentPublished, eventStoryStarts, withEventStart } from "../lib/content-publication";
 import { renderCatalogueCollection, renderWorkspacePage, useStaticLocale, type StaticWorkspacePage } from "./render-workspace";
 import { CatalogScreen } from "../lit/catalog-screen";
 import type { EntityPayload, StoryPayload } from "../lib/entity-graph";
@@ -52,8 +56,28 @@ export async function renderStoryPage(payload: StoryPayload, locale: Locale, pla
   const { StoryWorkspace } = await import("../lit/story-workspace");
   const route = resourcePath({ server: payload.server, locale, kind: "stories", id: payload.id, view: player ? "story" : undefined });
   useStaticLocale(locale, route);
-  const workspace = new StoryWorkspace();
-  workspace.prepareEntity(payload, locale);
-  if (player) workspace.detailMode = "play";
-  return renderWorkspacePage(workspace, locale, route);
+  const render = () => {
+    const workspace = new StoryWorkspace();
+    workspace.prepareEntity(payload, locale);
+    if (player) workspace.detailMode = "play";
+    return renderWorkspacePage(workspace, locale, route);
+  };
+  if (player || !process.env.STATIC_TRANSFORM_CACHE) return render();
+  const now = staticVisibilityTime();
+  const starts = eventStoryStarts(payload);
+  if (Object.values(payload.episodes).some(episode => !contentPublished(withEventStart(episode, starts), now)))
+    return render();
+
+  // Text and the player's accessible transcript share this rendering. Keep
+  // the release pin in the live player and in the separately serialized seed.
+  const input = JSON.stringify({ ...payload, releaseId: undefined });
+  const cached = staticTransform(`story-text:${locale}`, input, () => {
+    const page = render();
+    return { page, at: now, release: payload.releaseId };
+  }, entry => {
+    if (entry.at > now) return false;
+    const html = [entry.page.body, ...Object.values(entry.page.appBar)].join("");
+    return !html.includes("data-content-view=") && !html.includes(entry.release) && hasMaterialStyles(html);
+  });
+  return cached.page;
 }
