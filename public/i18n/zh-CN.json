@@ -2064,6 +2064,8 @@
       "background": "背景",
       "illustration": "插图",
       "video": "视频",
+      "incomingCall": "来电",
+      "lockScreen": "锁屏",
       "conversation": "对话",
       "stamp": "表情",
       "playVoice": "播放语音",

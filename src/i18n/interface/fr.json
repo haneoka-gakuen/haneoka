@@ -1861,6 +1861,8 @@
       "background": "Arrière-plan",
       "illustration": "Illustration",
       "video": "Vidéo",
+      "incomingCall": "Appel entrant",
+      "lockScreen": "Écran verrouillé",
       "conversation": "Conversation",
       "stamp": "Autocollant",
       "playVoice": "Jouer la voix",

@@ -1861,6 +1861,8 @@
       "background": "tło",
       "illustration": "Ilustracja",
       "video": "Wideo",
+      "incomingCall": "Połączenie przychodzące",
+      "lockScreen": "Ekran blokady",
       "conversation": "rozmowy",
       "stamp": "Sticker",
       "playVoice": "Odtwórz kwestię",

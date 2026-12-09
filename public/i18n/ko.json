@@ -2064,6 +2064,8 @@
       "background": "배경",
       "illustration": "일러스트",
       "video": "동영상",
+      "incomingCall": "수신 전화",
+      "lockScreen": "잠금 화면",
       "conversation": "대화",
       "stamp": "스탬프",
       "playVoice": "음성 재생",

@@ -3470,13 +3470,21 @@ export class StoryWorkspace extends LitElement {
           ></video>
         </figure>
       `;
-    if (entry.kind === "location" || entry.kind === "conversation")
+    if (entry.kind === "location" || entry.kind === "conversation") {
+      const mode = entry.kind === "conversation" && Array.isArray(command.params) ? Number(command.params[1]) : 0;
+      const screen = mode === 1
+        ? uiText(this.locale, "story.labels.incomingCall")
+        : mode === 2
+          ? uiText(this.locale, "story.labels.lockScreen")
+          : "";
+      const title = text || (entry.kind === "conversation" && /^advchat_/iu.test(names) ? "" : names);
       return html`
         <div class="story-transcript__chapter" data-command-index=${entry.commandIndex}>
           ${icon(entry.kind === "conversation" ? "chat" : "location_on", 20)}
-          <h3 lang=${resolved.locale}>${advText(text || names || uiText(this.locale, "story.labels.conversation"))}</h3>
+          <h3 lang=${resolved.locale}>${advText([screen, title].filter(Boolean).join(separator(this.locale)) || uiText(this.locale, "story.labels.conversation"))}</h3>
         </div>
       `;
+    }
     if (entry.kind === "choices")
       return html`
         <section class="story-transcript__choices" data-command-index=${entry.commandIndex}>

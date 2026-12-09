@@ -1861,6 +1861,8 @@
       "background": "Hintergrund",
       "illustration": "Illustration",
       "video": "Video",
+      "incomingCall": "Eingehender Anruf",
+      "lockScreen": "Sperrbildschirm",
       "conversation": "Gespräch",
       "stamp": "Aufkleber",
       "playVoice": "Stimme spielen",

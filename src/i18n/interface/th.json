@@ -1861,6 +1861,8 @@
       "background": "พื้นหลัง",
       "illustration": "ภาพประกอบ",
       "video": "วีดีโอ",
+      "incomingCall": "สายเรียกเข้า",
+      "lockScreen": "หน้าจอล็อก",
       "conversation": "การสนทนา",
       "stamp": "สติ๊กเกอร์",
       "playVoice": "เล่นเสียง",

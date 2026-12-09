@@ -1861,6 +1861,8 @@
       "background": "Fondo",
       "illustration": "Ilustración",
       "video": "Video",
+      "incomingCall": "Llamada entrante",
+      "lockScreen": "Pantalla de bloqueo",
       "conversation": "Conversación",
       "stamp": "Etiqueta engomada",
       "playVoice": "reproducir voz",

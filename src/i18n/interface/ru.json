@@ -1861,6 +1861,8 @@
       "background": "Фон",
       "illustration": "Иллюстрация",
       "video": "Видео",
+      "incomingCall": "Входящий вызов",
+      "lockScreen": "Экран блокировки",
       "conversation": "Беседа",
       "stamp": "наклейка",
       "playVoice": "Воспроизвести голос",

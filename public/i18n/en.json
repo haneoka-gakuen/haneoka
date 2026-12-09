@@ -2064,6 +2064,8 @@
       "background": "Background",
       "illustration": "Illustration",
       "video": "Video",
+      "incomingCall": "Incoming call",
+      "lockScreen": "Lock screen",
       "conversation": "Conversation",
       "stamp": "Sticker",
       "playVoice": "Play voice",

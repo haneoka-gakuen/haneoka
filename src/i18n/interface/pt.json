@@ -1861,6 +1861,8 @@
       "background": "Fundo",
       "illustration": "Ilustração",
       "video": "Vídeo",
+      "incomingCall": "Chamada recebida",
+      "lockScreen": "Tela de bloqueio",
       "conversation": "Conversa",
       "stamp": "Adesivo",
       "playVoice": "Reproduzir voz",
