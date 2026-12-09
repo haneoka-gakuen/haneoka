@@ -7,20 +7,16 @@ import { LOCALES } from "../i18n/locales";
 import { ROUTES } from "../config/routes";
 import { HUB_IDS } from "../config/destination-hubs";
 import { SEKAI_STORY_SECTIONS } from "../config/navigation";
-import { ANON_TOKYO_MODES, resourceKindForCollection, type ReleaseServer } from "../lib/resource-route";
+import { ANON_TOKYO_MODES, type ReleaseServer } from "../lib/resource-route";
 import fs from "node:fs";
 import path from "node:path";
-import { publicationFields } from "../lib/content-publication";
-import { visibilityType } from "../lib/content-visibility-policy";
-import { eventSongPayload } from "./event-song-release";
 import {
   catalogEntityData,
   hasCatalogEntityData,
   staticCatalogPageServers,
   ENTITY_PAYLOAD_RESOURCES,
-  ENTITY_PAYLOAD_SCHEMA,
-  STORY_PAYLOAD_SCHEMA,
   entityProjectionMetrics,
+  releaseCapturedEntityGraphs,
 } from "../lib/entity-graph";
 import { searchableCatalogPages } from "../lib/searchable-catalog";
 import { searchableModelPages } from "../lib/searchable-models";
@@ -43,9 +39,9 @@ import { destinationHubMedia } from "./destination-hub-data";
 import { loadCalendarData } from "./calendar";
 import { announcementPageData } from "./announcement-page-data";
 import { catalogCollectionData } from "./catalog-collection";
-import { catalogSystemData, catalogSystemEntityData } from "./catalog-system-data";
+import { catalogSystemData } from "./catalog-system-data";
 import { workspaceCollectionData } from "./workspace-page-data";
-import { skillCatalogPayload, skillPageId } from "./skill-catalog";
+import { skillCatalogPayload } from "./skill-catalog";
 import { eventTrackerPageData } from "./event-tracker-page-data";
 import { providerCollectionData } from "./provider-page-data";
 import { playlistPageData } from "./playlist-page-data";
@@ -66,25 +62,7 @@ import { highScoreRatingPageData } from "./high-score-rating-page-data";
 import { growthPageData } from "./growth-page-data";
 import { entityComments } from "./entity-comments";
 import { captureStaticVisibility } from "./static-visibility";
-
-async function prepareAll(tasks: Array<() => Promise<unknown>>): Promise<void> {
-  let cursor = 0;
-  const results = await Promise.allSettled(
-    Array.from({ length: Math.min(4, tasks.length) }, async () => {
-      while (cursor < tasks.length) {
-        const index = cursor++,
-          task = tasks[index]!;
-        try {
-          await task();
-        } catch (error) {
-          throw new Error(`Static input producer ${task.name || index} failed`, { cause: error });
-        }
-      }
-    }),
-  );
-  const failed = results.find((result) => result.status === "rejected");
-  if (failed?.status === "rejected") throw failed.reason;
-}
+import { buildStaticPublications, prepareAll } from "./static-publications";
 
 /** Execute production data producers once before locale render workers start. */
 export async function prepareStaticInputs(): Promise<void> {
@@ -93,13 +71,6 @@ export async function prepareStaticInputs(): Promise<void> {
   const servers = await staticCatalogPageServers();
   const configured = await staticCatalogPageServers(true);
   const publications: Record<string, Record<string, Record<string, unknown>>> = {};
-  const recordPublication = (server: string, kind: string, id: string, value: unknown) => {
-    const type = visibilityType(kind);
-    if (!type) return;
-    (publications[server] ??= {})[`${type}:${id}`] = publicationFields(
-      value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {},
-    );
-  };
   for (const server of servers) {
     const pin = await staticCatalogRelease(server);
     console.log(`capture native ${server}/${pin.releaseId}`);
@@ -126,34 +97,7 @@ export async function prepareStaticInputs(): Promise<void> {
       publications[server] = await staticBuildJson(
         `native-publications:${JSON.stringify(pin)}`,
         "publication-registry",
-        async () => {
-          // Fetch independent records concurrently, then retain the canonical publication order.
-          const rows = [
-            ...entityPages.map(page => ({ resource: page.resource, kind: resourceKindForCollection(page.collection) || page.resource, id: page.id })),
-            ...stories.map(page => ({ resource: "stories", kind: "stories", id: page.storyId })),
-          ];
-          const fields: Record<string, unknown>[] = [];
-          await prepareAll(rows.map(({ resource, id }, index) => async () => {
-            const payload = await catalogEntityData(server, resource, id);
-            const item = payload?.schema === ENTITY_PAYLOAD_SCHEMA ? (await eventSongPayload(payload)).item
-              : payload?.schema === STORY_PAYLOAD_SCHEMA ? payload.episodes[id] : undefined;
-            fields[index] = publicationFields(item && typeof item === "object" ? item as Record<string, unknown> : {});
-          }));
-          rows.forEach(({ kind, id }, index) => recordPublication(server, kind, id, fields[index]));
-          for (const page of await searchableModelPages(server))
-            recordPublication(server, page.kind, page.id, page.model);
-          for (const page of await searchableHelpPages(server))
-            recordPublication(server, "help", page.id, page.publication);
-          for (const entry of (await skillCatalogPayload(server)).entries)
-            recordPublication(server, "skills", skillPageId(entry), entry);
-          for (const kind of ["missions", "tgw-card"] as const) {
-            for (const page of pages.filter((page) => page.resource === kind)) {
-              const entity = await catalogSystemEntityData(kind, server, page.id);
-              recordPublication(server, kind, page.id, entity.document);
-            }
-          }
-          return publications[server] || {};
-        },
+        () => buildStaticPublications(server, pages, entityPages, stories),
       );
       await prepareAll([
         ...entityPages.filter(page => !hasCatalogEntityData(pin, page.resource, page.id))
@@ -161,6 +105,7 @@ export async function prepareStaticInputs(): Promise<void> {
         ...stories.filter(page => !hasCatalogEntityData(pin, "stories", page.storyId))
           .map(page => () => catalogEntityData(server, "stories", page.storyId)),
       ]);
+      releaseCapturedEntityGraphs(server);
     }
     await prepareAll(
       ENTITY_PAYLOAD_RESOURCES.flatMap((resource) =>
@@ -174,8 +119,7 @@ export async function prepareStaticInputs(): Promise<void> {
           : [],
       ),
     );
-    for (const locale of LOCALES) {
-      console.log(`capture localized ${server}/${locale}`);
+    await prepareAll(LOCALES.flatMap((locale) => {
       const tasks: Array<() => Promise<unknown>> = [
         () => homePageData(server, locale),
         () => loadCalendarData(server, locale),
@@ -197,8 +141,8 @@ export async function prepareStaticInputs(): Promise<void> {
       for (const resource of ["stories", "live2d", "spine", "help"] as const)
         tasks.push(() => workspaceCollectionData(resource, server, locale));
       for (const id of HUB_IDS) tasks.push(() => destinationHubMedia(id, server, locale));
-      await prepareAll(tasks);
-    }
+      return tasks;
+    }));
   }
   await prepareAll([
     appRelease,

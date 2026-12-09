@@ -32,6 +32,11 @@ interface CaptureManifest {
 }
 const digest = (body: string | Uint8Array) => createHash("sha256").update(body).digest("hex");
 const failureFile = () => path.resolve(".output/static-inputs/failure.json");
+
+function reusableProjection(key: string, role: string): boolean {
+  return role === "entity-projection" || role === "publication-registry" ||
+    (role === "native-catalog" && /^native-(?:entity|json|local):/u.test(key) && !key.split("\u0000").at(-1)?.startsWith("/"));
+}
 export class CapturedInputError extends Error {}
 function atomic(file: string, body: string | Uint8Array): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -138,7 +143,7 @@ class StaticInputStore {
     const recipe = process.env.STATIC_BUILD_PROJECTION_RECIPE;
     if (
       this.mode !== "capture" ||
-      !["entity-projection", "native-catalog", "publication-registry"].includes(role) ||
+      !reusableProjection(key, role) ||
       !root ||
       !recipe
     )
@@ -151,23 +156,26 @@ class StaticInputStore {
     if (!marker) return;
     const directory = path.dirname(marker);
     if (!fs.existsSync(directory)) return;
+    const verified = new Map<string, number>();
     for (const name of fs.readdirSync(directory)) {
       if (!/^[a-f0-9]{64}\.json$/u.test(name)) continue;
       const file = path.join(directory, name);
       try {
         const row = JSON.parse(fs.readFileSync(file, "utf8")) as InputRecord;
         assert.equal(`${digest(row.key)}.json`, name);
-        assert.ok(
-          ["entity-projection", "native-catalog", "publication-registry"].includes(row.role) && row.format === "json",
-        );
+        assert.ok(reusableProjection(row.key, row.role) && row.format === "json");
         assert.match(row.sha256, /^[a-f0-9]{64}$/u);
         const journal = path.join(this.root, "records", name);
         if (this.records.has(row.key) || fs.existsSync(journal)) continue;
-        const source = path.join(directory, "../content", row.sha256);
-        const body = fs.readFileSync(source);
-        assert.equal(body.length, row.bytes);
-        assert.equal(digest(body), row.sha256);
-        retainBody(source, path.join(this.root, "content", row.sha256), body);
+        if (!verified.has(row.sha256)) {
+          const source = path.join(directory, "../content", row.sha256);
+          const body = fs.readFileSync(source);
+          assert.equal(body.length, row.bytes);
+          assert.equal(digest(body), row.sha256);
+          retainBody(source, path.join(this.root, "content", row.sha256), body);
+          verified.set(row.sha256, body.length);
+        }
+        assert.equal(verified.get(row.sha256), row.bytes);
         this.records.set(row.key, row);
         atomic(journal, JSON.stringify(row));
         this.savedProjections.add(row.key);
@@ -244,6 +252,7 @@ class StaticInputStore {
           this.writeBody(cached.body);
           this.records.set(key, cached.record);
           atomic(journal, JSON.stringify(cached.record));
+          this.savedProjections.add(key);
           return cached.value;
         }
         let value: T;

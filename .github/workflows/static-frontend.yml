@@ -277,21 +277,20 @@ jobs:
         id: projection-cache
         uses: actions/cache/restore@v6
         with:
-          path: data/static-projections/v1/${{ steps.projection-identity.outputs.key }}
-          key: static-projections-${{ env.STATIC_CATALOG_TOKEN != '' && 'build' || 'public' }}-v1-${{ runner.os }}-${{ steps.projection-identity.outputs.key }}
+          path: data/static-projections/v2/${{ steps.projection-identity.outputs.key }}
+          key: static-projections-${{ env.STATIC_CATALOG_TOKEN != '' && 'build' || 'public' }}-v2-${{ runner.os }}-${{ steps.projection-identity.outputs.key }}
       - name: Collect all production data and route matrices
         env:
           STATIC_ROUTE_PREPARER: ${{ vars.STATIC_ROUTE_PREPARER }}
           AFDIAN_USER_ID: ${{ secrets.AFDIAN_USER_ID }}
           AFDIAN_TOKEN: ${{ secrets.AFDIAN_TOKEN }}
           PATREON_CREATOR_TOKEN: ${{ secrets.PATREON_CREATOR_TOKEN }}
-          STATIC_BUILD_PROJECTION_CACHE_ROOT: data/static-projections/v1
+          STATIC_BUILD_PROJECTION_CACHE_ROOT: data/static-projections/v2
           STATIC_BUILD_PROJECTION_RECIPE: ${{ steps.projection-identity.outputs.key }}
         run: |
-          node scripts/build/prepare-static-inputs.mjs
           case "$STATIC_ROUTE_PREPARER" in
             ""|collector) STATIC_BUILD_PHASE=prepare node scripts/build/prepare-static-routes.mjs ;;
-            astro) STATIC_BUILD_PHASE=prepare pnpm exec astro build ;;
+            astro) node scripts/build/prepare-static-inputs.mjs; STATIC_BUILD_PHASE=prepare pnpm exec astro build ;;
             *) echo "Unknown static route preparer" >&2; exit 1 ;;
           esac
           node scripts/build/static-build-inputs.mjs compact-catalog-cache --root "$PWD" --capture "$STATIC_BUILD_INPUT_ROOT"
@@ -299,7 +298,7 @@ jobs:
         if: steps.projection-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: data/static-projections/v1/${{ steps.projection-identity.outputs.key }}
+          path: data/static-projections/v2/${{ steps.projection-identity.outputs.key }}
           key: ${{ steps.projection-cache.outputs.cache-primary-key }}
       - name: Publish completed chart computations without changing core snapshots
         if: ${{ !inputs.verification_only && steps.catalog-pages.outputs.enabled == 'true' }}

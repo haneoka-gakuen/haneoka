@@ -204,6 +204,7 @@
     "src/server/static-entity-render.ts",
     "src/lib/team-builder/data/live-release.ts",
     "src/server/prepare-static-inputs.ts",
+    "src/server/static-publications.ts",
     "src/server/static-visibility.ts",
     "src/server/event-song-release.ts",
     "src/server/event-tracker-page-data.ts",

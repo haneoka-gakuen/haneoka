@@ -237,7 +237,7 @@ interface Graph {
   live2d: Array<[string, RecordValue]>;
   friendships: Array<[string, RecordValue]>;
   missions: RecordValue;
-  voices: Array<[string, RecordValue]>;
+  voices: Map<string, RecordValue> | undefined;
 }
 
 const graphs = new Map<ReleaseServer, Promise<Graph>>();
@@ -328,7 +328,7 @@ async function loadGraph(server: ReleaseServer, core = false): Promise<Graph> {
     live2d: entries(live2d),
     friendships: entries(friendships, "friendships"),
     missions: asRecord(missions.value) || {},
-    voices: [...voiceDetails],
+    voices: core ? undefined : voiceDetails,
   };
 }
 
@@ -681,8 +681,10 @@ async function projectEntityPayloads(graph: Graph, resource: EntityPayloadResour
       aux = cardAux(graph, item, resource === "support-cards");
       aux.cardAcquisitionSources = await loadCardAcquisitionSources(item, readAcquisitionCatalogue);
       if (resource === "cards") {
-        const voice = graph.voices.find(([, entry]) => Number(entry.cardId) === Number(item.cardId))?.[1]
-          ?? asRecord((await fetchOptionalStaticCatalog(`voices/member-card:${id}`, server, graph.release)).value);
+        const voiceKey = `member-card:${id}`;
+        const voice = graph.voices
+          ? graph.voices.get(voiceKey)
+          : asRecord((await fetchOptionalStaticCatalog(`voices/${voiceKey}`, server, graph.release)).value);
         if (voice) aux.gachaVoice = Object.values(mergeCharacterVoices([
           { identity: { ...graph.release, server }, entries: [voice] },
         ], server))[0];
@@ -733,9 +735,8 @@ async function projectEntityPayloads(graph: Graph, resource: EntityPayloadResour
       const snapshots: VoiceSnapshot[] = [
         {
           identity: graph.release,
-          entries: graph.voices
-            .filter(([, voice]) => characterIdsOf(voice).includes(Number(id)))
-            .map(([, voice]) => voice),
+          entries: [...(graph.voices?.values() ?? [])]
+            .filter((voice) => characterIdsOf(voice).includes(Number(id))),
         },
       ];
       const sourceAvailability: Record<string, "loaded" | "failed"> = { [server]: "loaded" };
@@ -948,6 +949,11 @@ async function buildPageData(server: ReleaseServer): Promise<Map<string, PageDat
   const storyPayloads = await buildStoryPayloads(server, new Map(stories.map((page) => [page.storyId, page.mode])));
   for (const [id, payload] of storyPayloads) output.set(payloadKey("stories", id), payload);
   return output;
+}
+
+export function releaseCapturedEntityGraphs(server: ReleaseServer): void {
+  graphs.delete(server);
+  pageData.delete(server);
 }
 
 const basePageIdentity = (pin: StaticCatalogRelease, resource: string, id: string) => ({
