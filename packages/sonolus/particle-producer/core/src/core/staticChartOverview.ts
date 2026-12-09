@@ -482,9 +482,9 @@ export function renderStaticChartOverview(
   const band = fitText(meta.bandName || "Band", width - padding * 2 - 120, 20);
   const level = `${meta.difficultyName.toUpperCase()} ${meta.displayLevel}`.trim();
   const textLeft = padding + 120;
-  const svgTitle = `${meta.title} · ${meta.difficultyName} ${meta.displayLevel}`;
+  const svgTitle = `${meta.title}, ${meta.difficultyName} ${meta.displayLevel}`;
   const svgDescription = `Chart overview for ${meta.title}, ${meta.bandName}, ${meta.difficultyName} level ${meta.displayLevel}`;
-  const identity = [meta.server?.toUpperCase(), `ID ${meta.songId}`].filter(Boolean).join(" · ");
+  const identity = [meta.server?.toUpperCase(), `ID ${meta.songId}`].filter(Boolean).join(", ");
   const attributeMark = meta.attribute
     ? `<circle cx="${textLeft + Math.max(104, level.length * 8 + 28) + 18}" cy="${padding + 134}" r="5" fill="${attributeColor(meta.attribute)}"/>`
     : "";
@@ -499,7 +499,7 @@ export function renderStaticChartOverview(
 text{font-family:${STATIC_CHART_OVERVIEW_FONT_STACK};fill:#fff} .title{font-size:32px;font-weight:400;fill:rgba(255,255,255,.94)} .band{font-size:20px;font-weight:500;fill:rgba(255,255,255,.82)} .pill{font-size:14px;font-weight:500;fill:${accent}} .minor{font-size:10px;fill:rgba(255,255,255,.5)} .bpm{font-size:10px;fill:rgba(255,0,255,.65)} .bpm-line{stroke:rgba(255,0,255,.5);stroke-width:1} .skill{font-size:10px;fill:rgba(255,255,0,.7)} .stat-label{font-size:11px;font-weight:500;fill:rgba(255,255,255,.5)} .stat-value{font-size:19px;font-weight:500;fill:rgba(255,255,255,.92)} .jacket-id{font-size:13px;fill:rgba(255,255,255,.55)}
 </style></defs>
 <rect width="${width}" height="${outputHeight}" fill="#000"/>
-${renderLogo(padding, padding, 1)}<text x="${padding + 36}" y="${padding + 18}" font-size="20" font-weight="500">Haneoka</text><text x="${padding + 132}" y="${padding + 18}" font-size="16" fill="rgba(255,255,255,.7)">haneoka.org</text><text x="${brandRight}" y="${padding + 18}" text-anchor="end" font-size="12" fill="rgba(255,255,255,.52)">Powered by Cassiopeia · ${text(identity)}</text>
+${renderLogo(padding, padding, 1)}<text x="${padding + 36}" y="${padding + 18}" font-size="20" font-weight="500">Haneoka</text><text x="${padding + 132}" y="${padding + 18}" font-size="16" fill="rgba(255,255,255,.7)">haneoka.org</text><text x="${brandRight}" y="${padding + 18}" text-anchor="end" font-size="12" fill="rgba(255,255,255,.52)">Powered by Cassiopeia, ${text(identity)}</text>
 ${jacket}<text x="${textLeft}" y="${padding + 88}" class="title">${text(title)}</text><text x="${textLeft}" y="${padding + 116}" class="band">${text(band)}</text><rect x="${textLeft}" y="${padding + 120}" width="${Math.max(104, level.length * 8 + 28)}" height="28" rx="14" fill="${accent}" fill-opacity=".2" stroke="${accent}"/><text x="${textLeft + 14}" y="${padding + 139}" class="pill">${text(level)}</text>${attributeMark}
 ${renderStats(chart, padding, padding + headerHeight + gap + 14, width - padding * 2)}
 <g transform="translate(${number(chartX)},${number(chartY)})"><defs><style>.chart-label{font-family:${STATIC_CHART_OVERVIEW_FONT_STACK}}</style></defs>${renderChartStrip(chart, height, panelCount, panelWidth, laneWidth)}</g>

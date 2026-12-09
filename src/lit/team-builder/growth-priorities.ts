@@ -3,6 +3,7 @@
 // Output: Training priorities with exact stage transitions.
 // Pos: [Map](../L2-2.md); post-result training panel.
 // Effects/Dependencies: Opens existing previews and material planning; simulation never writes growth.
+import { separator } from "../../lib/natural-text";
 import { html, nothing, type TemplateResult } from "lit";
 import type { TeamBuilder } from "../team-builder";
 import type { EngineHit } from "../../lib/team-builder/engine/api";
@@ -93,7 +94,7 @@ function rowEntry(
   const subtitle =
     mode === "full"
       ? html`<span class="tb-growth__summary">
-          ${host.t("tg.full", "To cap")} ·
+          ${host.t("tg.full", "To cap")}${separator()}
           ${row.steps.map((s) => actionLabel(host, s.action)).join(", ")}
         </span>`
       : html`<span class="tb-growth__steps">${row.steps.map((s) => stepLine(host, s, marks))}</span>`;

@@ -3923,7 +3923,7 @@
       "rarity": "稀有度",
       "clearFilters": "清除筛选",
       "boxSummary": "已持有 {owned}，参与搜索 {used}，显示 {shown}",
-      "boxParticipating": "参与本次配队 · {count} 张",
+      "boxParticipating": "参与本次配队，{count} 张",
       "bulkOwned": "已将 {count} 张卡牌标记为已持有",
       "bulkOwn": "全部标为已持有",
       "bulkUsedDone": "{count} 张卡牌参与搜索",

@@ -157,7 +157,7 @@ const button = (label: string, action: () => void) => html`
 const ranks = (host: Host) =>
   [1, 2, ...PLAYER_SCORE_RANKS].map(value => ({
     value,
-    label: host.t("planner.rank", "{rank}", { rank: value < 3 ? `< C · #${value}` : scoreRankName(value) }),
+    label: host.t("planner.rank", "{rank}", { rank: value < 3 ? `< C #${value}` : scoreRankName(value) }),
   }));
 const attributes = (host: Host, all = false) => [
   ...(all ? [{ value: 99, label: host.catalog!.attributeName(99) }] : []),

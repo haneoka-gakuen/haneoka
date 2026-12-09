@@ -1948,7 +1948,7 @@ export class AccountWorkspace extends LitElement {
         <dialog class="dialog" aria-labelledby="account-sonolus-unlink"
           ${modal(() => (this.sonolusRemoveOpen = false))}>
           <div class="dialog__body">
-            <h3 id="account-sonolus-unlink">${this.label("unlink", "Unlink")} · Sonolus</h3>
+            <h3 id="account-sonolus-unlink">${this.label("unlink", "Unlink")}${separator()}Sonolus</h3>
             <p>${linked}</p>
           </div>
           <div class="dialog__actions">

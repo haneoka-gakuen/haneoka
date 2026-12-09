@@ -3,6 +3,7 @@
 // Output: Two cutoff series aligned to time since the start of each season.
 // Pos: [Map](../L2-2.md); Arena analysis comparison.
 // Effects/Dependencies: Reads the selected comparison board's saved timeline.
+import { separator } from "../../lib/natural-text";
 import { html, LitElement, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import type { ArenaSeason } from "../../lib/arena";
@@ -110,7 +111,7 @@ class ArenaCutoffComparison extends LitElement {
     if (!base || !target) return nothing;
     const label = (entry: ArenaSeason, league: string) => {
       const name = entry.leagues.find(({ bandId }) => String(bandId) === league)?.name;
-      return `${arenaRankName(entry.title, this.locale)} · ${arenaRankName(name, this.locale)}`;
+      return `${arenaRankName(entry.title, this.locale)}${separator()}${arenaRankName(name, this.locale)}`;
     };
     const series = [
       ...arenaCutoffSeries(this.samples, base.startAt, label(base, this.board[2])),

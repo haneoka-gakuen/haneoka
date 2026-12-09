@@ -3068,7 +3068,7 @@ export class TeamBuilder extends LitElement {
     return html`<button type="button" class="button button--text tb-task-return"
       @click=${() => this.setTab(origin)}>${icon("arrow_back", 20)}<span>
         ${this.t("nav.resumeTask", "Back to {task}", { task: names[origin] ?? "" })}
-        ${song && chart ? html`<small>${song} · ${catalog.difficultyLabel(chart.songId, chart.difficulty)}</small>` : nothing}
+        ${song && chart ? html`<small>${song}${separator()}${catalog.difficultyLabel(chart.songId, chart.difficulty)}</small>` : nothing}
       </span></button>`;
   }
   /** The related workspaces within each main section. */

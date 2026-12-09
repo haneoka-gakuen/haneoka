@@ -301,7 +301,7 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
       <div class="tb-box__status">
         <span class="tb-results__meta">${host.t("quickEntrySummary", "{owned} owned / {shown} shown", { owned: ownedCount, shown: rows.length })}</span>
         ${host.boxQuickEntry || !candidateScope ? nothing : html`<span class="chip chip--tonal chip--static" role="status">${candidateScope === "box"
-          ? host.t("boxParticipating", "Taking part this time · {count}", { count: usedCount })
+          ? host.t("boxParticipating", "Taking part this time, {count}", { count: usedCount })
           : candidateScope === "fixed" ? host.t("farm.fixedTeam", "Fixed team")
           : host.t("scopeAll", "All cards, full growth")}</span>`}
         ${host.boxQuickEntry && f.kind === "members" && host.lastTaskTab === "build" && host.settings.scope === "box"

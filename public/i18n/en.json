@@ -3923,7 +3923,7 @@
       "rarity": "Rarity",
       "clearFilters": "Clear filters",
       "boxSummary": "{owned} owned, {used} in search, {shown} shown",
-      "boxParticipating": "Taking part this time · {count}",
+      "boxParticipating": "Taking part this time, {count}",
       "bulkOwned": "Marked {count} cards as owned",
       "bulkOwn": "Own all shown",
       "bulkUsedDone": "{count} cards take part",
@@ -7030,34 +7030,34 @@
       "ecosystemTitle": "An ecosystem built to compose",
       "ecosystem": [
         {
-          "title": "Haneoka · the browser stage",
+          "title": "Haneoka, the browser stage",
           "body": "Astro renders locale-aware document routes and a shared shell; Lit and TypeScript mount route-scoped workspaces, while Workers, D1, and R2 connect services, account and community data, and immutable catalogue releases and media."
         },
         {
-          "title": "Vega · choose the renderer",
+          "title": "Vega, choose the renderer",
           "body": "Vega keeps the renderer, character systems, themes, resources, and interface replaceable while its runtime carries dialogue, choices, scenes, animation, audio, video, saves, history, settings, and branching stories across web and native hosts."
         },
         {
-          "title": "Cassiopeia · rhythm by contract",
+          "title": "Cassiopeia, rhythm by contract",
           "body": "The kernel owns integer timing, candidate selection, judgement, scoring, and session state. Typed plugins declare versions, dependencies, and services; audio hosts, Three.js rendering, Vue UI, and Sonolus play, watch, preview, and tutorial targets compose around it."
         },
         {
-          "title": "Typed extensions · room for new forms",
+          "title": "Typed extensions, room for new forms",
           "body": "Story projects carry plugin versions, extension fields and authored order; chart projects retain extension data and source metadata. Format adapters connect authoring workflows and carry editable projects into preview and release."
         }
       ],
       "toolchainTitle": "From reading to making to publishing",
       "toolchain": [
         {
-          "title": "Schedar · shape the chart",
+          "title": "Schedar, shape the chart",
           "body": "An editable chart model brings together tempo maps, beat snapping, viewport and waveform tools, validation, and mergeable undo/redo history. Import and export Schedar JSON, SS and USC, and import SUS with conversion diagnostics."
         },
         {
-          "title": "Altair · author the scene",
+          "title": "Altair, author the scene",
           "body": "Compose scenes, dialogue, assets, languages, and story flow in a visual workspace. YAML 1.2 project and scene documents pair with a canonical StoryProject model, plugin contributions, resource browsing, history, drafts, and Vega preview."
         },
         {
-          "title": "Deneb · prepare the release",
+          "title": "Deneb, prepare the release",
           "body": "Check project resources and plugins, resolve the build graph, make inputs reproducible, and create release projects for the web, offline-capable PWAs, Electron, Tauri, Android, and iOS."
         }
       ],
@@ -7317,7 +7317,7 @@
       "summary": "Open source connects Haneoka’s engines, tools and website. This page brings together the code license, third-party notices and rights information for the resources they use.",
       "sections": [
         {
-          "title": "Source code · MPL 2.0",
+          "title": "Source code, MPL 2.0",
           "body": "Haneoka-authored source code and MPL-covered adaptations use the Mozilla Public License 2.0, subject to individual file notices. MPL permits use, modification and distribution, including combination with separately licensed files in a larger work.\n\nDistribution of covered source files and their modifications requires preserving the relevant notices and continuing to use MPL for those files. Distribution in executable form requires making the covered source available as specified by the license. The full license sets out these rights and obligations."
         },
         {

@@ -466,7 +466,7 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
   if (hit.skipScore !== null)
     out.push(chip(host.t("skipScore", "Skip score"), format(host, hit.skipScore), icon("fast_forward", 16)));
   if (hit.potential)
-    out.push(chip(host.t("skillCoverage", "Skill coverage"), `${format(host, hit.potential.area * 100, 0)}%·s`));
+    out.push(chip(host.t("skillCoverage", "Skill coverage"), `${format(host, hit.potential.area * 100, 0)}% × s`));
   if (!compact) return out;
   const selected = hit.event?.rewardPlan
     ? ["PT", "CP", rewardLabel(host, "items")]

@@ -256,7 +256,7 @@ class BudgetIncome extends LitElement {
                   </div>
                   ${claimed ? html`<span class="md-body-small">${this.t("alreadyClaimed")}</span>` : html`
                     <div class="budget-claim-time">${pickerField(this.t("claimAt"), html`<input type="datetime-local" name=${`start-dash-${day}-at`} step="1"
-                        aria-label=${`${label} · ${this.t("claimAt")}`} required ?disabled=${!checked}
+                        aria-label=${`${label}${separator(this.locale)}${this.t("claimAt")}`} required ?disabled=${!checked}
                         min=${localTime(plan.tutorialAt ?? rule.startsAt)}
                         max=${ifDefined(plan.tutorialAt === undefined
                           ? rule.endsAt === undefined ? undefined : localTime(rule.endsAt)
@@ -385,7 +385,7 @@ class BudgetIncome extends LitElement {
             <md-outlined-select label=${this.t("stampReward")} name="stamp-step" required>
               <md-select-option value="" selected><span slot="headline">—</span></md-select-option>
               ${stamps.slots.map(({ step, amount, optional }) => html`
-                <md-select-option value=${step}><span slot="headline">${stepLabel(step)} · ${amountLabel(amount)}${optional ? " · " + this.t("stampStars") : ""}</span></md-select-option>
+                <md-select-option value=${step}><span slot="headline">${stepLabel(step)}${separator(this.locale)}${amountLabel(amount)}${optional ? separator(this.locale) + this.t("stampStars") : ""}</span></md-select-option>
               `)}
             </md-outlined-select>
             ${pickerField(this.t("claimAt"), html`<input aria-label=${this.t("claimAt")} type="datetime-local" name="stamp-at" required step="1"
@@ -402,8 +402,8 @@ class BudgetIncome extends LitElement {
             ${this.draft.stampReceipts.map((receipt) => html`
               <li data-stamp-receipt data-stamp-id=${receipt.id} data-stamp-status=${receipt.claimed ? "claimed" : "planned"}>
                 <div class="budget-entry-head">
-                  <span>${stepLabel(receipt.step)} · ${amountLabel(receipt.amount)} ·
-                    <time datetime=${new Date(receipt.at).toISOString()}>${formatDate(this.locale, receipt.at, { time: true })}</time> ·
+                  <span>${stepLabel(receipt.step)}${separator(this.locale)}${amountLabel(receipt.amount)}${separator(this.locale)}
+                    <time datetime=${new Date(receipt.at).toISOString()}>${formatDate(this.locale, receipt.at, { time: true })}</time>${separator(this.locale)}
                     ${this.t(receipt.claimed ? "alreadyClaimed" : "stampPlanned")}</span>
                   ${this.editingStamp?.id !== receipt.id ? html`
                     <button type="button" class="button button--text" data-stamp-edit
@@ -414,7 +414,7 @@ class BudgetIncome extends LitElement {
                     ` : nothing}
                   ` : nothing}
                   <button type="button" class="button button--text" data-stamp-remove
-                    aria-label=${`${this.t("remove")} · ${stepLabel(receipt.step)} · ${formatDate(this.locale, receipt.at, { time: true })}`}
+                    aria-label=${`${this.t("remove")}${separator(this.locale)}${stepLabel(receipt.step)}${separator(this.locale)}${formatDate(this.locale, receipt.at, { time: true })}`}
                     @click=${() => this.updateDraft({ stampReceipts: this.draft.stampReceipts.filter((entry) => entry !== receipt) })}>
                     ${this.t("remove")}
                   </button>

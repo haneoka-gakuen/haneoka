@@ -3,6 +3,7 @@
 // Output: Score positioning, lineup concentration and tier distribution.
 // Pos: [Map](../L2-2.md); read-only Arena analysis panels.
 // Effects/Dependencies: Shares event statistics and card rendering. Only passes AP edits to its owner.
+import { separator } from "../../lib/natural-text";
 import { html, nothing } from "lit";
 import type { MessageParams } from "@haneoka/i18n";
 import { arenaTier, type ArenaRank } from "../../lib/arena";
@@ -51,7 +52,7 @@ export function renderArenaDistribution(standings: NonNullable<ArenaTimelineDto[
     <div class="arena-insights__histogram" role="img" aria-label=${title}>
       ${histogram.map(({ from, to, count }) => html`
         <div class="arena-insights__bin" ?data-selected=${input !== null && input >= from && input <= to}
-          title=${`${fmt.format(from)} – ${fmt.format(to)} · ${fmt.format(count)}`}>
+          title=${`${fmt.format(from)} – ${fmt.format(to)}${separator()}${fmt.format(count)}`}>
           <b>${count ? fmt.format(count) : ""}</b><i style=${`--fill:${count / max}`}></i>
         </div>`)}
     </div>

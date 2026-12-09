@@ -3,6 +3,7 @@
 // Output: Interactive member and snapshot co-occurrence heatmaps.
 // Pos: [Map](../L2-2.md); shared lineup analysis for events and Arena.
 // Effects/Dependencies: Local selections only.
+import { separator } from "../../lib/natural-text";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import type { EventCardBoard, EventCardKind } from "../../lib/event-card-analysis";
 import { renderDetailSectionHeading as heading } from "../shared/detail-section-heading";
@@ -117,7 +118,7 @@ class RankingCooccurrence extends LitElement {
                 const share = pair.count / board.teamCount;
                 const value = percentage.format(share);
                 return html`<button type="button" class="ranking-cooccurrence__cell state-layer"
-                  aria-label=${`${pairLabel(pair.row, pair.column)} · ${value}`}
+                  aria-label=${`${pairLabel(pair.row, pair.column)}${separator()}${value}`}
                   aria-pressed=${pair === selected}
                   style=${`--cooccurrence-tone:${share * 100}%`}
                   @click=${() => { this.selected = [pair.row, pair.column]; }}>${value}</button>`;

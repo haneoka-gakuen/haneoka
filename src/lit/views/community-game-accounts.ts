@@ -3,6 +3,7 @@
 // Output: Official profile-card artwork, account facts, clear statistics and ranking badges.
 // Pos: [Map](../L2-2.md)；community-workspace 个人主页「游戏账号」页签的呈现。
 // Effects/Dependencies: 同发布服共享公开卡牌、歌曲、活动目录与激奏赛季素材；渲染本身无副作用。
+import { separator } from "../../lib/natural-text";
 import { formatDate } from "../../lib/date-format";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -291,7 +292,7 @@ function renderRankings(rankings: readonly ProfileRanking[], source: CardSource,
           query.set("board", board);
           if (challenge) query.set("challenge", row.detailId ?? "");
           boardLabel = challenge
-            ? [title !== eventTitle ? eventTitle : "", label("gameRankingChallenge", "Challenge song")].filter(Boolean).join(" · ")
+            ? [title !== eventTitle ? eventTitle : "", label("gameRankingChallenge", "Challenge song")].filter(Boolean).join(separator())
             : board === "points" ? label("gameRankingPoints", "Event points")
               : label("gameRankingOverall", "Overall");
         }
@@ -302,7 +303,7 @@ function renderRankings(rankings: readonly ProfileRanking[], source: CardSource,
           <li>
             <a class="community-game-account__rank-capsule ranking-award state-layer" href=${href}
               data-kind=${row.kind} data-award=${ifDefined(rankingAward(row.rank))}
-              aria-label=${[title, boardLabel, tierLabel, placement].filter(Boolean).join(" · ")}>
+              aria-label=${[title, boardLabel, tierLabel, placement].filter(Boolean).join(separator())}>
               ${arena ? html`
                 <span class="community-game-account__rank-art" aria-hidden="true">
                   ${league?.image ? html`<img src=${localizedAssetUrl(league.image, view.locale)} alt="" loading="lazy" decoding="async" />`

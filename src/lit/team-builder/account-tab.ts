@@ -77,7 +77,7 @@ export function renderAccountTab(host: TeamBuilder): TemplateResult {
           <div class="tb-metric"><span class="tb-metric__label">${host.t("totalRank", "Total character rank")}</span><strong class="tb-metric__value tabular">${total}</strong>
           </div>
           <div class="tb-field">
-            <span class="tb-field__label">${vipLabel}${vipBonus === undefined ? nothing : html` · +${(vipBonus / 100).toFixed(2)}%`}</span>
+            <span class="tb-field__label">${vipLabel}${vipBonus === undefined ? nothing : html` +${(vipBonus / 100).toFixed(2)}%`}</span>
             ${stepper(host, "p.vip", vipLabel, player.vipRank, 1, maxVip, (value) => host.write([{ key: "p.vip", value }]))}
           </div>
         </div>
