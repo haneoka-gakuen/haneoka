@@ -4,6 +4,7 @@
 // Pos: [Map](L2-2.md)；谱面编辑器的社区发布入口。
 // Effects/Dependencies: IndexedDB、社区上传／发布 HTTP、服务器素材选择；断开取消在途请求。
 import "@material/web/textfield/outlined-text-field.js";
+import "@material/web/progress/linear-progress.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import "@material/web/select/select-option.js";
 import "@material/web/select/outlined-select.js";
@@ -447,7 +448,7 @@ export class ChartPublication extends LitElement {
             ${
               this.busy
                 ? html`
-                    <progress max="1" .value=${this.progress} aria-label=${this.t("uploading")}></progress>
+                    <md-linear-progress .value=${this.progress} aria-label=${this.t("uploading")}></md-linear-progress>
                   `
                 : nothing
             }

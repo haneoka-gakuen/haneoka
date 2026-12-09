@@ -135,6 +135,7 @@ export class PlaylistHub extends LitElement {
   private pickerQuery = "";
   private pickerBand = "";
   private addTarget: LibrarySong | null = null;
+  private discardOpen = false;
   private deleteOpen = false;
   private nowPlaying = "";
   private dragIndex = -1;
@@ -280,6 +281,7 @@ export class PlaylistHub extends LitElement {
     this.sequence++;
     this.pickerOpen = false;
     this.addTarget = null;
+    this.discardOpen = false;
     this.deleteOpen = false;
     if (edit) {
       this.view = "edit";
@@ -307,8 +309,15 @@ export class PlaylistHub extends LitElement {
   }
 
   private back() {
-    if (this.view === "edit" && this.draftDirty() && !confirm(this.t("discardChanges", "Discard unsaved changes?")))
+    if (this.view === "edit" && this.draftDirty()) {
+      this.discardOpen = true;
+      this.requestUpdate();
       return;
+    }
+    this.leave();
+  }
+
+  private leave() {
     const target = this.view === "edit" && this.draft?.id ? this.href({ playlist: this.draft.id }) : this.href();
     closeDetailLocation(target);
   }
@@ -2037,6 +2046,25 @@ export class PlaylistHub extends LitElement {
     return html`
       <section class=${`page playlist-page playlist-page--${this.view}`}>${body}</section>
       ${this.addTarget ? this.renderAddDialog() : nothing}
+      ${this.discardOpen ? this.discardDialog() : nothing}
+    `;
+  }
+
+  private discardDialog() {
+    const close = () => {
+      this.discardOpen = false;
+      this.requestUpdate();
+    };
+    return html`
+      <dialog class="dialog" aria-labelledby="playlist-discard" ${modal(close)}>
+        <header class="dialog__header"><h2 id="playlist-discard">${this.t("discardChanges", "Discard unsaved changes?")}</h2></header>
+        <footer class="dialog__actions">
+          <button class="button button--text" type="button" autofocus @click=${close}>${this.t("cancel", "Cancel")}</button>
+          <button class="button button--danger" type="button" @click=${() => { close(); this.leave(); }}>
+            ${clientText(this.locale, "common.actions.confirm")}
+          </button>
+        </footer>
+      </dialog>
     `;
   }
 

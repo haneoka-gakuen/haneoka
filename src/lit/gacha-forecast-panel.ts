@@ -3,6 +3,7 @@
 // Output: 可停抽节点的平均／95% 抽数、消耗与求解状态；基础与自定义奖励的组合对比表。
 // Pos: [Map](L2-2.md)；招募实体详情。
 // Effects/Dependencies: 参数变化或离开卡池时终止预测 Worker 并清空结果。
+import "@material/web/checkbox/checkbox.js";
 import { LitElement, html, nothing } from "lit";
 import { clientText } from "../i18n/client";
 import { goalHandoff, openGoal, type GoalBasis } from "../lib/budget-gacha-goal";
@@ -750,15 +751,14 @@ class GachaForecastPanel extends LitElement {
     return html`
       <li class="gacha-forecast__card" data-card=${key}>
         <label class="detail-object">
-          <input
-            type="checkbox"
+          <md-checkbox touch-target="wrapper"
             .checked=${copies.wanted > 0}
             aria-label=${`${kind}: ${name}`}
             @change=${(event: Event) => {
               this.copies.set(key, { ...copies, wanted: (event.currentTarget as HTMLInputElement).checked ? 1 : 0 });
               this.clearResult();
             }}
-          />
+          ></md-checkbox>
           ${
             card.image
               ? html`

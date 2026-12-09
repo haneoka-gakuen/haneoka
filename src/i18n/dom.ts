@@ -98,6 +98,10 @@ export function installI18nDom(): void {
       return;
     const share = interfaceShareUrl(new URL(location.href), activeLanguage.value);
     if (!share) return;
+    const showLink = async () => {
+      const { showCopyField } = await import("../lit/ui/modal");
+      showCopyField(share.href, client.current().text("community.page.copyLink"), client.current().text("common.actions.close"));
+    };
     if (navigator.share) {
       void navigator
         .share({ title: document.querySelector("h1")?.textContent?.trim(), url: share.href })
@@ -105,10 +109,10 @@ export function installI18nDom(): void {
     } else if (navigator.clipboard) {
       void navigator.clipboard.writeText(share.href).then(
         () => snackbar(client.current().text("community.page.linkCopied", undefined, "Link copied")),
-        () => window.prompt(client.current().text("community.page.copyLink", undefined, "Copy link"), share.href),
+        showLink,
       );
     } else {
-      window.prompt(client.current().text("community.page.copyLink", undefined, "Copy link"), share.href);
+      void showLink();
     }
   });
 

@@ -1,4 +1,4 @@
-import { noChange } from "lit";
+import { html, noChange, nothing, render } from "lit";
 import { AsyncDirective } from "lit/async-directive.js";
 import { directive, PartType, type ElementPart, type PartInfo } from "lit/directive.js";
 import "../../styles/components/modal.css";
@@ -112,4 +112,28 @@ export function isBackdropClick(event: MouseEvent): boolean {
   const started = backdropPresses.get(dialog) === true;
   backdropPresses.delete(dialog);
   return started && event.target === dialog && outside(dialog, event);
+}
+
+/** Keep the share URL selectable when the clipboard is unavailable. */
+export async function showCopyField(value: string, label: string, closeLabel: string) {
+  await import("@material/web/textfield/outlined-text-field.js");
+  const host = document.body.appendChild(document.createElement("div"));
+  const close = () => {
+    document.removeEventListener("astro:before-swap", close);
+    render(nothing, host);
+    host.remove();
+  };
+  document.addEventListener("astro:before-swap", close, { once: true });
+  render(html`
+    <dialog class="dialog" aria-label=${label} ${modal(close)}>
+      <div class="dialog__body">
+        <md-outlined-text-field readonly autofocus label=${label} .value=${value}
+          @focus=${(event: FocusEvent) => (event.currentTarget as HTMLElement & { select(): void }).select()}
+        ></md-outlined-text-field>
+      </div>
+      <footer class="dialog__actions">
+        <button type="button" class="button button--text" @click=${close}>${closeLabel}</button>
+      </footer>
+    </dialog>
+  `, host);
 }
