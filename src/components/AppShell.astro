@@ -646,7 +646,7 @@ const publicForumsDataId = "shell-public-forums";
       const mutationObserver = new MutationObserver(syncActionOverflow);
       resizeObserver.observe(bar);
       resizeObserver.observe(actions);
-      mutationObserver.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "data-aria-label", "title", "data-search-expanded"] });
+      mutationObserver.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "data-aria-label", "title", "data-search-expanded", "aria-checked"] });
       actions.addEventListener("scroll", syncActionOverflow, { passive: true });
       releaseActionObservers = () => {
         resizeObserver.disconnect();

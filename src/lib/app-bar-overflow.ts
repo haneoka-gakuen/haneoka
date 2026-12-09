@@ -19,6 +19,7 @@ const HIDDEN = "appBarOverflowed";
 const MENU_ID = "top-app-bar-overflow-menu";
 /** The title keeps its natural width up to this many pixels before actions start to overflow. */
 const TITLE_MAX_RESERVED = 160;
+const COMPACT_MODE_TITLE_RESERVED = 48;
 
 const isInteractive = (node: Element) => node.matches("button, a[href], [role='button']");
 const labelOf = (node: Element): string =>
@@ -55,24 +56,36 @@ function candidates(actions: HTMLElement): HTMLElement[] {
 }
 
 function collapseSwitch(actions: HTMLElement, group: HTMLElement) {
-  const kind = group.dataset.appBarSwitch === "server" ? "server" : "view";
+  const kind = group.dataset.appBarSwitch;
   const selector = `[data-app-bar-switch="${kind}"]`;
   let button = actions.querySelector<HTMLButtonElement>(`:scope > .top-app-bar__switch-popup${selector}`);
   if (!button) {
     button = document.createElement("button");
     button.type = "button";
-    button.className = "icon-button top-app-bar__switch-popup";
+    button.className = kind === "mode"
+      ? "button button--tonal top-app-bar__switch-popup"
+      : "icon-button top-app-bar__switch-popup";
     button.dataset.appBarSwitch = kind;
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-controls", MENU_ID);
-    const symbol = kind === "server" ? "language" : "view_list";
-    button.innerHTML = `<svg class="material-icon" width="24" height="24" aria-hidden="true"><use href="/icons.svg#${symbol}"></use></svg>`;
+    const symbol = kind === "mode" ? "expand_more" : kind === "server" ? "language" : "view_list";
+    const size = kind === "mode" ? 20 : 24;
+    if (kind === "mode") button.append(document.createElement("span"));
+    button.insertAdjacentHTML(
+      "beforeend",
+      `<svg class="material-icon" width="${size}" height="${size}" aria-hidden="true"><use href="/icons.svg#${symbol}"></use></svg>`,
+    );
     button.addEventListener("click", () => openMenu(actions, button!, [
       ...actions.querySelectorAll<HTMLElement>(`.top-app-bar__group > ${selector}[data-app-bar-switch-collapsed]`),
     ]));
     actions.append(button);
   }
-  const label = labelOf(group.matches("[role='radiogroup']") ? group : group.querySelector("[role='radiogroup']") ?? group);
+  const groupLabel = labelOf(group.matches("[role='radiogroup']") ? group : group.querySelector("[role='radiogroup']") ?? group);
+  const selected = kind === "mode" ? group.querySelector('[aria-checked="true"]') : null;
+  const current = selected ? labelOf(selected) : "";
+  const text = button.querySelector("span");
+  if (text && text.textContent !== (current || groupLabel)) text.textContent = current || groupLabel;
+  const label = current ? `${groupLabel} (${current})` : groupLabel;
   if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
   group.dataset.appBarSwitchCollapsed = "true";
   button.hidden = false;
@@ -197,7 +210,11 @@ export function fitAppBarActions(bar: HTMLElement, actions: HTMLElement): void {
     if (switches.some(group => group.dataset.appBarSwitch === node.dataset.appBarSwitch)) node.hidden = true;
     else node.remove();
   }
-  if (compactWindow?.matches) for (const group of switches) collapseSwitch(actions, group);
+  if (compactWindow?.matches) {
+    for (const group of switches) {
+      if (group.dataset.appBarSwitch !== "mode") collapseSwitch(actions, group);
+    }
+  }
   const button = actions.querySelector<HTMLElement>(":scope > .top-app-bar__overflow");
   if (button) button.hidden = true;
   // On compact windows a detail page's leading slot is Back, so the
@@ -224,7 +241,9 @@ export function fitAppBarActions(bar: HTMLElement, actions: HTMLElement): void {
     actionsWidth() -
     gap * 2;
   // scrollWidth is the title's untruncated width, padding included.
-  const minimum = title && !title.hidden ? Math.min(title.scrollWidth, TITLE_MAX_RESERVED) : 0;
+  const modeSwitch = switches.some(group => group.dataset.appBarSwitch === "mode");
+  const titleReserve = modeSwitch && compactWindow?.matches ? COMPACT_MODE_TITLE_RESERVED : TITLE_MAX_RESERVED;
+  const minimum = title && !title.hidden ? Math.min(title.scrollWidth, titleReserve) : 0;
   const fitLabels = () => {
     const expanded = actions.querySelector("[data-app-bar-search]:not([hidden]) .top-app-bar__search[data-search-expanded='true']");
     if (expanded) return;
@@ -273,6 +292,9 @@ export function fitAppBarActions(bar: HTMLElement, actions: HTMLElement): void {
   for (const node of available) {
     if (titleRoom() >= minimum) break;
     node.dataset[HIDDEN] = "true";
+  }
+  if (modeSwitch && titleRoom() < minimum && identity && !identity.querySelector(".browse__crumbs")) {
+    identity.hidden = true;
   }
   for (const group of switches) {
     if (titleRoom() >= minimum) break;

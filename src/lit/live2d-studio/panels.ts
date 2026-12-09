@@ -84,20 +84,6 @@ export function studioActions(view: StudioView): TemplateResult {
     </span>
   `;
   return html`
-    <span class="l2d-actions" data-app-bar-keep>
-      ${segmented<StudioMode>({
-        label: s(view, "workspace"),
-        value: mode,
-        iconOnly: true,
-        grow: false,
-        options: [
-          { value: "model", label: s(view, "workspaces.model"), icon: "face" },
-          { value: "pose", label: s(view, "workspaces.pose"), icon: "accessibility_new", disabled: !ready },
-          { value: "animation", label: s(view, "workspaces.animation"), icon: "animation", disabled: !ready },
-        ],
-        onSelect: (value) => studio.guard(() => studio.setMode(value)),
-      })}
-    </span>
     ${
       mode === "pose"
         ? html`
@@ -139,6 +125,20 @@ export function studioActions(view: StudioView): TemplateResult {
             `
     }
     ${zoom}${fileInput}
+    ${segmented<StudioMode>({
+      label: s(view, "workspace"),
+      appBarSwitch: "mode",
+      value: mode,
+      grow: false,
+      options: [
+        { value: "model", label: s(view, "workspaces.model") },
+        { value: "pose", label: s(view, "workspaces.pose"), disabled: !ready },
+        { value: "animation", label: s(view, "workspaces.animation"), disabled: !ready },
+      ],
+      onSelect: (value) => {
+        if (value !== mode) studio.guard(() => studio.setMode(value));
+      },
+    })}
   `;
 }
 

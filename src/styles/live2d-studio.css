@@ -476,9 +476,6 @@
   }
 
   /* ---------- app bar ---------- */
-  .l2d-actions .segmented {
-    flex: 0 0 auto;
-  }
   .l2d-zoom {
     display: inline-flex;
     align-items: center;

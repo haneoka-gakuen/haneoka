@@ -512,6 +512,14 @@
 /* Controls in the trailing slot keep their intrinsic width, so when they do
  * not fit the overflow menu takes them whole instead of the bar squeezing a
  * connected group until its labels are clipped. */
+.top-app-bar__actions [data-app-bar-switch="mode"] {
+  order: 103;
+  flex: 0 0 auto;
+}
+.top-app-bar__actions .segmented[data-app-bar-switch="mode"] > button {
+  min-inline-size: var(--md-comp-control-height-touch);
+  padding-inline: var(--md-sys-spacing-2);
+}
 .top-app-bar__actions .segmented {
   width: auto;
   flex: 0 0 auto;
