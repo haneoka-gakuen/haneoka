@@ -1,6 +1,6 @@
 // L3 — GEB
-// Input: Cubism parameter and part ids, motion and expression names, interface locale.
-// Output: parameter groups, readable labels, XY pad pairs, mirror mapping and clip names.
+// Input: Cubism parameter and part ids, interface locale.
+// Output: parameter groups, readable labels, XY pad pairs, and mirror mapping.
 // Pos: [Map](../L2-2.md); Live2D studio vocabulary shared by every workspace panel.
 // Effects/Dependencies: reads the public message catalog only.
 import { uiText } from "../shared/catalog";
@@ -165,77 +165,4 @@ export function mirrorValues(
     mirrored[partner] = range ? Math.min(range.maximum, Math.max(range.minimum, next)) : next;
   }
   return mirrored;
-}
-
-const CLIP_WORDS = new Set([
-  "absent",
-  "action",
-  "amazed",
-  "angry",
-  "blush",
-  "bsmile",
-  "bye",
-  "check",
-  "confrict",
-  "cry",
-  "denial",
-  "dispair",
-  "envy",
-  "finish",
-  "grinning",
-  "haruhikage",
-  "hatred",
-  "heart",
-  "idle",
-  "join",
-  "kime",
-  "look",
-  "maskoff",
-  "nervous",
-  "nod",
-  "note",
-  "pain",
-  "pale",
-  "play",
-  "question",
-  "sad",
-  "salk",
-  "sdeprecate",
-  "serious",
-  "shadow",
-  "shy",
-  "sing",
-  "smile",
-  "smirk",
-  "sneer",
-  "spin",
-  "surprised",
-  "thinking",
-  "upset",
-  "wink",
-]);
-
-export interface ClipName {
-  /** Shared base without the facing suffix, e.g. `mtn_idle01`. */
-  base: string;
-  facing: "L" | "C" | "R" | "";
-  word: string;
-  number: string;
-}
-
-export function parseClipName(name: string): ClipName {
-  const facing = /_([LCR])$/.exec(name)?.[1] as ClipName["facing"] | undefined;
-  const base = facing ? name.slice(0, -2) : name;
-  const match = /^(?:mtn|exp)_([a-z]+)_?(\d*(?:_\d+)?)$/i.exec(base);
-  return { base, facing: facing ?? "", word: match?.[1]?.toLowerCase() ?? "", number: match?.[2] ?? "" };
-}
-
-/** Readable motion or expression label; numbering only when the word repeats. */
-export function clipLabel(name: string, locale: string, repeated: boolean): string {
-  const parsed = parseClipName(name);
-  if (!CLIP_WORDS.has(parsed.word)) return parsed.base.replace(/^(mtn|exp)_/, "");
-  const word = studio(locale, `clips.${parsed.word}`);
-  if (!repeated) return word;
-  const number = parsed.number.replace(/^0+(?=\d)/, "").replace(/_0*/g, "-");
-  return number ? `${word} ${number}` : word;
 }

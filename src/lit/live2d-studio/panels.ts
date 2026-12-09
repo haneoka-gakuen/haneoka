@@ -1,9 +1,10 @@
 // L3 — GEB
 // Input: the Live2D workspace as StudioView (studio state, viewer data, stage output hooks).
-// Output: app bar controls, inspector, library, transport, curve graph panel and dialogs of the studio.
+// Output: app bar controls, unified controls, transport, curve graph panel and dialogs of the studio.
 // Pos: [Map](../L2-2.md); Live2D studio rendering, shared by entity pages and the collection pane.
 // Effects/Dependencies: Material Web controls, shared chips/segmented/action menu/modal; events call studio actions.
 import { html, nothing, type TemplateResult } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 import { live } from "lit/directives/live.js";
 import { uiText } from "../shared/catalog";
 import { iconButton, segmented, filterChip } from "../ui/controls";
@@ -17,7 +18,6 @@ import {
   PARAMETER_GROUPS,
   parameterGroup,
   parameterLabel,
-  parseClipName,
   partLabel,
   type ParameterGroup,
 } from "./parameters";
@@ -57,11 +57,11 @@ export function studioActions(view: StudioView): TemplateResult {
       accept="application/json,.json"
       data-studio-import
       @change=${(event: Event) => {
-      const input = event.currentTarget as HTMLInputElement;
-      const file = input.files?.[0];
-      input.value = "";
-      if (file) void studio.importFile(file);
-    }}
+        const input = event.currentTarget as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = "";
+        if (file) void studio.importFile(file);
+      }}
     />
   `;
   const importButton = iconButton({
@@ -118,25 +118,25 @@ export function studioActions(view: StudioView): TemplateResult {
               ${iconButton({ label: s(view, "addKey"), shortcut: "K", icon: "add_circle", disabled: !studio.selectedCurve, onClick: () => studio.addKey() })}
               ${iconButton({ label: s(view, "deleteKeys"), shortcut: "Delete", icon: "delete", disabled: !studio.selection?.indices.length, onClick: () => studio.deleteSelectedKeys() })}
               ${iconButton({
-              label: s(view, "snap"),
-              icon: "grid_on",
-              toggle: true,
-              pressed: studio.snap,
-              onClick: () => {
-                studio.snap = !studio.snap;
-                view.requestUpdate();
-              },
-            })}
+                label: s(view, "snap"),
+                icon: "grid_on",
+                toggle: true,
+                pressed: studio.snap,
+                onClick: () => {
+                  studio.snap = !studio.snap;
+                  view.requestUpdate();
+                },
+              })}
               ${iconButton({
-              label: s(view, "multiSelect"),
-              icon: "checklist",
-              toggle: true,
-              pressed: studio.multiSelect,
-              onClick: () => {
-                studio.multiSelect = !studio.multiSelect;
-                view.requestUpdate();
-              },
-            })}
+                label: s(view, "multiSelect"),
+                icon: "checklist",
+                toggle: true,
+                pressed: studio.multiSelect,
+                onClick: () => {
+                  studio.multiSelect = !studio.multiSelect;
+                  view.requestUpdate();
+                },
+              })}
               ${iconButton({ label: s(view, "newMotion"), icon: "add", disabled: !ready, onClick: () => studio.guard(() => studio.newClip()) })}
               ${importButton}${exportButton}${save}
             `
@@ -166,7 +166,7 @@ export function studioIdentity(view: StudioView): TemplateResult {
   return html`
     <span class="chip chip--assist l2d-mark"><span class="chip__label">${name}</span></span>
     ${
-      source
+      source && source !== name
         ? html`
             <span class="l2d-mark__source">
               ${s(view, "source")}
@@ -188,23 +188,6 @@ export function studioIdentity(view: StudioView): TemplateResult {
 }
 
 // ------------------------------------------------------------------ inspector
-
-export function inspector(view: StudioView): TemplateResult {
-  const studio = view.studio;
-  if (studio.mode !== "model") return parameterPanel(view);
-  return html`
-    ${segmented({
-      label: s(view, "inspector"),
-      value: studio.leftTab,
-      options: (["display", "parts"] as const).map((value) => ({ value, label: s(view, `tabs.${value}`) })),
-      onSelect: (value) => {
-        studio.leftTab = value;
-        view.requestUpdate();
-      },
-    })}
-    <div class="l2d-scroll">${studio.leftTab === "parts" ? parts(view) : view.displaySettings()}</div>
-  `;
-}
 
 function parts(view: StudioView) {
   const visible = view.parts.filter((part) => part.opacity > 0.5).length;
@@ -337,9 +320,9 @@ function parameterPanel(view: StudioView) {
                 class="button button--outlined button--small l2d-add-pad"
                 type="button"
                 @click=${() => {
-          studio.dialog = { kind: "pad", x: ids[0] ?? "", y: ids[1] ?? "" };
-          view.requestUpdate();
-        }}
+                  studio.dialog = { kind: "pad", x: ids[0] ?? "", y: ids[1] ?? "" };
+                  view.requestUpdate();
+                }}
               >
                 ${icon("add", 18)}${s(view, "pads.add")}
               </button>
@@ -502,21 +485,28 @@ function xyPad(
 
 // ------------------------------------------------------------------ library
 
-export function library(view: StudioView): TemplateResult {
+export function controls(view: StudioView): TemplateResult {
   const studio = view.studio;
-  type Tab = typeof studio.rightTab;
-  const tab = studio.rightTab;
+  type Tab = typeof studio.tab;
+  const tab = studio.tab;
   const select = (value: Tab) => {
-    studio.rightTab = value;
+    studio.tab = value;
     view.requestUpdate();
   };
   return html`
     ${segmented<Tab>({
-      label: s(view, "library"),
+      label: s(view, "inspector"),
       value: tab,
       options: [
         { value: "motions", label: s(view, "tabs.motions") },
         { value: "expressions", label: s(view, "tabs.expressions") },
+        ...(studio.mode === "model"
+          ? [
+              { value: "display" as const, label: s(view, "tabs.display") },
+              { value: "parts" as const, label: s(view, "tabs.parts") },
+            ]
+          : [{ value: "parameters" as const, label: uiText(view.locale, "media.models.labels.parameters") }]),
+        ...(studio.mode === "animation" ? [{ value: "keys" as const, label: s(view, "keyframes") }] : []),
         { value: "custom", label: s(view, "tabs.custom") },
         { value: "art", label: view.artLabel() },
       ],
@@ -535,29 +525,45 @@ export function library(view: StudioView): TemplateResult {
                   value,
                   label: s(view, `facing.${value === "L" ? "left" : value === "R" ? "right" : "center"}`),
                 })),
-                onSelect: (value) => {
-                  studio.facing = value;
-                  if (studio.mode === "model" && studio.motion && !studio.motion.startsWith("custom:")) {
-                    const base = studio.motionRows.find((row) => row.base === parseClipName(studio.motion).base);
-                    if (base) studio.playMotion(base.name);
-                  }
-                  view.requestUpdate();
-                },
+                onSelect: (value) => studio.changeFacing(value),
               })}
             </div>
           `
         : nothing
     }
-    <div class=${studio.mode === "animation" ? "l2d-scroll l2d-scroll--short" : "l2d-scroll"}>
-      ${tab === "motions" ? motionList(view) : tab === "expressions" ? expressionList(view) : tab === "custom" ? customList(view) : view.artPanel()}
-    </div>
-    ${studio.mode === "animation" ? keyInspector(view) : nothing}
+    ${keyed(
+      tab,
+      tab === "parameters"
+        ? parameterPanel(view)
+        : html`
+            <div class="l2d-scroll">${panelContent(view, tab)}</div>
+          `,
+    )}
   `;
+}
+
+function panelContent(view: StudioView, tab: Exclude<StudioView["studio"]["tab"], "parameters">) {
+  switch (tab) {
+    case "motions":
+      return motionList(view);
+    case "expressions":
+      return expressionList(view);
+    case "custom":
+      return customList(view);
+    case "display":
+      return view.displaySettings();
+    case "parts":
+      return parts(view);
+    case "keys":
+      return keyInspector(view);
+    case "art":
+      return view.artPanel();
+  }
 }
 
 function motionList(view: StudioView) {
   const studio = view.studio;
-  const activeBase = parseClipName(studio.motion).base;
+  const active = studio.mode === "animation" ? studio.clipSource : studio.motion;
   const choose = (name: string) => {
     if (studio.mode === "model") studio.playMotion(name);
     else if (studio.mode === "pose") studio.openPickFrame(name);
@@ -566,30 +572,29 @@ function motionList(view: StudioView) {
   return html`
     <ul class="l2d-list" aria-label=${s(view, "tabs.motions")}>
       ${studio.motionRows.map(
-      (row) => html`
-        <li>
-          <button
-            class="l2d-item"
-            type="button"
-            aria-current=${row.base === activeBase ? "true" : nothing}
-            @click=${() => choose(row.name)}
-          >
-            <span>${row.label}</span>
-            <code>${row.base.replace(/^mtn_/, "")}</code>
-          </button>
-        </li>
-      `,
-    )}
+        (name) => html`
+          <li>
+            <button
+              class="l2d-item"
+              type="button"
+              aria-current=${name === active ? "true" : nothing}
+              @click=${() => choose(name)}
+            >
+              ${name}
+            </button>
+          </li>
+        `,
+      )}
     </ul>
     ${
-    studio.mode === "model" && studio.motion
-      ? html`
-          <button class="button button--text button--small" type="button" @click=${() => studio.stopMotion()}>
-            ${icon("stop", 18)}${common(view, "stop")}
-          </button>
-        `
-      : nothing
-  }
+      studio.mode === "model" && studio.motion
+        ? html`
+            <button class="button button--text button--small" type="button" @click=${() => studio.stopMotion()}>
+              ${icon("stop", 18)}${common(view, "stop")}
+            </button>
+          `
+        : nothing
+    }
   `;
 }
 
@@ -598,21 +603,20 @@ function expressionList(view: StudioView) {
   return html`
     <ul class="l2d-list" aria-label=${s(view, "tabs.expressions")}>
       ${studio.expressions.map((item) => {
-      const name = String(item.name || "");
-      return html`
-        <li>
-          <button
-            class="l2d-item"
-            type="button"
-            aria-current=${name === studio.expression ? "true" : nothing}
-            @click=${() => studio.playExpression(name)}
-          >
-            <span>${studio.expressionLabel(name)}</span>
-            <code>${name.replace(/^exp_/, "")}</code>
-          </button>
-        </li>
-      `;
-    })}
+        const name = String(item.name || "");
+        return html`
+          <li>
+            <button
+              class="l2d-item"
+              type="button"
+              aria-current=${name === studio.expression ? "true" : nothing}
+              @click=${() => studio.playExpression(name)}
+            >
+              ${name}
+            </button>
+          </li>
+        `;
+      })}
     </ul>
   `;
 }
@@ -626,56 +630,70 @@ function customList(view: StudioView) {
   return html`
     <ul class="l2d-list" aria-label=${s(view, "tabs.custom")}>
       ${studio.library.map(
-      (item) => html`
-        <li class="l2d-custom">
-          <button
-            class="l2d-item"
-            type="button"
-            aria-current=${studio.motion === `custom:${item.id}` ? "true" : nothing}
-            @click=${() => (item.kind === "pose" ? studio.openLibraryPose(item) : studio.mode === "model" ? studio.playLibraryMotion(item) : studio.guard(() => studio.openLibraryMotion(item)))}
-          >
-            ${icon(item.kind === "pose" ? "accessibility_new" : "animation", 18)}
-            <span>${item.name}</span>
-            ${
-          item.kind === "motion"
-            ? html`
-                <code>${number(item.clip.duration)}s</code>
-              `
-            : nothing
-        }
-          </button>
-          ${actionMenu({
-        id: `l2d-item-${item.id}`,
-        label: icon("more_vert", 20),
-        items: [
-          ...(item.kind === "motion"
-            ? [{ label: s(view, "edit"), icon: "edit", run: () => studio.guard(() => studio.openLibraryMotion(item)) }]
-            : []),
-          {
-            label: common(view, "rename"),
-            icon: "edit_note",
-            run: () => {
-              studio.dialog = { kind: "rename", id: item.id, name: item.name, attempted: false };
-              view.requestUpdate();
-            },
-          },
-          ...(item.kind === "pose"
-            ? [
-                { label: s(view, "exports.pose"), icon: "data_object", run: () => studio.exportPose("pose", item) },
-                { label: s(view, "exports.motion"), icon: "animation", run: () => studio.exportPose("motion", item) },
+        (item) => html`
+          <li class="l2d-custom">
+            <button
+              class="l2d-item"
+              type="button"
+              aria-current=${studio.motion === `custom:${item.id}` ? "true" : nothing}
+              @click=${() => (item.kind === "pose" ? studio.openLibraryPose(item) : studio.mode === "model" ? studio.playLibraryMotion(item) : studio.guard(() => studio.openLibraryMotion(item)))}
+            >
+              ${icon(item.kind === "pose" ? "accessibility_new" : "animation", 18)}
+              <span>${item.name}</span>
+              ${
+                item.kind === "motion"
+                  ? html`
+                      <code>${number(item.clip.duration)}s</code>
+                    `
+                  : nothing
+              }
+            </button>
+            ${actionMenu({
+              id: `l2d-item-${item.id}`,
+              label: icon("more_vert", 20),
+              items: [
+                ...(item.kind === "motion"
+                  ? [
+                      {
+                        label: s(view, "edit"),
+                        icon: "edit",
+                        run: () => studio.guard(() => studio.openLibraryMotion(item)),
+                      },
+                    ]
+                  : []),
                 {
-                  label: s(view, "exports.expression"),
-                  icon: "emoji_emotions",
-                  run: () => studio.exportPose("expression", item),
+                  label: common(view, "rename"),
+                  icon: "edit_note",
+                  run: () => {
+                    studio.dialog = { kind: "rename", id: item.id, name: item.name, attempted: false };
+                    view.requestUpdate();
+                  },
                 },
-              ]
-            : [{ label: s(view, "exports.motion"), icon: "animation", run: () => studio.exportClip(item) }]),
-          { label: common(view, "remove"), icon: "delete", run: () => studio.deleteItem(item.id) },
-        ],
-      })}
-        </li>
-      `,
-    )}
+                ...(item.kind === "pose"
+                  ? [
+                      {
+                        label: s(view, "exports.pose"),
+                        icon: "data_object",
+                        run: () => studio.exportPose("pose", item),
+                      },
+                      {
+                        label: s(view, "exports.motion"),
+                        icon: "animation",
+                        run: () => studio.exportPose("motion", item),
+                      },
+                      {
+                        label: s(view, "exports.expression"),
+                        icon: "emoji_emotions",
+                        run: () => studio.exportPose("expression", item),
+                      },
+                    ]
+                  : [{ label: s(view, "exports.motion"), icon: "animation", run: () => studio.exportClip(item) }]),
+                { label: common(view, "remove"), icon: "delete", run: () => studio.deleteItem(item.id) },
+              ],
+            })}
+          </li>
+        `,
+      )}
     </ul>
   `;
 }
@@ -738,31 +756,31 @@ function keyInspector(view: StudioView) {
           ? html`
               <p class="l2d-key-curve">${parameterLabel(curve.id, view.locale)}</p>
               ${
-            key && indices.length === 1
-              ? html`
-                  <div class="l2d-props">
-                    ${field(s(view, "time"), key.t, { min: 0, max: clip.duration, step: 1 / clip.fps, suffix: "s", disabled: indices[0] === 0 || indices[0] === curve.keys.length - 1 }, (t) => studio.setKey(indices[0], t, key.v))}
-                    ${field(s(view, "value"), key.v, { min: range?.minimum ?? minimum, max: range?.maximum ?? maximum }, (v) => studio.setKey(indices[0], key.t, v))}
-                  </div>
-                `
-              : indices.length > 1
-                ? html`
-                    <p class="l2d-count">${s(view, "selectedKeys").replace("{count}", String(indices.length))}</p>
-                  `
-                : html`
-                    <p class="l2d-count">${s(view, "pickKey")}</p>
-                  `
-          }
+                key && indices.length === 1
+                  ? html`
+                      <div class="l2d-props">
+                        ${field(s(view, "time"), key.t, { min: 0, max: clip.duration, step: 1 / clip.fps, suffix: "s", disabled: indices[0] === 0 || indices[0] === curve.keys.length - 1 }, (t) => studio.setKey(indices[0], t, key.v))}
+                        ${field(s(view, "value"), key.v, { min: range?.minimum ?? minimum, max: range?.maximum ?? maximum }, (v) => studio.setKey(indices[0], key.t, v))}
+                      </div>
+                    `
+                  : indices.length > 1
+                    ? html`
+                        <p class="l2d-count">${s(view, "selectedKeys").replace("{count}", String(indices.length))}</p>
+                      `
+                    : html`
+                        <p class="l2d-count">${s(view, "pickKey")}</p>
+                      `
+              }
               ${
-            interpolation && indices.some((index) => index > 0)
-              ? segmented<Interpolation>({
-                  label: s(view, "interpolation"),
-                  value: interpolation,
-                  options: INTERPOLATIONS.map(([value, label]) => ({ value, label: s(view, `easing.${label}`) })),
-                  onSelect: (value) => studio.setKeyInterpolation(value),
-                })
-              : nothing
-          }
+                interpolation && indices.some((index) => index > 0)
+                  ? segmented<Interpolation>({
+                      label: s(view, "interpolation"),
+                      value: interpolation,
+                      options: INTERPOLATIONS.map(([value, label]) => ({ value, label: s(view, `easing.${label}`) })),
+                      onSelect: (value) => studio.setKeyInterpolation(value),
+                    })
+                  : nothing
+              }
             `
           : html`
               <p class="l2d-count">${s(view, "pickCurve")}</p>
@@ -872,7 +890,10 @@ export function graphPanel(view: StudioView): TemplateResult {
         ?multi-select=${studio.multiSelect}
         aria-label=${s(view, "graph")}
         @graph-seek=${(event: CustomEvent<number>) => studio.seek(event.detail)}
-        @graph-select=${(event: CustomEvent) => studio.select(event.detail)}
+        @graph-select=${(event: CustomEvent) => {
+          if (event.detail?.indices.length) studio.tab = "keys";
+          studio.select(event.detail);
+        }}
         @graph-edit-start=${() => studio.graphEditStart()}
         @graph-edit=${(event: CustomEvent) => studio.graphEdit(event.detail)}
         @graph-edit-end=${() => studio.graphEditEnd()}
@@ -907,9 +928,9 @@ function nameDialog(view: StudioView, title: string, name: string, attempted: bo
       <form
         method="dialog"
         @submit=${(event: Event) => {
-        event.preventDefault();
-        submit(String(new FormData(event.currentTarget as HTMLFormElement).get("name") || ""));
-      }}
+          event.preventDefault();
+          submit(String(new FormData(event.currentTarget as HTMLFormElement).get("name") || ""));
+        }}
       >
         <header class="dialog__header"><h2 id="l2d-name-title">${title}</h2></header>
         <div class="dialog__body">
@@ -964,12 +985,12 @@ function studioDialog(view: StudioView) {
             class="button"
             type="button"
             @click=${() => {
-            const run = dialog.run;
-            studio.dialog = null;
-            studio.clipDirty = false;
-            run();
-            view.requestUpdate();
-          }}
+              const run = dialog.run;
+              studio.dialog = null;
+              studio.clipDirty = false;
+              run();
+              view.requestUpdate();
+            }}
           >
             ${s(view, "discard")}
           </button>
@@ -1020,7 +1041,7 @@ function studioDialog(view: StudioView) {
     <dialog class="dialog l2d-pick" aria-labelledby="l2d-pick-title" ${modal(() => studio.closeDialog())}>
       <header class="dialog__header"><h2 id="l2d-pick-title">${s(view, "pickFrame")}</h2></header>
       <div class="dialog__body stack">
-        <p class="l2d-pick__motion">${studio.motionLabel(dialog.motion)}</p>
+        <p class="l2d-pick__motion">${dialog.motion}</p>
         <md-slider
           labeled
           min="0"

@@ -56,8 +56,7 @@ import { ViewerOutput } from "./live2d-studio/output";
 import {
   dialogs,
   graphPanel,
-  inspector,
-  library,
+  controls,
   studioActions,
   studioIdentity,
   transport,
@@ -868,8 +867,7 @@ export class Live2DWorkspace extends LitElement implements StudioView {
   /** Thumbnails come from the runtime at the current pose, once per model and part set. */
   private paintPartThumbnails() {
     const viewer = this.viewer;
-    if (!viewer || this.modelPhase !== "ready" || this.studio.mode !== "model" || this.studio.leftTab !== "parts")
-      return;
+    if (!viewer || this.modelPhase !== "ready" || this.studio.mode !== "model" || this.studio.tab !== "parts") return;
     if (this.thumbnailFrame) return;
     const pending = [...this.querySelectorAll<HTMLCanvasElement>("canvas[data-part-thumb]")].filter(
       (canvas) => this.paintedParts.get(canvas) !== this.selected + "/" + canvas.dataset.partThumb,
@@ -945,9 +943,9 @@ export class Live2DWorkspace extends LitElement implements StudioView {
                   ?disabled=${this.backgroundTransparent}
                   aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
                   @input=${(event: Event) => {
-                this.backgroundColor = String((event.target as HTMLInputElement).value || "#ecf0f1");
-                this.refreshStudioBackground();
-              }}
+                    this.backgroundColor = String((event.target as HTMLInputElement).value || "#ecf0f1");
+                    this.refreshStudioBackground();
+                  }}
                 />
               `,
             )}
@@ -1149,6 +1147,7 @@ export class Live2DWorkspace extends LitElement implements StudioView {
         String(this.parameters.length),
       ),
       onInput: (value) => {
+        this.studio.tab = "parameters";
         this.studio.query = value;
         this.requestUpdate();
       },
@@ -1566,28 +1565,28 @@ export class Live2DWorkspace extends LitElement implements StudioView {
           detail && modelReady
             ? html`
                 ${
-                this.packaging
-                  ? html`
-                      <p class="viewer-capture-status l2d-stage__status" role="status" aria-live="polite">
-                        ${this.packagingStatus()}
-                      </p>
-                    `
-                  : nothing
-              }
+                  this.packaging
+                    ? html`
+                        <p class="viewer-capture-status l2d-stage__status" role="status" aria-live="polite">
+                          ${this.packagingStatus()}
+                        </p>
+                      `
+                    : nothing
+                }
                 ${
-                this.packagingError
-                  ? html`
-                      <p class="viewer-capture-status" role="alert">${this.packagingError}</p>
-                    `
-                  : nothing
-              }
+                  this.packagingError
+                    ? html`
+                        <p class="viewer-capture-status" role="alert">${this.packagingError}</p>
+                      `
+                    : nothing
+                }
                 ${
-                this.modelError
-                  ? html`
-                      <p class="viewer-capture-status" role="alert">${this.modelError}</p>
-                    `
-                  : nothing
-              }
+                  this.modelError
+                    ? html`
+                        <p class="viewer-capture-status" role="alert">${this.modelError}</p>
+                      `
+                    : nothing
+                }
               `
             : nothing
         }
@@ -1625,12 +1624,12 @@ export class Live2DWorkspace extends LitElement implements StudioView {
                     <svg class="material-icon" width="24" height="24"><use href="/icons.svg#arrow_back"></use></svg>
                   </button>
                   ${
-                  character?.faceImage
-                    ? html`
-                        <img class="viewer-detail__avatar" src=${String(character.faceImage)} alt="" />
-                      `
-                    : nothing
-                }
+                    character?.faceImage
+                      ? html`
+                          <img class="viewer-detail__avatar" src=${String(character.faceImage)} alt="" />
+                        `
+                      : nothing
+                  }
                   <span>
                     <strong>${detail ? this.modelTitle(detail) : this.selected}</strong>
                     <small>${detail ? this.characterName(detail) : ""}</small>
@@ -1666,25 +1665,6 @@ export class Live2DWorkspace extends LitElement implements StudioView {
               `
         }
         <div class="viewer-detail__body l2d-studio" data-mode=${mode}>
-          <section
-            class="l2d-panel l2d-studio__inspector"
-            aria-label=${uiText(this.locale, `media.models.studio.workspaces.${mode}`)}
-            ?inert=${!modelReady}
-          >
-            ${
-              this.phase === "error" && modelReady
-                ? html`
-                    <div class="viewer-metadata-status" role="alert">
-                      <span>${uiText(this.locale, "common.states.metadataUnavailable")}</span>
-                      <button class="button button--text" @click=${() => void this.loadCatalog()}>
-                        ${uiText(this.locale, "common.actions.retry")}
-                      </button>
-                    </div>
-                  `
-                : nothing
-            }
-            ${inspector(this)}
-          </section>
           <div class="l2d-studio__work">
             ${this.renderStage(detail)}
             <div class="l2d-dock" ?inert=${!modelReady}>
@@ -1709,11 +1689,23 @@ export class Live2DWorkspace extends LitElement implements StudioView {
             ${graphPanel(this)}
           </div>
           <section
-            class="l2d-panel l2d-studio__library"
-            aria-label=${uiText(this.locale, "media.models.studio.library")}
+            class="l2d-panel l2d-studio__controls"
+            aria-label=${uiText(this.locale, "media.models.studio.inspector")}
             ?inert=${!modelReady}
           >
-            ${library(this)}
+            ${
+              this.phase === "error" && modelReady
+                ? html`
+                    <div class="viewer-metadata-status" role="alert">
+                      <span>${uiText(this.locale, "common.states.metadataUnavailable")}</span>
+                      <button class="button button--text" @click=${() => void this.loadCatalog()}>
+                        ${uiText(this.locale, "common.actions.retry")}
+                      </button>
+                    </div>
+                  `
+                : nothing
+            }
+            ${controls(this)}
           </section>
         </div>
         ${dialogs(this)}

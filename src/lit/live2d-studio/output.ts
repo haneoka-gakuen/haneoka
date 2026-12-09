@@ -294,7 +294,7 @@ export class ViewerOutput implements ReactiveController {
   private script() {
     const s = this.host.studio,
       model = safe(this.modelPath || this.defaultModelPath);
-    const motion = s.mode === "animation" ? "mtn_" + s.clipName : s.motion;
+    const motion = s.mode === "animation" ? s.motionFileName(s.clipName, s.clipSource) : s.motion;
     const flags = [
       this.position === "center" ? "" : "-" + this.position,
       "-id=" + safe(this.actor || this.host.selected),

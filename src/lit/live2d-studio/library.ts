@@ -83,7 +83,7 @@ export const newId = () => `${Date.now().toString(36)}${Math.random().toString(3
 export function parseImport(text: string, name: string): LibraryItem {
   const value = JSON.parse(text) as Record<string, unknown>;
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Unsupported file");
-  const baseName = name.replace(/\.(motion3|exp3|pose)?\.?json$/i, "").replace(/^(mtn|exp)_/, "");
+  const baseName = name.replace(/\.(motion3|exp3|pose)?\.?json$/i, "");
   if (Array.isArray(value.Curves)) return { id: newId(), kind: "motion", name: baseName, clip: parseMotion3(value) };
   if (Array.isArray(value.Parameters)) {
     const parameters: Record<string, number> = {};

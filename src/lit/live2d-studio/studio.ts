@@ -45,7 +45,7 @@ import {
   type LibraryItem,
   type PoseData,
 } from "./library";
-import { clipLabel, mirrorValues, parameterGroup, parseClipName, type ParameterGroup } from "./parameters";
+import { mirrorValues, parameterGroup, type ParameterGroup } from "./parameters";
 import type { Parameter, Part, Viewer } from "./viewer";
 
 type Value = Record<string, unknown>;
@@ -84,8 +84,7 @@ const UI_INTERVAL = 66;
 
 export class Live2DStudio implements ReactiveController {
   mode: StudioMode = "model";
-  leftTab: "parts" | "display" = "display";
-  rightTab: "motions" | "expressions" | "custom" | "art" = "motions";
+  tab: "motions" | "expressions" | "custom" | "art" | "display" | "parts" | "parameters" | "keys" = "motions";
   facing: Facing = "C";
   expression = "";
   speed = 1;
@@ -163,12 +162,14 @@ export class Live2DStudio implements ReactiveController {
     this.selection = null;
     this.visible = new Set();
     this.motion = "";
+    this.facing = "C";
     this.expression = "";
     this.position = 0;
     this.library = readLibrary(model);
     this.pads = readPads(model);
     const mode = new URLSearchParams(location.search).get("mode");
     this.mode = mode === "pose" || mode === "animation" ? mode : "model";
+    this.tab = this.mode === "model" ? "motions" : "parameters";
   }
 
   /** Re-apply the workspace's viewer state after load or context restore. */
@@ -201,43 +202,19 @@ export class Live2DStudio implements ReactiveController {
   get hasFacing() {
     return this.motions.some((motion) => /_[LR]$/.test(String(motion.name)));
   }
-  /** One row per motion base; the facing picks the variant. */
-  get motionRows(): { base: string; name: string; label: string }[] {
-    const bases = new Map<string, Map<string, string>>();
-    for (const motion of this.motions) {
-      const name = String(motion.name || "");
-      const parsed = parseClipName(name);
-      if (!bases.has(parsed.base)) bases.set(parsed.base, new Map());
-      bases.get(parsed.base)!.set(parsed.facing || "C", name);
-    }
-    const words = new Map<string, number>();
-    for (const base of bases.keys()) {
-      const word = parseClipName(base).word;
-      words.set(word, (words.get(word) || 0) + 1);
-    }
-    return [...bases].map(([base, variants]) => ({
-      base,
-      name: variants.get(this.facing) ?? variants.get("C") ?? [...variants.values()][0],
-      label: clipLabel(base, this.host.locale, (words.get(parseClipName(base).word) || 0) > 1),
-    }));
+  get motionRows() {
+    return this.motions
+      .map(({ name }) => String(name))
+      .filter((name) => !/_[LCR]$/.test(name) || name.endsWith("_" + this.facing));
   }
-  expressionLabel(name: string) {
-    const word = parseClipName(name).word;
-    return clipLabel(
-      name,
-      this.host.locale,
-      this.expressions.filter((item) => parseClipName(String(item.name)).word === word).length > 1,
-    );
-  }
-  motionLabel(name: string) {
-    const base = parseClipName(name).base;
-    const row = this.motionRows.find((item) => item.base === base);
-    const facing = parseClipName(name).facing;
-    const side =
-      facing && this.hasFacing ? this.t(`facing.${facing === "L" ? "left" : facing === "R" ? "right" : "center"}`) : "";
-    return [row?.label ?? base, side]
-      .filter(Boolean)
-      .join(this.host.locale.startsWith("zh") || this.host.locale === "ja" ? "，" : ", ");
+
+  changeFacing(value: Facing) {
+    this.facing = value;
+    if (this.mode === "model" && /_[LCR]$/.test(this.motion) && !this.motion.startsWith("custom:")) {
+      const next = this.motion.slice(0, -1) + value;
+      if (next !== this.motion && this.motionRows.includes(next)) this.playMotion(next);
+    }
+    this.update();
   }
 
   private loadClip(name: string): Promise<{ clip: Clip; raw: unknown }> {
@@ -276,6 +253,7 @@ export class Live2DStudio implements ReactiveController {
     const leaving = this.mode;
     if (leaving === "animation") this.stopAnimation();
     this.mode = mode;
+    this.tab = mode === "model" ? "motions" : "parameters";
     const params = new URLSearchParams(location.search);
     if (mode === "model") params.delete("mode");
     else params.set("mode", mode);
@@ -298,6 +276,7 @@ export class Live2DStudio implements ReactiveController {
     const viewer = this.viewer;
     if (!viewer || !name) return;
     this.motion = name;
+    if (/_([LCR])$/.test(name)) this.facing = name.slice(-1) as Facing;
     viewer.stopMotions();
     viewer.setLoopMotion(this.loop ? name : null);
     if (this.host.paused) this.host.setStudioPaused(false);
@@ -348,7 +327,7 @@ export class Live2DStudio implements ReactiveController {
     const item = this.motion.startsWith("custom:")
       ? this.library.find((entry) => `custom:${entry.id}` === this.motion)
       : undefined;
-    return item ? item.name : this.motion ? this.motionLabel(this.motion) : "";
+    return item ? item.name : this.motion;
   }
 
   /** Called on every rendered viewer frame. */
@@ -371,7 +350,7 @@ export class Live2DStudio implements ReactiveController {
     if (this.mode !== "model") return;
     const playback = this.playback;
     if (!this.motion || !playback) {
-      const name = this.motion && !this.motion.startsWith("custom:") ? this.motion : this.motionRows[0]?.name;
+      const name = this.motion && !this.motion.startsWith("custom:") ? this.motion : this.motionRows[0];
       if (name) this.playMotion(name);
       return;
     }
@@ -699,7 +678,7 @@ export class Live2DStudio implements ReactiveController {
     if (this.pose) this.poseHistory.record(this.pose);
     this.pose = pose;
     this.poseBase = structuredClone(pose);
-    this.poseSource = `${this.motionLabel(dialog.motion)}，${this.formatSeconds(dialog.time)}s`;
+    this.poseSource = `${dialog.motion}，${this.formatSeconds(dialog.time)}s`;
     this.dialog = null;
     this.applyPose();
     this.update();
@@ -762,12 +741,7 @@ export class Live2DStudio implements ReactiveController {
       const { clip } = await this.loadClip(name);
       this.stopAnimation();
       writeDraft(this.model, null);
-      this.useClip(
-        cloneClip(clip),
-        `${parseClipName(name).base.replace(/^mtn_/, "")}${parseClipName(name).facing ? `_${parseClipName(name).facing}` : ""}_edit`,
-        this.motionLabel(name),
-        clip,
-      );
+      this.useClip(cloneClip(clip), name, name, clip);
     } catch {
       snackbar(this.t("errors.motion"), { error: true });
     }
@@ -1002,7 +976,7 @@ export class Live2DStudio implements ReactiveController {
       writeDraft(this.model, null);
     }
     this.dialog = null;
-    this.rightTab = "custom";
+    this.tab = "custom";
     snackbar(this.t("saved").replace("{name}", trimmed));
     this.update();
   }
@@ -1051,7 +1025,7 @@ export class Live2DStudio implements ReactiveController {
       }
       this.library = [...this.library, item];
       writeLibrary(this.model, this.library);
-      this.rightTab = "custom";
+      this.tab = "custom";
       if (item.kind === "pose") this.openLibraryPose(item);
       else this.openLibraryMotion(item);
     } catch {
@@ -1075,7 +1049,7 @@ export class Live2DStudio implements ReactiveController {
         `${name}.pose.json`,
       );
     else if (format === "motion")
-      this.download(toMotion3(poseClip(pose.parameters, pose.parts)), `mtn_${name}.motion3.json`);
+      this.download(toMotion3(poseClip(pose.parameters, pose.parts)), `${this.motionFileName(name)}.motion3.json`);
     else {
       const ranges = this.ranges;
       const face = Object.fromEntries(
@@ -1084,14 +1058,22 @@ export class Live2DStudio implements ReactiveController {
             FACE_GROUPS.has(parameterGroup(id)) && Math.abs(value - (ranges.get(id)?.defaultValue ?? value)) > 1e-4,
         ),
       );
-      this.download(toExpression3(face), `exp_${name}.exp3.json`);
+      this.download(toExpression3(face), `${name.startsWith("exp_") ? name : "exp_" + name}.exp3.json`);
     }
+  }
+
+  motionFileName(name: string, source?: string) {
+    const id = this.fileName(name);
+    return name === source || id.startsWith("mtn_") ? id : "mtn_" + id;
   }
 
   exportClip(item?: Extract<LibraryItem, { kind: "motion" }>) {
     const clip = item?.clip ?? this.clip;
     if (!clip) return;
-    this.download(toMotion3(clip), `mtn_${this.fileName(item?.name ?? this.clipName)}.motion3.json`);
+    this.download(
+      toMotion3(clip),
+      `${this.motionFileName(item?.name ?? this.clipName, item ? item.source : this.clipSource)}.motion3.json`,
+    );
   }
 
   async exportCurrentMotion() {
