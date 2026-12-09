@@ -7587,26 +7587,12 @@ export class CatalogScreen extends LitElement {
                     `${this.itemTitle(item)} — ${String(chart.difficultyName || "").toUpperCase()} ${chart.displayLevel || ""}`.trim(),
                   backLabel: this.label("close", "Close"),
                   onBack: () => (this.chartOpen = false),
-                  actions: html`
-                    <button
-                      class="icon-button"
-                      @click=${() => void this.downloadChartImage(item)}
-                      aria-label=${this.label("downloadChart", "Download chart image")}
-                      title=${this.label("downloadChart", "Download chart image")}
-                    >
-                      ${icon("download", 24)}
-                    </button>
-                    ${segmented({
-                      label: this.label("view", "View"),
-                      value: this.chartMode,
-                      iconOnly: true,
-                      options: [
-                        { value: "simple" as const, label: this.label("simple", "Simple"), icon: "view_week" },
-                        { value: "watch" as const, label: this.label("watch", "Watch"), icon: "play_circle" },
-                      ],
-                      onSelect: (mode) => (this.chartMode = mode),
-                    })}
-                  `,
+                  actions: chartPageActions({
+                    locale: this.settings.locale,
+                    mode: this.chartMode,
+                    onMode: (mode) => (this.chartMode = mode),
+                    onDownload: () => void this.downloadChartImage(item),
+                  }),
                 })}
               >
                 ${this.renderChartPlayer(item, chart, this.itemTitle(item))}

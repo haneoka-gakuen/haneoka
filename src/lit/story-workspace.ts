@@ -2792,13 +2792,13 @@ export class StoryWorkspace extends LitElement {
   }
   private renderDetailModes() {
     return segmented({
-      label: uiText(this.locale, "media.audio.playback"),
-      appBarSwitch: "view",
+      label: uiText(this.locale, "common.actions.view"),
+      appBarSwitch: "mode",
       value: this.providerPlayer ? "play" : this.detailMode,
-      iconOnly: true,
+      grow: false,
       options: [
-        { value: "text" as const, label: uiText(this.locale, "navigation.storyText"), icon: "article" },
-        { value: "play" as const, label: uiText(this.locale, "navigation.player"), icon: "play_circle" },
+        { value: "text" as const, label: uiText(this.locale, "navigation.storyText") },
+        { value: "play" as const, label: uiText(this.locale, "navigation.storyPlayer") },
       ],
       onSelect: (mode) => this.selectDetailMode(mode),
     });

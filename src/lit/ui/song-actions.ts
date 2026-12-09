@@ -83,12 +83,12 @@ export function chartPageActions(options: {
     </button>
     ${segmented({
       label: t("common.actions.view"),
-      appBarSwitch: "view",
+      appBarSwitch: "mode",
       value: options.mode,
-      iconOnly: true,
+      grow: false,
       options: [
-        { value: "simple" as const, label: t("common.layout.simple"), icon: "view_week" },
-        { value: "watch" as const, label: t("common.actions.watch"), icon: "play_circle" },
+        { value: "simple" as const, label: t("common.layout.simple") },
+        { value: "watch" as const, label: t("common.actions.watch") },
       ],
       onSelect: options.onMode,
     })}
