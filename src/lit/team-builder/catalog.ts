@@ -102,7 +102,7 @@ export class Catalog {
   }
   songVisible(id: number, challengeEventId?: number) {
     if (challengeEventId !== undefined)
-      return this.challengeSongs(challengeEventId).some((track) => track.liveMusicId === id);
+      return this.eventScoreSongs(challengeEventId).some((track) => track.liveMusicId === id);
     const source = this.songReleaseSource;
     const releases = this.eventReleases ??= eventSongReleases(source.events,
       source.crossServer?.challengeMusics ?? source.challengeMusicTable?.rows, source.trialMusic);
@@ -443,7 +443,7 @@ export class Catalog {
   /** A challenge song's own attribute, which can differ from the original song's. */
   challengeMusicType(songId: number, eventId: number | null | undefined): number | undefined {
     if (eventId == null) return undefined;
-    return this.master.challengeMusics.find((row) => row.eventId === eventId && row.liveMusicId === songId)?.musicType;
+    return this.eventScoreSongs(eventId).find((row) => row.liveMusicId === songId)?.musicType;
   }
   songOptions(id: number, difficulty?: number, musicType?: number): TileOptions {
     const messages = getI18nClient()?.current();
@@ -505,6 +505,11 @@ export class Catalog {
     return this.master.challengeMusics.filter((row) =>
       this.master.events.has(row.eventId) && (eventId === null || row.eventId === eventId),
     );
+  }
+  eventScoreSongs(eventId: number | null) {
+    return eventId !== null && this.data.events[String(eventId)]?.eventType === 2
+      ? (this.data.trialMusic ?? []).filter((track) => track.eventId === eventId)
+      : this.challengeSongs(eventId);
   }
   normalEventSongIds(eventId: number | null) {
     const custom = eventId === null ? undefined : this.data.events[String(eventId)]?.plannerRules as { normalSongs: number[] } | undefined;

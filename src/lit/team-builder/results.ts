@@ -80,7 +80,9 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
     `${host.t("scope", "Cards")}: ${cardScopeLabel(host, s)}`,
     `${host.t("goal", "Goal")}: ${primary(host, hit).label}`,
     ...(input?.goal.kind === "score" && input.goal.challengeEventId !== null
-      ? [host.t("challengeRules", "Challenge live rules (event parameter bonus)") + separator() +
+      ? [(host.challenge.isTrial(input.goal.challengeEventId)
+          ? host.t("eventBonus", "Event bonus")
+          : host.t("challengeRules", "Challenge live rules (event parameter bonus)")) + separator() +
           (host.catalog!.events().find(event => event.id === s.eventId)?.name ?? `#${input.goal.challengeEventId}`)]
       : []),
     ...(s.goal === "event" || s.goal === "plan"

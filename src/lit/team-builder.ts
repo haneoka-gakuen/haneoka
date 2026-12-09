@@ -1920,9 +1920,15 @@ export class TeamBuilder extends LitElement {
       unknownPolicy: fullGrowth ? ("max" as const) : settings.unknownPolicy,
     };
   }
+  private manualEventRules(settings: BuildSettings): boolean {
+    if (!settings.manualChallengeRules) return false;
+    if (this.classicLayout) return true;
+    return this.challenge.isTrial(settings.eventId) && settings.songs.length === 1 &&
+      !!this.catalog?.eventScoreSongs(settings.eventId).some((track) => track.liveMusicId === settings.songs[0]!.songId);
+  }
   manualGoal(): Extract<Goal, { kind: "score" | "gekiso" }> {
     const s = this.compatibleSettings(
-      { ...this.settings, challengeRules: this.classicLayout && this.settings.manualChallengeRules },
+      { ...this.settings, challengeRules: this.manualEventRules(this.settings) },
       this.settings.manualScoreMode,
     );
     if (this.settings.manualScoreMode === "gekiso")
@@ -1996,7 +2002,7 @@ export class TeamBuilder extends LitElement {
           ? farmingSettings(this.settings)
           : this.settings;
     if (this.tab === "teams" || (this.tab === "build" && this.buildMode === "manual"))
-      return { ...settings, goal: settings.manualScoreMode, challengeRules: this.classicLayout && settings.manualChallengeRules };
+      return { ...settings, goal: settings.manualScoreMode, challengeRules: this.manualEventRules(settings) };
     return this.tab === "pt" ? { ...settings, goal: settings.rewardMode === "plan" ? "plan" : "event" } : settings;
   }
   get searchSettings(): BuildSettings {
@@ -2009,9 +2015,11 @@ export class TeamBuilder extends LitElement {
     const s = this.searchSettings;
     return this.master ? plannerMaster(this.master, s.eventId, farmingChallenge(s)) : null;
   }
-  challengeSongType(eventId: number | null): number | undefined {
+  challengeSongType(eventId: number | null, songId?: number): number | undefined {
     if (eventId === null || !this.catalog) return undefined;
-    const songs = this.catalog.challengeSongs(eventId);
+    const songs = this.catalog.eventScoreSongs(eventId);
+    if (this.challenge.isTrial(eventId) && songId !== undefined)
+      return songs.find((song) => song.liveMusicId === songId)?.musicType;
     const first = songs[0];
     return first ? (songs.every((song) => song.musicType === first.musicType) ? first.musicType : 0) : undefined;
   }
@@ -2020,7 +2028,7 @@ export class TeamBuilder extends LitElement {
       s.goal === "event"
         ? s.route === "challenge"
         : (s.goal === "score" || (s.goal === "power" && s.powerSong)) && s.challengeRules;
-    return challenge ? this.challengeSongType(s.eventId) : undefined;
+    return challenge ? this.challengeSongType(s.eventId, s.songs[0]?.songId) : undefined;
   }
   songRules(goal?: Goal | null) {
     if (this.tab === "arena") return undefined;
@@ -2034,11 +2042,11 @@ export class TeamBuilder extends LitElement {
       )
         return undefined;
       const challenge = challengeEventForGoal(goal);
-      const configuredRule = this.tab === "challenge" ? this.challenge.settings.songRules : this.settings.songRules;
+      const song = goal.kind === "power" ? goal.song : "songs" in goal ? goal.songs[0] : null;
       const rule =
         challenge === null
-          ? configuredRule
-          : { ...ORIGINAL_SONG_RULES, musicType: this.challengeSongType(challenge) ?? 0 };
+          ? this.settings.songRules
+          : { ...ORIGINAL_SONG_RULES, musicType: this.challengeSongType(challenge, song?.songId) ?? 0 };
       return activeSongRules(rule, goal.kind === "gekiso" || (goal.kind === "event" && !!goal.gekiso));
     }
     const s = this.workspaceSettings;
@@ -2124,7 +2132,9 @@ export class TeamBuilder extends LitElement {
     const normalEvent = goal === "event" || goal === "plan" || goal === "recommendation";
     if (!["event", "recommendation"].includes(goal)) settings = { ...settings, manualEventEnabled: false };
     const allowed = challenge
-      ? challengeIds
+      ? this.challenge.isTrial(settings.eventId) && (goal === "score" || goal === "power")
+        ? new Set(this.catalog.eventScoreSongs(settings.eventId).map((row) => row.liveMusicId))
+        : challengeIds
       : normalEvent && !settings.manualEventEnabled && settings.eventId !== null
         ? new Set(this.catalog.normalEventSongIds(settings.eventId))
         : undefined;

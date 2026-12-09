@@ -17,7 +17,6 @@ import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { icon } from "../ui/icon";
 import { coverRail } from "../ui/cover-rail";
 import { GAME_RECORDS_REGIONS } from "../shared/game-records";
-import { ORIGINAL_SONG_RULES } from "../../lib/team-builder/arena";
 
 import { separator } from "../../lib/natural-text";
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
@@ -48,11 +47,7 @@ export class ChallengeController {
   get settings(): BuildSettings {
     const s = this.host.settings;
     const selection = this.unavailable ? { ...s, ...this.unavailable } : s;
-    if (this.isTrial(selection.eventId)) {
-      const track = this.selectedTrack(selection.eventId, selection.songs[0]?.songId);
-      return { ...selection, challengeRules: false, challengeTotal: false,
-        songRules: { ...ORIGINAL_SONG_RULES, musicType: track?.musicType ?? 0 } };
-    }
+    if (this.isTrial(selection.eventId)) return { ...selection, challengeRules: true, challengeTotal: false };
     if (this.unavailable) return selection;
     if (s.challengeTotal) return { ...s, songs: this.total.selected ? this.total.charts(s.eventId) : [],
       aggregation: this.total.shared ? "mean" : "individual", criterion: this.total.shared ? "mean" : "max",

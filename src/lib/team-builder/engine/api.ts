@@ -452,14 +452,16 @@ export function playerState(master: EngineMaster, input: PlayerInput): PlayerSta
   };
 }
 
-/** Song view of a chart; a challenge song uses its own nonzero music type. */
+/** Song view of a chart with its challenge or trial music type. */
 export function musicView(master: EngineMaster, songId: number, challengeEventId: number | null): MusicView {
   const song = master.songs.get(songId)!;
   let musicType = song.musicType;
   if (challengeEventId !== null) {
-    const challenge = master.challengeMusics.find((row) => row.eventId === challengeEventId && row.liveMusicId === songId);
-    if (!challenge) throw new RangeError(`unknown-challenge-song:${challengeEventId}:${songId}`);
-    if (challenge.musicType) musicType = challenge.musicType;
+    const matches = (row: { eventId: number; liveMusicId: number }) =>
+      row.eventId === challengeEventId && row.liveMusicId === songId;
+    const track = master.challengeMusics.find(matches) ?? master.trialMusics.find(matches);
+    if (!track) throw new RangeError(`unknown-challenge-song:${challengeEventId}:${songId}`);
+    if (track.musicType) musicType = track.musicType;
   }
   return { musicType, bestTags: song.bestTags, memoryKey: songId };
 }

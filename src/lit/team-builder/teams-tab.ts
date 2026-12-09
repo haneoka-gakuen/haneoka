@@ -348,7 +348,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
   const { eventId } = host.settings;
   const manualChallengeRules = host.classicLayout && host.settings.manualChallengeRules;
   const challengeSongIds = showSkipScore && manualChallengeRules && eventId !== null
-    ? catalog.challengeSongs(eventId).map((row) => row.liveMusicId)
+    ? catalog.eventScoreSongs(eventId).map((row) => row.liveMusicId)
     : undefined;
   const editor = html`
     <section id="sc-formation" data-sc-field class="surface stack" tabindex=${liveEdit ? "-1" : nothing}>

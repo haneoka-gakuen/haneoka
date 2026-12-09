@@ -214,6 +214,7 @@ export interface EngineMaster {
   songs: ReadonlyMap<number, Song>;
   scoreRanks: ReadonlyMap<number, readonly ScoreRankRow[]>;
   challengeMusics: readonly ChallengeMusic[];
+  trialMusics: readonly ChallengeMusic[];
   events: ReadonlyMap<number, GameEvent>;
   liveChallengePoints: ReadonlyMap<number, number>;
   boosts: readonly BoostRow[];
@@ -383,6 +384,7 @@ interface Tables {
   songs: Song[];
   scoreRanks: DataRow[];
   challengeMusics: DataRow[];
+  trialMusics: DataRow[];
   events: GameEvent[];
   liveChallengePoints: DataRow[];
   boosts: DataRow[];
@@ -529,6 +531,12 @@ function compile(tables: Tables): EngineMaster {
       eventId: num(row.eventId),
       liveMusicId: num(row.liveMusicId),
       musicType: num(row.musicType),
+    })),
+    trialMusics: tables.trialMusics.map((row) => ({
+      id: num(row.id),
+      eventId: num(row.eventId),
+      liveMusicId: num(row.liveMusicId),
+      musicType: num(row.liveMusicType ?? row.musicType),
     })),
     events: new Map(tables.events.map((event) => [event.id, event])),
     liveChallengePoints: new Map(tables.liveChallengePoints.map((row) => [num(row.scoreRank), num(row.value)])),
@@ -681,6 +689,7 @@ export function compileFromTeamData(data: TeamBuilderData): EngineMaster {
     songs: dtoSongs(data),
     scoreRanks: rowsOf(liveTools.scoreRanks),
     challengeMusics: data.crossServer?.challengeMusics ?? data.challengeMusicTable?.rows ?? [],
+    trialMusics: data.trialMusic ?? [],
     events: dtoEvents(data),
     liveChallengePoints: data.challengePointTable?.rows ?? [],
     boosts: rowsOf(liveTools.liveBoostBonuses),
@@ -824,6 +833,7 @@ export function compileFromMasterTables(
     songs,
     scoreRanks: rows("MasterLiveScoreRank"),
     challengeMusics: rows("MasterChallengeMusic"),
+    trialMusics: rows("MasterTryMusic"),
     events,
     liveChallengePoints: rows("MasterLiveChallengePoint"),
     boosts: rows("MasterLiveMusicBoostBonus"),
