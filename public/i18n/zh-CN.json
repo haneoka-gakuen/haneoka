@@ -1310,7 +1310,6 @@
       "totalPerAmount": "每{amount}的星钻合计",
       "missingPrice": "暂无标价",
       "itemsOnly": "仅道具",
-      "masterReference": "主数据参考价",
       "rank": "名次",
       "paymentMethod": "支付方式",
       "paymentKinds": {

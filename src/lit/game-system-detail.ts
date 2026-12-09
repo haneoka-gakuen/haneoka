@@ -31,7 +31,6 @@ import {
   moneyName,
   officialIntlShopUrl,
   shopPriceEntries,
-  jpShopReferencePrice,
   SHOP_METRICS,
   shopEfficiency,
   type ShopStarRewards,
@@ -785,7 +784,6 @@ function renderShopFacts(c: Controller, item: Item) {
   const rows: Array<{ label: string; value: unknown }> = [];
   const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
   const prices = shopPaymentPrices(payment, server);
-  const reference = jpShopReferencePrice(payment, server) !== undefined;
   const kind = shopPaymentKind(payment);
   if (kind === "free") {
     rows.push({ label: c.detailLabel("price"), value: c.label("catalog.shop.paymentKinds.free", "Free") });
@@ -816,7 +814,7 @@ function renderShopFacts(c: Controller, item: Item) {
       rows.push({
         label: moneyName(code, c.settings.locale),
         value: html`
-          ${price} ${reference ? c.label("catalog.shop.masterReference", "Master reference") : nothing} ${converted}
+          ${price} ${converted}
         `,
       });
     }

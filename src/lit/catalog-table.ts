@@ -444,8 +444,7 @@ export class CatalogTable extends LitElement {
         if (key === "price") {
           if (!score?.price) return wrap(shopPaymentKind((item.payment ?? {}) as Item) === "cash"
             ? c.label("catalog.shop.missingPrice", "Price unavailable") : c.shopPriceLabel(item));
-          return wrap(html`${formatMoney(score.price, currency, this.locale)}${c.shopCatalog.reference.has(item)
-            ? html`<br>${c.label("catalog.shop.masterReference", "Master reference")}` : nothing}`);
+          return wrap(formatMoney(score.price, currency, this.locale));
         }
         if (key === "limit") return wrap(html`${Number(item.limit) > 0 ? number(Number(item.limit)) : "—"}
           ${Number(item.vipRank) > 0 ? html`<br>${c.detailLabel("tgwCard")} ${number(Number(item.vipRank))}` : nothing}`);

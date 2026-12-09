@@ -1310,7 +1310,6 @@
       "totalPerAmount": "{amount}あたりの合計スター",
       "missingPrice": "価格情報なし",
       "itemsOnly": "アイテムのみ",
-      "masterReference": "マスターデータの参考価格",
       "rank": "順位",
       "paymentMethod": "支払い方法",
       "paymentKinds": {

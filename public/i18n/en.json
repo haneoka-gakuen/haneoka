@@ -1310,7 +1310,6 @@
       "totalPerAmount": "Total Stars per {amount}",
       "missingPrice": "No listed price",
       "itemsOnly": "Items only",
-      "masterReference": "Master data reference price",
       "rank": "Rank",
       "paymentMethod": "Payment method",
       "paymentKinds": {

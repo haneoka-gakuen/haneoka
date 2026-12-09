@@ -1310,7 +1310,6 @@
       "totalPerAmount": "每{amount}的星鑽合計",
       "missingPrice": "暫無價格",
       "itemsOnly": "僅道具",
-      "masterReference": "主資料參考價",
       "rank": "名次",
       "paymentMethod": "付款方式",
       "paymentKinds": {

@@ -96,7 +96,7 @@ import { sortControl } from "./ui/sort-control";
 import { observeSongDisplay, songTitle, updateSongDocumentTitle } from "../lib/song-display";
 import { observeDifficultyDisplay } from "../lib/difficulty-display";
 import { resolveLocalizedText } from "../lib/localized-text";
-import { SHOP_PAYMENT_KINDS, availableShopCurrencies, formatMoney, jpShopReferencePrice, localeShopCurrency, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopPriceEntries, shopPriceLine, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
+import { SHOP_PAYMENT_KINDS, availableShopCurrencies, formatMoney, localeShopCurrency, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopPriceEntries, shopPriceLine, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
 import "./catalog-table";
 import { filterDateBound } from "../lib/filter-date";
 import { cardRarityRank } from "../lib/card-rarity";
@@ -1124,7 +1124,7 @@ export class CatalogScreen extends LitElement {
   private shopComparison?: { metric: ShopMetric; currency: string };
   private shopCatalog?: {
     source: Item[]; server: string; visibility: string; rows: Item[]; currencies: string[];
-    prices: Map<Item, Record<string, number>>; reference: Set<Item>;
+    prices: Map<Item, Record<string, number>>;
   };
   private shopScores = new Map<Item, { price?: number; efficiency?: number; rank?: number }>();
 
@@ -1148,7 +1148,6 @@ export class CatalogScreen extends LitElement {
       return this.shopCatalog;
     const rows: Item[] = [];
     const prices = new Map<Item, Record<string, number>>();
-    const reference = new Set<Item>();
     const currencies: Record<string, number> = {};
     for (const item of this.items) {
       const entry = this.unionEntry(item);
@@ -1159,10 +1158,9 @@ export class CatalogScreen extends LitElement {
       const table = Object.fromEntries(shopPriceEntries(shopPaymentPrices(row.payment, server)).map(({ code, amount }) => [code, amount]));
       rows.push(row);
       prices.set(row, table);
-      if (jpShopReferencePrice(row.payment, server) !== undefined) reference.add(row);
       Object.assign(currencies, table);
     }
-    return this.shopCatalog = { source: this.items, server, visibility, rows, prices, reference, currencies: availableShopCurrencies(currencies) };
+    return this.shopCatalog = { source: this.items, server, visibility, rows, prices, currencies: availableShopCurrencies(currencies) };
   }
 
   private comparisonCurrency() {

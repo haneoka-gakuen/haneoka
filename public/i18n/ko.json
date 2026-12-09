@@ -1310,7 +1310,6 @@
       "totalPerAmount": "{amount}당 총 스타",
       "missingPrice": "가격 정보 없음",
       "itemsOnly": "아이템만 포함",
-      "masterReference": "마스터 데이터 참고 가격",
       "rank": "순위",
       "paymentMethod": "결제 수단",
       "paymentKinds": {
