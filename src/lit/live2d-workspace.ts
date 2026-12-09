@@ -1,3 +1,8 @@
+// L3 — GEB
+// Input: Live2D collection payload or one model page, the Cubism web runtime and the viewer.
+// Output: <live2d-workspace>: collection views, and the model studio (Model, Pose, Animation workspaces).
+// Pos: [Map](L2-2.md); Live2D route owner; studio state lives in live2d-studio/.
+// Effects/Dependencies: owns the viewer lifecycle, canvas gestures, app bar controls and search, model ZIP packaging; ViewerOutput composes the stage and owns media export.
 import { pickerField } from "./ui/date-field";
 import { normalizeSearchText } from "../lib/search-text";
 import { unpublishedState } from "./ui/unpublished-state";
@@ -9,16 +14,22 @@ import type { CubismModelMetadata } from "../lib/cubism-model-metadata";
 import { readPageData } from "../lib/page-data";
 import type { WorkspaceCollectionPayload } from "../lib/workspace-page-data";
 import { navigationDocumentUrl } from "../lib/document-url";
-import { canvasToPngBlob, downloadBlob } from "../lib/canvas-capture";
+import { downloadBlob } from "../lib/canvas-capture";
 import { facet } from "./ui/facet";
-import { accordion } from "./ui/accordion";
 import { collectionList, collectionTable, collectionView, viewSwitch, type CollectionView } from "./ui/collection-view";
-import { LitElement, html, nothing } from "lit";
+import { LitElement, html, nothing, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { catalogUrl, fetchJson, localizedText, preferredLocale, readPath, uiText } from "./shared/catalog";
 import { collectionSkeleton, filterGroup, renderBrowse } from "./ui/browse";
-import { modelTile, modelTitle, modelPreviewSources, subCharacterLabel, modelFacetValue, MODEL_METADATA_FACETS, live2dModelTypeLabel } from "./ui/model-tile";
-
+import {
+  modelTile,
+  modelTitle,
+  modelPreviewSources,
+  subCharacterLabel,
+  modelFacetValue,
+  MODEL_METADATA_FACETS,
+  live2dModelTypeLabel,
+} from "./ui/model-tile";
 import { EXPANDED, matches, watchMedia } from "./ui/media";
 import { LazyImages } from "./ui/lazy-images";
 import { PaneFocus } from "./ui/pane";
@@ -33,14 +44,30 @@ import { catalogServerMark, catalogServerBadge } from "./shared/server-availabil
 import { openDetailLocation, updateEntityHeading, entityReturnHref } from "../lib/detail-navigation";
 import type { Locale } from "@haneoka/i18n";
 import { viewerBufferSize } from "./runtime/viewer-resolution";
-import { segmented } from "./ui/controls";
-import { focusedValue } from "./ui/focused-value";
 import { CUBISM_CORE_URLS, loadCubismWebRuntime } from "../lib/cubism-runtime";
 import type { CubismTextureVariant } from "@haneoka/vega-plugin-cubism";
 import { loadingIndicator } from "./ui/loading-indicator";
 import { StageFullscreen, StageGestures } from "./ui/stage-fullscreen";
-
+import { appBarControls, setAppBarSearch } from "../lib/app-bar";
+import { iconButton } from "./ui/controls";
 import { separator } from "../lib/natural-text";
+import { Live2DStudio } from "./live2d-studio/studio";
+import { ViewerOutput } from "./live2d-studio/output";
+import {
+  dialogs,
+  graphPanel,
+  inspector,
+  library,
+  studioActions,
+  studioIdentity,
+  transport,
+  type StudioView,
+} from "./live2d-studio/panels";
+import type { Parameter, Part, Viewer } from "./live2d-studio/viewer";
+import "../styles/live2d-studio.css";
+
+export type { Viewer } from "./live2d-studio/viewer";
+
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   band: "catalog.fields.band",
@@ -78,60 +105,16 @@ const uiLabelPaths: Readonly<Record<string, string>> = {
 };
 
 type Value = Record<string, unknown>;
-type Parameter = { id: string; value: number; minimum: number; maximum: number; defaultValue: number };
-type Part = { id: string; opacity: number };
-type StoredPose = { name: string; parameters: Record<string, number>; parts: Record<string, number> };
 type PackagingProgress = {
   stage: "manifest" | "resources" | "archive";
   completed: number;
   total?: number;
   loadedBytes: number;
 };
-const POSE_STORAGE_KEY = "haneoka.live2d.poses";
-const CAPTURE_PIXEL_BUDGET = 4_000_000;
-let live2dAccordionId = 0;
+const STUDIO_OWNER = "live2d-studio";
 const modelCollators = new Map<string, Intl.Collator>();
-export interface Viewer {
-  readonly ready: boolean;
-  readonly isMotionPlaying: boolean;
-  readonly isMotionBusy: boolean;
-  captureFrame(notify?: boolean): boolean;
-  captureSupersampled(scale: number, copy: (canvas: HTMLCanvasElement) => void): boolean;
-  load(options: {
-    modelUrl: string;
-    textureVariants?: readonly CubismTextureVariant[];
-    harmonicMotion?: unknown;
-    defaultMotionName?: string;
-    autoIdleMotion?: boolean;
-    defaultExpressionName?: string;
-    signal?: AbortSignal;
-  }): Promise<void>;
-  setSize(width: number, height: number): void;
-  setBreathEnabled(value: boolean): void;
-  setEyeBlinkEnabled(value: boolean): void;
-  setPaused(value: boolean): void;
-  setPoseFrozen(value: boolean): void;
-  setLoopMotion(name: string | null): void;
-  setParameterOverrides(values: Record<string, number>): void;
-  setPartOpacity(id: string, opacity: number): void;
-  setBackgroundColor(color: { r: number; g: number; b: number } | null): void;
-  setTransform(transform: { offsetX: number; offsetY: number; scale: number }): void;
-  setLookPosition(x: number, y: number): void;
-  setLookAtClientPosition(clientX: number, clientY: number, anchor?: { x: number; y: number } | null): void;
-  parameters(): Parameter[];
-  parts(): Part[];
-  playMotion(
-    name: string,
-    fadeInSecondsOrOptions?: number | { oneShot?: boolean },
-    options?: { oneShot?: boolean },
-  ): boolean;
-  finishMotionPreview(): void;
-  playExpression(name: string): boolean;
-  stopMotions(): void;
-  destroy(): void;
-}
 
-export class Live2DWorkspace extends LitElement {
+export class Live2DWorkspace extends LitElement implements StudioView {
   static properties = {
     locale: { type: String },
     entityId: { type: String, attribute: "entity-id" },
@@ -139,8 +122,6 @@ export class Live2DWorkspace extends LitElement {
     phase: { state: true },
     modelPhase: { state: true },
     modelError: { state: true },
-    capturing: { state: true },
-    captureMessage: { state: true },
     packaging: { state: true },
     packagingProgress: { state: true },
     packagingError: { state: true },
@@ -151,8 +132,6 @@ export class Live2DWorkspace extends LitElement {
     breath: { state: true },
     blink: { state: true },
     sway: { state: true },
-    loopMotion: { state: true },
-    selectedMotion: { state: true },
     stageFullscreen: { state: true },
     backgroundTransparent: { state: true },
     backgroundColor: { state: true },
@@ -167,24 +146,15 @@ export class Live2DWorkspace extends LitElement {
     characterFilter: { state: true },
     typeFilter: { state: true },
     parameters: { state: true },
-    parameterOverrides: { state: true },
-    parameterMode: { state: true },
-    parametersExpanded: { state: true },
-    partsExpanded: { state: true },
     parts: { state: true },
-    poses: { state: true },
-    poseId: { state: true },
-    renamingPose: { state: true },
-    poseNameDraft: { state: true },
     modelScale: { state: true },
     offsetX: { state: true },
     offsetY: { state: true },
     lookX: { state: true },
     lookY: { state: true },
     docked: { state: true },
+    exportOpen: { state: true },
   };
-  declare capturing: boolean;
-  declare captureMessage: string;
   declare packaging: boolean;
   declare locale: string;
   declare entityId: string;
@@ -199,8 +169,6 @@ export class Live2DWorkspace extends LitElement {
   declare breath: boolean;
   declare blink: boolean;
   declare sway: boolean;
-  declare loopMotion: boolean;
-  declare selectedMotion: string;
   declare stageFullscreen: boolean;
   declare backgroundTransparent: boolean;
   declare backgroundColor: string;
@@ -218,20 +186,15 @@ export class Live2DWorkspace extends LitElement {
   declare characterFilter: string;
   declare typeFilter: string;
   declare parameters: Parameter[];
-  declare parameterOverrides: Record<string, number>;
-  declare parameterMode: "none" | "capture" | "pose";
-  declare parametersExpanded: boolean;
-  declare partsExpanded: boolean;
   declare parts: Part[];
-  declare poses: Record<string, StoredPose>;
-  declare poseId: string;
-  declare renamingPose: boolean;
-  declare poseNameDraft: string;
   declare modelScale: number;
   declare offsetX: number;
   declare offsetY: number;
   declare lookX: number;
   declare lookY: number;
+  declare exportOpen: boolean;
+  readonly studio: Live2DStudio = new Live2DStudio(this);
+  readonly output: ViewerOutput = new ViewerOutput(this);
   private characters: Value[] = [];
   private unionModels?: CrossCatalogPresentation;
   private bands: Value[] = [];
@@ -242,18 +205,16 @@ export class Live2DWorkspace extends LitElement {
   private selectionAbortController?: AbortController;
   private packagingAbortController?: AbortController;
   private releasedViewers = new WeakSet<Viewer>();
-  private captureUpdatedAt = 0;
-  private pendingPoseCapture = false;
   private initialPartOpacities: Record<string, number> = {};
-  private partOverrides: Record<string, number> = {};
+  private readonly paintedParts = new WeakMap<HTMLCanvasElement, string>();
+  private thumbnailFrame = 0;
+  private disposeSearch?: () => void;
   private dragging = false;
   private fullscreen = new StageFullscreen((active) => (this.stageFullscreen = active));
   /** Drag to pan, wheel and two-finger pinch to zoom: always on once the model is ready. */
   private gestures = new StageGestures({
     enabled: () => this.modelPhase === "ready",
     pan: (dx, dy) => {
-      // Unbounded: the stage projection keeps the model centered, so dragging
-      // past the canvas edge is a legitimate placement.
       this.offsetX += dx;
       this.offsetY += dy;
       this.applyTransform();
@@ -273,12 +234,9 @@ export class Live2DWorkspace extends LitElement {
   });
   private initializationTimer?: number;
   private ssrStageRemoved = false;
-  private readonly editorId = `live2d-editor-${++live2dAccordionId}`;
 
   constructor() {
     super();
-    this.capturing = false;
-    this.captureMessage = "";
     this.packaging = false;
     this.packagingProgress = null;
     this.packagingError = "";
@@ -296,8 +254,6 @@ export class Live2DWorkspace extends LitElement {
     this.breath = false;
     this.blink = false;
     this.sway = false;
-    this.loopMotion = false;
-    this.selectedMotion = "";
     this.stageFullscreen = false;
     this.backgroundTransparent = true;
     this.backgroundColor = "#ecf0f1";
@@ -313,20 +269,13 @@ export class Live2DWorkspace extends LitElement {
     this.characterFilter = "";
     this.typeFilter = "";
     this.parameters = [];
-    this.parameterOverrides = {};
-    this.parameterMode = "none";
-    this.parametersExpanded = false;
-    this.partsExpanded = false;
     this.parts = [];
-    this.poses = {};
-    this.poseId = "";
-    this.renamingPose = false;
-    this.poseNameDraft = "";
     this.modelScale = 1;
     this.offsetX = 0;
     this.offsetY = 0;
     this.lookX = 0;
     this.lookY = 0;
+    this.exportOpen = false;
   }
   createRenderRoot() {
     return this;
@@ -442,6 +391,7 @@ export class Live2DWorkspace extends LitElement {
       import("@material/web/slider/slider.js"),
       import("@material/web/switch/switch.js"),
       import("@material/web/progress/circular-progress.js"),
+      import("@material/web/menu/menu.js"),
     ]);
     if (this.initializationTimer != null) window.clearTimeout(this.initializationTimer);
     this.initializationTimer = window.setTimeout(() => {
@@ -470,6 +420,8 @@ export class Live2DWorkspace extends LitElement {
       window.clearTimeout(this.initializationTimer);
       this.initializationTimer = undefined;
     }
+    cancelAnimationFrame(this.thumbnailFrame);
+    this.thumbnailFrame = 0;
     this.lazyImages.disconnect();
     this.disposeMedia?.();
     this.paneFocus.detach();
@@ -482,9 +434,8 @@ export class Live2DWorkspace extends LitElement {
     this.endDrag();
     this.fullscreen.disconnect();
     this.releaseViewer();
-    this.loopMotion = false;
-    this.selectedMotion = "";
-    this.pendingPoseCapture = false;
+    this.disposeSearch?.();
+    this.disposeSearch = undefined;
     this.modelPhase = "idle";
     this.modelError = "";
     super.disconnectedCallback();
@@ -557,7 +508,12 @@ export class Live2DWorkspace extends LitElement {
   private modelHref(model: Value) {
     const entry = this.unionModels?.entries.get(model);
     const variant = entry?.perServer[entry.displayServer];
-    return resourcePath({ server: variant?.identity.server || readReleaseServer(), locale: preferredLocale(this.locale) as Locale, kind: "live2d", id: variant?.id || this.key(model) });
+    return resourcePath({
+      server: variant?.identity.server || readReleaseServer(),
+      locale: preferredLocale(this.locale) as Locale,
+      kind: "live2d",
+      id: variant?.id || this.key(model),
+    });
   }
   private selectModel(model: Value) {
     const entry = this.unionModels?.entries.get(model);
@@ -657,20 +613,11 @@ export class Live2DWorkspace extends LitElement {
     this.modelPhase = "loading";
     this.modelError = "";
     this.parameters = metadata?.parameters.map((parameter) => ({ ...parameter })) || [];
-    this.parameterOverrides = {};
-    this.parameterMode = "none";
-    this.parametersExpanded = false;
-    this.partsExpanded = false;
-    this.pendingPoseCapture = false;
-    this.loopMotion = false;
-    this.selectedMotion = "";
     this.parts = metadata?.parts.map((part) => ({ ...part })) || [];
     this.initialPartOpacities = {};
-    this.partOverrides = {};
-    this.poses = this.readPoses(key);
-    this.poseId = "";
-    this.renamingPose = false;
-    this.poseNameDraft = "";
+    cancelAnimationFrame(this.thumbnailFrame);
+    this.thumbnailFrame = 0;
+    this.studio.reset(key);
     if (updateUrl) {
       const params = new URLSearchParams(location.search);
       params.set("model", key);
@@ -700,7 +647,7 @@ export class Live2DWorkspace extends LitElement {
   private async loadViewer(detail: Value, generation: number, controller: AbortController, key: string) {
     await this.updateComplete;
     if (!this.isActiveSelection(generation, controller, key)) return;
-    const canvas = this.querySelector<HTMLCanvasElement>("canvas");
+    const canvas = this.stageCanvas();
     if (!canvas) throw new Error("Live2D viewer canvas is unavailable");
     const source = detail.runtime && typeof detail.runtime === "object" ? (detail.runtime as Value) : detail;
     const modelUrl = String(source.model || "");
@@ -742,14 +689,13 @@ export class Live2DWorkspace extends LitElement {
         canvas,
         onFrame: () => {
           if (viewer && this.isActiveSelection(generation, controller, key) && this.viewer === viewer) {
-            this.handleViewerFrame(viewer, generation, controller, key);
+            this.studio.tick();
+            this.output.draw();
             if (viewer.ready && this.modelPhase === "ready") this.dataset.entityReady = "true";
           }
         },
         onContextLost: () => {
           if (viewer && this.isActiveSelection(generation, controller, key) && this.viewer === viewer) {
-            this.cancelPosePreview();
-            viewer.setPoseFrozen(this.parameterMode === "pose");
             this.modelPhase = "loading";
           }
         },
@@ -763,8 +709,6 @@ export class Live2DWorkspace extends LitElement {
           if (!viewer || !this.isActiveSelection(generation, controller, key) || this.viewer !== viewer) return;
           this.modelPhase = "error";
           this.modelError = error instanceof Error ? error.message : String(error);
-          this.loopMotion = false;
-          this.pendingPoseCapture = false;
           this.releaseViewer(viewer);
         },
       });
@@ -816,252 +760,56 @@ export class Live2DWorkspace extends LitElement {
   }
   private restoreViewerState(viewer: Viewer, generation: number, controller: AbortController, key: string) {
     if (!this.isActiveSelection(generation, controller, key) || this.viewer !== viewer) return;
-    const poseFrozen = this.parameterMode === "pose";
     viewer.setBreathEnabled(this.breath);
     viewer.setEyeBlinkEnabled(this.blink);
     viewer.setPaused(this.paused);
-    viewer.setPoseFrozen(poseFrozen);
-    viewer.setParameterOverrides(poseFrozen ? this.parameterOverrides : {});
-    const parts = poseFrozen
-      ? this.parts.map((part) => [part.id, part.opacity] as const)
-      : Object.entries(this.partOverrides);
-    for (const [id, opacity] of parts) viewer.setPartOpacity(id, opacity);
-    viewer.setLoopMotion(this.loopMotion && !poseFrozen ? this.selectedMotion : null);
-    const match = /^#?([0-9a-f]{6})$/i.exec(this.backgroundColor.trim());
-    if (this.backgroundTransparent || !match) {
-      viewer.setBackgroundColor(null);
-    } else {
-      const hex = match[1];
-      viewer.setBackgroundColor({
-        r: parseInt(hex.slice(0, 2), 16) / 255,
-        g: parseInt(hex.slice(2, 4), 16) / 255,
-        b: parseInt(hex.slice(4, 6), 16) / 255,
-      });
+    for (const part of this.parts) {
+      if (Math.abs(part.opacity - (this.initialPartOpacities[part.id] ?? part.opacity)) > 1e-4)
+        viewer.setPartOpacity(part.id, part.opacity);
     }
+    this.refreshStudioBackground();
     viewer.setTransform({ offsetX: this.offsetX, offsetY: this.offsetY, scale: this.modelScale });
     viewer.setLookPosition(this.lookX, this.lookY);
-    this.parameters = viewer.parameters();
-    this.parts = viewer.parts();
-  }
-  private setParameter(parameter: Parameter, value: number) {
-    if (this.parameterMode !== "pose" || this.pendingPoseCapture) this.setParameterMode("pose");
-    this.parameterOverrides = { ...this.parameterOverrides, [parameter.id]: value };
-    this.viewer?.setParameterOverrides(this.parameterOverrides);
-  }
-  private resetParameter(parameter: Parameter) {
-    this.setParameter(parameter, parameter.defaultValue);
-  }
-  private resetParameters() {
-    this.cancelPosePreview();
-    if (this.parameterMode === "pose") {
-      this.viewer?.setPoseFrozen(true);
-      // Pose mode restores every authored default value.
-      this.parameterOverrides = Object.fromEntries(
-        (this.viewer?.parameters() || this.parameters).map((parameter) => [parameter.id, parameter.defaultValue]),
-      );
-      this.viewer?.setParameterOverrides(this.parameterOverrides);
-      return;
-    }
-    this.parameterOverrides = {};
-    this.viewer?.setParameterOverrides({});
-  }
-  private setParameterMode(mode: "none" | "capture" | "pose") {
-    this.cancelPosePreview();
-    if (mode === "pose") this.stopMotion();
-    this.parameterMode = mode;
-    if (mode === "none" || mode === "capture") {
-      this.parameterOverrides = {};
-      this.viewer?.setParameterOverrides({});
-    }
-    if (mode === "pose") {
-      this.parameterOverrides = Object.fromEntries(
-        (this.viewer?.parameters() || this.parameters).map((parameter) => [parameter.id, parameter.value]),
-      );
-      this.viewer?.setParameterOverrides(this.parameterOverrides);
-    }
-    // Pose mode freezes every animation channel so only the sliders move the
-    // model; the snapshot above is exactly what gets frozen.
-    this.viewer?.setPoseFrozen(mode === "pose");
-  }
-  private snapshotPoseOverrides() {
-    this.parameterOverrides = Object.fromEntries(
-      (this.viewer?.parameters() || this.parameters).map((parameter) => [parameter.id, parameter.value]),
-    );
-    this.parameters = this.viewer?.parameters() || this.parameters;
-    this.viewer?.setParameterOverrides(this.parameterOverrides);
-  }
-  private handleViewerFrame(viewer: Viewer, generation: number, controller: AbortController, key: string) {
-    if (!this.isActiveSelection(generation, controller, key) || this.viewer !== viewer) return;
-    // A motion started from pose mode plays out once, then the final frame is
-    // re-captured as the editable pose after the motion finishes.
-    if (this.pendingPoseCapture && !viewer.isMotionBusy) {
-      this.pendingPoseCapture = false;
-      this.snapshotPoseOverrides();
-      viewer.setPoseFrozen(true);
-      viewer.stopMotions();
-      return;
-    }
-    if (this.parameterMode !== "capture") return;
-    const now = performance.now();
-    if (now - this.captureUpdatedAt < 240) return;
-    this.captureUpdatedAt = now;
+    this.studio.restore(viewer);
     this.parameters = viewer.parameters();
   }
-  private playMotion(name: string) {
-    if (this.modelPhase !== "ready" || !this.viewer) return;
-    const motions = Array.isArray(this.detail?.motions) ? (this.detail.motions as Value[]) : [];
-    if (!name || !motions.some((motion) => motion.name === name)) {
-      this.selectedMotion = "";
-      this.stopMotion();
-      return;
-    }
-    this.selectedMotion = name;
-    this.cancelPosePreview();
-    this.viewer.stopMotions();
-    this.viewer.setLoopMotion(this.loopMotion ? name : null);
-    if (this.parameterMode === "pose") {
-      // Let the clip advance so it can finish before re-freezing.
-      if (this.paused) {
-        this.paused = false;
-        this.viewer?.setPaused(false);
-      }
-      this.viewer?.setPoseFrozen(false);
-      this.pendingPoseCapture = true;
-      // The viewer suspends its overrides for this preview. Keep the host's
-      // last accepted pose so it can recover after a context interruption.
-      this.viewer?.playMotion(name, { oneShot: true });
-      return;
-    }
-    this.viewer?.playMotion(name);
+
+  // ---------------------------------------------------------------- StudioView host
+
+  currentViewer() {
+    return this.viewer;
   }
-  private cancelPosePreview() {
-    if (!this.pendingPoseCapture) return;
-    this.pendingPoseCapture = false;
-    this.viewer?.stopMotions();
+  stageCanvas() {
+    return this.querySelector<HTMLCanvasElement>(".viewer-stage > canvas[data-viewer-canvas]");
   }
-  private stopMotion() {
-    this.pendingPoseCapture = false;
-    if (this.parameterMode === "pose") {
-      this.snapshotPoseOverrides();
-      this.viewer?.setPoseFrozen(true);
-    }
-    this.viewer?.stopMotions();
-    // The runtime clears its loop name when stopping; keep the public switch in
-    // sync with that actual state.
-    this.loopMotion = false;
+  setStudioPaused(paused: boolean) {
+    this.paused = paused;
+    this.viewer?.setPaused(paused);
   }
-  private async importParameters(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = "";
-    if (!file) return;
-    const generation = this.generation;
-    const key = this.selected;
-    const controller = this.selectionAbortController;
-    try {
-      const parsed = JSON.parse(await file.text()) as Value;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
-      if (!controller || !this.isActiveSelection(generation, controller, key)) return;
-      const source = parsed.parameters && typeof parsed.parameters === "object" ? (parsed.parameters as Value) : parsed;
-      if (
-        Array.isArray(source) ||
-        !Object.entries(source).some(
-          ([id, value]) =>
-            this.parameters.some((parameter) => parameter.id === id) &&
-            typeof value === "number" &&
-            Number.isFinite(value),
-        )
-      )
-        throw new Error();
-      const values: Record<string, number> = {};
-      // Imported poses are normalized to a complete snapshot. A sparse file
-      // keeps the current value for omitted parameters instead of allowing
-      // those channels to be re-evaluated by a later model update.
-      for (const parameter of this.viewer?.parameters() || this.parameters) {
-        const value = source[parameter.id];
-        const next = typeof value === "number" && Number.isFinite(value) ? value : parameter.value;
-        values[parameter.id] = Math.min(parameter.maximum, Math.max(parameter.minimum, next));
-      }
-      this.modelError = "";
-      this.poseId = "";
-      this.cancelPosePreview();
-      this.stopMotion();
-      this.parameterMode = "pose";
-      this.parameterOverrides = values;
-      this.viewer?.setPoseFrozen(true);
-      this.viewer?.setParameterOverrides(values);
-      const parts = parsed.parts && typeof parsed.parts === "object" ? (parsed.parts as Value) : null;
-      if (parts) {
-        for (const [id, raw] of Object.entries(parts)) {
-          const opacity = raw;
-          if (typeof opacity !== "number" || !Number.isFinite(opacity)) continue;
-          this.applyPartOpacity(id, Math.min(1, Math.max(0, opacity)));
-        }
-      }
-    } catch {
-      if (!controller || !this.isActiveSelection(generation, controller, key)) return;
-      this.modelError = uiText(this.locale, "media.models.labels.invalidParameterPose");
-    }
+  setStudioParts(values: Readonly<Record<string, number>>) {
+    const changed: Record<string, number> = {};
+    const parts = this.parts.map((part) => {
+      const value = values[part.id];
+      if (!Number.isFinite(value)) return part;
+      const opacity = Math.min(1, Math.max(0, value));
+      if (opacity === part.opacity) return part;
+      changed[part.id] = opacity;
+      return { ...part, opacity };
+    });
+    if (!Object.keys(changed).length) return;
+    this.parts = parts;
+    this.viewer?.setPartOpacities(changed);
   }
-  private exportParameters() {
-    const values =
-      this.parameterMode === "pose"
-        ? this.parameterOverrides
-        : Object.fromEntries(
-            (this.viewer?.parameters() || this.parameters).map((parameter) => [parameter.id, parameter.value]),
-          );
-    const parts = Object.fromEntries((this.viewer?.parts() || this.parts).map((part) => [part.id, part.opacity]));
-    const blob = new Blob(
-      [JSON.stringify({ model: this.selected, mode: "pose", parameters: values, parts }, null, 2)],
-      {
-        type: "application/json",
-      },
-    );
-    void downloadBlob(blob, `${this.selected || "live2d"}.pose.json`);
+  setStudioPart(id: string, opacity: number) {
+    this.applyPartOpacity(id, opacity);
   }
-  private applyTransform() {
-    this.viewer?.setTransform({ offsetX: this.offsetX, offsetY: this.offsetY, scale: this.modelScale });
+  initialPartOpacity(id: string) {
+    return this.initialPartOpacities[id] ?? 1;
   }
-  private applyLook() {
-    this.viewer?.setLookPosition(this.lookX, this.lookY);
-  }
-  private toggle(kind: "breath" | "blink" | "sway" | "loop" | "transparent" | "paused") {
-    if (kind === "breath") {
-      this.breath = !this.breath;
-      this.viewer?.setBreathEnabled(this.breath);
-    }
-    if (kind === "blink") {
-      this.blink = !this.blink;
-      this.viewer?.setEyeBlinkEnabled(this.blink);
-    }
-    if (kind === "sway") {
-      this.sway = !this.sway;
-      if (!this.sway) {
-        this.applyLook();
-      }
-    }
-    if (kind === "loop") {
-      if (this.loopMotion) {
-        this.loopMotion = false;
-        this.viewer?.setLoopMotion(null);
-      } else if (this.modelPhase === "ready" && this.selectedMotion) {
-        if (this.parameterMode === "pose") this.setParameterMode("none");
-        this.loopMotion = true;
-        this.viewer?.setLoopMotion(this.selectedMotion);
-      }
-    }
-    if (kind === "transparent") {
-      this.backgroundTransparent = !this.backgroundTransparent;
-      this.applyBackground();
-    }
-    if (kind === "paused") {
-      this.paused = !this.paused;
-      this.viewer?.setPaused(this.paused);
-    }
-  }
-  private applyBackground() {
+  /** Stage composition draws its own backdrop, so the model canvas stays transparent meanwhile. */
+  refreshStudioBackground() {
     const match = /^#?([0-9a-f]{6})$/i.exec(this.backgroundColor.trim());
-    if (this.backgroundTransparent || !match) {
+    if (this.output.compositing || this.backgroundTransparent || !match) {
       this.viewer?.setBackgroundColor(null);
       return;
     }
@@ -1072,122 +820,178 @@ export class Live2DWorkspace extends LitElement {
       b: parseInt(hex.slice(4, 6), 16) / 255,
     });
   }
+  zoomBy(ratio: number) {
+    this.modelScale = Math.min(4, Math.max(0.25, this.modelScale * ratio));
+    this.applyTransform();
+  }
+  stageExports() {
+    return this.output.exports();
+  }
+  artLabel() {
+    return this.output.t("art");
+  }
+  artPanel() {
+    return this.output.panel();
+  }
+
+  private applyTransform() {
+    this.viewer?.setTransform({ offsetX: this.offsetX, offsetY: this.offsetY, scale: this.modelScale });
+  }
+  private applyLook() {
+    this.viewer?.setLookPosition(this.lookX, this.lookY);
+  }
+  private toggle(kind: "breath" | "blink" | "sway" | "transparent") {
+    if (kind === "breath") {
+      this.breath = !this.breath;
+      this.viewer?.setBreathEnabled(this.breath);
+    }
+    if (kind === "blink") {
+      this.blink = !this.blink;
+      this.viewer?.setEyeBlinkEnabled(this.blink);
+    }
+    if (kind === "sway") {
+      this.sway = !this.sway;
+      if (!this.sway) this.applyLook();
+    }
+    if (kind === "transparent") {
+      this.backgroundTransparent = !this.backgroundTransparent;
+      this.refreshStudioBackground();
+    }
+  }
   private applyPartOpacity(id: string, opacity: number) {
     if (!this.parts.some((part) => part.id === id) || !Number.isFinite(opacity)) return;
     opacity = Math.min(1, Math.max(0, opacity));
-    this.partOverrides = { ...this.partOverrides, [id]: opacity };
     this.viewer?.setPartOpacity(id, opacity);
     this.parts = this.parts.map((part) => (part.id === id ? { ...part, opacity } : part));
   }
-  private togglePart(part: Part) {
-    this.applyPartOpacity(part.id, part.opacity > 0.5 ? 0 : 1);
-  }
-  private resetParts() {
-    for (const part of this.parts) {
-      const opacity = this.initialPartOpacities[part.id] ?? 1;
-      this.applyPartOpacity(part.id, opacity);
-    }
-    this.parts = this.parts.map((part) => ({ ...part, opacity: this.initialPartOpacities[part.id] ?? 1 }));
-  }
-  private readPoses(model: string): Record<string, StoredPose> {
-    try {
-      const all = JSON.parse(localStorage.getItem(POSE_STORAGE_KEY) || "{}") as Record<
-        string,
-        Record<string, StoredPose>
-      >;
-      const poses = all[model];
-      return poses && typeof poses === "object" ? poses : {};
-    } catch {
-      return {};
-    }
-  }
-  private writePoses() {
-    try {
-      const all = JSON.parse(localStorage.getItem(POSE_STORAGE_KEY) || "{}") as Record<string, unknown>;
-      if (Object.keys(this.poses).length) all[this.selected] = this.poses;
-      else delete all[this.selected];
-      localStorage.setItem(POSE_STORAGE_KEY, JSON.stringify(all));
-    } catch {
-      // Storage may be unavailable; the in-memory poses keep working.
-    }
-  }
-  private currentPoseData(): StoredPose {
-    const parameters =
-      this.parameterMode === "pose"
-        ? this.parameterOverrides
-        : Object.fromEntries(
-            (this.viewer?.parameters() || this.parameters).map((parameter) => [parameter.id, parameter.value]),
-          );
-    const parts = Object.fromEntries((this.viewer?.parts() || this.parts).map((part) => [part.id, part.opacity]));
-    return { name: "", parameters, parts };
-  }
-  private savePose() {
-    const id = String(Date.now());
-    const pose = this.currentPoseData();
-    pose.name = `${uiText(this.locale, "media.models.labels.pose")} ${Object.keys(this.poses).length + 1}`;
-    this.poses = { ...this.poses, [id]: pose };
-    this.poseId = id;
-    this.renamingPose = false;
-    this.writePoses();
-  }
-  private applyDefaultPose() {
-    this.cancelPosePreview();
-    this.stopMotion();
-    this.poseId = "";
-    this.renamingPose = false;
-    this.parameterMode = "pose";
-    const parameters = this.viewer?.parameters() || this.parameters;
-    this.parameterOverrides = Object.fromEntries(parameters.map((parameter) => [parameter.id, parameter.defaultValue]));
-    this.viewer?.setPoseFrozen(true);
-    this.viewer?.setParameterOverrides(this.parameterOverrides);
-    const parts = this.viewer?.parts() || this.parts;
-    this.parts = parts.map((part) => {
-      const opacity = this.initialPartOpacities[part.id] ?? 1;
-      this.applyPartOpacity(part.id, opacity);
-      return { ...part, opacity };
-    });
-  }
-  private applyPose(id: string) {
-    const pose = this.poses[id];
-    if (!id || !pose) {
-      this.applyDefaultPose();
+
+  /** Thumbnails come from the runtime at the current pose, once per model and part set. */
+  private paintPartThumbnails() {
+    const viewer = this.viewer;
+    if (!viewer || this.modelPhase !== "ready" || this.studio.mode !== "model" || this.studio.leftTab !== "parts")
       return;
-    }
-    this.cancelPosePreview();
-    this.stopMotion();
-    this.poseId = id;
-    this.renamingPose = false;
-    this.parameterMode = "pose";
-    const parameters = this.viewer?.parameters() || this.parameters;
-    this.parameterOverrides = Object.fromEntries(
-      parameters.map((parameter) => [parameter.id, pose.parameters?.[parameter.id] ?? parameter.defaultValue]),
+    if (this.thumbnailFrame) return;
+    const pending = [...this.querySelectorAll<HTMLCanvasElement>("canvas[data-part-thumb]")].filter(
+      (canvas) => this.paintedParts.get(canvas) !== this.selected + "/" + canvas.dataset.partThumb,
     );
-    this.viewer?.setPoseFrozen(true);
-    this.viewer?.setParameterOverrides(this.parameterOverrides);
-    const parts = this.viewer?.parts() || this.parts;
-    this.parts = parts.map((part) => {
-      const opacity = pose.parts?.[part.id] ?? this.initialPartOpacities[part.id] ?? 1;
-      this.applyPartOpacity(part.id, opacity);
-      return { ...part, opacity };
-    });
+    if (!pending.length) return;
+    const paint = () => {
+      this.thumbnailFrame = 0;
+      if (viewer !== this.viewer || !this.isConnected) return;
+      const start = performance.now();
+      while (pending.length && performance.now() - start < 6) {
+        const canvas = pending.shift()!;
+        if (!canvas.isConnected) continue;
+        const id = canvas.dataset.partThumb!;
+        const source = viewer.capturePart(id, canvas.width);
+        this.paintedParts.set(canvas, this.selected + "/" + id);
+        const context = canvas.getContext("2d");
+        if (!context) continue;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        if (source) context.drawImage(source, 0, 0, canvas.width, canvas.height);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        canvas.hidden = !pixels.some((value, index) => index % 4 === 3 && value > 0);
+      }
+      if (pending.length) this.thumbnailFrame = requestAnimationFrame(paint);
+      else this.paintPartThumbnails();
+    };
+    this.thumbnailFrame = requestAnimationFrame(paint);
   }
-  private deletePose() {
-    if (!this.poseId) return;
-    const poses = { ...this.poses };
-    delete poses[this.poseId];
-    this.poses = poses;
-    const remaining = Object.keys(poses);
-    this.applyPose(remaining[remaining.length - 1] || "");
-    this.writePoses();
-  }
-  private commitPoseName() {
-    const pose = this.poseId ? this.poses[this.poseId] : undefined;
-    if (pose) {
-      this.poses = { ...this.poses, [this.poseId]: { ...pose, name: this.poseNameDraft.trim() || pose.name } };
-      this.writePoses();
-    }
-    this.renamingPose = false;
-    this.poseNameDraft = "";
+
+  displaySettings(): TemplateResult {
+    const slider = (label: string, value: number, min: number, max: number, set: (value: number) => void) => html`
+      <label class="l2d-setting">
+        <span>${label}</span>
+        <md-slider
+          aria-label=${label}
+          min=${min}
+          max=${max}
+          step="0.01"
+          .value=${value}
+          @input=${(event: Event) => set(Number((event.target as HTMLElement & { value?: number }).value))}
+        ></md-slider>
+      </label>
+    `;
+    return html`
+      <section class="l2d-section">
+        <h3 class="l2d-section__title">${uiText(this.locale, "navigation.settings")}</h3>
+        ${(
+          [
+            ["sway", this.sway],
+            ["breath", this.breath],
+            ["blink", this.blink],
+          ] as const
+        ).map(
+          ([key, selected]) => html`
+            <label class="l2d-setting l2d-setting--switch">
+              <span>${uiText(this.locale, uiLabelPaths[key] ?? key)}</span>
+              <md-switch
+                .selected=${selected}
+                @change=${() => this.toggle(key)}
+                aria-label=${uiText(this.locale, uiLabelPaths[key] ?? key)}
+              ></md-switch>
+            </label>
+          `,
+        )}
+        <label class="l2d-setting l2d-setting--switch">
+          <span>${uiText(this.locale, "media.models.labels.backgroundColor")}</span>
+          <span class="l2d-setting__controls">
+            ${pickerField(
+              "",
+              html`
+                <input
+                  type="color"
+                  .value=${this.backgroundColor}
+                  ?disabled=${this.backgroundTransparent}
+                  aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
+                  @input=${(event: Event) => {
+                this.backgroundColor = String((event.target as HTMLInputElement).value || "#ecf0f1");
+                this.refreshStudioBackground();
+              }}
+                />
+              `,
+            )}
+            <md-switch
+              .selected=${!this.backgroundTransparent}
+              @change=${() => this.toggle("transparent")}
+              aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
+            ></md-switch>
+          </span>
+        </label>
+      </section>
+      <section class="l2d-section">
+        <div class="l2d-section__head">
+          <h3 class="l2d-section__title">${uiText(this.locale, "media.models.labels.transform")}</h3>
+          <button class="button button--text button--small" type="button" @click=${this.resetTransform}>
+            ${uiText(this.locale, "media.models.labels.resetTransform")}
+          </button>
+        </div>
+        ${slider(uiText(this.locale, "media.models.labels.scale"), this.modelScale, 0.25, 4, (value) => {
+          this.modelScale = value || 1;
+          this.applyTransform();
+        })}
+        ${slider(
+          uiText(this.locale, "media.models.labels.viewerModelPositionX"),
+          this.offsetX,
+          Math.min(-2, this.offsetX),
+          Math.max(2, this.offsetX),
+          (value) => {
+            this.offsetX = value || 0;
+            this.applyTransform();
+          },
+        )}
+        ${slider(
+          uiText(this.locale, "media.models.labels.viewerModelPositionY"),
+          this.offsetY,
+          Math.min(-2, this.offsetY),
+          Math.max(2, this.offsetY),
+          (value) => {
+            this.offsetY = value || 0;
+            this.applyTransform();
+          },
+        )}
+      </section>
+    `;
   }
   private endDrag() {
     this.gestures.cancel();
@@ -1281,11 +1085,13 @@ export class Live2DWorkspace extends LitElement {
     const needle = normalizeSearchText(this.query.trim());
     const direction = this.order === "asc" ? 1 : -1;
     let collator = modelCollators.get(this.locale);
-    if (!collator) modelCollators.set(this.locale, collator = new Intl.Collator(this.locale, { numeric: true }));
+    if (!collator) modelCollators.set(this.locale, (collator = new Intl.Collator(this.locale, { numeric: true })));
     return this.models
       .filter((model) => isContentListed("live2d", model, this.key(model)))
       .filter((model) =>
-        Object.entries(this.metaFilters).every(([key, value]) => !value || modelFacetValue(model, key, "live2d") === value),
+        Object.entries(this.metaFilters).every(
+          ([key, value]) => !value || modelFacetValue(model, key, "live2d") === value,
+        ),
       )
       .filter((model) => {
         if (this.bandFilter && Number(model.bandId) !== this.bandFilter) return false;
@@ -1297,16 +1103,18 @@ export class Live2DWorkspace extends LitElement {
         if (this.typeFilter && String(model.modelType || "") !== this.typeFilter) return false;
         return (
           !needle ||
-          normalizeSearchText(`${this.key(model)} ${this.modelTitle(model)} ${this.characterName(model)} ${String(model.characterKey || "")} ${this.bandName(model)}`).includes(needle)
+          normalizeSearchText(
+            `${this.key(model)} ${this.modelTitle(model)} ${this.characterName(model)} ${String(model.characterKey || "")} ${this.bandName(model)}`,
+          ).includes(needle)
         );
       })
       .sort((left, right) => {
         let result = compareLive2dModelKeys(this.key(left), this.key(right));
-        if (this.sort === "title")
-          result = collator.compare(this.modelTitle(left), this.modelTitle(right)) || result;
+        if (this.sort === "title") result = collator.compare(this.modelTitle(left), this.modelTitle(right)) || result;
         if (this.sort === "type")
           result = collator.compare(String(left.modelType || ""), String(right.modelType || "")) || result;
-        if (this.sort === "character") result = Number(left.characterId || 0) - Number(right.characterId || 0) || result;
+        if (this.sort === "character")
+          result = Number(left.characterId || 0) - Number(right.characterId || 0) || result;
         if (this.sort === "band") result = Number(left.bandId || 0) - Number(right.bandId || 0) || result;
         return direction * result;
       });
@@ -1322,6 +1130,29 @@ export class Live2DWorkspace extends LitElement {
     );
     // tile() defers its artwork as `data-src`; this is what promotes it.
     this.lazyImages.observe(this);
+    this.syncParameterSearch();
+    this.paintPartThumbnails();
+  }
+  /** Pose and Animation search parameters from the shell app bar. */
+  private syncParameterSearch() {
+    const wanted = Boolean(this.selected) && this.studio.mode !== "model" && this.modelPhase === "ready";
+    if (!wanted) {
+      this.disposeSearch?.();
+      this.disposeSearch = undefined;
+      return;
+    }
+    if (this.disposeSearch) return;
+    this.disposeSearch = setAppBarSearch(this, STUDIO_OWNER, {
+      value: this.studio.query,
+      label: uiText(this.locale, "media.models.studio.searchParameters").replace(
+        "{count}",
+        String(this.parameters.length),
+      ),
+      onInput: (value) => {
+        this.studio.query = value;
+        this.requestUpdate();
+      },
+    });
   }
   private removeSsrStageWhenOwned() {
     if (this.ssrStageRemoved || !this.entityId) return;
@@ -1339,9 +1170,6 @@ export class Live2DWorkspace extends LitElement {
     this.abortPackaging();
     this.endDrag();
     this.releaseViewer();
-    this.loopMotion = false;
-    this.selectedMotion = "";
-    this.pendingPoseCapture = false;
     this.selected = "";
     this.detail = null;
     this.modelPhase = "idle";
@@ -1354,43 +1182,7 @@ export class Live2DWorkspace extends LitElement {
     const next = models[index + offset];
     if (next) void this.selectModel(next);
   }
-  private async captureStage() {
-    const canvas = this.querySelector<HTMLCanvasElement>(".viewer-detail__runtime canvas");
-    if (!canvas || this.capturing) return;
-    const generation = this.generation;
-    const selected = this.selected;
-    this.capturing = true;
-    this.captureMessage = "";
-    try {
-      const width = Math.max(1, canvas.width);
-      const height = Math.max(1, canvas.height);
-      // The runtime scales its current drawing buffer, which may already be
-      // supersampled. Count those pixels once when applying the capture budget.
-      const gl = canvas.getContext("webgl2");
-      if (!gl || gl.isContextLost()) throw new Error("Canvas is not ready");
-      const size = viewerBufferSize(width, height, gl, CAPTURE_PIXEL_BUDGET);
-      const scale = Math.min(size.width / width, size.height / height);
-      const snapshot = document.createElement("canvas");
-      const context = snapshot.getContext("2d");
-      if (!context) throw new Error("Image capture is unavailable");
-      const rendered = this.viewer?.captureSupersampled(scale, (source) => {
-        snapshot.width = source.width;
-        snapshot.height = source.height;
-        context.drawImage(source, 0, 0);
-      });
-      if (rendered !== true) throw new Error("Canvas is not ready");
-      const blob = await canvasToPngBlob(snapshot);
-      if (generation !== this.generation || !this.isConnected) return;
-      await downloadBlob(blob, `${selected || "viewer"}.png`);
-    } catch {
-      if (generation === this.generation && this.isConnected) {
-        this.captureMessage = uiText(this.locale, "common.states.captureFailed");
-      }
-    } finally {
-      this.capturing = false;
-    }
-  }
-  private async downloadModelPackage() {
+  async downloadModelPackage() {
     const selectedKey = this.selected;
     const detail = this.detail;
     if (this.packaging || !detail || !selectedKey) return;
@@ -1698,25 +1490,127 @@ export class Live2DWorkspace extends LitElement {
       ]),
     );
   }
+  private canvasPointer(event: PointerEvent, phase: "down" | "move" | "up") {
+    if (this.output.pointer(event)) return;
+    if (phase === "down") this.gestures.down(event);
+    else if (phase === "up") this.gestures.up(event);
+    else {
+      this.gestures.move(event);
+      if (!this.dragging && this.sway && this.studio.mode === "model")
+        this.viewer?.setLookAtClientPosition(event.clientX, event.clientY);
+    }
+  }
+  private renderStage(detail: Value | null) {
+    const previewSrc = this.previewSource(detail);
+    const previewRatio = this.previewRatio(detail);
+    const modelReady = this.modelPhase === "ready";
+    return html`
+      <div
+        class="viewer-stage viewer-detail__runtime l2d-stage"
+        aria-busy=${this.modelPhase === "loading"}
+        aria-label=${detail ? this.modelTitle(detail) : uiText(this.locale, "navigation.live2d")}
+        style=${previewRatio ? `--viewer-stage-ratio: ${previewRatio};` : nothing}
+      >
+        ${
+          previewSrc
+            ? html`
+                <img class="viewer-stage__preview" src=${previewSrc} alt="" aria-hidden="true" decoding="async" />
+              `
+            : html`
+                <span class="viewer-stage__preview viewer-stage__placeholder" aria-hidden="true"></span>
+              `
+        }
+        ${keyed(
+          this.generation,
+          html`
+            <canvas
+              data-viewer-canvas
+              aria-label=${uiText(this.locale, "navigation.live2d")}
+              style=${modelReady ? `touch-action: none; cursor: ${this.dragging ? "grabbing" : "grab"}` : ""}
+              @pointerdown=${(event: PointerEvent) => this.canvasPointer(event, "down")}
+              @pointermove=${(event: PointerEvent) => this.canvasPointer(event, "move")}
+              @pointerup=${(event: PointerEvent) => this.canvasPointer(event, "up")}
+              @pointercancel=${(event: PointerEvent) => this.canvasPointer(event, "up")}
+              @lostpointercapture=${this.gestures.up}
+              @wheel=${this.gestures.wheel}
+              @pointerleave=${() => {
+                if (this.sway && this.studio.mode === "model") this.applyLook();
+              }}
+            ></canvas>
+          `,
+        )}
+        ${this.output.overlay()}
+        ${
+          this.modelPhase === "loading"
+            ? html`
+                <div class="viewer-state" role="status" aria-live="polite">
+                  ${loadingIndicator()}
+                  <span>${uiText(this.locale, "common.states.loading")}</span>
+                </div>
+              `
+            : nothing
+        }
+        ${
+          this.modelPhase === "error"
+            ? html`
+                <div class="viewer-state" role="alert">
+                  <span>${this.modelError || this.error}</span>
+                  <button class="button button--tonal" type="button" @click=${this.retryModel}>
+                    ${uiText(this.locale, "common.actions.retry")}
+                  </button>
+                </div>
+              `
+            : nothing
+        }
+        ${
+          detail && modelReady
+            ? html`
+                ${
+                this.packaging
+                  ? html`
+                      <p class="viewer-capture-status l2d-stage__status" role="status" aria-live="polite">
+                        ${this.packagingStatus()}
+                      </p>
+                    `
+                  : nothing
+              }
+                ${
+                this.packagingError
+                  ? html`
+                      <p class="viewer-capture-status" role="alert">${this.packagingError}</p>
+                    `
+                  : nothing
+              }
+                ${
+                this.modelError
+                  ? html`
+                      <p class="viewer-capture-status" role="alert">${this.modelError}</p>
+                    `
+                  : nothing
+              }
+              `
+            : nothing
+        }
+      </div>
+    `;
+  }
   private renderModelDetail() {
     const detail = this.detail;
     const page = Boolean(this.entityId);
     const character = detail ? this.character(Number(detail.characterId || 0)) : undefined;
-    const motions = Array.isArray(detail?.motions) ? (detail.motions as Value[]) : [];
-    const expressions = Array.isArray(detail?.expressions) ? (detail.expressions as Value[]) : [];
-    const previewSrc = this.previewSource(detail);
-    const previewRatio = this.previewRatio(detail);
     const models = this.filteredModels();
     const modelIndex = models.findIndex((model) => this.key(model) === this.selected);
     const modelReady = this.modelPhase === "ready";
+    const mode = this.studio.mode;
     return html`
       <aside
-        class=${page ? "viewer-detail viewer-detail--page" : "viewer-detail pane-layer"}
+        class=${page ? "viewer-detail viewer-detail--page l2d-detail" : "viewer-detail pane-layer l2d-detail"}
         role=${page ? nothing : "dialog"}
         aria-modal=${page ? nothing : "true"}
         aria-label=${page ? nothing : uiText(this.locale, "media.models.labels.model")}
         tabindex=${page ? nothing : "-1"}
         data-overlay-pane=${page ? nothing : "true"}
+        ${appBarControls(STUDIO_OWNER, studioActions(this), studioIdentity(this))}
       >
         ${
           page
@@ -1731,12 +1625,12 @@ export class Live2DWorkspace extends LitElement {
                     <svg class="material-icon" width="24" height="24"><use href="/icons.svg#arrow_back"></use></svg>
                   </button>
                   ${
-                    character?.faceImage
-                      ? html`
-                          <img class="viewer-detail__avatar" src=${String(character.faceImage)} alt="" />
-                        `
-                      : nothing
-                  }
+                  character?.faceImage
+                    ? html`
+                        <img class="viewer-detail__avatar" src=${String(character.faceImage)} alt="" />
+                      `
+                    : nothing
+                }
                   <span>
                     <strong>${detail ? this.modelTitle(detail) : this.selected}</strong>
                     <small>${detail ? this.characterName(detail) : ""}</small>
@@ -1771,153 +1665,12 @@ export class Live2DWorkspace extends LitElement {
                 </header>
               `
         }
-        <div class="viewer-detail__body">
-          <div
-            class="viewer-stage viewer-detail__runtime"
-            aria-busy=${this.modelPhase === "loading"}
-            aria-label=${detail ? this.modelTitle(detail) : uiText(this.locale, "navigation.live2d")}
-            style=${previewRatio ? `--viewer-stage-ratio: ${previewRatio};` : nothing}
+        <div class="viewer-detail__body l2d-studio" data-mode=${mode}>
+          <section
+            class="l2d-panel l2d-studio__inspector"
+            aria-label=${uiText(this.locale, `media.models.studio.workspaces.${mode}`)}
+            ?inert=${!modelReady}
           >
-            ${
-              previewSrc
-                ? html`
-                    <img class="viewer-stage__preview" src=${previewSrc} alt="" aria-hidden="true" decoding="async" />
-                  `
-                : html`
-                    <span class="viewer-stage__preview viewer-stage__placeholder" aria-hidden="true"></span>
-                  `
-            }
-            ${keyed(
-              this.generation,
-              html`
-                <canvas
-                  aria-label=${uiText(this.locale, "navigation.live2d")}
-                  style=${modelReady ? `touch-action: none; cursor: ${this.dragging ? "grabbing" : "grab"}` : ""}
-                  @pointerdown=${this.gestures.down}
-                  @pointermove=${(event: PointerEvent) => {
-                    this.gestures.move(event);
-                    if (!this.dragging && this.sway && this.parameterMode !== "pose") {
-                      this.viewer?.setLookAtClientPosition(event.clientX, event.clientY);
-                    }
-                  }}
-                  @pointerup=${this.gestures.up}
-                  @pointercancel=${this.gestures.up}
-                  @lostpointercapture=${this.gestures.up}
-                  @wheel=${this.gestures.wheel}
-                  @pointerleave=${() => {
-                    if (this.sway && this.parameterMode !== "pose") this.applyLook();
-                  }}
-                ></canvas>
-              `,
-            )}
-            ${
-              this.modelPhase === "loading"
-                ? html`
-                    <div class="viewer-state" role="status" aria-live="polite">
-                      ${loadingIndicator()}
-                      <span>${uiText(this.locale, "common.states.loading")}</span>
-                    </div>
-                  `
-                : nothing
-            }${
-              this.modelPhase === "error"
-                ? html`
-                    <div class="viewer-state" role="alert">
-                      <span>${this.modelError || this.error}</span>
-                      <button class="button button--tonal" type="button" @click=${this.retryModel}>
-                        ${uiText(this.locale, "common.actions.retry")}
-                      </button>
-                    </div>
-                  `
-                : nothing
-            }${
-              detail && modelReady
-                ? html`
-                    ${
-                      this.captureMessage
-                        ? html`
-                            <p class="viewer-capture-status" role="alert">${this.captureMessage}</p>
-                          `
-                        : nothing
-                    }
-                    ${
-                      this.packaging
-                        ? html`
-                            <p class="viewer-capture-status" role="status" aria-live="polite">
-                              ${this.packagingStatus()}
-                            </p>
-                          `
-                        : nothing
-                    }
-                    ${
-                      this.packagingError
-                        ? html`
-                            <p class="viewer-capture-status" role="alert">${this.packagingError}</p>
-                          `
-                        : nothing
-                    }
-                    ${
-                      this.modelError
-                        ? html`
-                            <p class="viewer-capture-status" role="alert">${this.modelError}</p>
-                          `
-                        : nothing
-                    }
-                    <div class="viewer-controls">
-                      <button
-                        class="icon-button runtime-button"
-                        @click=${() => this.toggle("paused")}
-                        aria-label=${uiText(this.locale, this.paused ? "common.actions.play" : "common.actions.pause")}
-                      >
-                        <svg class="material-icon" width="22" height="22">
-                          <use href=${this.paused ? "/icons.svg#play_arrow" : "/icons.svg#pause"}></use>
-                        </svg>
-                      </button>
-                      <button
-                        class="icon-button runtime-button"
-                        aria-pressed=${this.stageFullscreen}
-                        @click=${(event: Event) =>
-                          void this.fullscreen.toggle(
-                            (event.currentTarget as HTMLElement).closest<HTMLElement>(".viewer-stage"),
-                          )}
-                        aria-label=${uiText(this.locale, this.stageFullscreen ? "common.actions.fullscreenExit" : "common.actions.fullscreen")}
-                        title=${uiText(this.locale, this.stageFullscreen ? "common.actions.fullscreenExit" : "common.actions.fullscreen")}
-                      >
-                        <svg class="material-icon" width="22" height="22">
-                          <use
-                            href=${this.stageFullscreen ? "/icons.svg#fullscreen_exit" : "/icons.svg#fullscreen"}
-                          ></use>
-                        </svg>
-                      </button>
-                      <button
-                        class="icon-button runtime-button"
-                        ?disabled=${this.capturing || this.packaging}
-                        @click=${this.captureStage}
-                        aria-label=${uiText(this.locale, "media.models.labels.screenshot")}
-                      >
-                        <svg class="material-icon" width="22" height="22">
-                          <use href="/icons.svg#photo_camera"></use>
-                        </svg>
-                      </button>
-                      <button
-                        class="icon-button runtime-button"
-                        ?disabled=${this.packaging}
-                        @click=${this.downloadModelPackage}
-                        aria-label=${uiText(this.locale, "media.models.labels.downloadModel")}
-                        title=${uiText(this.locale, "media.models.labels.downloadModel")}
-                      >
-                        <svg class="material-icon" width="22" height="22">
-                          <use href="/icons.svg#download"></use>
-                        </svg>
-                      </button>
-                    </div>
-                  `
-                : nothing
-            }
-          </div>
-          <aside class="viewer-detail__info">
-
-            <div ?inert=${!modelReady}>
             ${
               this.phase === "error" && modelReady
                 ? html`
@@ -1930,355 +1683,40 @@ export class Live2DWorkspace extends LitElement {
                   `
                 : nothing
             }
-            <section class="viewer-behavior-controls">
-              <h3>${uiText(this.locale, "navigation.settings")}</h3>
-              ${(
-                [
-                  ["sway", this.sway],
-                  ["breath", this.breath],
-                  ["blink", this.blink],
-                  ["loop", this.loopMotion],
-                ] as const
-              ).map(
-                ([key, selected]) => html`
-                  <label>
-                    <span>${uiText(this.locale, uiLabelPaths[key] ?? key)}</span>
-                    <md-switch
-                      .selected=${selected}
-                      ?disabled=${key === "loop" && !this.selectedMotion}
-                      @change=${() => this.toggle(key)}
-                      aria-label=${uiText(this.locale, uiLabelPaths[key] ?? key)}
-                    ></md-switch>
-                  </label>
-                `,
-              )}
-              <label class="viewer-background-color">
-                <span>${uiText(this.locale, "media.models.labels.backgroundColor")}</span>
-                <span class="viewer-background-color__controls">
-                  ${pickerField("", html`<input
-                    type="color"
-                    .value=${this.backgroundColor}
-                    ?disabled=${this.backgroundTransparent}
-                    aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
-                    @input=${(event: Event) => {
-                      this.backgroundColor = String((event.target as HTMLInputElement).value || "#ecf0f1");
-                      this.applyBackground();
-                    }}
-                  />`)}
-                  <md-switch
-                    .selected=${!this.backgroundTransparent}
-                    @change=${() => this.toggle("transparent")}
-                    aria-label=${uiText(this.locale, "media.models.labels.backgroundColor")}
-                  ></md-switch>
-                </span>
-              </label>
-            </section>
-            <section class="viewer-transform-controls">
-              <h3>${uiText(this.locale, "media.models.labels.transform")}</h3>
-              <button class="button button--text" @click=${this.resetTransform}>
-                ${uiText(this.locale, "media.models.labels.resetTransform")}
-              </button>
-              <label>
-                <span>${uiText(this.locale, "media.models.labels.scale")}</span>
-                <md-slider
-                  aria-label=${uiText(this.locale, "media.models.labels.scale")}
-                  min="0.25"
-                  max="4"
-                  step="0.01"
-                  .value=${String(this.modelScale)}
-                  @input=${(event: Event) => {
-                    this.modelScale = Number((event.target as HTMLElement & { value?: number }).value || 1);
-                    this.applyTransform();
-                  }}
-                ></md-slider>
-              </label>
-              <label>
-                <span>${uiText(this.locale, "media.models.labels.viewerModelPositionX")}</span>
-                <md-slider
-                  aria-label=${uiText(this.locale, "media.models.labels.viewerModelPositionX")}
-                  min=${Math.min(-2, this.offsetX)}
-                  max=${Math.max(2, this.offsetX)}
-                  step="0.01"
-                  .value=${this.offsetX}
-                  @input=${(event: Event) => {
-                    this.offsetX = Number((event.target as HTMLElement & { value?: number }).value || 0);
-                    this.applyTransform();
-                  }}
-                ></md-slider>
-              </label>
-              <label>
-                <span>${uiText(this.locale, "media.models.labels.viewerModelPositionY")}</span>
-                <md-slider
-                  aria-label=${uiText(this.locale, "media.models.labels.viewerModelPositionY")}
-                  min=${Math.min(-2, this.offsetY)}
-                  max=${Math.max(2, this.offsetY)}
-                  step="0.01"
-                  .value=${this.offsetY}
-                  @input=${(event: Event) => {
-                    this.offsetY = Number((event.target as HTMLElement & { value?: number }).value || 0);
-                    this.applyTransform();
-                  }}
-                ></md-slider>
-              </label>
-            </section>
-            ${
-              motions.length
-                ? html`
-                    <section>
-                      <h3>${uiText(this.locale, "media.models.labels.motion")}</h3>
-                      <div class="viewer-motion-row">
-                        <md-outlined-select
-                          class="viewer-inspector-select"
-                          label=${uiText(this.locale, "media.models.labels.motion")}
-                          .value=${this.selectedMotion}
-                          @change=${(event: Event) =>
-                            this.playMotion(String((event.target as HTMLElement & { value?: string }).value || ""))}
-                        >
-                          ${motions.map(
-                            (motion) => html`
-                              <md-select-option value=${String(motion.name || "")}>
-                                <div slot="headline">${String(motion.name || "")}</div>
-                              </md-select-option>
-                            `,
-                          )}
-                        </md-outlined-select>
-                        <button class="button button--tonal viewer-panel-button" @click=${this.stopMotion}>
-                          ${uiText(this.locale, "common.actions.stop")}
-                        </button>
-                      </div>
-                    </section>
-                  `
-                : nothing
-            }${
-              expressions.length
-                ? html`
-                    <section>
-                      <h3>${uiText(this.locale, "media.models.labels.expression")}</h3>
-                      <md-outlined-select
-                        class="viewer-inspector-select"
-                        label=${uiText(this.locale, "media.models.labels.expression")}
-                        @change=${(event: Event) =>
-                          this.viewer?.playExpression(
-                            String((event.target as HTMLElement & { value?: string }).value || ""),
-                          )}
-                      >
-                        ${expressions.map(
-                          (expression) => html`
-                            <md-select-option value=${String(expression.name || "")}>
-                              <div slot="headline">${String(expression.name || "")}</div>
-                            </md-select-option>
-                          `,
-                        )}
-                      </md-outlined-select>
-                    </section>
-                  `
-                : nothing
-            }
-            ${
-              this.parameters.length
-                ? accordion({
-                    id: `${this.editorId}-parameters`,
-                    className: "viewer-parameter-editor",
-                    hidden: !modelReady,
-                    label: uiText(this.locale, "media.models.labels.parameters"),
-                    metadata: this.parameters.length,
-                    headingLevel: 3,
-                    expanded: this.parametersExpanded,
-                    onExpandedChange: (expanded) => (this.parametersExpanded = expanded),
-                    content: html`
-                      <div class="viewer-parameter-content">
-                        <div class="viewer-parameter-toolbar">
-                          <span>${uiText(this.locale, "media.models.labels.parameterMode")}</span>
-                          ${segmented({
-                            label: uiText(this.locale, "media.models.labels.parameterMode"),
-                            value: this.parameterMode,
-                            options: (["none", "capture", "pose"] as const).map((value) => ({
-                              value,
-                              label: uiText(this.locale, uiLabelPaths[value] ?? value),
-                            })),
-                            onSelect: (mode) => this.setParameterMode(mode),
-                          })}
-                          <span class="viewer-parameter-actions">
-                            <button
-                              class="button button--tonal"
-                              @click=${() => this.querySelector<HTMLInputElement>("[data-pose-import]")?.click()}
-                            >
-                              ${uiText(this.locale, "media.models.labels.importPose")}
-                            </button>
-                            <input
-                              data-pose-import
-                              aria-label=${uiText(this.locale, "media.models.labels.importPose")}
-                              type="file"
-                              accept="application/json,.json"
-                              @change=${this.importParameters}
-                            />
-                            <button
-                              class="button button--tonal"
-                              @click=${this.exportParameters}
-                            >
-                              ${uiText(this.locale, "media.models.labels.exportPose")}
-                            </button>
-                            <button
-                              class="button button--text"
-                              @click=${this.resetParameters}
-                            >
-                              ${uiText(this.locale, "common.actions.reset")}
-                            </button>
-                          </span>
-                        </div>
-                        <div class="viewer-pose-toolbar">
-                          <span>${uiText(this.locale, "media.models.labels.customPoses")}</span>
-                          <div class="viewer-pose-toolbar__row">
-                            ${
-                              this.renamingPose
-                                ? html`
-                                    <md-outlined-text-field
-                                      class="viewer-pose-name"
-                                      label=${uiText(this.locale, "media.models.labels.customPoses")}
-                                      .value=${focusedValue(this.poseNameDraft)}
-                                      placeholder=${this.poseId ? this.poses[this.poseId]?.name || "" : ""}
-                                      @input=${(event: Event) => {
-                                        this.poseNameDraft = String((event.target as HTMLElement & { value: string }).value || "");
-                                      }}
-                                      @keydown=${(event: KeyboardEvent) => {
-                                        if (event.key === "Enter") this.commitPoseName();
-                                        if (event.key === "Escape") {
-                                          this.renamingPose = false;
-                                          this.poseNameDraft = "";
-                                        }
-                                      }}
-                                    ></md-outlined-text-field>
-                                    <button
-                                      class="button button--tonal viewer-panel-button"
-                                      @click=${this.commitPoseName}
-                                    >
-                                      ${uiText(this.locale, "common.actions.confirm")}
-                                    </button>
-                                  `
-                                : html`
-                                    <md-outlined-select
-                                      class="viewer-inspector-select"
-                                      label=${uiText(this.locale, "media.models.labels.customPoses")}
-                                      .value=${this.poseId}
-                                      @change=${(event: Event) =>
-                                        this.applyPose(
-                                          String((event.target as HTMLElement & { value?: string }).value || ""),
-                                        )}
-                                    >
-                                      <md-select-option value="">
-                                        <div slot="headline">
-                                          ${uiText(this.locale, "media.models.labels.defaultPose")}
-                                        </div>
-                                      </md-select-option>
-                                      ${Object.entries(this.poses).map(
-                                        ([id, pose]) => html`
-                                          <md-select-option value=${id}>
-                                            <div slot="headline">${pose.name}</div>
-                                          </md-select-option>
-                                        `,
-                                      )}
-                                    </md-outlined-select>
-                                    <button class="button button--tonal viewer-panel-button" @click=${this.savePose}>
-                                      ${uiText(this.locale, "common.actions.savePose")}
-                                    </button>
-                                    ${
-                                      this.poseId
-                                        ? html`
-                                            <button
-                                              class="button button--tonal viewer-panel-button"
-                                              @click=${() => {
-                                                this.renamingPose = true;
-                                                this.poseNameDraft = this.poses[this.poseId]?.name || "";
-                                              }}
-                                            >
-                                              ${uiText(this.locale, "common.actions.rename")}
-                                            </button>
-                                            <button
-                                              class="button button--tonal viewer-panel-button"
-                                              @click=${this.deletePose}
-                                            >
-                                              ${uiText(this.locale, "common.actions.remove")}
-                                            </button>
-                                          `
-                                        : nothing
-                                    }
-                                  `
-                            }
-                          </div>
-                        </div>
-                        ${this.parameters.map(
-                          (parameter) => html`
-                            <label>
-                              <span title=${parameter.id}>${parameter.id}</span>
-                              <md-slider
-                                aria-label=${parameter.id}
-                                min=${String(parameter.minimum)}
-                                max=${String(parameter.maximum)}
-                                step=${String(Math.max((parameter.maximum - parameter.minimum) / 200, 0.001))}
-                                .value=${String(this.parameterOverrides[parameter.id] ?? parameter.value)}
-                                ?disabled=${this.parameterMode !== "pose"}
-                                @input=${(event: Event) =>
-                                  this.setParameter(
-                                    parameter,
-                                    Number((event.target as HTMLElement & { value?: number }).value ?? parameter.value),
-                                  )}
-                              ></md-slider>
-                              <output>${(this.parameterOverrides[parameter.id] ?? parameter.value).toFixed(2)}</output>
-                              <button
-                                class="icon-button"
-                                @click=${() => this.resetParameter(parameter)}
-                                aria-label=${`${uiText(this.locale, "common.actions.reset")} ${parameter.id}`}
-                              >
-                                <svg class="material-icon" width="18" height="18">
-                                  <use href="/icons.svg#restart_alt"></use>
-                                </svg>
-                              </button>
-                            </label>
-                          `,
-                        )}
-                      </div>
-                    `,
-                  })
-                : nothing
-            }
-            ${
-              this.parts.length
-                ? accordion({
-                    id: `${this.editorId}-parts`,
-                    className: "viewer-parameter-editor viewer-part-editor",
-                    hidden: !modelReady,
-                    label: uiText(this.locale, "media.models.labels.partsVisibility"),
-                    metadata: this.parts.length,
-                    headingLevel: 3,
-                    expanded: this.partsExpanded,
-                    onExpandedChange: (expanded) => (this.partsExpanded = expanded),
-                    content: html`
-                      <div class="viewer-parameter-content">
-                        <div class="viewer-part-toolbar">
-                          <button class="button button--text" @click=${this.resetParts}>
-                            ${uiText(this.locale, "common.actions.reset")}
-                          </button>
-                        </div>
-                        ${this.parts.map(
-                          (part) => html`
-                            <label class="viewer-part-row">
-                              <span title=${part.id}>${part.id}</span>
-                              <md-switch
-                                .selected=${part.opacity > 0.5}
-                                @change=${() => this.togglePart(part)}
-                                aria-label=${part.id}
-                              ></md-switch>
-                            </label>
-                          `,
-                        )}
-                      </div>
-                    `,
-                  })
-                : nothing
-            }
+            ${inspector(this)}
+          </section>
+          <div class="l2d-studio__work">
+            ${this.renderStage(detail)}
+            <div class="l2d-dock" ?inert=${!modelReady}>
+              ${transport(this)}
+              <span class="l2d-dock__tools">
+                ${iconButton({
+                  label: uiText(
+                    this.locale,
+                    this.stageFullscreen ? "common.actions.fullscreenExit" : "common.actions.fullscreen",
+                  ),
+                  icon: this.stageFullscreen ? "fullscreen_exit" : "fullscreen",
+                  pressed: this.stageFullscreen,
+                  onClick: () => void this.fullscreen.toggle(this.querySelector<HTMLElement>(".l2d-stage")),
+                })}
+                ${iconButton({
+                  label: uiText(this.locale, "media.models.labels.screenshot"),
+                  icon: "photo_camera",
+                  onClick: () => void this.output.still(),
+                })}
+              </span>
             </div>
-          </aside>
+            ${graphPanel(this)}
+          </div>
+          <section
+            class="l2d-panel l2d-studio__library"
+            aria-label=${uiText(this.locale, "media.models.studio.library")}
+            ?inert=${!modelReady}
+          >
+            ${library(this)}
+          </section>
         </div>
+        ${dialogs(this)}
       </aside>
     `;
   }

@@ -1,0 +1,82 @@
+@layer pages {
+  live2d-workspace .viewer-art {
+    min-inline-size: 0;
+    gap: var(--md-sys-spacing-2);
+    overflow-wrap: anywhere;
+  }
+  live2d-workspace .viewer-art :is(input, textarea, md-outlined-select, md-outlined-field) {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
+  }
+  live2d-workspace .viewer-art .cluster {
+    flex-wrap: wrap;
+    gap: var(--md-sys-spacing-1);
+  }
+  live2d-workspace .viewer-art button {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+  live2d-workspace .viewer-art button[aria-pressed="true"] {
+    color: var(--md-sys-color-on-secondary-container);
+    background: var(--md-sys-color-secondary-container);
+  }
+  live2d-workspace .viewer-art summary {
+    padding-block: var(--md-sys-spacing-3);
+    cursor: pointer;
+  }
+  live2d-workspace .viewer-art-number {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 4ch;
+    gap: var(--md-sys-spacing-2);
+    align-items: center;
+    min-block-size: 44px;
+    font: var(--md-sys-typescale-body-small-font);
+  }
+  live2d-workspace .viewer-art-number md-slider {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  live2d-workspace .viewer-art-number output {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  live2d-workspace .viewer-art-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 88px), 1fr));
+    gap: var(--md-sys-spacing-1);
+    max-block-size: 45dvh;
+    overflow: auto;
+  }
+  live2d-workspace .viewer-art-gallery button {
+    display: grid;
+    padding: var(--md-sys-spacing-1);
+    block-size: auto;
+    border-radius: var(--md-sys-shape-corner-medium);
+  }
+  live2d-workspace .viewer-art-gallery img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16/9;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+}
+@layer pages {
+  live2d-workspace .viewer-stage canvas.viewer-art-output {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  live2d-workspace .viewer-stage canvas.viewer-art-output[hidden] {
+    display: none;
+  }
+  live2d-workspace .viewer-stage:has(.viewer-art-output:not([hidden])) > canvas:not(.viewer-art-output) {
+    opacity: 0;
+  }
+  live2d-workspace .viewer-export .row {
+    justify-content: space-between;
+  }
+}
