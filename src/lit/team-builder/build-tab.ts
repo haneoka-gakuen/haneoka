@@ -358,7 +358,7 @@ export function songList(
   allowedSongIds?: number[],
   fieldId = "tb-songs",
   allowedCharts?: readonly SongRef[],
-  options?: { context?: string; challengeEventId?: number; songRules?: ReturnType<TeamBuilder["songRules"]> | null; showMissions?: boolean; removable?: boolean; poolAction?: TemplateResult | typeof nothing; compact?: boolean; compactShowDifficulty?: boolean },
+  options?: { context?: string; challengeEventId?: number; songRules?: ReturnType<TeamBuilder["songRules"]> | null; showMissions?: boolean; showAttribute?: boolean; removable?: boolean; poolAction?: TemplateResult | typeof nothing; compact?: boolean; compactShowDifficulty?: boolean },
 ): TemplateResult {
   const catalog = host.catalog!;
   const activeRules = () => options?.songRules === null ? undefined : options?.songRules ?? (host.tab === "arena" ? host.arena.rule : host.songRules());
@@ -424,22 +424,29 @@ export function songList(
           ? html`
               <div class="tb-songs__list" role="region" aria-label=${host.t("songs", "Songs")} tabindex="0">
                 ${songs.map(
-                  (song, index) => html`
-                    <div class="list-item list-item--two-line tb-song">
-                      <span class="list-item__leading tb-song__art">
-                        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, options?.challengeEventId)), marks: [] })}
-                      </span>
-                      <span class="list-item__body">
-                        <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
-                        <span class="list-item__supporting">
-                          ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? `${separator()}${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? `${separator()}${host.t("unavailable", "Unavailable")}` : ""}
+                  (song, index) => {
+                    const attribute = options?.showAttribute
+                      ? catalog.challengeMusicType(song.songId, options.challengeEventId) || Number(catalog.song(song.songId).musicType)
+                      : 0;
+                    const attributeIcon = attribute ? catalog.attributeIcon(attribute) : "";
+                    return html`
+                      <div class="list-item list-item--two-line tb-song">
+                        <span class="list-item__leading tb-song__art">
+                          ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, options?.challengeEventId)), marks: [] })}
                         </span>
-                      </span>
-                      ${options?.removable !== false ? html`<span class="list-item__trailing">
-                        ${iconButton({ icon: "close", label: host.common("common.actions.remove", "Remove"), onClick: () => change(songs.filter((_, at) => at !== index)) })}
-                      </span>` : nothing}
-                    </div>
-                  `,
+                        <span class="list-item__body">
+                          <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
+                          <span class=${attributeIcon ? "list-item__supporting row" : "list-item__supporting"}>
+                            ${attributeIcon ? html`<img src=${attributeIcon} width="18" height="18" alt=${catalog.attributeName(attribute)} decoding="async" />` : nothing}
+                            ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? `${separator()}${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? `${separator()}${host.t("unavailable", "Unavailable")}` : ""}
+                          </span>
+                        </span>
+                        ${options?.removable !== false ? html`<span class="list-item__trailing">
+                          ${iconButton({ icon: "close", label: host.common("common.actions.remove", "Remove"), onClick: () => change(songs.filter((_, at) => at !== index)) })}
+                        </span>` : nothing}
+                      </div>
+                    `;
+                  },
                 )}
               </div>
             `
@@ -520,6 +527,15 @@ export function eventSection(host: TeamBuilder, s = host.searchSettings, options
 }
 
 export function useChallengeSongsButton(host: TeamBuilder, ids: readonly number[], change: (songs: SongRef[]) => void, single = false) {
+  return useEventSongPoolButton(host, ids, change, host.t("useChallengeSongs", "Use challenge songs"), "swords", single);
+}
+
+export function useTrialSongsButton(host: TeamBuilder, ids: readonly number[], change: (songs: SongRef[]) => void) {
+  return useEventSongPoolButton(host, ids, change, host.t("useTrialSongs", "Use trial songs"), "flag");
+}
+
+function useEventSongPoolButton(host: TeamBuilder, ids: readonly number[], change: (songs: SongRef[]) => void,
+  label: string, glyph: "swords" | "flag", single = false) {
   if (!ids.length) return nothing;
   const catalog = host.catalog!;
   return html`
@@ -529,7 +545,7 @@ export function useChallengeSongsButton(host: TeamBuilder, ids: readonly number[
         .filter(difficulty => difficulties.includes(Number(difficulty.difficulty)))
         .map(difficulty => ({ songId, difficulty: Number(difficulty.difficulty) })));
       change(songs);
-    }}>${icon("swords", 18)}${host.t("useChallengeSongs", "Use challenge songs")}</button>
+    }}>${glyph === "flag" ? icon("flag", 18) : icon("swords", 18)}${label}</button>
   `;
 }
 
@@ -1014,6 +1030,10 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
       ? host.catalog!.normalEventSongIds(s.manualEventEnabled ? null : s.eventId)
       : undefined;
   const set = (patch: Partial<BuildSettings>) => host.updateSettings(patch);
+  const planMode = s.goal === "plan" ? host.resourcePlanMode(s.eventId) : null;
+  const normalPlan = planMode?.kind === "normal" ? planMode : null;
+  const trialPlan = normalPlan ? host.trialSettlementScope(s.eventId) : null;
+  const trialChart = s.planTrialChart?.eventId === s.eventId ? s.planTrialChart?.chart : undefined;
   const needsSongs =
     s.goal === "score" ||
     s.goal === "gekiso" ||
@@ -1210,32 +1230,60 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                 ${sectionHeading({ icon: "cycle", label: host.t("planSetup", "Resource plan") })}
                 ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}
                 ${eventSection(host, s, { manageInHeading: true })}
+                ${normalPlan ? html`
+                  ${trialPlan ? html`<label class="tb-check">
+                    <md-checkbox touch-target="wrapper" .checked=${Boolean(s.planIncludeTrial)}
+                      @change=${(event: Event) => set({ planIncludeTrial: (event.target as HTMLInputElement).checked })}></md-checkbox>
+                    <span>${host.t("routeTrial", "Trial LIVE")}</span>
+                  </label>
+                  ${s.planIncludeTrial ? html`
+                    ${songList(host, trialChart ? [trialChart] : [], ([chart]) =>
+                      set({ planTrialChart: chart ? { eventId: s.eventId!, chart } : undefined }), true,
+                      host.trialFarmingTracks(s.eventId).map(track => track.liveMusicId), "tb-plan-trial-songs", undefined,
+                      { challengeEventId: s.eventId ?? undefined, context: `plan:trial:${s.eventId}`, showMissions: false, showAttribute: true, songRules: null })}
+                    ${boostControl(host, s.planTrialBoostsPerLive ?? 1, planTrialBoostsPerLive => set({ planTrialBoostsPerLive }), trialPlan.boosts, true)}
+                  ` : nothing}` : host.usesTrialSettlement(s.eventId) ? html`<span class="tb-results__meta">
+                    ${host.t("rewardPlan.trialRewardsUnavailable", "Trial PT and badge data unavailable")}
+                  </span>` : nothing}
+                  ${normalPlan.itemsKnown ? segmented({
+                    label: host.t("farm.reward", "Prioritize"), value: s.planMeasure,
+                    options: [
+                      { value: "points", label: "PT" },
+                      { value: "items", label: host.t("rewardPlan.badges", "Badges") },
+                    ],
+                    onSelect: planMeasure => set({ planMeasure }),
+                  }) : nothing}
+                ` : nothing}
                 ${playConditions(host, s)}
                 <span class="tb-results__meta">
                   ${host.t("farm.memory", "Character / song memory bonuses")}: ${host.t("farm.included", "Included")}
                 </span>
-                <div class="tb-number-grid">
+                <div class=${normalPlan ? "stack" : "tb-number-grid"}>
                   <md-outlined-text-field
+                    id="tb-plan-budget" data-tb-field
                     type="number"
-                    min="0"
+                    min="0" step="1"
                     label=${host.t("planBudget", "Boosts to spend")}
                     .value=${live(String(s.planBudget))}
                     @change=${(e: Event) => set({ planBudget: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })}
                   ></md-outlined-text-field>
-                  ${boostControl(host, s.planBoostsPerLive, (planBoostsPerLive) => set({ planBoostsPerLive }))}
-                  <md-outlined-text-field
+                  ${normalPlan && trialPlan && s.planIncludeTrial ? html`<span class="tb-field__label">${host.t("routeLive", "Normal LIVE")}</span>` : nothing}
+                  ${boostControl(host, s.planBoostsPerLive, (planBoostsPerLive) => set({ planBoostsPerLive }), undefined, !!normalPlan)}
+                  ${planMode?.kind === "challenge" ? html`<md-outlined-text-field
                     type="number"
                     min="0"
                     label=${host.t("planStartCp", "Challenge points now")}
                     .value=${live(String(s.planStartingCp))}
                     @change=${(e: Event) => set({ planStartingCp: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })}
-                  ></md-outlined-text-field>
+                  ></md-outlined-text-field>` : nothing}
                 </div>
-                ${challengeCostControl(host, s.challengePoints, challengePoints => set({ challengePoints }))}
-                <span class="tb-field__label">${host.t("planChallengeSongs", "Challenge songs")}</span>
-                ${songList(host, host.settings.planChallengeSongs, (planChallengeSongs) => set({ planChallengeSongs }),
-                  false, challengeSongs, "tb-challenge-songs", undefined,
-                  { challengeEventId: s.eventId ?? undefined, poolAction: useChallengeSongsButton(host, challengeSongs, (planChallengeSongs) => set({ planChallengeSongs })) })}
+                ${planMode?.kind === "challenge" ? html`
+                  ${challengeCostControl(host, s.challengePoints, challengePoints => set({ challengePoints }))}
+                  <span class="tb-field__label">${host.t("planChallengeSongs", "Challenge songs")}</span>
+                  ${songList(host, host.settings.planChallengeSongs, (planChallengeSongs) => set({ planChallengeSongs }),
+                    false, challengeSongs, "tb-challenge-songs", undefined,
+                    { challengeEventId: s.eventId ?? undefined, poolAction: useChallengeSongsButton(host, challengeSongs, (planChallengeSongs) => set({ planChallengeSongs })) })}
+                ` : nothing}
               </section>
             `
           : nothing

@@ -67,8 +67,12 @@ export function rewardPerPlayLabel(host: TeamBuilder, metric: RewardMetric, skip
     : metric === "items" ? host.t("rewardPlan.itemsPerPlay", "Badges per play") : host.t("cpPerPlay", "Challenge points per play");
 }
 
-const setRewardPlan = (host: TeamBuilder, rewardPlan: RewardPlan) =>
-  host.updateFarming({ rewardPlan, ptCycle: false, weighted: false, measure: rewardPlan.primary });
+const setRewardPlan = (host: TeamBuilder, rewardPlan: RewardPlan) => {
+  const settings = host.searchSettings;
+  host.updateFarming(settings.route === "trial" ? { trialRewardPlan: rewardPlan }
+    : settings.route === "skip" && settings.farming.skipRecord.mode === "trial" ? { trialSkipRewardPlan: rewardPlan }
+    : { rewardPlan, ptCycle: false, weighted: false, measure: rewardPlan.primary });
+};
 
 export function renderPrimaryReward(host: TeamBuilder, plan: RewardPlan) {
   const metrics = REWARD_METRICS.filter(metric => metric !== "challenge-points"
@@ -92,11 +96,21 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
   const set = (rewardPlan: RewardPlan) =>
     setRewardPlan(host, rewardPlan);
   const settings = host.searchSettings;
-  if (settings.route === "trial") {
+  const trial = settings.route === "trial";
+  const trialPayout = trial ? host.trialPayoutAvailable(settings.eventId, settings.boosts) : null;
+  if (trial && !trialPayout) {
+    const saved = settings.farming.trialRewardPlan ?? { ...legacyRewardPlan(settings), bonus: undefined };
     return html`<section class="surface stack" id="tb-reward-plan" data-tb-field tabindex="-1">
       ${sectionHeading({ icon: "emoji_events", label: host.t("rewardPlan.maximizeBonus", "Maximum bonus") })}
       ${rankTargetControl(host, plan.minimumRank ?? 7, null,
-        rank => host.updateFarming({ trialMinimumRank: rank ?? 7 }), host.t("analysis.minimumRank", "Every order reaches"))}
+        rank => set({ ...saved, minimumRank: rank ?? 7 }), host.t("analysis.minimumRank", "Every order reaches"))}
+      ${segmented({
+        label: host.t("rewardPlan.maximizeBonus", "Maximum bonus"),
+        value: plan.primary === "items" ? "items" : "points",
+        options: (["points", "items"] as const).map(value => ({ value, label: bonusMetricLabel(host, value) })),
+        onSelect: measure => set({ ...changePrimaryReward(saved, measure),
+          ...(saved.bonus ? { bonus: measure } : {}) }),
+      })}
       <span class="tb-results__meta">${trialRewardsUnavailable(host)}</span>
     </section>`;
   }

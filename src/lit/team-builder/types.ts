@@ -70,6 +70,10 @@ export interface BuildSettings {
   powerSong: boolean;
   window: number;
   planBudget: number;
+  planMeasure: "points" | "items";
+  planIncludeTrial?: boolean;
+  planTrialChart?: { eventId: number; chart: SongRef };
+  planTrialBoostsPerLive?: number;
   planBoostsPerLive: number;
   planStartingCp: number;
   planChallengeSongs: SongRef[];
@@ -121,15 +125,19 @@ export interface BuildSettings {
 export type SkipRecord = {
   chart: SongRef | null;
   rank: number | null;
-} & ({ mode: "live" } | { mode: "challenge"; eventId: number | null });
+} & ({ mode: "live" } | { mode: "challenge" | "trial"; eventId: number | null });
 
 export interface FarmingSettings extends Pick<BuildSettings,
   "aggregation" | "playMode" | "great" | "good" | "miss" | "missEvery" | "measure" | "weighted" |
   "weightPoints" | "weightItems" | "weightCp" | "rewardPlan" | "rewardRoomMode" | "rewardPlayers" | "rewardOtherScore" | "unknownPolicy" | "fullRanking" | "k" | "timeLimit" | "ptCycle"> {
   fixedTeam?: import("../../lib/team-builder/song-comparison").Formation | null;
   play: "solo" | "gekiso" | "challenge" | "trial" | "skip";
-  trialChart?: { eventId: number; chart: SongRef };
+  trialCharts?: { eventId: number; charts: SongRef[] };
   trialMinimumRank?: number;
+  trialRewardPlan?: RewardPlan;
+  trialBoosts?: number;
+  trialSkipBoosts?: number;
+  trialSkipRewardPlan?: RewardPlan;
   skipRecord: SkipRecord;
   requireGrowth: boolean;
   includeMemory: boolean;
@@ -186,6 +194,7 @@ export const DEFAULT_SETTINGS: BuildSettings = {
   powerSong: true,
   window: 120,
   planBudget: 100,
+  planMeasure: "points",
   planBoostsPerLive: 3,
   planStartingCp: 0,
   planChallengeSongs: [],

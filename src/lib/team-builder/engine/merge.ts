@@ -1,7 +1,7 @@
 /** Merges the responses of a sharded search (one shard of leaders per Worker) into one response. Every team has one
  * leader, so each shard's per-song top k is exact over its leaders; the union, deduplicated by member set (the same
  * set can lead with a different member in another shard), holds the exact global top k. */
-import type { EngineHit, EngineResponse, Goal, PlanSummary, SongRef, SongResult } from "./api";
+import type { EngineHit, EngineResponse, Goal, PlanSummary, RewardFraction, SongRef, SongResult } from "./api";
 
 const songKey = (hit: EngineHit) => (hit.song ? `${hit.song.songId}:${hit.song.difficulty}` : "-");
 const identityOrder = (a: EngineHit, b: EngineHit) =>
@@ -160,14 +160,126 @@ export function aspirationHeld(response: EngineResponse, k: number): boolean {
   );
 }
 
+type PlanGoal = Extract<Goal, { kind: "plan" }>;
+type PlanBudget = Pick<PlanGoal, "boostBudget" | "boostsPerLive">;
+const normalLives = ({ boostBudget, boostsPerLive }: PlanBudget) =>
+  boostsPerLive > 0 ? Math.floor(boostBudget / boostsPerLive) : boostBudget;
+
+export function settleNormalResourcePlan(
+  budget: PlanBudget,
+  { measure, itemsKnown }: NonNullable<PlanGoal["boostPlan"]>,
+  response: EngineResponse,
+): EngineResponse {
+  const normal = response.overall[0];
+  const rewards = normal?.event?.rewardValues;
+  if (!normal || !rewards) return response;
+  const lives = normalLives(budget);
+  const spent = lives * budget.boostsPerLive;
+  const eventPoints = lives * rewards.points.value;
+  return {
+    ...response,
+    plan: {
+      normal,
+      challenge: null,
+      normalLives: lives,
+      challengeLives: 0,
+      challengePointsEarned: 0,
+      leftoverChallengePoints: 0,
+      eventPoints,
+      eventItems: itemsKnown ? lives * rewards.items.value : null,
+      leftoverBoosts: budget.boostBudget - spent,
+      perBoost: spent ? rewards[measure].value / budget.boostsPerLive : 0,
+    },
+  };
+}
+
+export interface ResourceBoostAllocation {
+  normal: EngineHit | null;
+  trial: EngineHit | null;
+  normalLives: number;
+  trialLives: number;
+  leftoverBoosts: number;
+  eventPoints: number;
+  eventItems: number | null;
+  perBoost: number;
+}
+
+type BoostStage = { hit: EngineHit; rewards: NonNullable<NonNullable<EngineHit["event"]>["rewardValues"]> };
+const boostStage = (hit: EngineHit | undefined): BoostStage | null =>
+  hit?.event?.rewardValues ? { hit, rewards: hit.event.rewardValues } : null;
+
+const commonUnits = (normal: RewardFraction, trial: RewardFraction): [bigint, bigint] => [
+  BigInt(normal.numerator) * BigInt(trial.denominator),
+  BigInt(trial.numerator) * BigInt(normal.denominator),
+];
+
+export function trialResourceAllocations(
+  { boostBudget, boostsPerLive }: PlanBudget,
+  { measure, itemsKnown, trial }: NonNullable<PlanGoal["boostPlan"]>,
+  normalHit: EngineHit | undefined,
+  trialHit: EngineHit | undefined,
+): { trial: ResourceBoostAllocation | null; mixed: ResourceBoostAllocation | null } {
+  if (!trial) return { trial: null, mixed: null };
+  const trialCost = trial.boostCost;
+  if (boostBudget < trialCost) return { trial: {
+    normal: null, trial: null, normalLives: 0, trialLives: 0, leftoverBoosts: boostBudget,
+    eventPoints: 0, eventItems: 0, perBoost: 0,
+  }, mixed: null };
+  const ordinary = boostStage(normalHit);
+  const observed = boostStage(trialHit);
+  if (!observed) return { trial: null, mixed: null };
+  const allocate = (normalLives: number, trialLives: number): ResourceBoostAllocation => {
+    const spent = normalLives * boostsPerLive + trialLives * trialCost;
+    const total = (metric: "points" | "items") =>
+      normalLives * (ordinary?.rewards[metric].value ?? 0) + trialLives * observed.rewards[metric].value;
+    const eventPoints = total("points");
+    const eventItems = !normalLives || itemsKnown ? total("items") : null;
+    return {
+      normal: normalLives ? ordinary!.hit : null,
+      trial: observed.hit,
+      normalLives,
+      trialLives,
+      leftoverBoosts: boostBudget - spent,
+      eventPoints,
+      eventItems,
+      perBoost: (measure === "points" ? eventPoints : eventItems ?? 0) / spent,
+    };
+  };
+  const trialOnly = allocate(0, Math.floor(boostBudget / trialCost));
+  const maxTrial = Math.floor((boostBudget - boostsPerLive) / trialCost);
+  if (!ordinary || maxTrial < 1) return { trial: trialOnly, mixed: null };
+
+  const other = measure === "points" ? "items" : "points";
+  const primary = commonUnits(ordinary.rewards[measure], observed.rewards[measure]);
+  const secondary = itemsKnown ? commonUnits(ordinary.rewards[other], observed.rewards[other]) : [0n, 0n] as const;
+  let divisor = boostsPerLive;
+  for (let next = trialCost; next;) [divisor, next] = [next, divisor % next];
+  const period = boostsPerLive / divisor;
+  let best: { n: number; t: number; left: number; primary: bigint; secondary: bigint } | undefined;
+  // Each residue has fixed leftover boosts. Both rewards are linear between its endpoints.
+  for (let first = 1; first <= Math.min(period, maxTrial); first++) {
+    const last = first + Math.floor((maxTrial - first) / period) * period;
+    for (const t of [first, last]) {
+      const n = Math.floor((boostBudget - t * trialCost) / boostsPerLive);
+      const left = boostBudget - n * boostsPerLive - t * trialCost;
+      const p = BigInt(n) * primary[0] + BigInt(t) * primary[1];
+      const s = BigInt(n) * secondary[0] + BigInt(t) * secondary[1];
+      if (!best || p > best.primary || p === best.primary &&
+        (s > best.secondary || s === best.secondary && (left < best.left || left === best.left && t < best.t)))
+        best = { n, t, left, primary: p, secondary: s };
+    }
+  }
+  return { trial: trialOnly, mixed: best ? allocate(best.n, best.t) : null };
+}
+
 /** The cycle a plan settles into: normal lives spend the boosts and earn challenge points, challenge lives spend those. */
 export function planSummary(
-  goal: Extract<Goal, { kind: "plan" }>,
+  goal: PlanGoal,
   bestNormal: EngineHit | null,
   bestChallenge: EngineHit | null,
   pointsPerChallenge: number,
 ): PlanSummary {
-  const lives = goal.boostsPerLive > 0 ? Math.floor(goal.boostBudget / goal.boostsPerLive) : goal.boostBudget;
+  const lives = normalLives(goal);
   const earned = Math.floor(lives * (bestNormal?.event?.challengePoints ?? 0));
   const pool = goal.startingChallengePoints + earned;
   const challengeLives = goal.challengePointsPerLive > 0 ? Math.floor(pool / goal.challengePointsPerLive) : 0;

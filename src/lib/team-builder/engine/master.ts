@@ -128,8 +128,8 @@ export interface EventEffectRow {
   bonusType: number;
   perRank: readonly number[];
 }
-/** Trial member and Snapshot reward bonuses both apply to PT and badges. */
-export function trialRewardEffects(effects: readonly EventEffectRow[]): EventEffectRow[] {
+/** Ordinary lives in a Trial event combine member and Snapshot bonuses for both rewards. */
+export function ordinaryTrialEventRewardEffects(effects: readonly EventEffectRow[]): EventEffectRow[] {
   const key = (effect: EventEffectRow, bonusType: number) => [
     effect.resourceType, effect.characterId, effect.bandId, effect.cardType,
     effect.tagId, effect.memberCardId, effect.supportCardId, bonusType,
@@ -142,6 +142,35 @@ export function trialRewardEffects(effects: readonly EventEffectRow[]): EventEff
       ? [effect, { ...effect, bonusType: other }] : [effect];
   });
 }
+export const trialSettlementEventId = (eventId: number) => -0x40000000 - eventId;
+// A native recorded skip selects the event-power path above the LIVE BOOST cost range.
+export const nativeTrialSkipCost = (boosts: number) => 10 + boosts;
+
+export function trialSettlementTables(data: TeamBuilderData, eventId: number) {
+  if ((data.crossServer?.owners.events?.[String(eventId)] ?? data.identity.server) !== data.identity.server) return null;
+  const event = data.events[String(eventId)];
+  if (event?.eventType !== 2 || !data.trialMusic?.some(row => row.eventId === eventId)) return null;
+  const tables = objectRow(event.tables);
+  const item = objectRow(event.eventItem);
+  const itemId = Number(item.resourceId ?? item.id ?? event.eventItemId);
+  const groups = objectRow(event.groups);
+  const group = num(groups.liveEventPointGroup ?? event.liveEventPointGroup);
+  const points = dataRows(tables.MasterLiveEventPoint).map(nativeRow).filter(row =>
+    (!group || !num(row.group) || num(row.group) === group) && row.value != null &&
+    Number.isSafeInteger(Number(row.value)) && Number(row.value) >= 0);
+  const badges = dataRows(tables.MasterLiveEventReward).map(nativeRow).filter(row =>
+    Number(row.resourceType) === 1 && Number(row.resourceId) === itemId && row.resourceCount != null &&
+    Number.isSafeInteger(Number(row.resourceCount)) && Number(row.resourceCount) >= 0 && Number(row.probability) === 10000);
+  const boosts = (event.plannerRules as GameEvent["plannerRules"] | undefined)?.boosts ??
+    boostRows(dataRows(data.liveTools.liveBoostBonuses).map(nativeRow), "consumedLiveBoostCount");
+  let rank = 7;
+  while (rank >= 2 && points.some(row => Number(row.scoreRank) === rank) &&
+      badges.some(row => Number(row.scoreRank) === rank)) rank--;
+  if (rank === 7 || !boosts.some(row => row.consumed > 0)) return null;
+  const minimumRank = rank === 1 ? undefined : rank + 1;
+  return { points, badges, boosts, minimumRank };
+}
+
 export interface RewardRow {
   scoreRank: number;
   group: number;
@@ -554,7 +583,7 @@ function compile(tables: Tables): EngineMaster {
       musicType: num(row.liveMusicType ?? row.musicType),
     })),
     events: new Map(tables.events.map(event => [
-      event.id, event.eventType === 2 ? { ...event, effects: trialRewardEffects(event.effects) } : event,
+      event.id, event.eventType === 2 ? { ...event, effects: ordinaryTrialEventRewardEffects(event.effects) } : event,
     ])),
     liveChallengePoints: new Map(tables.liveChallengePoints.map((row) => [num(row.scoreRank), num(row.value)])),
     boosts: boostRows(tables.boosts, "consumedLiveBoostCount"),

@@ -42,7 +42,8 @@ export const pendingSong = (song: SongRef | null): SongResult => ({
 export const emptyResponse = (request: EngineRequest): EngineResponse => ({
   results: requestSongs(request).map(song => request.completed?.find(result => result.song?.songId === song?.songId && result.song?.difficulty === song?.difficulty) ?? pendingSong(song)), overall: [], unknownCards: [], elapsedMs: 0,
 });
-export const completeResponse = (response: EngineResponse) => response.results.length > 0 && response.results.every(result => result.proven || result.exclusion !== undefined || result.excludedBelow !== undefined);
+export const completeResponse = (response: EngineResponse) => response.plan?.trialAlternatives?.proven !== false &&
+  response.results.length > 0 && response.results.every(result => result.proven || result.exclusion !== undefined || result.excludedBelow !== undefined);
 
 export interface RewardCutoff {
   key: number;

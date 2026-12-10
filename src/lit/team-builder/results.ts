@@ -33,11 +33,11 @@ import { tileMedia } from "../ui/tile";
 import type { CardGrowth } from "../shared/card-growth";
 import { songPerformerAdornment } from "../shared/song-performer-adornment";
 import { mobilePrerequisite, mobileSaveAction, renderChecklist } from "./tool-layout";
-import { challengeEventForGoal, chartKey } from "./workspace-state";
+import { challengeEventForGoal, chartKey, farmingTrial } from "./workspace-state";
 import type { TeamBuilder } from "../team-builder";
 import type { Formation } from "../../lib/team-builder/song-comparison";
 import type { BuildSettings } from "./types";
-import { resultRequest, resultSettings, usesPtResults, scoreGoal, scoreProof, scoreRankName, manualResultSource, resultOrderIndex, setResultOrder } from "./score-goal";
+import { resourceResultRoute, resultRequest, resultSettings, usesPtResults, scoreGoal, scoreProof, scoreRankName, manualResultSource, resultOrderIndex, setResultOrder } from "./score-goal";
 import { resolveBox } from "../../lib/team-builder/engine/box";
 import { effectPercent, resolveSlotSkill } from "../../lib/team-builder/engine/skills";
 import { memberEventPercent, snapEventPercent } from "../../lib/team-builder/engine/power";
@@ -71,7 +71,11 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
   const s = resultSettings(host, hit),
     input = resultInputs(host, hit);
   const skip = input?.goal.kind === "event" && input.goal.route === "skip" ? input.goal : null;
+  const frozen = resultInputs(host)?.goal;
+  const plan = s.goal === "plan" && frozen?.kind === "plan" ? frozen : null;
+  const trialWithoutRewards = s.route === "trial" && !(input?.goal.kind === "event" && input.goal.trialSettlement);
   const challenge = s.route === "challenge" || !!skip && challengeEventForGoal(skip) !== null;
+  const trial = s.route === "trial" || !!skip?.trialSettlement;
   const source = hit.song ? host.catalog!.songIdentity(hit.song.songId) : host.catalog!.data.identity;
   return [
     source.server.toUpperCase(),
@@ -92,11 +96,11 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
         ]
       : []),
     ...(hit.event?.rewardPlan ? [
-      `${host.t("rewardPlan.order", "Ranking")}: ${s.route === "trial"
-        ? host.t("rewardPlan.maximizeBonus", "Maximum bonus") : rewardRankingLabel(host, hit.event.rewardPlan)}`,
+      `${host.t("rewardPlan.order", "Ranking")}: ${rewardRankingLabel(host, hit.event.rewardPlan)}`,
       ...(hit.event.rewardPlan.minimumRank ? [`${host.t("analysis.minimumRank", "Every order reaches")} ${scoreRankName(hit.event.rewardPlan.minimumRank)}`] : []),
-      ...(s.route === "trial" ? [trialRewardsUnavailable(host)] : Object.entries(hit.event.rewardValues ?? {})
-        .filter(([metric]) => metric !== "challenge-points" || !host.usesTrialSettlement(input?.goal.kind === "event" ? input.goal.eventId : s.eventId))
+      ...(trialWithoutRewards ? [trialRewardsUnavailable(host)] : Object.entries(hit.event.rewardValues ?? {})
+        .filter(([metric]) => (!plan?.boostPlan || s.route === "trial" || metric === "points" || metric === "items" && plan.boostPlan.itemsKnown)
+          && (metric !== "challenge-points" || s.route !== "trial" && !host.usesTrialSettlement(input?.goal.kind === "event" ? input.goal.eventId : s.eventId)))
         .map(([metric, value]) => `${rewardLabel(host, metric as "points" | "items" | "challenge-points")}: ${format(host, value.value, 4)}`)),
     ] : []),
     ...(input?.goal.kind === "event" && input.goal.weights
@@ -152,7 +156,8 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
             : s.route === "challenge"
               ? host.t("routeChallenge", "Challenge live")
               : s.route === "skip"
-                ? [host.t("routeSkip", "Skip"), challenge ? host.t("routeChallenge", "Challenge live") : null].filter(Boolean).join(separator())
+                ? [host.t("routeSkip", "Skip"), trial ? host.t("routeTrial", "Trial LIVE")
+                : challenge ? host.t("routeChallenge", "Challenge live") : null].filter(Boolean).join(separator())
                 : host.t("routeLive", "Normal live"),
         ]
       : []),
@@ -166,11 +171,13 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
         ] : []),
     ...(s.goal === "plan"
       ? [
-          `${host.t("planBudget", "Boosts to spend")}: ${s.planBudget}${separator()}${host.t("planStartCp", "Challenge points now")}: ${s.planStartingCp}`,
+          `${host.t("planBudget", "Boosts to spend")}: ${s.planBudget}`,
+          ...(!plan?.boostPlan ? [`${host.t("planStartCp", "Challenge points now")}: ${s.planStartingCp}`] : []),
         ]
       : []),
     ...(s.goal === "event" || s.goal === "plan"
-      ? [`${challenge ? "CP" : "Boost"}: ${skip?.consumption ?? (challenge ? s.challengePoints : s.boosts)}`]
+      ? [trial ? host.t("farm.boostCost", "{count} LIVE BOOST", { count: s.boosts })
+        : `${challenge ? "CP" : "Boost"}: ${skip?.consumption ?? (challenge ? s.challengePoints : s.boosts)}`]
       : []),
     ...(skip?.skipRank === undefined ? [] : [`${host.t("farm.skipRecordRank", "Highest recorded score rank")} ${scoreRankName(skip.skipRank)}`]),
   ];
@@ -179,9 +186,11 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
 export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?: number } | null = resultSettings(host).arena ?? resultInputs(host)?.songRules ?? null,
   s = resultSettings(host)): TemplateResult {
   const catalog = host.catalog!;
-  const challenge = s.goal === "event" ? (s.route === "challenge" || s.route === "trial") : (s.goal === "score" || s.goal === "power") && s.challengeRules;
+  const trial = (s.goal === "event" || s.goal === "plan") && farmingTrial(s);
+  const challenge = s.goal === "event" || s.goal === "plan" ? (s.route === "challenge" || trial) : (s.goal === "score" || s.goal === "power") && s.challengeRules;
   const challengeType = challenge ? catalog.challengeMusicType(song.songId, s.eventId) : undefined;
-  const attribute = rule?.musicType || challengeType || Number(catalog.song(song.songId).musicType);
+  const override = trial ? challengeType : rule?.musicType || challengeType;
+  const attribute = override || Number(catalog.song(song.songId).musicType);
   const attributeIcon = catalog.attributeIcon(attribute);
   const title = catalog.songTitle(song.songId);
   const href = entityHref({
@@ -193,7 +202,7 @@ export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?:
   return html`
     <div class="tb-result-song">
       <a class="tb-result-song__cover" href=${href} aria-label=${title}>
-        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, rule?.musicType || challengeType), marks: [], serverMark: undefined })}
+        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, override || undefined), marks: [], serverMark: undefined })}
       </a>
       <div class="stack stack--tight">
         <div class="row tb-result-song__heading">
@@ -296,10 +305,10 @@ function farmingResult(host: TeamBuilder, hit: EngineHit, settings: BuildSetting
   const event = hit.event;
   if (goal?.kind !== "event" || !event) return null;
   const measure = event.rewardPlan?.levels[0]?.[0]?.metric ?? settings.measure;
-  const trial = goal.route === "trial";
   const skip = goal.route === "skip";
+  const trial = goal.route === "trial" || skip && !!goal.trialSettlement;
   const challenge = challengeEventForGoal(goal) !== null;
-  const play = trial ? host.t("routeTrial", "Trial LIVE")
+  const play = trial ? [skip ? host.t("routeSkip", "Skip") : null, host.t("routeTrial", "Trial LIVE")].filter(Boolean).join(separator())
     : challenge ? host.t("routeChallenge", "Challenge live")
     : goal.gekiso ? host.t("pt.gekiso", "GEKISO") : host.t("routeLive", "Normal live");
   const context = [
@@ -308,15 +317,22 @@ function farmingResult(host: TeamBuilder, hit: EngineHit, settings: BuildSetting
     challenge ? `${goal.consumption} CP`
       : host.t("farm.boostCost", "{count} LIVE BOOST", { count: goal.consumption ?? 0 }),
   ].filter(Boolean).join(separator());
-  const direct = trial ? null : directReward(event, measure, measure);
-  if (!trial && direct === null) return null;
-  const converted = !trial && (settings.weighted || settings.ptCycle && !challenge
+  const unknownTrial = trial && !goal.trialSettlement;
+  const direct = unknownTrial ? null : directReward(event, measure, measure);
+  if (!unknownTrial && direct === null) return null;
+  const converted = !unknownTrial && (settings.weighted || settings.ptCycle && !challenge
     || !!(event.rewardPlan?.autoCp || (event.rewardPlan?.levels[0]?.length ?? 0) > 1));
+  const perBoost = goal.trialSettlement && goal.consumption > 0 ? (["points", "items"] as const).flatMap(metric => {
+    const value = directReward(event, measure, metric);
+    return value === null ? [] : [`${host.t("perBoost", "Per boost")} ${format(host, value / goal.consumption, 2)} ${rewardLabel(host, metric)}`];
+  }) : [];
   return {
-    measure, context, converted,
+    measure, converted,
+    context: [context, ...perBoost].join(separator()),
     ...skip && goal.skipRank !== undefined && {
       title: host.t("farm.currentSkipTeam", "Current skip team"),
-      rank: scoreRankName(goal.skipRank),
+      rank: trial ? [host.t("farm.skipRecordRank", "Highest recorded score rank"), scoreRankName(goal.skipRank)].join(" ")
+        : scoreRankName(goal.skipRank),
     },
     ...(direct === null ? primary(host, hit) : {
       label: rewardPerPlayLabel(host, measure, skip),
@@ -395,11 +411,12 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
   if (skipRank !== undefined && !farming?.rank) out.push(chip(skipRankLabel, scoreRankName(skipRank), icon("workspace_premium", 16)));
   const rewardPlan = hit.event?.rewardPlan;
   let rankingLabel: string | undefined;
-  if (s.route === "trial" && hit.event) {
+  const unknownTrial = s.route === "trial" && !(request?.goal.kind === "event" && request.goal.trialSettlement);
+  if (unknownTrial && hit.event) {
     rankingLabel = trialRewardsUnavailable(host);
     out.push(chip(rankingLabel, "—"));
   }
-  if (s.route !== "trial" && farming && (farming.converted || rewardPlan?.maximizeBonus || rewardPlan?.criterion && rewardPlan.criterion !== "mean")) {
+  if (!unknownTrial && farming && (farming.converted || rewardPlan?.maximizeBonus || rewardPlan?.criterion && rewardPlan.criterion !== "mean")) {
     const ranked = primary(host, hit);
     rankingLabel = farming.converted && (!rewardPlan?.criterion || rewardPlan.criterion === "mean")
       ? host.t("farm.convertedPerPlay", "Converted value per play") : ranked.label;
@@ -413,15 +430,18 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
   }
   if (hit.comboBonus != null)
     out.push(chip(host.t("comboBonus", "Base COMBO BONUS"), `×${format(host, hit.comboBonus)}`));
-  if (s.route !== "trial" && hit.event?.rewardValues) {
+  if (!unknownTrial && hit.event?.rewardValues) {
     // A best or worst single play is not what a play earns on average; say which, and give the average beside it.
     const criterion = hit.event.rewardPlan?.criterion ?? "mean";
     const restart = hit.event.restart;
     const qualifier = criterion === "mean" ? ""
       : criterion === "restart" ? (restart ? `${host.t("analysis.restartTo", "Restart until")} ${scoreRankName(restart.rank) || restart.rank}` : "")
       : host.t(`rewardCriterion.${criterion}`, criterion === "max" ? "Best play" : "Worst play");
+    const plan = s.goal === "plan" ? resultRequest(host)?.goal : undefined;
+    const normalPlan = s.route !== "trial" && plan?.kind === "plan" ? plan.boostPlan : undefined;
     for (const [name, reward] of Object.entries(hit.event.rewardValues)) {
-      if (name === "challenge-points" && host.usesTrialSettlement(request?.goal.kind === "event" ? request.goal.eventId : s.eventId)) continue;
+      if (normalPlan && (name === "challenge-points" || name === "items" && !normalPlan.itemsKnown)) continue;
+      if (name === "challenge-points" && (s.route === "trial" || host.usesTrialSettlement(request?.goal.kind === "event" ? request.goal.eventId : s.eventId))) continue;
       if (farming && (criterion === "mean" && name === farming.measure
           || name === "challenge-points" && !reward.value)) continue;
       const label = rewardLabel(host, name as "points" | "items" | "challenge-points");
@@ -435,7 +455,7 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
       if (farming?.measure !== "items") out.push(chip(`${expected} ${rewardLabel(host, "items")}`, format(host, items, 1)));
       if (hit.event.challengePoints) out.push(chip(`${expected} ${rewardLabel(host, "challenge-points")}`, format(host, hit.event.challengePoints, 1)));
     }
-  } else if (s.route !== "trial" && hit.event) {
+  } else if (!unknownTrial && hit.event) {
     if (!(
       s.goal === "event" &&
       ((s.measure === "challenge-points" && !s.weighted) || (s.weighted && s.weightPoints === 0 && s.weightItems === 0))
@@ -819,8 +839,9 @@ function orderTimeline(host: TeamBuilder, hit: EngineHit, index: number, withTim
                 player: request.player,
                 play: evaluation.play,
                 gekiso: evaluation.gekiso,
-                challengeEventId: request.goal.kind === "score" ? request.goal.challengeEventId
-                  : request.goal.kind === "event" && (request.goal.route === "challenge" || request.goal.route === "trial") ? request.goal.eventId : null,
+                challengeEventId: request.goal.kind === "event" && request.goal.route === "challenge"
+                  ? request.goal.eventId : evaluation.challengeEventId,
+                event: evaluation.event,
               },
             }
           : {}),
@@ -1661,7 +1682,7 @@ export function renderHit(
     showSectionReference?: boolean;
   } = {},
 ): TemplateResult {
-  const key = hitKey(hit);
+  const key = resultCardKey(host, hit);
   const expanded = host.expanded.has(key);
   const songsKey = `${key}|songs`;
   const songsExpanded = host.expanded.has(songsKey);
@@ -1682,13 +1703,13 @@ export function renderHit(
     : undefined;
   const source = resultRequest(host, hit);
   const settings = resultSettings(host, hit);
-  const farming = options.farming ? farmingResult(host, hit, settings) : null;
+  const farming = options.farming || farmingTrial(settings) ? farmingResult(host, hit, settings) : null;
   const main = farming ?? primary(host, hit);
   const position = options.unranked ? null : `#${index + 1}`;
   const accessibleLabel = [options.subtitle ?? position, `${main.label} ${main.value}`].filter(Boolean).join(separator());
   const songs = hit.aggregate?.songs.flatMap(part => part.song ? [part.song] : []) ?? (hit.song ? [hit.song] : []);
   const team = { members: hit.members.map(cardIdOf), snaps: hit.snaps.map(key => key ? cardIdOf(key) : null), leader: 0 };
-  const fromEvent = host.tab === "pt" && source?.goal.kind === "event" && !source.goal.eventEffects && settings.route !== "skip" && settings.route !== "trial";
+  const fromEvent = host.tab === "pt" && settings.goal === "event" && source?.goal.kind === "event" && !source.goal.eventEffects && settings.route !== "skip" && settings.route !== "trial";
   const fromLive = host.tab === "live" && source?.goal.kind === "gekiso" && settings.scope !== "theoretical";
   const comparisonSongs = fromLive && !host.classicLayout
     ? [...new Map([...songs, ...host.songComparison.settings.songs].map(song => [chartKey(song), song])).values()]
@@ -1789,11 +1810,22 @@ export function renderHit(
             { label: host.t("copyTeam", "Copy as text"), icon: "content_copy", run: () => copyText(host, hit) },
             { label: host.t("saveImage", "Save image"), icon: "image", run: () => void exportImage(host, key, hit) },
             ...(() => {
-              const goal = resultRequest(host, hit)?.goal;
-              if (stale || !hit.event || !hit.score || !hit.song || hit.aggregate || goal?.kind !== "event" || goal.measure !== "points" || goal.rewardPlan || goal.eventEffects || goal.gekiso || goal.route === "skip") return [];
-              const seed = { eventId: goal.eventId, song: hit.song,
-                team: { members: hit.members.map(cardIdOf), snaps: hit.snaps.map(key => key ? cardIdOf(key) : null), leader: 0 },
-                challenge: goal.route === "challenge", consumption: goal.consumption ?? 0 };
+              const goal = source?.goal;
+              if (!source || stale || !hit.event || !hit.score || !hit.song || hit.aggregate || goal?.kind !== "event" ||
+                  goal.eventEffects || goal.gekiso || goal.route === "skip" ||
+                  (goal.route === "trial" ? !goal.trialSettlement : goal.measure !== "points" || !!goal.rewardPlan && settings.goal !== "plan")) return [];
+              const seed = { eventId: goal.eventId, song: hit.song, team,
+                route: goal.route, consumption: goal.consumption,
+                ...(goal.route === "trial" ? {
+                  evaluation: {
+                    members: source.members.filter(member => hit.members.includes(member.key)),
+                    snaps: source.snaps.filter(snap => hit.snaps.includes(snap.key)),
+                    player: source.player, unknownPolicy: source.unknownPolicy,
+                  },
+                  settings: { scope: settings.scope, maxAccountBonuses: settings.maxAccountBonuses,
+                    unknownPolicy: source.unknownPolicy, manualFullGrowth: settings.manualFullGrowth },
+                } : {}),
+              };
               return [{ label: host.t("parking.useTeam", "Park with this team"), icon: "emoji_events", run: () => { void import("./parking-view").then(module => module.openParking(host, seed)); } }];
             })(),
             ...(analysisHref
@@ -1846,7 +1878,8 @@ export function resultSelection(host: TeamBuilder, results: NonNullable<TeamBuil
     ? groups.flatMap(group => group.hits.filter(hit => !hit.sectionReference)).sort(compareHits).slice(0, resultRequest(host)?.k ?? settings.k)
     : results.overall;
   const unfiltered = results.plan
-    ? [results.plan.normal, results.plan.challenge].filter((hit): hit is EngineHit => hit !== null)
+    ? [results.plan.normal, results.plan.challenge, results.plan.trialAlternatives?.trial?.trial]
+      .filter((hit): hit is EngineHit => hit != null)
     : tab === "overall" ? overall : (groups[0]?.hits ?? []);
   const candidates = unfiltered.filter(hit => !hit.sectionReference);
   const shown = settings.goal === "event" && settings.route !== "skip" ? host.analysis.filter(candidates) : candidates;
@@ -1869,6 +1902,11 @@ function sectionReferences(shown: readonly EngineHit[]) {
     if (!shownKeys.has(key)) details.add(hitKey(hit));
   }
   return { confirmed, details, separate: [...confirmed.values()].filter(hit => !shownKeys.has(hitKey(hit))) };
+}
+
+function resultCardKey(host: TeamBuilder, hit: EngineHit) {
+  const route = resourceResultRoute(host, hit);
+  return route ? `${route}|${hitKey(hit)}` : hitKey(hit);
 }
 
 function referenceCard(host: TeamBuilder, hit: EngineHit, label: string, stale: boolean) {
@@ -1927,13 +1965,17 @@ export function renderResults(
   const leadingLabel = host.t("arena.sections.leadingReference", "Current leading reference team");
   const confirmedLabel = host.t("arena.sections.confirmedReference", "Confirmed reference team");
   const saveInFooter = host.tab === "challenge" && mobileResultCount(host, results, shown) === 1;
-  const proven = groups.length > 0 && groups.every((result) => result.proven);
+  const alternatives = results.plan?.trialAlternatives;
+  const proven = groups.length > 0 && groups.every((result) => result.proven) && (alternatives?.proven ?? true);
   const sampled = proven && groups.some(group => group.hits.some(hit => sampledLuck(host, hit)));
-  const gap = proven || provisional.length ? null : improvementPercent(groups);
+  const gap = proven || provisional.length || alternatives ? null : improvementPercent(groups);
   const goal = resultRequest(host)?.goal;
   const fixed = goal?.kind === "gekiso" && !!host.liveFixedTeam;
   const unranked = fixed && goal.songs.length === 1;
-  const farming = host.tab === "pt" && !host.classicLayout && !results.plan;
+  const farming = host.tab === "pt" && !host.classicLayout && goal?.kind !== "plan";
+  const normalPlan = goal?.kind === "plan" ? goal.boostPlan : undefined;
+  const pointsTitle = host.t("planTotal", "Total event points");
+  const itemsTitle = host.t("pt.totalItems", "Total medals");
   const followUp = cpFollowUp ?? (results.cpChallenge
     ? renderHit(host, results.cpChallenge, -1, { rank: icon("swords", 18),
         subtitle: host.t("pt.challengeBest", "Challenge team"), stale })
@@ -2016,16 +2058,29 @@ export function renderResults(
           : nothing
       }
       ${
-        results.plan
+        results.plan && (!normalPlan || results.plan.normal)
           ? html`
               <section class="surface surface--tonal stack tb-plan">
-                <strong class="tb-subtitle">${host.t("planTotal", "Total event points")}</strong>
-                <strong class="tb-hit__value tabular">${format(host, results.plan.eventPoints)}</strong>
+                ${alternatives ? html`<strong>${host.t("routeLive", "Normal LIVE")}</strong>` : nothing}
+                <strong class="tb-subtitle">${normalPlan?.measure === "items" ? itemsTitle : pointsTitle}</strong>
+                <strong class="tb-hit__value tabular">${format(host, normalPlan?.measure === "items" ? results.plan.eventItems! : results.plan.eventPoints, normalPlan ? 4 : 0)}</strong>
                 <div class="cluster">
+                  ${normalPlan ? html`
+                    <span class="tb-chip">
+                      <span class="tb-chip__label">${normalPlan.measure === "items" ? pointsTitle : itemsTitle}</span>
+                      <strong>${normalPlan.measure === "items" ? format(host, results.plan.eventPoints, 4)
+                        : results.plan.eventItems == null ? "—" : format(host, results.plan.eventItems, 4)}</strong>
+                    </span>` : nothing}
                   <span class="tb-chip">
                     <span class="tb-chip__label">${host.t("normalLives", "Normal lives")}</span>
                     <strong>${results.plan.normalLives}</strong>
                   </span>
+                  ${normalPlan ? html`
+                    <span class="tb-chip">
+                      <span class="tb-chip__label">${host.t("planBoostsLeft", "LIVE BOOST left")}</span>
+                      <strong>${format(host, results.plan.leftoverBoosts ?? 0)}</strong>
+                    </span>
+                  ` : html`
                   <span class="tb-chip">
                     <span class="tb-chip__label">${host.t("challengeLives", "Challenge lives")}</span>
                     <strong>
@@ -2044,20 +2099,36 @@ export function renderResults(
                       ${results.plan.leftoverChallengePoints.toLocaleString(host.locale, { maximumFractionDigits: 2 })}
                     </strong>
                   </span>
+                  `}
                   <span class="tb-chip">
                     <span class="tb-chip__label">${host.t("perBoost", "Per boost")}</span>
-                    <strong>${format(host, results.plan.perBoost, 1)}</strong>
+                    <strong>${format(host, results.plan.perBoost, 1)}${normalPlan ? ` ${rewardLabel(host, normalPlan.measure)}` : nothing}</strong>
                   </span>
                 </div>
               </section>
             `
           : nothing
       }
+      ${alternatives && normalPlan ? ([
+        [host.t("routeTrial", "Trial LIVE"), alternatives.trial],
+        [host.t("planMixed", "Normal and Trial LIVE"), alternatives.mixed],
+      ] as const).map(([title, allocation]) => html`<section class="surface surface--tonal stack tb-plan">
+        <strong>${title}</strong>
+        ${allocation ? specList([
+          { label: pointsTitle, value: format(host, allocation.eventPoints, 4) },
+          { label: itemsTitle, value: allocation.eventItems === null ? "—" : format(host, allocation.eventItems, 4) },
+          { label: host.t("normalLives", "Normal lives"), value: format(host, allocation.normalLives) },
+          { label: host.t("planTrialLives", "Trial lives"), value: format(host, allocation.trialLives) },
+          { label: host.t("planBoostsLeft", "LIVE BOOST left"), value: format(host, allocation.leftoverBoosts) },
+          { label: host.t("perBoost", "Per boost"), value: `${format(host, allocation.perBoost, 2)} ${rewardLabel(host, normalPlan.measure)}` },
+        ]) : html`<span class="tb-results__meta">${host.running ? host.t("searching", "Searching teams")
+          : host.common("common.states.unavailable", "Unavailable")}</span>`}
+      </section>`) : nothing}
       ${farming ? nothing : followUp}
       ${repeat(provisional, hitKey, hit => referenceCard(host, hit, leadingLabel, stale))}
       ${
         shown.length
-          ? repeat(shown, hitKey, (hit, index) =>
+          ? repeat(shown, hit => resultCardKey(host, hit), (hit, index) =>
               renderHit(
                 host,
                 hit,
@@ -2068,7 +2139,8 @@ export function renderResults(
                       subtitle:
                         hit === results.plan.challenge
                           ? host.t("routeChallenge", "Challenge live")
-                          : host.t("routeLive", "Normal live"),
+                          : hit === alternatives?.trial?.trial ? host.t("routeTrial", "Trial LIVE")
+                            : host.t("routeLive", "Normal live"),
                     }
                   : { stale, saveInFooter, farming, unranked,
                       subtitle: confirmed.has(hitKey(hit)) ? confirmedLabel : undefined,

@@ -8,18 +8,19 @@ import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 /** Main-thread handle on the engine Worker. Cancelling replaces the Worker, so a long search never blocks. */
 import { dataRows, nativeRow, objectRow, type DataRow, type TeamBuilderData } from "../data";
 import { teamBuilderSourceIdentity } from "../data/source";
-import { boostRows, eventEffect, trialRewardEffects } from "./master";
-import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, TeamEvaluation, Timeline, RewardFloor } from "./api";
+import { boostRows, eventEffect, nativeTrialSkipCost, ordinaryTrialEventRewardEffects, trialSettlementEventId, trialSettlementTables } from "./master";
+import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, TeamEvaluation, Timeline, RewardFloor, RewardRankingPlan } from "./api";
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineChartSources, EngineReply, EvaluateRequest, ExplainRequest, EngineSnapshot, StopReason } from "./protocol";
 import type { EventTeamGrowthRequest, EventTeamSearchPage, EventTeamSearchResult } from "../../event-team-analysis";
 import { RequestScope, throwIfAborted } from "../../request-scope";
 import { clock, deadlineOf, remaining, emptyResponse, completeResponse, requestSongs, requestChartSongs, singleSongRequest } from "./execution";
-import { aspirationHeld, compareHits, memberSetKey, mergeLockedGekiso, mergeShardResponses } from "./merge";
+import { aspirationHeld, compareHits, memberSetKey, mergeLockedGekiso, mergeShardResponses, settleNormalResourcePlan, trialResourceAllocations } from "./merge";
 import { canPartitionEvent, partitionEvent, type PartitionBatch } from "./event-partitions";
 import { canUseSharedEventRosters } from "./shared-event-rosters";
 import { proveSharedEvent } from "./shared-event-search";
 import { canScoutSharedEventSs, scoutSharedEventSs } from "./shared-event-seeds";
 import { chartKey, EngineCharts } from "./charts";
+import { ORIGINAL_SONG_RULES } from "../arena";
 import engineUrl from "./generated/team-engine.wasm?url";
 
 let compiledEngine: Promise<WebAssembly.Module> | null = null;
@@ -69,7 +70,7 @@ function engineModule() {
     }).finally(() => { clearTimeout(timer); request.cancel(); });
 }
 
-export const ENGINE_MODEL_VERSION = "native-frame-origins-v1";
+export const ENGINE_MODEL_VERSION = "native-trial-settlement-v1";
 
 export type ProofProgress = { unit: "charts" | "shards" | "joint"; checkedTeams?: number };
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void;
@@ -143,6 +144,7 @@ function workerData(data: TeamBuilderData): Uint8Array {
   }]));
   const eventTables = ["MasterEventEffect", "MasterLiveEventPoint", "MasterChallengeLiveEventPoint", "MasterLiveEventReward", "MasterChallengeLiveEventReward"];
   const liveBoosts = boostRows(dataRows(data.liveTools.liveBoostBonuses).map(nativeRow), "consumedLiveBoostCount");
+  const trialEventIds = new Map<number, number[]>();
   const events = Object.fromEntries(Object.entries(data.events).flatMap(([id, row]) => {
     const tables = objectRow(row.tables);
     const event = {
@@ -162,20 +164,36 @@ function workerData(data: TeamBuilderData): Uint8Array {
     if (row.eventType !== 2) return [[id, event]];
     // The locked engine applies event power on its challenge route. The worker-only
     // event uses that scoring path with LIVE BOOST costs and no payout tables.
-    const trialId = -Number(id);
-    const effects = trialRewardEffects(dataRows(row.effects ?? tables.MasterEventEffect).map(nativeRow).map(eventEffect))
+    const ordinaryEffects = ordinaryTrialEventRewardEffects(dataRows(row.effects ?? tables.MasterEventEffect).map(nativeRow).map(eventEffect))
       .map(({ bonusType, resourceType, perRank, ...effect }) => ({
         ...effect, eventBonusType: bonusType, resourceTypeConstraint: resourceType,
         perRank: perRank.map((value, index) => ({ rank: index + 1, value })),
       }));
+    const ordinaryEvent = { ...event, effects: ordinaryEffects };
+    const trialId = -Number(id);
+    trialEventIds.set(Number(id), [trialId]);
     const trialEvent = {
       ...event,
       id: trialId,
       plannerRules: { challengeBoosts: liveBoosts },
-      effects,
-      tables: {},
+      tables: { MasterEventEffect: tables.MasterEventEffect },
     };
-    return [[id, { ...event, effects }], [String(trialId), trialEvent]];
+    const settlement = trialSettlementTables(data, Number(id));
+    if (!settlement) return [[id, ordinaryEvent], [String(trialId), trialEvent]];
+    const settlementId = trialSettlementEventId(Number(id));
+    trialEventIds.set(Number(id), [trialId, settlementId]);
+    return [[id, ordinaryEvent], [String(trialId), trialEvent], [String(settlementId), {
+      ...trialEvent,
+      id: settlementId,
+      plannerRules: { challengeBoosts: [...settlement.boosts, ...settlement.boosts.map(row => ({
+        ...row, consumed: nativeTrialSkipCost(row.consumed),
+      }))] },
+      tables: {
+        ...trialEvent.tables,
+        MasterChallengeLiveEventPoint: settlement.points,
+        MasterChallengeLiveEventReward: settlement.badges,
+      },
+    }]];
   }));
   const songs = Object.fromEntries(Object.entries(data.songs).map(([id, row]) => {
     const { musicTitle: _title, bandName: _band, jacketThumbUrl: _jacket, ...rules } = row;
@@ -186,8 +204,21 @@ function workerData(data: TeamBuilderData): Uint8Array {
       : row.difficulty;
     return [id, { ...rules, difficulty }];
   }));
+  const trialMusic = data.trialMusic?.flatMap(track => [
+    track,
+    ...(trialEventIds.get(track.eventId) ?? []).map(eventId => ({ ...track, eventId })),
+  ]);
+  const trialSkipCharts = data.trialMusic?.flatMap(track => {
+    const eventId = trialSettlementEventId(track.eventId);
+    return trialEventIds.get(track.eventId)?.includes(eventId) ? [{ ...track, eventId }] : [];
+  });
+  const challengeSource = data.crossServer?.challengeMusics;
+  const challengeCharts = [...(challengeSource ?? data.challengeMusicTable?.rows ?? []), ...(trialSkipCharts ?? [])];
   return new TextEncoder().encode(JSON.stringify({
-    ...data, members: cards(data.members), snapshots: cards(data.snapshots), skills, bandItems, events, songs,
+    ...data, members: cards(data.members), snapshots: cards(data.snapshots), skills, bandItems, events, songs, trialMusic,
+    ...(trialSkipCharts?.length ? challengeSource
+      ? { crossServer: { ...data.crossServer, challengeMusics: challengeCharts } }
+      : { challengeMusicTable: { ...data.challengeMusicTable, rows: challengeCharts } } : {}),
   }));
 }
 
@@ -651,6 +682,35 @@ export class EngineClient {
   }
 
   run(request: EngineRequest, progress?: Pending["progress"], snapshot?: Pending["snapshot"], onFinalResult?: FinalResultHandler): Promise<EngineResponse> {
+    const { goal } = request;
+    if (goal.kind === "plan" && goal.boostPlan) {
+      const boostPlan = structuredClone(goal.boostPlan);
+      const { measure, itemsKnown } = boostPlan;
+      const budget = { boostBudget: goal.boostBudget, boostsPerLive: goal.boostsPerLive };
+      const levels: RewardRankingPlan["levels"] = [[{ metric: measure, weight: 1 }]];
+      if (itemsKnown) levels.push([{ metric: measure === "points" ? "items" : "points", weight: 1 }]);
+      const rewardPlan: RewardRankingPlan = { unit: 1, levels, tieBreak: "score" };
+      const normal: EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "event" }> } = {
+        ...request,
+        contextKey: request.contextKey ?? JSON.stringify([this.dataIdentity, request]),
+        goal: {
+          kind: "event", route: "live", eventId: goal.eventId, songs: goal.normalSongs,
+          consumption: budget.boostsPerLive, play: goal.play, measure, rewardPlan,
+        },
+      };
+      if (boostPlan.trial) return this.compareBoostPlans({ ...request, goal }, normal, boostPlan, progress, snapshot, onFinalResult);
+      const settle = (response: EngineResponse) => {
+        const settled = settleNormalResourcePlan(budget, boostPlan, response);
+        if (settled.plan) settled.plan.boostGoals = { normal: normal.goal };
+        return settled;
+      };
+      return this.run(
+        normal,
+        progress,
+        snapshot && (value => snapshot({ ...value, response: settle(value.response) })),
+        onFinalResult && (value => onFinalResult({ ...value, response: settle(value.response) })),
+      ).then(settle);
+    }
     const started = clock();
     const deadline = deadlineOf(request);
     request = submittedRequest(request);
@@ -694,6 +754,103 @@ export class EngineClient {
       return this.execute(task, started, progress, snapshot, onFinalResult, key);
     });
     return Promise.race([queued, waiting]);
+  }
+
+  private async compareBoostPlans(
+    request: EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "plan" }> },
+    normal: EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "event" }> },
+    boostPlan: NonNullable<Extract<EngineRequest["goal"], { kind: "plan" }>["boostPlan"]>,
+    progress?: Pending["progress"],
+    snapshot?: Pending["snapshot"],
+    onFinalResult?: FinalResultHandler,
+  ): Promise<EngineResponse> {
+    const { goal } = request;
+    const trial = boostPlan.trial!;
+    const { minimumRank } = trial;
+    const { measure } = boostPlan;
+    const budget = { boostBudget: goal.boostBudget, boostsPerLive: goal.boostsPerLive };
+    const started = clock();
+    const deadline = deadlineOf(request);
+    const generation = this.generation;
+    const affordable = budget.boostBudget >= trial.boostCost;
+    const requestId = request.requestId ?? crypto.randomUUID();
+    const contextKey = normal.contextKey!;
+    const identity = { requestId, contextKey };
+    const total = goal.normalSongs.length + Number(affordable);
+    const trialInput: (EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "event" }> }) | null = affordable ? {
+      ...request, ...identity, deadline, seeds: undefined, completed: undefined,
+      songRules: { ...ORIGINAL_SONG_RULES, musicType: trial.musicType },
+      goal: {
+        kind: "event", route: "trial", trialSettlement: true, eventId: goal.eventId,
+        songs: [trial.song], consumption: trial.boostCost, measure, play: goal.play,
+        rewardPlan: {
+          unit: 1, tieBreak: "score",
+          ...(minimumRank === undefined ? {} : { minimumRank }),
+          levels: [[{ metric: measure, weight: 1 }], [{ metric: measure === "points" ? "items" : "points", weight: 1 }]],
+        },
+      },
+    } : null;
+    let ordinaryResult = emptyResponse(normal);
+    let trialResult: EngineResponse | undefined;
+    const coveredHit = () => {
+      const hit = trialResult?.overall[0];
+      const ranks = Object.entries(hit?.score?.ranks ?? {});
+      if (hit?.event?.rewardValues && ranks.reduce((count, [, orders]) => count + orders, 0) === 120 &&
+          (minimumRank === undefined || ranks.every(([rank, orders]) => orders === 0 || Number(rank) >= minimumRank)))
+        return hit;
+    };
+    const trialProven = () => !affordable || trialResult?.stopReason === "complete" &&
+      (!trialResult.overall.length || coveredHit() !== undefined);
+
+    const publish = (stopReason?: StopReason): EngineResponse => {
+      const settled = settleNormalResourcePlan(budget, boostPlan, ordinaryResult);
+      const choices = trialResourceAllocations(budget, boostPlan, settled.plan?.normal ?? undefined, coveredHit());
+      const proven = trialProven();
+      const plan = settled.plan ?? (choices.trial ? {
+        normal: null, challenge: null, normalLives: 0, challengeLives: 0,
+        challengePointsEarned: 0, leftoverChallengePoints: 0, eventPoints: 0,
+        eventItems: boostPlan.itemsKnown ? 0 : null, leftoverBoosts: budget.boostBudget, perBoost: 0,
+      } : undefined);
+      const response: EngineResponse = {
+        ...settled, stopReason, elapsedMs: clock() - started,
+        ...(plan ? { plan: { ...plan, boostGoals: { normal: normal.goal, trial: trialInput?.goal },
+          trialAlternatives: { ...choices, proven } } } : {}),
+        ...(trialResult?.error ? { error: trialResult.error } : {}),
+      };
+      const completed = ordinaryResult.results.filter(result => result.proven || result.exclusion !== undefined ||
+        result.excludedBelow !== undefined).length + Number(affordable && proven);
+      snapshot?.({ ...identity, response, stopReason, coverage: { completed, total } });
+      return response;
+    };
+    const interrupt = (response: EngineResponse) =>
+      response.stopReason === "cancelled" || response.stopReason === "error" ? response.stopReason : undefined;
+
+    ordinaryResult = await this.run(
+      { ...normal, ...identity, deadline },
+      done => progress?.(done, total),
+      value => { ordinaryResult = value.response; publish(interrupt(value.response)); },
+    );
+    const earlyStop = interrupt(ordinaryResult);
+    if (earlyStop) return publish(earlyStop);
+    if (generation !== this.generation) return publish("cancelled");
+    if (trialInput && remaining(deadline) > 0) {
+      try {
+        trialResult = await this.run(
+          trialInput,
+          done => progress?.(goal.normalSongs.length + done, total),
+          value => { trialResult = value.response; publish(interrupt(value.response)); },
+        );
+      } catch (error) {
+        if (trialResult?.error) return publish("error");
+        throw error;
+      }
+    }
+    const finalReason = trialResult && interrupt(trialResult) ||
+      (generation !== this.generation ? "cancelled"
+        : ordinaryResult.stopReason === "complete" && trialProven() ? "complete" : "budget");
+    const response = publish(finalReason);
+    onFinalResult?.({ ...identity, response });
+    return response;
   }
 
   /** Independent complete scenarios share the existing Worker pool and the normal request pipeline. */
