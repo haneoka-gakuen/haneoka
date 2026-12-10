@@ -10,7 +10,7 @@ import { goalHandoff, openGoal, type GoalBasis } from "../lib/budget-gacha-goal"
 import { accordion } from "./ui/accordion";
 import { shopPaymentKind } from "../lib/shop-currency";
 import { forecastRulesKey } from "../lib/gacha-forecast-exchange";
-import type { ForecastResult, ForecastTarget, ForecastSettings } from "../lib/gacha-forecast";
+import type { ForecastResult, ForecastSealScenario, ForecastTarget, ForecastSettings } from "../lib/gacha-forecast";
 import type { ForecastExchanges } from "../lib/gacha-forecast-exchange";
 import { drawCountOf, prizeKind, useLimitOf } from "../lib/gacha-simulation";
 import { separator } from "../lib/natural-text";
@@ -60,7 +60,7 @@ class GachaForecastPanel extends LitElement {
       | {
           tickets?: { id: string; title: unknown; weights: Record<string, number> }[];
           manual?: ForecastExchanges;
-          seals?: { first: number; repeat: number; href: string };
+          seals?: ForecastSealScenario;
         }
       | undefined;
   }
@@ -279,7 +279,10 @@ class GachaForecastPanel extends LitElement {
       const { id, drawOptions, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses, startAt, endAt } = this.item;
       worker.postMessage({
         source: { server: this.server, release: this.release, sourceId: this.sourceId },
-        item: { id, drawOptions, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses, startAt, endAt },
+        item: {
+          id, drawOptions, rates, guaranteeRule, pickUpSelectCount, ceilings, bonuses, startAt, endAt,
+          forecastOptions: { seals: this.supplemental?.seals },
+        },
         settings: this.settings,
         scenarios: scenarios.length ? scenarios : undefined,
         option,
@@ -401,9 +404,16 @@ class GachaForecastPanel extends LitElement {
   private planPanel(cards: Map<string, Row>, options: Row[], option: Row) {
     const { prefix = [], rewards = [] } = this.settings;
     const names: [string, string][] = [...cards].map(([key, card]) => [key, this.cardName(key, card)]);
-    const products = options.filter((o) => ["stars", "paidStars"].includes(shopPaymentKind(o)));
+    const starPayments = ["stars", "paidStars"];
+    const freePrefix = starPayments.includes(shopPaymentKind(option));
+    const products = options.filter((product) => {
+      const payment = shopPaymentKind(product);
+      return starPayments.includes(payment) || (freePrefix && payment === "free");
+    });
     const productChoices = products.map((o): [string, string] => [String(o.id), this.productLabel(o)]);
     const seals = this.supplemental?.seals;
+    const pickupTicket = this.tickets?.find((ticket) => ticket.id === seals?.pickupTicket);
+    const memberTicket = this.tickets?.find((ticket) => ticket.id === seals?.memberTicket);
     const configured = prefix.length + rewards.length + (this.settings.points ? 1 : 0);
     return accordion({
       id: `forecast-plan-${this.pool}`,
@@ -462,7 +472,7 @@ class GachaForecastPanel extends LitElement {
           }
           <h4 class="detail-section-title">${this.t("customRewards")}</h4>
           ${
-            seals
+            seals && pickupTicket && memberTicket
               ? html`
                   <div class="cluster">
                     <button
@@ -472,14 +482,27 @@ class GachaForecastPanel extends LitElement {
                       @click=${() =>
                 this.updateSettings({
                   rewards: [
-                    { target: "lot:pickup", amount: 1, draw: seals.first },
-                    { target: "lot:member", amount: 1, draw: seals.first + seals.repeat, every: seals.repeat },
+                    {
+                      target: "lot:ticket:" + pickupTicket.id,
+                      amount: 1,
+                      draw: seals.first,
+                      weights: pickupTicket.weights,
+                      counter: "seals",
+                    },
+                    {
+                      target: "lot:ticket:" + memberTicket.id,
+                      amount: 1,
+                      draw: seals.first + seals.repeat,
+                      every: seals.repeat,
+                      weights: memberTicket.weights,
+                      counter: "seals",
+                    },
                   ],
                 })}
                     >
                       ${this.t("sealPreset")}
                     </button>
-                    <a class="button button--text" href=${seals.href}>${this.t("sealNotice")}</a>
+                    <a class="button button--text" href=${seals.href.replace("/ja/", "/" + this.locale + "/")}>${this.t("sealNotice")}</a>
                   </div>
                 `
               : nothing
@@ -495,9 +518,9 @@ class GachaForecastPanel extends LitElement {
                         <li class="gacha-forecast__rule">
                           ${this.select("reward", rule.target, [["points", this.t("bonusPoints")], ["lot:normal", this.t("lotNormal")], ["lot:pickup", this.t("lotPickup")], ["lot:member", this.t("lotMember")], ["lot:support", this.t("lotSupport")], ["lot:custom", this.t("lotCustom")], ...(this.tickets ?? []).map((t): [string, string] => ["lot:ticket:" + t.id, localizedText(t.title, this.locale)]), ...names], (target) => set({ target, weights: this.tickets?.find((t) => "lot:ticket:" + t.id === target)?.weights }))}
                           ${this.field("amount", rule.amount, (amount) => set({ amount }), 1)}
-                          ${this.field("rewardStart", rule.draw, (draw) => set({ draw }))}
+                          ${this.field(rule.counter === "seals" ? "sealStart" : "rewardStart", rule.draw, (draw) => set({ draw }))}
                           ${rule.target === "lot:custom" ? [...names, ["other", this.t("otherPrize")]].map(([key, label]) => numberField({ label, value: rule.weights?.[key] ?? 0, min: 0, step: 0.01, onInput: (value) => set({ weights: { ...rule.weights, [key]: value } }) })) : nothing}
-                          ${this.field("repeatDraws", rule.every ?? 0, (every) => set({ every }))}
+                          ${this.field(rule.counter === "seals" ? "repeatSeals" : "repeatDraws", rule.every ?? 0, (every) => set({ every }))}
                           ${this.removeButton(this.t("customRewards"), () => this.updateSettings({ rewards: rewards.filter((_, j) => i !== j) }))}
                         </li>
                       `;

@@ -1347,7 +1347,9 @@
     "recruitments": {
       "forecast": {
         "sealPreset": "SP Seal scenario · UP first, then SSR members",
-        "sealNotice": "JP exchange notice",
+        "sealNotice": "SP Seal exchange",
+        "sealStart": "Total SP Seals",
+        "repeatSeals": "Repeat every N Seals",
         "assumeExchange": "Dates conflict · model {cost} Pt × {limit}",
         "paidPart": "Paid Stars",
         "anyPart": "Stars",

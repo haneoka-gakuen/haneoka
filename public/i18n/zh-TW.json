@@ -1347,7 +1347,9 @@
     "recruitments": {
       "forecast": {
         "sealPreset": "SP 貼紙模擬 · 先換 UP，再換 SSR 成員",
-        "sealNotice": "日服兌換公告",
+        "sealNotice": "SP 貼紙兌換所",
+        "sealStart": "累計 SP 貼紙",
+        "repeatSeals": "重複間隔（張）",
         "assumeExchange": "兌換日期衝突 · 假設可用 {cost} Pt 兌換 {limit} 份",
         "paidPart": "付費星鑽",
         "anyPart": "通用星鑽",
