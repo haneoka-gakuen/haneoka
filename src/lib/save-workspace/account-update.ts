@@ -6,6 +6,7 @@
 import type { HistorySnapshot } from "@haneoka/game-data-exporter/gacha-history";
 import type { SaveImportOptions } from "../app-bridge";
 import { profileRegion } from "../game-records";
+import { hashGameToolKey } from "../game-tool-accounts";
 import { gameToolOwner } from "../game-tool-account-store";
 import { loadCloudGameSave, storeImportedGameSave, uploadCloudGameSave } from "./cloud";
 import { olderSnapshot } from "./snapshot-merge";
@@ -25,6 +26,7 @@ export interface AccountUpdate {
   parts: Record<AccountUpdatePart, AccountUpdateStatus>;
 }
 interface Receipt extends AccountUpdate {
+  importKey?: string;
   history?: HistorySnapshot;
   historyKey?: string;
   countsOnly?: boolean;
@@ -116,15 +118,23 @@ export async function updateAccountSave(input: Input, options: SaveImportOptions
   if (region && (region === "jp") !== (input.snapshot.server === "jp")) throw new Error("save_account_mismatch");
   const slot = await gameSaveSlot(input.snapshot);
   if (extra.expectedSlot && extra.expectedSlot !== slot) throw new Error("save_account_mismatch");
+  const importKey = await hashGameToolKey(JSON.stringify([input.snapshot, input.profile, input.label,
+    source, parts.map(part => options[part]), extra.history, Boolean(extra.historyError)]));
   return navigator.locks.request(lockOf(owner, slot), async () => {
     checkOwner(owner);
+    const previous = await receipt(owner, slot);
+    if (previous?.importKey === importKey) {
+      const stored = (await saveRecords("list")).find(row => row.id === slot);
+      checkOwner(owner);
+      if (stored) return previous;
+    }
     const cloudReady = !owner || !options.save || await loadCloudGameSave(slot, owner).then(() => true, () => false);
     checkOwner(owner);
     const record = await storeImportedGameSave(input);
     checkOwner(owner);
     const { inventory, charts, counters } = saveSections(input.snapshot.player);
     const report: Receipt = {
-      slot, updatedAt: record.importedAt, source, options, countsOnly: !charts && counters,
+      slot, importKey, updatedAt: record.importedAt, source, options, countsOnly: !charts && counters,
       parts: {
         save: owner && options.save ? "local-failed" : "local",
         team: !options.team ? "off" : inventory ? "failed" : "missing",
@@ -141,7 +151,6 @@ export async function updateAccountSave(input: Input, options: SaveImportOptions
     const selected = parts.filter(part => (part !== "save" || cloudReady) &&
       (report.parts[part] === "failed" || report.parts[part] === "local-failed"));
     if (report.parts.history === "missing") {
-      const previous = await receipt(owner, slot);
       if (previous?.parts.history.endsWith("failed")) {
         report.parts.history = previous.parts.history;
         report.history = previous.history;

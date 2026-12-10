@@ -45,12 +45,15 @@ function readVisible(store: IDBObjectStore, owner: string | null, receive: (rows
 
 export async function saveRecords(
   action: "list" | "put" | "delete",
-  value?: StoredSave | string,
+  value?: StoredSave | StoredSave[] | string,
+  scope?: { owner: string | null; signal: AbortSignal },
 ): Promise<StoredSave[]> {
-  const owner = gameToolOwner();
+  const owner = scope ? scope.owner : gameToolOwner();
   const db = await database();
   try {
     return await new Promise((resolve, reject) => {
+      scope?.signal.throwIfAborted();
+      if (scope && owner !== gameToolOwner()) throw new Error("game_tool_account_changed");
       const tx = db.transaction("snapshots", action === "list" ? "readonly" : "readwrite");
       const store = tx.objectStore("snapshots");
       let records: StoredSave[] = [];
@@ -63,13 +66,23 @@ export async function saveRecords(
         };
       } else {
         if (action === "put") {
-          const record = value as StoredSave;
-          store.put({ ...record, id: scopedKey(record.id, owner) });
+          for (const record of Array.isArray(value) ? value : [value as StoredSave])
+            store.put({ ...record, id: scopedKey(record.id, owner) });
         }
         read();
       }
-      tx.oncomplete = () => resolve(records);
-      tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("save_storage_failed"));
+      const abort = () => {
+        try { tx.abort(); } catch (error) { if (!(error instanceof DOMException && error.name === "InvalidStateError")) throw error; }
+      };
+      scope?.signal.addEventListener("abort", abort, { once: true });
+      tx.oncomplete = () => {
+        scope?.signal.removeEventListener("abort", abort);
+        resolve(records);
+      };
+      tx.onerror = tx.onabort = () => {
+        scope?.signal.removeEventListener("abort", abort);
+        reject(scope?.signal.reason ?? tx.error ?? new Error("save_storage_failed"));
+      };
     });
   } finally { db.close(); }
 }
