@@ -505,7 +505,10 @@ export class ResultComparison {
                       : nothing
                   }
                   ${
-                    item.settings.goal === "event" || item.settings.goal === "plan"
+                    item.input.goal.kind === "event" && item.input.goal.route === "trial"
+                      ? html`<span>${host.t("routeTrial", "Trial LIVE")} /
+                          ${host.t("farm.boostCost", "{count} LIVE BOOST", { count: item.input.goal.consumption })}</span>`
+                      : item.settings.goal === "event" || item.settings.goal === "plan"
                       ? html`
                           <span>
                             ${item.settings.route === "challenge" ? host.t("routeChallenge", "Challenge live") : item.settings.route === "skip" ? host.t("routeSkip", "Skip") : host.t("routeLive", "Normal live")}

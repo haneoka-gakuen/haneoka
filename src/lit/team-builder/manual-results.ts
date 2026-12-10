@@ -27,7 +27,7 @@ export function manualSettingsFromResult(host: TeamBuilder, hit: EngineHit, keep
   const source = resultSettings(host, hit);
   const input = resultRequest(host, hit);
   const goal = input?.goal;
-  const challenge = challengeEventForGoal(goal);
+  const challenge = goal?.kind === "event" && goal.route === "trial" ? goal.eventId : challengeEventForGoal(goal);
   const conditions: Partial<BuildSettings> = {
     ...(hit.song ? { songs: [hit.song] } : {}),
     manualScoreMode: goal?.kind === "gekiso" ? "gekiso" : "score",

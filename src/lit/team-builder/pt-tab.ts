@@ -270,8 +270,8 @@ export class PtController {
   }
   private rewardFingerprint(request: EngineRequest): string {
     const goal = request.goal;
-    return goal.kind === "event" && this.host.usesTrialSettlement(goal.eventId)
-      ? this.dataFingerprint + "/trial-no-cp-v1" : this.dataFingerprint;
+    return goal.kind === "event" && this.host.master?.events.get(goal.eventId)?.eventType === 2
+      ? this.dataFingerprint + "/trial-reward-rules-v2" : this.dataFingerprint;
   }
   get stale() {
     return (
@@ -511,10 +511,11 @@ function renderSetup(host: TeamBuilder): TemplateResult {
   const event = s.eventId === null ? undefined : host.master!.events.get(s.eventId);
   const challengeSongs = catalog.challengeSongs(s.eventId).map((row) => row.liveMusicId);
   const normal = !event || !!event.livePoints.size || !!event.liveRewards.length;
-  const challenge = !s.manualEventEnabled &&
-    (!event || ((!!event.challengePoints.size || !!event.challengeRewards.length) && challengeSongs.length > 0));
+  const challenge = !s.manualEventEnabled && host.farmingChallengeAvailable(s.eventId);
   const skipChallengeCosts = (event?.plannerRules?.challengeBoosts ?? host.master!.challengeBoosts).filter((row) => row.consumed > 10);
   const skipChallenge = !!event && challenge && skipChallengeCosts.length > 0;
+  const trialSongs = host.trialFarmingTracks(s.eventId).map(row => row.liveMusicId);
+  const trial = s.route === "trial";
   const skip = s.route === "skip";
   const record = f.skipRecord;
   const playModes = [
@@ -532,8 +533,9 @@ function renderSetup(host: TeamBuilder): TemplateResult {
       available: challenge,
     },
     { value: "skip", label: host.t("routeSkip", "Skip"), icon: icon("fast_forward", 20), available: normal || skipChallenge },
+    { value: "trial", label: host.t("routeTrial", "Trial LIVE"), icon: icon("flag", 20), available: !s.manualEventEnabled && trialSongs.length > 0 },
   ] as const;
-  const plays = host.classicLayout ? playModes : [playModes[0], playModes[3], playModes[2], playModes[1]];
+  const plays = host.classicLayout ? playModes : [playModes[0], playModes[3], playModes[2], playModes[4], playModes[1]];
   const available = plays.filter((play) => play.available).map((play) => play.value);
   const plan = farmingRewardPlan(host);
   const autoCp = (skip || !plan.bonus) && plan.options["challenge-points"].mode === "convert" && plan.options["challenge-points"].auto;
@@ -555,7 +557,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
     <section class="surface stack">
       ${eventSectionHeading(host, { icon: "emoji_events", label: host.t("eventSetup", "Event") })}
       ${ptField(host, "event", eventSection(host, s, { manageInHeading: true }))}
-      ${host.classicLayout ? nothing : renderPrimaryReward(host, plan)}
+      ${host.classicLayout || trial ? nothing : renderPrimaryReward(host, plan)}
       <div
         class="cluster tb-goals"
         role="radiogroup"
@@ -575,7 +577,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
                 ?disabled=${!play.available}
                 @click=${() => set({ play: play.value })}
               >
-                ${f.play === play.value ? icon("check", 18) : play.icon}<span class="chip__label">${play.label}</span>
+                ${f.play === play.value && play.value !== "trial" ? icon("check", 18) : play.icon}<span class="chip__label">${play.label}</span>
               </button>
             `,
           )}
@@ -603,7 +605,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
           : ptField(
               host,
               "consumption",
-              boostControl(host, s.boosts, (boosts) => host.updateSettings({ boosts })),
+              boostControl(host, s.boosts, (boosts) => host.updateSettings({ boosts }), undefined, trial),
             )
       }
       ${!host.classicLayout && f.play === "gekiso" && s.route === "live" && !s.manualEventEnabled && event && !plan.bonus
@@ -685,19 +687,21 @@ function renderSetup(host: TeamBuilder): TemplateResult {
                 "selection",
                 songList(
                   host,
-                  host.settings.songs,
-                  (songs) => host.updateSettings({ songs }),
-                  false,
-                  s.route === "challenge" ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
+                  trial ? s.songs : host.settings.songs,
+                  (songs) => trial
+                    ? set({ trialChart: songs[0] ? { eventId: s.eventId!, chart: songs[0] } : undefined })
+                    : host.updateSettings({ songs }),
+                  trial,
+                  trial ? trialSongs : s.route === "challenge" ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
                   "tb-songs",
                   undefined,
-                  { challengeEventId: s.route === "challenge" ? s.eventId ?? undefined : undefined,
+                  { challengeEventId: trial || s.route === "challenge" ? s.eventId ?? undefined : undefined,
                     poolAction: s.route === "challenge" && !s.manualEventEnabled
                     ? useChallengeSongsButton(host, challengeSongs, (songs) => host.updateSettings({ songs }))
                     : nothing },
                 ),
               )}
-              ${multiSongControl(host)}
+              ${trial ? nothing : multiSongControl(host)}
               ${songRulesControl(host)}
               ${autoCpSetup}
             </section>

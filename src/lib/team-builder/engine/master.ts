@@ -128,6 +128,20 @@ export interface EventEffectRow {
   bonusType: number;
   perRank: readonly number[];
 }
+/** Trial member and Snapshot reward bonuses both apply to PT and badges. */
+export function trialRewardEffects(effects: readonly EventEffectRow[]): EventEffectRow[] {
+  const key = (effect: EventEffectRow, bonusType: number) => [
+    effect.resourceType, effect.characterId, effect.bandId, effect.cardType,
+    effect.tagId, effect.memberCardId, effect.supportCardId, bonusType,
+  ].join(":");
+  const rules = new Set(effects.map(effect => key(effect, effect.bonusType)));
+  return effects.flatMap(effect => {
+    const other = effect.bonusType === 0 && effect.resourceType === 2 ? 1
+      : effect.bonusType === 1 && effect.resourceType === 3 ? 0 : undefined;
+    return other !== undefined && !rules.has(key(effect, other))
+      ? [effect, { ...effect, bonusType: other }] : [effect];
+  });
+}
 export interface RewardRow {
   scoreRank: number;
   group: number;
@@ -312,7 +326,7 @@ function comboTable(rows: readonly DataRow[]) {
   }
   return out;
 }
-const boostRows = (rows: readonly DataRow[], consumed: string): BoostRow[] =>
+export const boostRows = (rows: readonly DataRow[], consumed: string): BoostRow[] =>
   rows
     .map((row) => ({
       consumed: num(row[consumed]),
@@ -320,7 +334,7 @@ const boostRows = (rows: readonly DataRow[], consumed: string): BoostRow[] =>
       rewardRate: num(row.liveMusicRewardRate),
     }))
     .sort((a, b) => a.consumed - b.consumed);
-function eventEffect(row: DataRow): EventEffectRow {
+export function eventEffect(row: DataRow): EventEffectRow {
   const perRank = Array.isArray(row.perRank)
     ? [1, 2, 3, 4, 5].map((rank) => num((row.perRank as DataRow[]).find((item) => num(item.rank) === rank)?.value))
     : [1, 2, 3, 4, 5].map((rank) => num(row[`rank${rank}EffectValue`]));
@@ -539,7 +553,9 @@ function compile(tables: Tables): EngineMaster {
       liveMusicId: num(row.liveMusicId),
       musicType: num(row.liveMusicType ?? row.musicType),
     })),
-    events: new Map(tables.events.map((event) => [event.id, event])),
+    events: new Map(tables.events.map(event => [
+      event.id, event.eventType === 2 ? { ...event, effects: trialRewardEffects(event.effects) } : event,
+    ])),
     liveChallengePoints: new Map(tables.liveChallengePoints.map((row) => [num(row.scoreRank), num(row.value)])),
     boosts: boostRows(tables.boosts, "consumedLiveBoostCount"),
     challengeBoosts: boostRows(tables.challengeBoosts, "consumedChallengePointCount"),

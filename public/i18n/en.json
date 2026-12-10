@@ -4076,11 +4076,13 @@
       "route": "Play",
       "routeLive": "Normal LIVE",
       "routeChallenge": "Challenge LIVE",
+      "routeTrial": "Trial LIVE",
       "routeSkip": "Skip",
       "measure": "Maximize",
       "measurePoints": "Event points",
       "measureItems": "Shop items",
       "rewardPlan": {
+        "trialRewardsUnavailable": "Trial PT and badge data unavailable",
         "objective": "Optimization target",
         "rewards": "Rewards",
         "maximizeBonus": "Maximum bonus",

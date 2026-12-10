@@ -6,7 +6,6 @@
 import { html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import type { TeamBuilder } from "../team-builder";
-import { farmingChallenge } from "./workspace-state";
 import type { EngineHit, RewardMetric, RewardRankingPlan } from "../../lib/team-builder/engine/api";
 import {
   changePrimaryReward,
@@ -27,6 +26,8 @@ import { choiceField } from "./catalog";
 import { separator } from "../../lib/natural-text";
 export const rewardLabel = (host: TeamBuilder, metric: RewardMetric): string =>
   metric === "points" ? "PT" : metric === "challenge-points" ? "CP" : host.t("rewardPlan.badges", "Badges");
+export const trialRewardsUnavailable = (host: TeamBuilder): string =>
+  host.t("rewardPlan.trialRewardsUnavailable", "Trial PT and badge data unavailable");
 export const bonusMetricLabel = (host: TeamBuilder, metric: RewardMetric): string =>
   metric === "items" ? host.t("itemsBonus", "Item bonus") : host.t("pointsBonus", "Point bonus");
 const rewardIcon = (host: TeamBuilder, metric: RewardMetric) => {
@@ -69,15 +70,9 @@ export function rewardPerPlayLabel(host: TeamBuilder, metric: RewardMetric, skip
 const setRewardPlan = (host: TeamBuilder, rewardPlan: RewardPlan) =>
   host.updateFarming({ rewardPlan, ptCycle: false, weighted: false, measure: rewardPlan.primary });
 
-function canEarnCp(host: TeamBuilder) {
-  const settings = host.searchSettings;
-  const eventId = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
-  return !farmingChallenge(settings) && !host.usesTrialSettlement(eventId);
-}
-
 export function renderPrimaryReward(host: TeamBuilder, plan: RewardPlan) {
   const metrics = REWARD_METRICS.filter(metric => metric !== "challenge-points"
-    || (canEarnCp(host) && (host.classicLayout || plan.primary === metric)));
+    || (host.farmingEarnsCp() && (host.classicLayout || plan.primary === metric)));
   const label = host.t("farm.reward", "Prioritize");
   return html`
     <div class="stack stack--tight" id="tb-primary-reward">
@@ -97,8 +92,16 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
   const set = (rewardPlan: RewardPlan) =>
     setRewardPlan(host, rewardPlan);
   const settings = host.searchSettings;
+  if (settings.route === "trial") {
+    return html`<section class="surface stack" id="tb-reward-plan" data-tb-field tabindex="-1">
+      ${sectionHeading({ icon: "emoji_events", label: host.t("rewardPlan.maximizeBonus", "Maximum bonus") })}
+      ${rankTargetControl(host, plan.minimumRank ?? 7, null,
+        rank => host.updateFarming({ trialMinimumRank: rank ?? 7 }), host.t("analysis.minimumRank", "Every order reaches"))}
+      <span class="tb-results__meta">${trialRewardsUnavailable(host)}</span>
+    </section>`;
+  }
   const canRank = settings.route !== "skip";
-  const cpAvailable = canEarnCp(host);
+  const canEarnCp = host.farmingEarnsCp(settings);
   const bonus = canRank ? plan.bonus : undefined;
   const preview =
     [
@@ -165,13 +168,13 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
       ` : nothing}
       ${canRank ? rankTargetControl(host, plan.minimumRank ?? null, host.t("skillRoles.unlimited", "Any"),
         rank => set({ ...plan, minimumRank: rank ?? undefined }), host.t("analysis.minimumRank", "Every order reaches")) : nothing}
-      ${!host.classicLayout && cpAvailable && plan.primary !== "challenge-points" ? html`
+      ${!host.classicLayout && canEarnCp && plan.primary !== "challenge-points" ? html`
         <button type="button" class="button button--outlined" @click=${() => set(changePrimaryReward(plan, "challenge-points"))}>
           ${host.t("farm.prioritizeCp", "Prioritize CP")}
         </button>` : nothing}
       ${REWARD_METRICS.filter(
         (metric) =>
-          metric !== plan.primary && (cpAvailable || metric !== "challenge-points"),
+          metric !== plan.primary && (canEarnCp || metric !== "challenge-points"),
       ).map((metric) => {
         const option = plan.options[metric];
         return html`
@@ -268,5 +271,5 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
 export const farmingRewardPlan = (host: TeamBuilder): RewardPlan =>
   effectiveRewardPlan(
     host.searchSettings.rewardPlan ?? legacyRewardPlan(host.searchSettings),
-    farmingChallenge(host.searchSettings),
+    !host.farmingEarnsCp(),
   );

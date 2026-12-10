@@ -4076,11 +4076,13 @@
       "route": "플레이 방식",
       "routeLive": "일반 라이브",
       "routeChallenge": "챌린지 라이브",
+      "routeTrial": "시련 라이브",
       "routeSkip": "스킵",
       "measure": "최대화",
       "measurePoints": "이벤트 포인트",
       "measureItems": "교환 아이템",
       "rewardPlan": {
+        "trialRewardsUnavailable": "트라이 이벤트 PT 및 배지 보상 데이터 없음",
         "objective": "최적화 목표",
         "rewards": "보상",
         "maximizeBonus": "보너스 최대화",

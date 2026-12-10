@@ -4076,11 +4076,13 @@
       "route": "プレイ方法",
       "routeLive": "通常ライブ",
       "routeChallenge": "チャレンジライブ",
+      "routeTrial": "試練ライブ",
       "routeSkip": "スキップ",
       "measure": "最大化",
       "measurePoints": "イベントポイント",
       "measureItems": "交換アイテム",
       "rewardPlan": {
+        "trialRewardsUnavailable": "トライのイベントpt・バッジ報酬データなし",
         "objective": "最適化目標",
         "rewards": "報酬",
         "maximizeBonus": "ボーナス最大化",

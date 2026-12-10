@@ -60,7 +60,7 @@ export interface BuildSettings {
   rewardRoomMode: "battle" | "solo";
   rewardPlayers: number;
   rewardOtherScore: number | null;
-  route: "live" | "challenge" | "skip";
+  route: "live" | "challenge" | "trial" | "skip";
   boosts: number;
   challengePoints: number;
   /** Score and power under challenge rules (event parameter bonus, challenge music type). */
@@ -127,7 +127,9 @@ export interface FarmingSettings extends Pick<BuildSettings,
   "aggregation" | "playMode" | "great" | "good" | "miss" | "missEvery" | "measure" | "weighted" |
   "weightPoints" | "weightItems" | "weightCp" | "rewardPlan" | "rewardRoomMode" | "rewardPlayers" | "rewardOtherScore" | "unknownPolicy" | "fullRanking" | "k" | "timeLimit" | "ptCycle"> {
   fixedTeam?: import("../../lib/team-builder/song-comparison").Formation | null;
-  play: "solo" | "gekiso" | "challenge" | "skip";
+  play: "solo" | "gekiso" | "challenge" | "trial" | "skip";
+  trialChart?: { eventId: number; chart: SongRef };
+  trialMinimumRank?: number;
   skipRecord: SkipRecord;
   requireGrowth: boolean;
   includeMemory: boolean;
