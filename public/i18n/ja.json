@@ -4121,6 +4121,8 @@
       "cpPerLive": "1回のチャレンジポイント消費",
       "boosts": "1回の ライブブースト 消費量",
       "planSetup": "資源プラン",
+      "planMixed": "通常・トライライブ混合",
+      "planTrialLives": "トライライブ回数",
       "planBoostsLeft": "残りLIVE BOOST",
       "planBudgetInvalid": "LIVE BOOSTの個数は整数で入力してください",
       "planBudget": "使うブースト",

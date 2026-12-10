@@ -71,6 +71,9 @@ export interface BuildSettings {
   window: number;
   planBudget: number;
   planMeasure: "points" | "items";
+  planIncludeTrial?: boolean;
+  planTrialChart?: { eventId: number; chart: SongRef };
+  planTrialBoostsPerLive?: number;
   planBoostsPerLive: number;
   planStartingCp: number;
   planChallengeSongs: SongRef[];
@@ -131,6 +134,7 @@ export interface FarmingSettings extends Pick<BuildSettings,
   play: "solo" | "gekiso" | "challenge" | "trial" | "skip";
   trialChart?: { eventId: number; chart: SongRef };
   trialMinimumRank?: number;
+  trialRewardPlan?: RewardPlan;
   skipRecord: SkipRecord;
   requireGrowth: boolean;
   includeMemory: boolean;

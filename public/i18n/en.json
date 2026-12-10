@@ -4121,6 +4121,8 @@
       "cpPerLive": "Challenge points per LIVE",
       "boosts": "LIVE Boost cost per LIVE",
       "planSetup": "Resource plan",
+      "planMixed": "Normal and Trial LIVE",
+      "planTrialLives": "Trial lives",
       "planBoostsLeft": "LIVE BOOST left",
       "planBudgetInvalid": "Enter a whole LIVE BOOST amount",
       "planBudget": "Boosts to spend",

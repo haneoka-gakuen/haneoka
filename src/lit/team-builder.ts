@@ -50,7 +50,7 @@ import { fetchCatalogVisuals } from "../lib/catalog-visuals";
 import { fetchCrossServerTeamBuilderData, mergeTeamBuilderData } from "../lib/team-builder/data/cross-server";
 import { visibleContentServers } from "../lib/content-sources";
 import type { TeamBuilderData } from "../lib/team-builder/data";
-import { compileFromTeamData, type EngineMaster } from "../lib/team-builder/engine/master";
+import { compileFromTeamData, trialSettlementTables, type EngineMaster } from "../lib/team-builder/engine/master";
 import { LIVE_BOOST_COSTS, liveBoostRow } from "../lib/team-builder/engine/boosts";
 import { maxAccountPlayer, maxMemberGrowth, maxSnapGrowth } from "../lib/team-builder/engine/box";
 import { clock, completeResponse, emptyResponse, singleSongRequest } from "../lib/team-builder/engine/execution";
@@ -2027,6 +2027,14 @@ export class TeamBuilder extends LitElement {
     const event = eventId === null ? undefined : this.data?.events[String(eventId)];
     return event?.eventType === 2 && !event.plannerRules;
   }
+  trialSettlementScope(eventId: number | null) {
+    return eventId !== null && this.data && this.trialFarmingTracks(eventId).length
+      ? trialSettlementTables(this.data, eventId) : null;
+  }
+  trialPayoutAvailable(eventId: number | null, songs: readonly SongRef[], cost: number) {
+    const rule = this.trialSettlementScope(eventId);
+    return rule && songs.length && cost > 0 && liveBoostRow(rule.boosts, cost) ? rule : null;
+  }
   resourcePlanMode(eventId: number | null) {
     if (eventId === null || !this.master) return null;
     const event = this.master.events.get(eventId);
@@ -2090,10 +2098,10 @@ export class TeamBuilder extends LitElement {
         !goal ||
         goal.kind === "potential" ||
         (goal.kind === "power" && !goal.song) ||
-        (goal.kind === "event" && goal.route === "skip")
+        (goal.kind === "event" && (goal.route === "skip" || goal.route === "trial"))
       )
         return undefined;
-      const challenge = goal.kind === "event" && goal.route === "trial" ? goal.eventId : challengeEventForGoal(goal);
+      const challenge = challengeEventForGoal(goal);
       const song = goal.kind === "power" ? goal.song : "songs" in goal ? goal.songs[0] : null;
       const rule =
         challenge === null
@@ -2175,6 +2183,7 @@ export class TeamBuilder extends LitElement {
         planStartingCp: 0,
         challengePoints: 0,
         planChallengeSongs: [],
+        planTrialBoostsPerLive: settings.planTrialBoostsPerLive || settings.planBoostsPerLive || 1,
       };
     }
     if ((goal === "event" || goal === "recommendation") && this.usesTrialSettlement(settlementEvent)) {
@@ -2195,13 +2204,10 @@ export class TeamBuilder extends LitElement {
         settings.route === "challenge" && !this.farmingChallengeAvailable(settings.eventId))) {
       settings = { ...settings, route: "live", farming: { ...settings.farming, play: "solo" } };
     }
-    if (settings.route === "trial") {
-      const plan = { ...rewardPlan(), bonus: "points" as const, minimumRank: settings.farming.trialMinimumRank };
-      settings = {
-        ...settings, rewardPlan: plan, measure: plan.primary, ptCycle: false, weighted: false,
-        aggregation: "individual", boosts: settings.boosts || 1,
-      };
-    }
+    if (settings.route === "trial") settings = {
+      ...settings, ptCycle: false, weighted: false,
+      aggregation: "individual", boosts: settings.boosts || 1,
+    };
     const recordedSkip = this.tab === "pt" && goal === "event" && settings.route === "skip";
     if (recordedSkip) {
       const event = settings.eventId === null ? undefined : this.master?.events.get(settings.eventId);
@@ -2245,6 +2251,18 @@ export class TeamBuilder extends LitElement {
         : goal === "potential" || (goal === "event" && settings.route === "skip" && !recordedSkip)
           ? []
           : availableSongs;
+    if (settings.route === "trial") {
+      const draft = effectiveRewardPlan(settings.farming.trialRewardPlan ??
+        { ...rewardPlan(), minimumRank: settings.farming.trialMinimumRank }, true);
+      const supported = this.trialPayoutAvailable(settings.eventId, songs, settings.boosts);
+      const plan = supported ? {
+        ...draft,
+        ...(!draft.bonus && supported.minimumRank !== undefined ? {
+          minimumRank: Math.max(draft.minimumRank ?? 0, supported.minimumRank),
+        } : {}),
+      } : { ...draft, bonus: draft.primary === "items" ? "items" as const : "points" as const };
+      settings = { ...settings, rewardPlan: plan, measure: plan.bonus ?? plan.primary };
+    }
     const formation = goal === "gekiso" ? this.liveFixedTeam : null;
     return {
       ...settings,
@@ -2444,6 +2462,12 @@ export class TeamBuilder extends LitElement {
         if (!mode) add("tb-event", "targetUnavailable", "Calculation unavailable for this mode");
         if (mode?.kind === "normal" && (!Number.isSafeInteger(s.planBudget) || s.planBudget < 0))
           add("tb-plan-budget", "planBudgetInvalid", "Enter a whole LIVE BOOST amount");
+        if (s.planIncludeTrial && this.trialSettlementScope(s.eventId)) {
+          const chart = s.planTrialChart?.eventId === s.eventId ? s.planTrialChart.chart : undefined;
+          if (!chart || !this.trialFarmingTracks(s.eventId).some(row => row.liveMusicId === chart.songId) ||
+              !this.catalog!.difficultyRows(chart.songId).some(row => Number(row.difficulty) === chart.difficulty))
+            add("tb-plan-trial-songs", "needSongs", "Choose playable charts");
+        }
       }
       if (this.tab === "pt" && s.goal === "event" && s.route === "skip") {
         if (!s.songs.length) add("tb-skip-chart", "farm.needSkipChart", "Choose a chart to skip");
@@ -2841,9 +2865,12 @@ export class TeamBuilder extends LitElement {
             s.route === "skip",
           );
           if (!compiled) return null;
+          const trial = s.route === "trial" ? this.trialPayoutAvailable(s.eventId, songs, consumption) : null;
           return {
             kind: "event",
             rewardPlan: compiled,
+            ...(trial && (trial.minimumRank === undefined || (compiled.minimumRank ?? 0) >= trial.minimumRank)
+              ? { trialSettlement: true as const } : {}),
             measure: compiled.maximizeBonus ? plan.bonus! : plan.primary,
             ...(s.ptMode === "gekiso" && s.route === "live"
               ? {
@@ -2931,9 +2958,15 @@ export class TeamBuilder extends LitElement {
         return { kind: "potential", windowSeconds: s.window };
       case "plan": {
         const mode = this.resourcePlanMode(s.eventId);
+        const trial = s.planIncludeTrial ? this.trialSettlementScope(s.eventId) : null;
+        const chart = trial && s.planTrialChart?.eventId === s.eventId ? s.planTrialChart.chart : undefined;
+        const track = chart && this.trialFarmingTracks(s.eventId).find(track => track.liveMusicId === chart.songId);
+        const boostCost = trial && s.planTrialBoostsPerLive;
         if (!mode || s.eventId === null || !s.songs.length ||
             (mode.kind === "challenge" && !s.planChallengeSongs.length) ||
-            (mode.kind === "normal" && (!Number.isSafeInteger(s.planBudget) || s.planBudget < 0))) return null;
+            (mode.kind === "normal" && (!Number.isSafeInteger(s.planBudget) || s.planBudget < 0)) ||
+            (trial && (!chart || !track || !boostCost || !liveBoostRow(trial.boosts, boostCost) ||
+              !this.catalog!.difficultyRows(chart.songId).some(row => Number(row.difficulty) === chart.difficulty)))) return null;
         return {
           kind: "plan",
           eventId: s.eventId,
@@ -2943,7 +2976,12 @@ export class TeamBuilder extends LitElement {
           boostBudget: s.planBudget,
           startingChallengePoints: s.planStartingCp,
           challengePointsPerLive: s.challengePoints,
-          ...(mode.kind === "normal" ? { normalOnly: { measure: s.planMeasure, itemsKnown: mode.itemsKnown } } : {}),
+          ...(mode.kind === "normal" ? { boostPlan: {
+            measure: s.planMeasure, itemsKnown: mode.itemsKnown,
+            ...(trial && chart && track && boostCost ? { trial: {
+              song: chart, musicType: track.musicType, boostCost, minimumRank: trial.minimumRank,
+            } } : {}),
+          } } : {}),
           play,
         };
       }
@@ -3100,7 +3138,7 @@ export class TeamBuilder extends LitElement {
     const request = { ...inputs, contextKey, deadline: inputs.timeLimitMs === null ? Infinity : started + inputs.timeLimitMs };
     if (continuing) {
       request.seeds = slot.results!.results.flatMap(result => result.hits);
-      if (request.goal.kind !== "plan" || request.goal.normalOnly) request.completed = slot.results!.results.filter(result => result.proven);
+      if (request.goal.kind !== "plan" || request.goal.boostPlan) request.completed = slot.results!.results.filter(result => result.proven);
       slot.results = { ...slot.results!, stopReason: undefined, error: undefined };
     } else {
       slot.session = crypto.randomUUID();

@@ -4121,6 +4121,8 @@
       "cpPerLive": "1회 챌린지 포인트 소비",
       "boosts": "플레이당 라이브 부스트 소모량",
       "planSetup": "자원 계획",
+      "planMixed": "일반·트라이 라이브 혼합",
+      "planTrialLives": "트라이 라이브 횟수",
       "planBoostsLeft": "남은 LIVE BOOST",
       "planBudgetInvalid": "LIVE BOOST 수량을 정수로 입력해 주세요",
       "planBudget": "사용할 부스트",

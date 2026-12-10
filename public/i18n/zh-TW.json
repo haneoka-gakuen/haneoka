@@ -4121,6 +4121,8 @@
       "cpPerLive": "每次挑戰演出消耗的挑戰點數",
       "boosts": "每場 LIVE BOOST 消耗",
       "planSetup": "資源規劃",
+      "planMixed": "普通與試煉混合",
+      "planTrialLives": "試煉演出次數",
       "planBoostsLeft": "剩餘 LIVE BOOST",
       "planBudgetInvalid": "請輸入整數火量",
       "planBudget": "可用 LIVE BOOST",

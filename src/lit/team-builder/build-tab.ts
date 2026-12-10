@@ -1016,6 +1016,8 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
   const set = (patch: Partial<BuildSettings>) => host.updateSettings(patch);
   const planMode = s.goal === "plan" ? host.resourcePlanMode(s.eventId) : null;
   const normalPlan = planMode?.kind === "normal" ? planMode : null;
+  const trialPlan = normalPlan ? host.trialSettlementScope(s.eventId) : null;
+  const trialChart = s.planTrialChart?.eventId === s.eventId ? s.planTrialChart?.chart : undefined;
   const needsSongs =
     s.goal === "score" ||
     s.goal === "gekiso" ||
@@ -1214,7 +1216,18 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                 ${eventSection(host, s, { manageInHeading: true })}
                 ${normalPlan ? html`
                   <span class="tb-field__label">${host.t("routeLive", "Normal LIVE")}</span>
-                  ${host.usesTrialSettlement(s.eventId) ? html`<span class="tb-results__meta">
+                  ${trialPlan ? html`<label class="tb-check">
+                    <md-checkbox touch-target="wrapper" .checked=${Boolean(s.planIncludeTrial)}
+                      @change=${(event: Event) => set({ planIncludeTrial: (event.target as HTMLInputElement).checked })}></md-checkbox>
+                    <span>${host.t("routeTrial", "Trial LIVE")}</span>
+                  </label>
+                  ${s.planIncludeTrial ? html`
+                    ${songList(host, trialChart ? [trialChart] : [], ([chart]) =>
+                      set({ planTrialChart: chart ? { eventId: s.eventId!, chart } : undefined }), true,
+                      host.trialFarmingTracks(s.eventId).map(track => track.liveMusicId), "tb-plan-trial-songs", undefined,
+                      { challengeEventId: s.eventId ?? undefined, context: `plan:trial:${s.eventId}`, showMissions: false, songRules: null })}
+                    ${boostControl(host, s.planTrialBoostsPerLive ?? 1, planTrialBoostsPerLive => set({ planTrialBoostsPerLive }), trialPlan.boosts, true)}
+                  ` : nothing}` : host.usesTrialSettlement(s.eventId) ? html`<span class="tb-results__meta">
                     ${host.t("rewardPlan.trialRewardsUnavailable", "Trial PT and badge data unavailable")}
                   </span>` : nothing}
                   ${normalPlan.itemsKnown ? segmented({

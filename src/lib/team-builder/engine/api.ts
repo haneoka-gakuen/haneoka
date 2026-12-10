@@ -29,7 +29,7 @@ import { searchTeams, type Constraints, type ObjectiveAdapter, type SearchOutput
 import { fullOrdersGekiso, gekisoChart, type GekisoChart } from "./gekiso";
 import { performer } from "./full/deck";
 import { gekisoSearch } from "./gekiso-objective";
-import { compareHits, planSummary } from "./merge";
+import { compareHits, planSummary, type ResourceBoostAllocation } from "./merge";
 import { validatePtChart, validatePtRequest } from "./pt-eligibility";
 import type { Accuracy } from "./full/play";
 import type { CpExchange } from "./pt-value";
@@ -173,6 +173,7 @@ export type Goal =
       kind: "event";
       measure: "points" | "items" | "challenge-points";
       route: "live" | "challenge" | "trial" | "skip";
+      trialSettlement?: true;
       eventId: number;
       eventEffects?: readonly EventEffectRow[];
       songs: SongRef[];
@@ -217,7 +218,11 @@ export type Goal =
   | {
       kind: "plan";
       eventId: number;
-      normalOnly?: { measure: "points" | "items"; itemsKnown: boolean };
+      boostPlan?: {
+        measure: "points" | "items";
+        itemsKnown: boolean;
+        trial?: { song: SongRef; musicType: number; boostCost: number; minimumRank?: number };
+      };
       normalSongs: SongRef[];
       challengeSongs: SongRef[];
       boostsPerLive: number;
@@ -357,6 +362,7 @@ export interface PlanSummary {
   eventPoints: number;
   eventItems?: number | null;
   leftoverBoosts?: number;
+  trialAlternatives?: { trial: ResourceBoostAllocation | null; mixed: ResourceBoostAllocation | null; proven: boolean };
   /** Primary reward per boost spent. The challenge cycle uses event points. */
   perBoost: number;
 }
@@ -583,7 +589,7 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
   const placementGoal = request.goal;
   if (placementGoal.kind === "gekiso" && placementGoal.ranks?.some(rank => rank !== placementGoal.rank)) throw new Error("range-ranks-native-required");
   if (request.goal.kind === "gekiso" && request.goal.arena) throw new Error("arena-native-required");
-  if ((request.goal.kind === "event" && request.goal.rewardPlan) || (request.goal.kind === "plan" && request.goal.normalOnly))
+  if ((request.goal.kind === "event" && request.goal.rewardPlan) || (request.goal.kind === "plan" && request.goal.boostPlan))
     throw new Error("reward-plan-native-required");
   if (request.goal.kind === "event" && request.goal.route === "skip" && request.goal.measure === "challenge-points") throw new Error("skip-cp-native-required");
   if (request.goal.kind === "event" && request.goal.rewardRoom && (request.goal.rewardRoom.mode === "solo" || request.goal.rewardRoom.players !== 5 || request.goal.rewardRoom.otherAverageScore !== undefined)) throw new Error("reward-room-native-required");
