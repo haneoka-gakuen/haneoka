@@ -10,7 +10,6 @@ import { GAME_REGION_NAMES } from "../../lib/game-records";
 import { labelled } from "../../lib/natural-text";
 import type { FileImport } from "../../lib/save-workspace/file-import";
 import { modal } from "../ui/modal";
-import "../../styles/components/overlay.css";
 
 export const fileImportText = (locale: string, key: string) => clientText(locale, "common.fileImport." + key, "");
 
