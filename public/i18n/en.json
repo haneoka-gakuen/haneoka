@@ -6328,6 +6328,23 @@
       "autoHistory": "Automatically read gacha history",
       "autoLink": "Automatically link game account",
       "toolAccounts": {
+        "updateSave": {
+          "web": "Web save",
+          "device": "App save",
+          "action": "Update save",
+          "updated": "Last updated {date}",
+          "mismatch": "Choose a file for this game account and server",
+          "retry": "Retry",
+          "local": "Saved on this device",
+          "cloud": "Synced",
+          "missing": "Not provided",
+          "off": "Off",
+          "failed": "Failed",
+          "local-failed": "Saved on this device · Sync failed",
+          "source-failed": "Could not read from source",
+          "older": "Older save · Kept current data",
+          "songs": "Song results"
+        },
         "gameLog": {
           "title": "Read game account",
           "account": "Account",

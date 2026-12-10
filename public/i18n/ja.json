@@ -6328,6 +6328,23 @@
       "autoHistory": "ガチャ履歴を自動で読み込む",
       "autoLink": "ゲームアカウントを自動で連携する",
       "toolAccounts": {
+        "updateSave": {
+          "web": "Webのセーブデータ",
+          "device": "アプリのセーブデータ",
+          "action": "セーブデータを更新",
+          "updated": "最終更新 {date}",
+          "mismatch": "このサーバーとプレイヤーのファイルを選んでください",
+          "retry": "再試行",
+          "local": "端末に保存済み",
+          "cloud": "同期済み",
+          "missing": "データなし",
+          "off": "オフ",
+          "failed": "失敗",
+          "local-failed": "端末に保存済み・同期失敗",
+          "source-failed": "読み込み失敗",
+          "older": "古いデータのため現在の記録を保持",
+          "songs": "楽曲別の成績"
+        },
         "gameLog": {
           "title": "ゲームアカウントを読み取る",
           "account": "アカウント",

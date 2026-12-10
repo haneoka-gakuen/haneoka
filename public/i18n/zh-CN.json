@@ -6328,6 +6328,23 @@
       "autoHistory": "自动读取招募记录",
       "autoLink": "自动绑定游戏账号",
       "toolAccounts": {
+        "updateSave": {
+          "web": "网页存档",
+          "device": "App 原存档",
+          "action": "更新存档",
+          "updated": "上次更新 {date}",
+          "mismatch": "请选择此区服和角色的文件",
+          "retry": "重试",
+          "local": "已保存到本机",
+          "cloud": "已同步",
+          "missing": "未提供",
+          "off": "已关闭",
+          "failed": "失败",
+          "local-failed": "已保存到本机 · 同步失败",
+          "source-failed": "来源读取失败",
+          "older": "文件较旧 · 已保留现有数据",
+          "songs": "逐曲成绩"
+        },
         "gameLog": {
           "title": "读取游戏账号",
           "account": "账号",

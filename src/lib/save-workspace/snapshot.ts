@@ -3,6 +3,9 @@
 // Output: Sanitized, lossless progress snapshots including lifetime mission counters and IndexedDB records.
 // Pos: [Map](../L2-2.md); shared save workspace.
 // Effects/Dependencies: Filters account credentials and persists independent local copies.
+import { profileRegion } from "../game-records";
+import { gameToolOwner } from "../game-tool-account-store";
+import { mergeSaveSnapshot, olderSnapshot } from "./snapshot-merge";
 import type { SaveSnapshot } from "./schema";
 export { parseSnapshot, type SaveSnapshot } from "./schema";
 import type { SongProgressProfile } from "../song-progress-profile";
@@ -25,28 +28,93 @@ async function database(): Promise<IDBDatabase> {
     };
   });
 }
+// Legacy device-local keys are strings. Array keys group new records by site account.
+type ScopedSave = Omit<StoredSave, "id"> & { id: [string, string] };
+const scopedKey = (id: string, owner: string | null): [string, string] => [owner ?? "", id];
+const fromScoped = (record: ScopedSave): StoredSave => ({ ...record, id: record.id[1] });
+function readVisible(store: IDBObjectStore, owner: string | null, receive: (rows: StoredSave[]) => void) {
+  const scope = owner ?? "";
+  const legacy = store.getAll(IDBKeyRange.upperBound([], true));
+  const scoped = store.getAll(IDBKeyRange.bound([scope], [scope, []]));
+  scoped.onsuccess = () => {
+    const records = new Map((legacy.result as StoredSave[]).map(row => [row.id, row]));
+    for (const row of scoped.result as ScopedSave[]) records.set(row.id[1], fromScoped(row));
+    receive([...records.values()]);
+  };
+}
+
 export async function saveRecords(
   action: "list" | "put" | "delete",
   value?: StoredSave | string,
 ): Promise<StoredSave[]> {
-  const db = await database().catch((error) => {
-    throw new Error("save_storage_failed", { cause: error });
-  });
+  const owner = gameToolOwner();
+  const db = await database();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction("snapshots", action === "list" ? "readonly" : "readwrite"),
-        store = tx.objectStore("snapshots");
-      if (action === "put") {
-        store.put(value as StoredSave);
+      const tx = db.transaction("snapshots", action === "list" ? "readonly" : "readwrite");
+      const store = tx.objectStore("snapshots");
+      let records: StoredSave[] = [];
+      const read = () => readVisible(store, owner, rows => { records = rows; });
+      if (action === "delete") {
+        const found = store.getKey(scopedKey(value as string, owner));
+        found.onsuccess = () => {
+          store.delete(found.result ?? value as string);
+          read();
+        };
+      } else {
+        if (action === "put") {
+          const record = value as StoredSave;
+          store.put({ ...record, id: scopedKey(record.id, owner) });
+        }
+        read();
       }
-      if (action === "delete") store.delete(value as string);
-      const req = store.getAll();
-      tx.oncomplete = () => resolve(req.result as StoredSave[]);
+      tx.oncomplete = () => resolve(records);
       tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("save_storage_failed"));
     });
-  } catch (error) {
-    throw new Error("save_storage_failed", { cause: error });
-  } finally {
-    db.close();
-  }
+  } finally { db.close(); }
+}
+
+export async function mergeImportedRecord(incoming: StoredSave, owner: string | null): Promise<StoredSave> {
+  const db = await database();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("snapshots", "readwrite");
+      const store = tx.objectStore("snapshots");
+      let result = incoming;
+      const write = (known?: StoredSave) => {
+        if (known && olderSnapshot(known.snapshot, incoming.snapshot)) {
+          result = { ...known, id: incoming.id };
+          if (known.id !== incoming.id) store.put({ ...result, id: scopedKey(incoming.id, owner) });
+          return;
+        }
+        if (known) {
+          result = { ...incoming, snapshot: mergeSaveSnapshot(known.snapshot, incoming.snapshot) };
+          if (known.profile && incoming.profile)
+            result.profile = { ...incoming.profile, rank: incoming.profile.rank || known.profile.rank, name: incoming.profile.name || known.profile.name };
+          else if (known.profile) result.profile = known.profile;
+        }
+        store.put({ ...result, id: scopedKey(result.id, owner) });
+      };
+      const current = store.get(scopedKey(incoming.id, owner));
+      current.onsuccess = () => {
+        if (current.result) {
+          write(fromScoped(current.result as ScopedSave));
+          return;
+        }
+        readVisible(store, owner, records => {
+          const uid = String(incoming.snapshot.player._profileId ?? "");
+          const region = profileRegion(uid);
+          const stable = region !== null && (region === "jp") === (incoming.snapshot.server === "jp");
+          const candidates = records.filter(record => record.id === incoming.id ||
+            stable && record.snapshot.server === incoming.snapshot.server && String(record.snapshot.player._profileId) === uid);
+          candidates.sort((a, b) => Date.parse(a.snapshot.savedAt ?? a.importedAt) - Date.parse(b.snapshot.savedAt ?? b.importedAt));
+          const known = candidates.reduce<StoredSave | undefined>((previous, row) => previous
+            ? { ...row, snapshot: mergeSaveSnapshot(previous.snapshot, row.snapshot) } : row, undefined);
+          write(known);
+        });
+      };
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("save_storage_failed"));
+    });
+  } finally { db.close(); }
 }

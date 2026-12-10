@@ -6328,6 +6328,23 @@
       "autoHistory": "自動讀取轉蛋紀錄",
       "autoLink": "自動綁定遊戲帳號",
       "toolAccounts": {
+        "updateSave": {
+          "web": "網頁存檔",
+          "device": "App 原存檔",
+          "action": "更新存檔",
+          "updated": "上次更新 {date}",
+          "mismatch": "請選擇此伺服器和角色的檔案",
+          "retry": "重試",
+          "local": "已儲存至本機",
+          "cloud": "已同步",
+          "missing": "未提供",
+          "off": "已關閉",
+          "failed": "失敗",
+          "local-failed": "已儲存至本機 · 同步失敗",
+          "source-failed": "無法讀取來源",
+          "older": "檔案較舊 · 已保留現有資料",
+          "songs": "逐曲成績"
+        },
         "gameLog": {
           "title": "讀取遊戲帳號",
           "account": "帳號",

@@ -64,7 +64,8 @@ const messages = {
 <script>
   import { appSupports, inApp } from "../../lib/app-bridge";
 
-  if (inApp() && !appSupports("saveSourcesV1")) {
+  const snapshotId = /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+  if (inApp() && !appSupports("saveSourcesV1") && !snapshotId.test(location.hash.slice(1))) {
     location.replace(`/${document.documentElement.dataset.locale}/account/games/`);
   } else {
     void import("../../lit/save-workspace");
