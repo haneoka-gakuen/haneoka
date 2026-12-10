@@ -4,12 +4,12 @@
    base/tokens.css: spatial springs (position, size, shape) may overshoot,
    effects springs (colour, opacity) never do.
 
-     · press: containers morph their corner (shape morph), not their size,
+     - press: containers morph their corner (shape morph), not their size,
        so a dense grid never reflows under the pointer;
-     · selection: selected toggles and segments trade a round corner for a
+     - selection: selected toggles and segments trade a round corner for a
        square one, chips and tabs slide their indicator on a spatial spring;
-     · arrival: page content appears in place without entrance motion;
-     · overlays: menus unfold from their anchor, dialogs grow from 90%.
+     - arrival: page content appears in place without entrance motion;
+     - overlays: menus unfold from their anchor, dialogs grow from 90%.
 
    Reduced motion drops every distance to zero (tokens.css) and shell.css
    clamps durations, so nothing here needs its own media query.

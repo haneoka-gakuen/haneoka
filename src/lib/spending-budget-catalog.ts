@@ -1,7 +1,7 @@
 // L3 — GEB
 // Input: One pinned server release and its event, recruitment, shop and exchange entities.
 // Output: Localized offers and recruitment targets with catalogue artwork, regional prices, claim days and recruitment sale windows.
-// Pos: [Map](L2-2.md) · spending budget tool.
+// Pos: [Map](L2-2.md), spending budget tool.
 // Effects/Dependencies: Build-time catalog reads. The browser receives only selectable offers.
 import { catalogForecastExchanges } from "./gacha-exchange-targets";
 import { forecastRulesKey } from "./gacha-forecast-exchange";

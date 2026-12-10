@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: An Arena catalogue, its release's UI marks, locale and one rule (stage attribute + three sections).
-// Output: The rule's attribute icon, section icons and words (`ALL · JUST×3`), shared by the Arena page and home.
+// Output: The rule's attribute icon, section icons and words (`ALL, JUST×3`), shared by the Arena page and home.
 // Pos: [Map](../L2-2.md); the single Arena rule presentation.
 // Effects/Dependencies: Image fallback on load error; no I/O.
 import { html, type TemplateResult } from "lit";

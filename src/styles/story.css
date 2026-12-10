@@ -18,10 +18,10 @@
    rendering *below* the stories instead of above them.
 
    Three things are genuinely local to this screen and live here:
-     · the tile width, because story art is 16:9 rather than square;
-     · two staged features — the home Cubism scene and the friendship photo
+     - the tile width, because story art is 16:9 rather than square;
+     - two staged features — the home Cubism scene and the friendship photo
        board — which sit above the collection in the same pane;
-     · the story detail's body and transcript.
+     - the story detail's body and transcript.
    ========================================================================== */
   story-workspace {
     display: block;

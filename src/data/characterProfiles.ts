@@ -913,7 +913,7 @@ export const characterProfiles = [
       "Mugendai MewType’s homebody DJ and manipulator, cool in manner but warm at heart.",
       "掌控夢限大MewType整體演奏的DJ與操控手，外表冷淡，內心其實很重感情。",
       "掌控梦限大MewType整体演奏的DJ与操控手，外表冷淡，内心其实很重感情。",
-      "무겐다이 뮤타입의 연주를 이끄는 DJ·매니퓰레이터로, 겉은 담담하지만 정이 깊다."
+      "무겐다이 뮤타입의 연주를 이끄는 DJ 겸 매니퓰레이터로, 겉은 담담하지만 정이 깊다."
     ],
     affiliation: [
       null,

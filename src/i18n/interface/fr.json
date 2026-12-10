@@ -4090,7 +4090,9 @@
           "low": "10e pourcentage",
           "range": "Gamme",
           "referenceTeam": "Équipe de référence",
-          "findingReference": "Calcul du score de référence",
+          "leadingReference": "Équipe de référence en tête",
+          "findingReference": "Vérification des autres compositions et positions",
+          "confirmedReference": "Équipe de référence confirmée",
           "sampling": "Sampling par hasard"
         }
       },

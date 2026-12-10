@@ -8,7 +8,7 @@ import { modal } from "../ui/modal";
 import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
 import type { TeamBuilder } from "../team-builder";
-import { gameLogImportLabel, openGameLogImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "../shared/game-log-entry";
+import { gameLogImportLabel, SHOW_LOCAL_GAME_SAVE_IMPORT } from "../shared/game-log-entry";
 import { cardScopeLabel } from "./card-input-controls";
 import { SCORE_GOALS, scoreGoal, scoreRankName, scoreText } from "./score-goal";
 
@@ -135,7 +135,7 @@ export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) 
     ? host.t("emptyBox", "No cards yet")
     : cardIssue?.message ?? host.t("eligibleCharacters", "{count}/5 eligible characters", { count: 5 });
   if (cardIssue?.rosterFix === "add" && !host.classicLayout) cardActions.push(
-    { label: gameLogImportLabel(host.locale), run: () => openGameLogImport(host.locale) },
+    { label: gameLogImportLabel(host.locale), run: () => host.imports.openGameLog() },
     ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? [
       { label: host.t("boxImport.groupSave", "Game save"), run: () => host.imports.openBox() },
       { label: host.t("boxImport.screenshots", "Screenshots or screen recording"), run: () => host.imports.openScreenshots() },

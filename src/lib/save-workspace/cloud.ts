@@ -4,7 +4,7 @@
 // Pos: [Map](../L2-2.md); shared account save sync.
 // Effects/Dependencies: Uses explicit owner expectations and retains local saves on network failure.
 import { gameToolOwner } from "../game-tool-account-store";
-import { parseSnapshot, saveRecords, type StoredSave } from "./snapshot";
+import { parseSnapshot, mergeImportedRecord, type StoredSave } from "./snapshot";
 import { gameSaveSlot } from "./schema";
 
 const API = "/api/v1/account/private-game-saves";
@@ -13,6 +13,7 @@ export interface CloudGameSave {
   server: "jp" | "intl";
   label: string;
   savedAt: string | null;
+  updatedAt?: string;
   profile?: StoredSave["profile"];
 }
 const headers = (owner: string) => ({ "x-haneoka-expected-user": owner });
@@ -33,20 +34,19 @@ export async function uploadCloudGameSave(record: Pick<StoredSave, "snapshot" | 
       headers: { ...headers(owner), "content-type": "application/json" },
       body: JSON.stringify({ label: record.label, profile: record.profile, snapshot: record.snapshot }),
     });
-    return response.ok;
+    if (!response.ok) return false;
+    const { save } = await response.json() as { save?: CloudGameSave };
+    if (gameToolOwner() !== owner || save?.id !== id) return false;
+    if (save.savedAt && record.snapshot.savedAt && Date.parse(save.savedAt) > Date.parse(record.snapshot.savedAt)) return "older" as const;
+    return true;
   } catch { return false; }
 }
 
-export async function storeImportedGameSave(record: Omit<StoredSave, "id" | "importedAt">, preserveFields = false): Promise<StoredSave> {
-  const saved: StoredSave = { ...record, id: await gameSaveSlot(record.snapshot), importedAt: new Date().toISOString() };
-  const known = (await saveRecords("list")).find(row => row.id === saved.id);
-  if (known?.snapshot.savedAt && Date.parse(known.snapshot.savedAt) > Date.parse(saved.snapshot.savedAt ?? "1970-01-01")) return known;
-  if (preserveFields && known) {
-    saved.snapshot = { ...known.snapshot, ...saved.snapshot, player: { ...known.snapshot.player, ...saved.snapshot.player } };
-    if (saved.profile && known.profile && !saved.profile.rank) saved.profile.rank = known.profile.rank;
-  }
-  await saveRecords("put", saved);
-  return saved;
+export async function storeImportedGameSave(record: Omit<StoredSave, "id" | "importedAt">): Promise<StoredSave> {
+  const owner = gameToolOwner();
+  const id = await gameSaveSlot(record.snapshot);
+  if (owner !== gameToolOwner()) throw new Error("save_scope_changed");
+  return mergeImportedRecord({ ...record, id, importedAt: new Date().toISOString() }, owner);
 }
 
 export async function loadCloudGameSave(id: string, owner: string): Promise<StoredSave | null> {
@@ -55,8 +55,9 @@ export async function loadCloudGameSave(id: string, owner: string): Promise<Stor
   if (result.status === 404) return null;
   if (!result.ok || owner !== gameToolOwner()) throw new Error("save_scope_changed");
   const body = await result.json() as Pick<StoredSave, "snapshot" | "profile" | "label">;
-  if (owner !== gameToolOwner()) throw new Error("save_scope_changed");
-  return storeImportedGameSave({ ...body, snapshot: parseSnapshot(JSON.stringify(body.snapshot)) });
+  const snapshot = parseSnapshot(JSON.stringify(body.snapshot));
+  if (await gameSaveSlot(snapshot) !== id || owner !== gameToolOwner()) throw new Error("save_scope_changed");
+  return storeImportedGameSave({ ...body, snapshot });
 }
 
 export async function openCloudGameSave(id: string, owner: string): Promise<StoredSave> {

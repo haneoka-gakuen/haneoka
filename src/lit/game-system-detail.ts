@@ -47,6 +47,7 @@ import { localizedContent } from "./ui/localized-content";
 import { renderLevelSwitch } from "./ui/level-switch";
 import { clientText } from "../i18n/client";
 import { eventChallengeHref, releaseSongTotal } from "../lib/event-challenge-route";
+import type { TrialObjectives } from "../server/event-trial-objectives";
 import { resourcePath } from "../lib/resource-route";
 import { isPublicReleaseServer } from "../lib/temporary-public-routing";
 import {
@@ -1235,6 +1236,10 @@ function renderChallengeLinks(c: Controller, item: Item) {
   const event = String(item.id);
   return html`<section class="detail-section">
     ${renderDetailSectionHeading(label, "songs")}
+    ${trial && tracks.length ? html`<a class="button button--tonal" style="--button-height: var(--md-comp-control-height-touch)"
+      href=${eventChallengeHref(locale, server, event, undefined, undefined, "trial")}>
+      ${eventText(c, "calculateAllTrialSongs", "Calculate all trial songs")}
+    </a>` : nothing}
     ${!trial && releaseSongTotal(server, Number(event), item.totalMusicRankingEnabled) ? html`<a class="button button--tonal"
       href=${eventChallengeHref(locale, server, event, undefined, undefined, true)}>
       ${clientText(locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
@@ -1698,6 +1703,53 @@ function renderEventEffects(c: Controller, item: Item) {
   `;
 }
 
+function renderTrialObjectives(c: Controller, objectives: TrialObjectives | undefined, eventEightRules: boolean) {
+  if (!objectives && !eventEightRules) return nothing;
+  const unlockLevel = objectives ? objectives.unlockLevel : eventEightRules ? 10 : undefined;
+  const modes = {
+    live: eventText(c, "trialModeLive", "LIVE"),
+    trial: eventText(c, "trialModeSongs", "Trial Songs only"),
+    gekiso: eventText(c, "trialModeGekiso", "GEKISO LIVE / GEKISO ARENA"),
+  };
+  return html`
+    <section class="detail-section">
+      ${renderDetailSectionHeading(eventText(c, "trialObjectives", "Trial Goals"), "missions")}
+      ${unlockLevel === undefined && !eventEightRules ? nothing : html`
+        <dl class="spec-list">
+          ${unlockLevel === undefined ? nothing : html`
+            <div>
+              <dt>${eventText(c, "trialEx", "EX Trial Goals")}</dt>
+              <dd>${eventText(c, "trialExUnlock", "Complete every trial objective through Lv.{level} to unlock EX", { level: unlockLevel })}</dd>
+            </div>`}
+          ${eventEightRules ? html`
+            <div>
+              <dt>${eventText(c, "trialClear", "LIVE clear")}</dt>
+              <dd>${eventText(c, "trialLifeRequired", "Finish the LIVE with at least 1 LIFE")}</dd>
+            </div>` : nothing}
+        </dl>`}
+      ${objectives?.levels.map(level => fold(c, `trial-level-${level.level}`,
+        `${level.ex ? "EX " : ""}Lv.${eventNumber(c, level.level)}`,
+        html`<dl class="spec-list">
+          ${level.goals.map(goal => html`
+            <div>
+              <dt lang=${c.localizedLanguage(goal.title) || nothing}>${c.localized(goal.title)}</dt>
+              <dd class="stack stack--tight">
+                <span>${[modes[goal.mode], ...goal.restrictions.map(text => c.localized(text)).filter(Boolean)].join(separator())}</span>
+                <span lang=${c.localizedLanguage(goal.condition) || nothing}>${c.plainGameText(goal.condition)}</span>
+                ${goal.points ? html`<strong>${eventPoints(c, goal.points)}</strong>` : nothing}
+                ${goal.rewards.length ? html`<ul class="detail-object-list">${goal.rewards.map(reward => eventRewardRow(c, reward))}</ul>` : nothing}
+              </dd>
+            </div>`)}
+          ${level.rewards.length ? html`
+            <div>
+              <dt>${eventText(c, "trialLevelRewards", "Trial Lv rewards")}</dt>
+              <dd><ul class="detail-object-list">${level.rewards.map(reward => eventRewardRow(c, reward))}</ul></dd>
+            </div>` : nothing}
+        </dl>`))}
+    </section>
+  `;
+}
+
 function renderEventMissions(c: Controller, item: Item) {
   const missions = eventRows(item.missions).filter((mission) => c.plainGameText(mission.description));
   if (!missions.length) return nothing;
@@ -1736,11 +1788,15 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
   const rankings = (Array.isArray(item.rankings) ? item.rankings : []) as Item[];
   const effects = (Array.isArray(item.effects) ? item.effects : []) as Item[];
   switch (resource) {
-    case "events":
+    case "events": {
+      const trialObjectives = item.trialObjectives as TrialObjectives | undefined;
+      const eventEightRules = item.eventType === 2 && String(item.id) === "8";
       return html`
         ${renderRotatingOverview(c, item)} ${renderChallengeLinks(c, item)} ${renderEventRecruitments(c, item)} ${renderEventPickups(c, item)}
         ${renderEventEffects(c, item)} ${renderEventSong(c, item)} ${renderEventStory(c, item)}
-        ${renderEventRankings(c, item)} ${renderEventRewards(c, item)} ${renderEventMissions(c, item)}
+        ${renderEventRankings(c, item)} ${renderEventRewards(c, item)}
+        ${renderTrialObjectives(c, trialObjectives, eventEightRules)}
+        ${renderEventMissions(c, item)}
         ${
           !item.story &&
           !item.song &&
@@ -1749,7 +1805,9 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
           !rewards.length &&
           !rankings.length &&
           !effects.length &&
-          !eventRows(item.missions).length
+          !eventRows(item.missions).length &&
+          !trialObjectives &&
+          !eventEightRules
             ? html`
                 <p class="detail-copy">
                   ${eventText(c, "eventDetailsUnavailable", "No linked event details are available in this release.")}
@@ -1758,6 +1816,7 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
             : nothing
         }
       `;
+    }
     case "gacha": {
       const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
       const payload = c.payload?.server === server && String(c.payload.id) === String(item.id) ? c.payload : undefined;

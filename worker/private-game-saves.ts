@@ -4,6 +4,7 @@
 // Pos: [Map](L2.md); storage shared by the web and App account pages.
 // Effects/Dependencies: D1 index and conditional writes to private R2 objects.
 import { hashGameToolKey, isGameToolAccountId } from "../src/lib/game-tool-accounts";
+import { mergeSaveSnapshot, olderSnapshot } from "../src/lib/save-workspace/snapshot-merge";
 import { gameSaveSlot, parseSnapshot } from "../src/lib/save-workspace/schema";
 import { songProgressProfile } from "../src/lib/song-progress-profile";
 import { privateTeamError as error, privateTeamJson as json, requireTeamAccess, teamSameOrigin, writableTeamOwner } from "./team-inventory";
@@ -60,9 +61,9 @@ export async function handlePrivateGameSaves(request: Request, env: Env): Promis
   } catch (failure) {
     return error(request, failure instanceof Error && failure.message === "save_too_large" ? 413 : 422, "invalid_game_save", "Invalid game snapshot");
   }
-  const now = Date.now(), captured = snapshot.savedAt ? Date.parse(snapshot.savedAt) : 0;
+  const now = Date.now(), inputTime = snapshot.savedAt ? Date.parse(snapshot.savedAt) : 0;
   if (id !== await gameSaveSlot(snapshot)) return error(request, 409, "save_identity_changed", "Save identity does not match its slot");
-  if (captured < 0 || captured > now + 86_400_000) return error(request, 422, "invalid_game_save_time", "Invalid save timestamp");
+  if (inputTime < 0 || inputTime > now + 86_400_000) return error(request, 422, "invalid_game_save_time", "Invalid save timestamp");
   const profile = songProgressProfile({
     uid: snapshot.player._profileId,
     name: typeof save.label === "string" ? save.label.replace(/[\p{Cc}\p{Cs}]/gu, "") : snapshot.player._name,
@@ -70,38 +71,61 @@ export async function handlePrivateGameSaves(request: Request, env: Env): Promis
     server: snapshot.server,
   });
   const label = profile.name.replace(/[\p{Cc}\p{Cs}]/gu, "") || profile.uid;
-  const text = JSON.stringify({ snapshot, label, profile });
-  const digest = await hashGameToolKey(text), previous = await readIndex();
-  if (previous?.digest === digest) return json(request, { save: JSON.parse(previous.metadata_json) });
+  const incoming = { snapshot, label, profile };
+  const previous = await readIndex();
   if (!previous) {
     const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM account_private_game_save WHERE user_id = ?")
       .bind(userId).first<{ count: number }>();
     if ((count?.count ?? 0) >= 80) return error(request, 409, "save_limit", "Too many saved snapshots");
   }
-  const meta = { id, server: snapshot.server, label, profile, savedAt: snapshot.savedAt, stamp: digest };
-  const metadata = JSON.stringify(meta);
-  let written = false;
-  for (let attempt = 0; attempt < 3 && !written; attempt++) {
-    const head = await env.COMMUNITY_UPLOADS.head(key);
-    const oldTime = Number(head?.customMetadata?.captured ?? -1);
-    if (head && oldTime > captured)
-      return json(request, { save: previous ? JSON.parse(previous.metadata_json) : null });
-    if (head?.customMetadata?.digest === digest) { written = true; break; }
-    written = !!await env.COMMUNITY_UPLOADS.put(key, text, {
-      onlyIf: head ? { etagMatches: head.etag } : { etagDoesNotMatch: "*" },
+  let metadata = "", digest = "", captured = inputTime;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const object = await env.COMMUNITY_UPLOADS.get(key);
+    let record = incoming;
+    if (object) {
+      const known = await object.json<typeof incoming>();
+      if (olderSnapshot(known.snapshot, snapshot)) record = known;
+      else record = {
+        snapshot: mergeSaveSnapshot(known.snapshot, snapshot),
+        profile: { ...profile, rank: profile.rank || known.profile?.rank || "", name: profile.name || known.profile?.name || "" },
+        label: label || known.label,
+      };
+    }
+    const text = JSON.stringify({ snapshot: record.snapshot, label: record.label, profile: record.profile });
+    if (new TextEncoder().encode(text).length > MAX_BYTES)
+      return error(request, 413, "save_too_large", "Game save exceeds the storage limit");
+    digest = await hashGameToolKey(text);
+    captured = record.snapshot.savedAt ? Date.parse(record.snapshot.savedAt) : 0;
+    if (object?.customMetadata?.digest === digest && previous?.digest === digest)
+      return json(request, { save: JSON.parse(previous.metadata_json) });
+    const unchanged = object?.customMetadata?.digest === digest;
+    const revision = Number(object?.customMetadata?.revision ?? 0) + (unchanged ? 0 : 1);
+    const updatedAt = unchanged ? object!.uploaded.toISOString() : new Date().toISOString();
+    if (unchanged || await env.COMMUNITY_UPLOADS.put(key, text, {
+      onlyIf: object ? { etagMatches: object.etag } : { etagDoesNotMatch: "*" },
       httpMetadata: { contentType: "application/json" },
-      customMetadata: { digest, captured: String(captured) },
-    });
+      customMetadata: { digest, captured: String(captured), revision: String(revision) },
+    })) {
+      metadata = JSON.stringify({ id, server: record.snapshot.server, label: record.label, profile: record.profile,
+        savedAt: record.snapshot.savedAt, updatedAt, revision, stamp: digest });
+      break;
+    }
   }
-  if (!written) return error(request, 503, "save_retry", "Retry save sync");
+  if (!metadata) return error(request, 503, "save_retry", "Retry save sync");
   const saved = await env.DB.prepare(`
     INSERT INTO account_private_game_save(user_id, id, snapshot_time, digest, metadata_json)
     SELECT ?, ?, ?, ?, ? WHERE ${writableTeamOwner}
     ON CONFLICT(user_id, id) DO UPDATE SET snapshot_time = excluded.snapshot_time,
       digest = excluded.digest, metadata_json = excluded.metadata_json
     WHERE account_private_game_save.snapshot_time <= excluded.snapshot_time
+      AND COALESCE(json_extract(account_private_game_save.metadata_json, '$.revision'), 0)
+        <= json_extract(excluded.metadata_json, '$.revision')
     RETURNING metadata_json
   `).bind(userId, id, captured, digest, metadata, userId, token, new Date(now).toISOString(), now).first<{ metadata_json: string }>();
-  return saved ? json(request, { save: JSON.parse(saved.metadata_json) })
+  // A later conditional R2 write can reach the index before this one.
+  const latest = saved ?? await env.DB.prepare(`SELECT metadata_json FROM account_private_game_save
+    WHERE user_id = ? AND id = ? AND ${writableTeamOwner}`)
+    .bind(userId, id, userId, token, new Date().toISOString(), Date.now()).first<{ metadata_json: string }>();
+  return latest ? json(request, { save: JSON.parse(latest.metadata_json) })
     : error(request, 409, "save_scope_changed", "Save scope changed");
 }

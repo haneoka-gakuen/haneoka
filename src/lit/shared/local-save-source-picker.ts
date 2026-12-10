@@ -6,6 +6,7 @@ import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
 import "../../styles/components/selection-pane.css";
+import { fileImportText } from "./file-import-review";
 import { gameLogImportLabel } from "./game-log-entry";
 
 type SaveSource = GachaHistoryImportSource | "folder";
@@ -23,7 +24,7 @@ export function renderLocalSaveSourcePicker<T extends SaveSource>(options: {
     gameLog: { label: gameLogImportLabel(options.locale), icon: icon("login") },
     game: { label: accountImport ? clientText(options.locale, "account.page.openSaveImport", "Import a save in Account") : t("gameSource"), icon: icon("sports_esports") },
     saved: { label: t("savedSource"), icon: icon("account_circle") },
-    files: { label: options.historyGuidance ? t("filesSource") : clientText(options.locale, "common.actions.import", "Import files"), icon: icon("upload_file") },
+    files: { label: fileImportText(options.locale, "file"), icon: icon("upload_file") },
     folder: { label: clientText(options.locale, "account.page.toolAccounts.folder", "Choose a folder"), icon: icon("folder_open") },
     adb: { label: options.title ? clientText(options.locale, "account.page.toolAccounts.usbRead", "USB / ADB") : t("adbSource"), icon: icon("usb") },
   };
@@ -57,10 +58,10 @@ export function renderLocalSaveSourcePicker<T extends SaveSource>(options: {
                     ${
                       source === "game" && accountImport
                         ? html`<span class="list-item__supporting">${clientText(options.locale, "account.page.saveImportGuide", "Read the game save in Account.")}</span>`
-                        : options.historyGuidance && (source === "files" || source === "adb")
+                        : source === "files" || options.historyGuidance && source === "adb"
                         ? html`
                             <span class="list-item__supporting">
-                              ${t(source === "adb" ? "usbHistoryHelp" : "historyFilesHelp")}
+                              ${source === "adb" ? t("usbHistoryHelp") : fileImportText(options.locale, "fileHint")}
                             </span>
                           `
                         : ""

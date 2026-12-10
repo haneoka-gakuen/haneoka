@@ -4090,7 +4090,9 @@
           "low": "10o porcentaje",
           "range": "Rango",
           "referenceTeam": "Equipo de referencia de puntuación",
-          "findingReference": "Calculando la puntuación de referencia",
+          "leadingReference": "Equipo de referencia provisional",
+          "findingReference": "Comprobando otras formaciones y posiciones",
+          "confirmedReference": "Equipo de referencia confirmado",
           "sampling": "Símbolo aleatorio"
         }
       },

@@ -261,7 +261,7 @@ export class BoxStore {
   }
 
   /** A background save updates one account atomically, after the source version is registered. */
-  async applyGameSave(changes: readonly { key: string; value: BoxValue }[], saveTime: number): Promise<boolean> {
+  async applyGameSave(changes: readonly { key: string; value: BoxValue }[], saveTime: number): Promise<boolean | "older"> {
     const access = this.accessVersion;
     if (!this.options.accountId || !this.canUse(access) || this.owner === undefined) return false;
     const owner = this.owner;
@@ -270,7 +270,7 @@ export class BoxStore {
     const since = this.replica.revision;
     const ops = changes.filter(({ key, value }) => JSON.stringify(this.value(key)) !== JSON.stringify(value))
       .map(({ key, value }) => ({ k: key, v: value, t: this.clock.next(), c: this.client }));
-    if (!ops.length) return true;
+    if (!ops.length) return this.lastSyncedAt !== null;
     try {
       const response = await this.fetcher(this.boxUrl(), {
         method: "POST", credentials: "same-origin", cache: "no-store",
@@ -284,7 +284,7 @@ export class BoxStore {
         const result = await response.json() as { error?: { code?: string } };
         if (!this.canUse(access)) return false;
         if (result.error?.code === "account_changed") this.revokeAccess();
-        return result.error?.code === "stale_game_save";
+        return result.error?.code === "stale_game_save" ? "older" : false;
       }
       const body = await response.json() as { revision: number; entries: Record<string, BoxEntry> };
       if (!this.canUse(access)) return false;

@@ -12,7 +12,7 @@ import { saveSongProgressProfile, songProgressProfile } from "./song-progress-pr
 import { BoxStore } from "./team-builder/sync/box-store";
 import { MAX_BOX_KEYS, validEntry } from "./team-builder/sync/box-doc";
 import { isPublicReleaseServer } from "./temporary-public-routing";
-import { associateGameToolHistory, captureGameToolSave, completeGameToolSaveMerge, gameToolAccounts, gameToolOwner, getGameToolAccount, refreshGameToolAccounts, selectImportedGameToolAccount } from "./game-tool-account-store";
+import { associateGameToolHistory, captureGameToolSave, completeGameToolSaveMerge, gameToolAccounts, gameToolAccountSyncPending, gameToolOwner, getGameToolAccount, refreshGameToolAccounts, selectImportedGameToolAccount } from "./game-tool-account-store";
 import { historyKeyFromGameToolAccount, isGameToolAccountId, legacyToolAccount, type GameToolAccount } from "./game-tool-accounts";
 import type { StoredHistory } from "./gacha-history-store";
 import type { StoredSave } from "./save-workspace/snapshot";
@@ -44,7 +44,7 @@ function overwrite(store: BoxStore, changes: CountChanges, matches: (key: string
   return [...next].map(([key, value]) => ({ key, value }));
 }
 
-async function importTeam(text: string, store: BoxStore, account: GameToolAccount, verify: () => Promise<boolean>, tgwPoints?: number | null) {
+async function importTeam(text: string, store: BoxStore, account: GameToolAccount, verify: () => Promise<boolean>, tgwPoints?: number | null, keepMissing = false) {
   const [{ fetchTeamBuilderData }, { createEmptyInventory }, { parseBoxText }, { previewBoxImport, applyConfirmedBoxImport, withTgwRank }, { inventoryChanges }] =
     await Promise.all([
       import("./team-builder/data/fetch"),
@@ -70,8 +70,8 @@ async function importTeam(text: string, store: BoxStore, account: GameToolAccoun
   }, data, context);
   if (!await verify()) return false;
   const changes = [...inventoryChanges(confirmed), ...saveMarker(account, "team")];
-  const applied = await applyBox(store, account, overwrite(store, changes, (key) => !account.settings?.mergeSave && /^(m|s|bi|cr)\./u.test(key)));
-  if (applied && account.settings?.mergeSave) await completeGameToolSaveMerge(account, store.snapshot.owner);
+  const applied = await applyBox(store, account, overwrite(store, changes, (key) => !keepMissing && !account.settings?.mergeSave && /^(m|s|bi|cr)\./u.test(key)));
+  if (applied === true && account.settings?.mergeSave) await completeGameToolSaveMerge(account, store.snapshot.owner);
   return applied;
 }
 
@@ -92,54 +92,48 @@ async function importSongs(progress: AppSongProgress, store: BoxStore, account: 
   const counts = countImportChanges(progress.missionCounters, label, new Date(account.savedAt ?? Date.now()).toISOString());
   const merging = account.settings?.mergeSave === true;
   const changes = Object.entries(progress.marks).map(([key, mark]) => {
-    const previous = merging ? store.value(key) : undefined;
+    const previous = merging || !completeMarks ? store.value(key) : undefined;
     return { key, value: typeof previous === "number" ? Math.max(previous, mark) : mark };
   });
   const countError = counts.length ? undefined : progress.countError;
   const applied = await applyBox(store, account, overwrite(store, [...changes, ...counts, ...(!countError ? saveMarker(account, "songs") : [])],
-    (key) => !merging && (completeMarks && key.startsWith("l.") || counts.length > 0 && key.startsWith("pref.pc-"))));
-  if (applied && merging && !countError) await completeGameToolSaveMerge(account, store.snapshot.owner);
-  if (applied && account.uid) saveSongProgressProfile(account.server, store.snapshot.owner ?? null, songProgressProfile(account),
+    (key) => !merging && completeMarks && (key.startsWith("l.") || counts.length > 0 && key.startsWith("pref.pc-"))));
+  if (applied === true && merging && !countError) await completeGameToolSaveMerge(account, store.snapshot.owner);
+  if (applied === true && account.uid) saveSongProgressProfile(account.server, store.snapshot.owner ?? null, songProgressProfile(account),
     isGameToolAccountId(account.id) ? account.id : undefined);
   return { applied, countError };
 }
 
-export async function importBrowserSaveToGameTools(record: StoredSave, owner: string | null,
-  options: { team: boolean; songs: boolean }, select = false) {
-  const { snapshot, profile } = record;
-  const uid = profile?.uid || String(snapshot.player._profileId ?? "");
-  if (!uid || gameToolOwner() !== owner) return true;
-  const save = {
-    key: `${snapshot.server}-${uid}`, profileId: uid, server: snapshot.server,
-    name: profile?.name || record.label, region: profile?.region ?? null, rank: Number(profile?.rank) || null,
+function deviceIdentity({ snapshot, profile, label }: StoredSave): DeviceSave {
+  const profileId = String(snapshot.player._profileId ?? "");
+  return {
+    key: `${snapshot.server}-${profileId}`, profileId, server: snapshot.server,
+    name: profile?.name || label, region: profile?.region ?? null, rank: Number(profile?.rank) || null,
     savedAt: snapshot.savedAt ? Date.parse(snapshot.savedAt) : null,
     favoriteCardId: Number(snapshot.player._favoriteMemberCardId) || null,
   };
-  const outcomes = await Promise.allSettled((["team", "songs"] as const).map(async action => {
-    if (!options[action]) return true;
-    const marks = action === "songs" ? saveClearMarks(snapshot.player) : null;
-    const counters = Array.isArray(snapshot.player._missionCounters) ? snapshot.player._missionCounters : undefined;
-    if (action === "team" ? !Array.isArray(snapshot.player._memberCards) : !marks && !counters) return true;
-    const account = await captureGameToolSave(save, action, owner);
-    if (!account || account.settings?.removed || (account.savedAt ?? 0) > (save.savedAt ?? 0)) return true;
-    const store = new BoxStore({ server: account.server, accountId: account.id, accountOwner: owner });
-    try {
-      await store.start();
-      if (gameToolOwner() !== owner || store.snapshot.owner !== owner) return false;
-      const previous = store.value(`pref.save-${action}`) as { savedAt?: number } | undefined;
-      if (previous?.savedAt && (!account.savedAt || previous.savedAt >= account.savedAt)) {
-        const flushed = await store.flushPending();
-        if (flushed && account.settings?.mergeSave) await completeGameToolSaveMerge(account, owner);
-        return flushed;
-      }
-      const applied = action === "team"
-        ? await importTeam(JSON.stringify(snapshot), store, account, async () => gameToolOwner() === owner)
-        : (await importSongs({ marks: marks ?? {}, missionCounters: counters }, store, account, marks !== null)).applied;
-      if (select && applied && gameToolOwner() === owner) selectImportedGameToolAccount(account);
-      return applied;
-    } finally { store.dispose(); }
-  }));
-  return outcomes.every(result => result.status === "fulfilled" && result.value);
+}
+
+export async function importBrowserTool(record: StoredSave, action: "team" | "songs", owner: string | null) {
+  const save = deviceIdentity(record);
+  const account = await captureGameToolSave(save, action, owner);
+  if (!account || gameToolOwner() !== owner) return "failed";
+  if (account.settings?.removed) return "off";
+  if ((account.savedAt ?? 0) > (save.savedAt ?? 0)) return "older";
+  const store = new BoxStore({ server: account.server, accountId: account.id, accountOwner: owner });
+  try {
+    await store.start();
+    if (gameToolOwner() !== owner || store.snapshot.owner !== owner) return "failed";
+    const player = record.snapshot.player;
+    const counters = Array.isArray(player._missionCounters) ? player._missionCounters : undefined;
+    const applied = action === "team"
+      ? await importTeam(JSON.stringify(record.snapshot), store, account, async () => gameToolOwner() === owner, null, true)
+      : (await importSongs({ marks: saveClearMarks(player) ?? {}, missionCounters: counters }, store, account, false)).applied;
+    if (applied === "older") return "older";
+    if (!applied || gameToolOwner() !== owner) return "failed";
+    selectImportedGameToolAccount(account);
+    return owner ? "cloud" : "local";
+  } finally { store.dispose(); }
 }
 
 const currentJob = async (job: SaveImportJob, action: SaveImportAction) =>
@@ -197,9 +191,11 @@ async function linkImportedSave(snapshot: import("./save-workspace/snapshot").Sa
       visibility: previous?.visibility ?? "private",
       summary: {
         ...previous?.summary,
-        rank: save.rank, exp: player._exp, favoriteMemberCardId: save.favoriteCardId,
-        members: Array.isArray(player._memberCards) ? player._memberCards.length : undefined,
-        snapshots: Array.isArray(player._supportCards) ? player._supportCards.length : undefined,
+        ...(save.rank != null ? { rank: save.rank } : {}),
+        ...(player._exp != null ? { exp: player._exp } : {}),
+        ...(save.favoriteCardId != null ? { favoriteMemberCardId: save.favoriteCardId } : {}),
+        ...(Array.isArray(player._memberCards) ? { members: player._memberCards.length } : {}),
+        ...(Array.isArray(player._supportCards) ? { snapshots: player._supportCards.length } : {}),
         ...(rating !== undefined && Number.isFinite(rating) ? { rating: Math.round(rating) } : {}),
         ...(clears ? { clears } : {}),
         ...(Array.isArray(player._degrees) ? { titles: player._degrees.length } : {}),
@@ -211,7 +207,7 @@ async function linkImportedSave(snapshot: import("./save-workspace/snapshot").Sa
   if (result.ok) return true;
   const error = await result.json().catch(() => null) as { error?: { code?: string } } | null;
   // The other owner's link is independent of importing this person's private tool data.
-  return error?.error?.code === "player_linked";
+  return error?.error?.code === "player_linked" ? "off" as const : false;
 }
 
 async function bindUnclaimedSave(job: SaveImportJob, save: DeviceSave, owner: string) {
@@ -223,32 +219,32 @@ async function bindUnclaimedSave(job: SaveImportJob, save: DeviceSave, owner: st
   return linkImportedSave(snapshot, save, owner, () => currentJob(job, "link"));
 }
 
-export async function importOnlineGameTools(record: StoredSave, owner: string, options: SaveImportOptions,
-  history?: import("@haneoka/game-data-exporter/gacha-history").HistorySnapshot) {
-  const { snapshot } = record;
-  const profileId = String(snapshot.player._profileId);
-  const save = {
-    key: `${snapshot.server}-${profileId}`, profileId, server: snapshot.server, name: record.label,
-    region: record.profile?.region ?? null, rank: Number(record.profile?.rank) || null,
-    savedAt: snapshot.savedAt ? Date.parse(snapshot.savedAt) : null,
-    favoriteCardId: Number(snapshot.player._favoriteMemberCardId) || null,
-  };
-  const tasks: Promise<boolean>[] = [importBrowserSaveToGameTools(record, owner, options, true)];
-  if (options.link) tasks.push(linkImportedSave(snapshot, save, owner, async () => gameToolOwner() === owner));
-  if (options.history && history) tasks.push((async () => {
-    const { hashGameToolKey } = await import("./game-tool-accounts");
-    const account = await captureGameToolSave(save, "history", owner);
-    if (!account || account.settings?.removed) return true;
-    if (gameToolOwner() !== owner) return false;
-    const accountKey = await hashGameToolKey(`${save.server}:${profileId}`);
-    const owned = { ...history, source: { ...history.source, accountKey } };
-    const imported = await importHistory([{ name: `${accountKey}-${history.source.server}.json`, text: JSON.stringify(owned) }],
-      account, owner, options.link);
-    if (imported && gameToolOwner() === owner) selectImportedGameToolAccount(account);
-    return imported;
-  })());
-  const outcomes = await Promise.allSettled(tasks);
-  return outcomes.every(outcome => outcome.status === "fulfilled" && outcome.value);
+export async function linkBrowserSave(record: StoredSave, owner: string) {
+  return linkImportedSave(record.snapshot, deviceIdentity(record), owner, async () => gameToolOwner() === owner);
+}
+
+export async function storeBrowserHistory(record: StoredSave, history: import("@haneoka/game-data-exporter/gacha-history").HistorySnapshot) {
+  const { hashGameToolKey } = await import("./game-tool-accounts");
+  const { historyStore } = await import("./gacha-history-store");
+  const save = deviceIdentity(record);
+  const accountKey = await hashGameToolKey(`${save.server}:${save.profileId}`);
+  return historyStore.import({ ...history, source: { ...history.source, accountKey } });
+}
+
+export async function syncBrowserHistory(record: StoredSave, history: StoredHistory, owner: string | null, link: boolean) {
+  const account = await captureGameToolSave(deviceIdentity(record), "history", owner);
+  if (!account || account.settings?.removed || gameToolOwner() !== owner) return "local-failed";
+  await associateGameToolHistory(account, history.key, owner);
+  if (gameToolOwner() !== owner) return "local-failed";
+  selectImportedGameToolAccount(account);
+  if (!owner) return "local";
+  const { HistoryCloudSync } = await import("./gacha-history-cloud-sync");
+  const cloud = new HistoryCloudSync();
+  cloud.start(false);
+  try {
+    if (!await cloud.syncImported([history], owner, link) || gameToolAccountSyncPending(owner, account.id)) return "local-failed";
+    return cloud.isLinked(history.key) ? "cloud" : "local";
+  } finally { cloud.stop(); }
 }
 
 function repairKey(owner: string, account: GameToolAccount) {
@@ -298,12 +294,12 @@ async function repairImportedProfiles(devices: DeviceSave[], queued: SaveImportJ
             }
             else if (action === "team") {
               const snapshot = await appCall("saveSnapshot", { key: save.key, complete: true });
-              repaired = await importTeam(snapshot.text, store, target, async () => gameToolOwner() === owner, snapshot.tgwPoints);
+              repaired = Boolean(await importTeam(snapshot.text, store, target, async () => gameToolOwner() === owner, snapshot.tgwPoints));
             } else {
               const progress = await appCall("songProgress", { server: account.server, key: save.key });
               if (progress) {
                 const result = await importSongs(progress, store, target);
-                repaired = result.applied;
+                repaired = Boolean(result.applied);
               }
             }
           } finally { store.dispose(); }

@@ -4090,7 +4090,9 @@
           "low": "10th percentile",
           "range": "Jangkauan",
           "referenceTeam": "Tim Referensi Skor",
-          "findingReference": "Menghitung skor acuan",
+          "leadingReference": "Tim acuan terdepan saat ini",
+          "findingReference": "Memeriksa susunan tim dan posisi lain",
+          "confirmedReference": "Tim acuan terkonfirmasi",
           "sampling": "sampel rawak"
         }
       },

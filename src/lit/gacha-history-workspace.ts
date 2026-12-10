@@ -5,6 +5,9 @@
 // Effects/Dependencies: 管理浏览器生命周期及目录 HTTP；不直接读取游戏凭据。
 import type { GachaHistory } from "./gacha-history";
 import "./gacha-history";
+import { inspectFileImport, type FileImport } from "../lib/save-workspace/file-import";
+import { sendFileImport, takeFileImport } from "../lib/save-workspace/file-import-transfer";
+import { fileImportServer, fileImportText, reviewFileImport } from "./shared/file-import-review";
 import { openGameLogImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/game-log-entry";
 import { clientText } from "../i18n/client";
 import { readPageData } from "../lib/page-data";
@@ -39,7 +42,8 @@ import { iconButton } from "./ui/controls";
 import { setGameToolAccountAction } from "./game-tool-account-picker";
 import { chooseAppAccount } from "./ui/app-account-chooser";
 
-import { separator } from "../lib/natural-text";
+import { readReleaseServer } from "../lib/release-server";
+import { joinNatural, separator } from "../lib/natural-text";
 class GachaHistoryWorkspace extends HTMLElement {
   private records: StoredHistory[] = [];
   private localKeys = new Set<string>();
@@ -205,6 +209,11 @@ class GachaHistoryWorkspace extends HTMLElement {
     void this.reload().then(async () => {
       if (!this.isConnected) return;
       this.cloud.start();
+      const received = await takeFileImport("gacha-history").catch(() => {
+        this.error = this.t("errorImportInvalid");
+        this.update();
+      });
+      if (received?.kind === "history" && this.isConnected) await this.reviewLocalFiles(received);
       // History the app's save page read from the game server.
       if (!inApp()) return;
       const pending = await appCall("pendingGachaHistory", {}).catch(() => null);
@@ -410,31 +419,69 @@ class GachaHistoryWorkspace extends HTMLElement {
     }
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".json,application/json";
     input.multiple = true;
     input.addEventListener(
       "change",
       () => {
-        if (input.files?.length) void this.importFiles([...input.files]);
+        if (input.files?.length) void this.reviewLocalFiles([...input.files]);
       },
       { once: true },
     );
     input.click();
   }
-  private async importFiles(files: readonly File[], companion = false, account = this.toolAccount) {
+  private async reviewLocalFiles(input: File[] | FileImport) {
+    if (this.busy) return;
+    const owner = gameToolOwner();
+    const account = this.toolAccount;
+    const server = account?.server ?? (readReleaseServer() === "jp" ? "jp" : "intl");
+    const signal = this.controller.signal;
+    this.busy = true;
+    this.error = "";
+    this.update();
+    try {
+      const value = Array.isArray(input) ? await inspectFileImport(input, server, signal, true) : input;
+      if (owner !== gameToolOwner() || account?.id !== this.toolAccount?.id) return;
+      if (value.kind === "history" && account && isGameToolAccountId(account.id)) {
+        const actual = gameToolHistoryServer(account);
+        const expected = await historyKeyFromGameToolAccount(account);
+        for (const history of value.histories) {
+          const { server: region, accountKey } = history.source;
+          const matched = accountKey && gameToolAccounts("history").find(profile =>
+            profile.historyKeys.includes(accountKey) || this.knownHistoryKeys.get(profile.id) === accountKey);
+          if ((region === "jp" ? "jp" : "intl") !== account.server || actual && actual !== region ||
+            matched && matched.id !== account.id || expected && accountKey && accountKey !== expected && !account.historyKeys.includes(accountKey))
+            throw new Error("history_merge_identity");
+        }
+      }
+      const name = value.kind === "history" && account
+        ? joinNatural([account.settings?.alias || account.name, account.uid ? "UID " + account.uid : ""], this.view.locale)
+        : undefined;
+      if (!await reviewFileImport(this.view.locale, value, signal, { action: value.kind, forward: value.kind !== "history", accountName: name })) return;
+      if (signal.aborted || owner !== gameToolOwner() || account?.id !== this.toolAccount?.id) return;
+      if (value.kind === "history") await this.importFiles(value.histories, false, account);
+      else await sendFileImport(this.view.locale, value, fileImportServer(value, server), signal);
+    } catch (error) {
+      if (!signal.aborted) this.error = error instanceof Error && error.message === "history_merge_identity"
+        ? fileImportText(this.view.locale, "accountMismatch") : this.t("errorImportInvalid");
+    } finally {
+      this.busy = false;
+      if (this.isConnected) this.update();
+    }
+  }
+  private async importFiles(files: readonly (File | Extract<FileImport, { kind: "history" }>["histories"][number])[], companion = false, account = this.toolAccount) {
     const owner = gameToolOwner();
     this.busy = true;
     this.error = "";
     this.update();
     try {
-      if (files.length > 128 || files.reduce((sum, file) => sum + file.size, 0) > HISTORY_BYTES * 4)
+      if (files.length > 128 || files.reduce((sum, file) => sum + (file instanceof File ? file.size : 0), 0) > HISTORY_BYTES * 4)
         throw new Error("history_import_invalid");
       for (const file of files) {
         if (owner !== gameToolOwner() || !this.isConnected) return;
-        if (!file.size || file.size > HISTORY_BYTES * 2) throw new Error("history_import_invalid");
+        if (file instanceof File && (!file.size || file.size > HISTORY_BYTES * 2)) throw new Error("history_import_invalid");
         const record = await historyStore.import(
-          JSON.parse(await file.text()),
-          companion ? file.name.replace(/\.json$/u, "") : undefined,
+          file instanceof File ? JSON.parse(await file.text()) : file,
+          file instanceof File && companion ? file.name.replace(/\.json$/u, "") : undefined,
         );
         if (account && isGameToolAccountId(account.id)) {
           const historyServer = record.snapshot.source.server;
