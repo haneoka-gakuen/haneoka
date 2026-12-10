@@ -2,15 +2,18 @@
 // Input: Owned card growth, the release master and the reader's per-rarity upgrade targets.
 // Output: The growth a search assumes for owned cards, and the upgrades a team needs to reach it.
 // Pos: [Map](L2-2.md); lets a Box search find teams that cheap upgrades would make better.
-// Effects/Dependencies: Pure; raises levels to the current cap, never lowers recorded growth, never assumes awakening or Snapshot limit breaks.
+// Effects/Dependencies: Pure; raises levels to the current cap, never lowers recorded growth, never assumes training.
 import type { EngineMaster } from "./engine/master";
 import { maxMemberGrowth, maxSnapGrowth, type MemberInput, type SnapInput } from "./engine/box";
 import { memberLevelCap, snapLevelCap } from "./engine/power";
 
-/** Training, LIVE Skill and GEKISO Skill targets for one rarity; null keeps the recorded value. */
-export type GrowthTargets = readonly [training: number | null, liveSkill: number | null, gekisoSkill: number | null];
+/** Awakening, LIVE Skill and GEKISO Skill targets for one rarity; null keeps the recorded value. */
+export type GrowthTargets = readonly [awakening: number | null, liveSkill: number | null, gekisoSkill: number | null];
 
-/** Rarity id → targets. Every owned card also reaches the level its awakening or limit break allows. */
+/** Term keys for the three member columns in the assumed-upgrades table, matching `assumeMember`. */
+export const ASSUMED_MEMBER_COLUMN_TERMS = ["awakening", "liveSkill", "gekisouSkill"] as const;
+
+/** Rarity id → targets. Every owned card also reaches the level its training or limit break allows. */
 export type AssumedTargets = Readonly<Record<string, GrowthTargets>>;
 
 const raise = (value: number | null, target: number | null, limit: number) =>
@@ -50,6 +53,14 @@ export interface NeededUpgrade {
   field: GrowthField;
   from: number;
   to: number;
+}
+
+export function neededUpgradeTerm(kind: NeededUpgrade["kind"], field: GrowthField) {
+  if (kind === "snaps" && field === "rank") return "limitBreak" as const;
+  if (field === "level") return "level" as const;
+  if (field === "rank") return "awakening" as const;
+  if (field === "liveSkillLevel") return "liveSkill" as const;
+  return "gekisouSkill" as const;
 }
 
 /** What raising recorded growth to the assumed growth takes, card by card. */

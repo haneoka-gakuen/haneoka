@@ -76,7 +76,7 @@ export interface BuildSettings {
   k: number;
   unknownPolicy: "max" | "min";
   scope: "box" | "theoretical";
-  /** Box searches count owned cards at their level cap and, per rarity, at the chosen Training and skill levels. */
+  /** Box searches count owned cards at their level cap and, per rarity, at the chosen Awakening and skill levels. */
   assumeGrowth: boolean;
   assumeTargets: Record<string, [number | null, number | null, number | null]>;
   assumeSnapTargets: Record<string, number | null>;
