@@ -10,7 +10,7 @@ import { gameToolOwner } from "../game-tool-account-store";
 import { songProgressProfile } from "../song-progress-profile";
 import { GAME_LOG_IMPORT_PATH, type GameLogImportRequest } from "./game-log-contract";
 import { retryAccountHistorySource, updateAccountSave, type AccountUpdateSource } from "./account-update";
-import { parseSnapshot, type SaveSnapshot } from "./schema";
+import { parseSnapshot, savedPlayerRank, type SaveSnapshot } from "./schema";
 import type { GameLogSession } from "./device-log";
 
 export type GameLogRegion = "jp" | "tw" | "en" | "kr";
@@ -65,7 +65,7 @@ export async function importGameLogAccount(result: GameLogImportResult, options:
   if (gameToolOwner() !== owner) throw new Error("account_changed");
   const snapshot = result.snapshot;
   const uid = String(snapshot.player._profileId ?? "");
-  const profile = songProgressProfile({ uid, name: snapshot.player._name, server: snapshot.server, region: result.region });
+  const profile = songProgressProfile({ uid, name: snapshot.player._name, rank: savedPlayerRank(snapshot.player), server: snapshot.server, region: result.region });
   const record = { snapshot, profile, label: profile.name || uid };
   const update = historyOnly && expectedSlot
     ? await retryAccountHistorySource(owner, expectedSlot, record, result.history, result.historyError)

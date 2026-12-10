@@ -13,6 +13,9 @@ export const HISTORY_HELP_KEYS = [
   "readHelpStep2",
   "readHelpStep3",
   "readHelpOther",
+  "readHelpAndroid",
+  "readHelpApple",
+  "readHelpCredit",
 ] as const;
 export type HistoryHelpKey = (typeof HISTORY_HELP_KEYS)[number] | "close";
 export function gameHistoryErrorKey(error: unknown): string {
@@ -21,6 +24,7 @@ export function gameHistoryErrorKey(error: unknown): string {
     (
       {
         history_missing_session: "errorMissingSession",
+        history_account_mismatch: "errorMissingSession",
         history_session_expired: "errorSessionExpired",
         history_network_error: "errorNetwork",
         history_service_unavailable: "errorServiceUnavailable",

@@ -54,6 +54,20 @@ export function latestGameLogSession(text: string): GameLogSession | null {
   return found;
 }
 
+/** A multi-file picker can contain partial logs. Prefer the newest complete session. */
+export async function readGameLogFiles(files: readonly File[], signal: AbortSignal) {
+  const date = (file: File) => /(?:^|[^\d])(\d{8})\.log$/iu.exec(file.name)?.[1] ?? "";
+  const sorted = [...files].sort((a, b) => date(b).localeCompare(date(a)) || b.lastModified - a.lastModified);
+  let oversized = false;
+  for (const file of sorted) {
+    signal.throwIfAborted();
+    if (file.size > LOG_BYTES) { oversized = true; continue; }
+    const session = latestGameLogSession(await file.text());
+    if (session) { signal.throwIfAborted(); return { session, name: file.name }; }
+  }
+  throw new Error(oversized ? "game_log_too_large" : "game_log_no_session");
+}
+
 async function readText(port: DeviceReader, path: string, signal: AbortSignal): Promise<string> {
   const reader = port.read(path), chunks: Uint8Array[] = [];
   let size = 0;
@@ -95,15 +109,15 @@ export async function readAndroidGameLog(port: DeviceReader, signal: AbortSignal
       if (entry.type === "file" && /^\d{8}\.log$/u.test(entry.name)) names.push(entry.name);
     }
     names.sort();
-    if (names.length) found.push({ channel, root, name: names.at(-1)! });
+    for (const name of names.slice(-3)) found.push({ channel, root, name });
   }
   if (!found.length) return null;
-  found.sort((a, b) => a.name.localeCompare(b.name));
-  const latest = found.at(-1)!;
-  return {
-    text: await readText(port, `${latest.root}/${latest.name}`, signal),
-    name: latest.name,
-    packageId: latest.channel.packageId,
-    server: latest.channel.server,
-  };
+  found.sort((a, b) => b.name.localeCompare(a.name));
+  for (const entry of found) {
+    const text = await readText(port, `${entry.root}/${entry.name}`, signal);
+    if (latestGameLogSession(text)) {
+      return { text, name: entry.name, packageId: entry.channel.packageId, server: entry.channel.server };
+    }
+  }
+  throw new Error("game_log_no_session");
 }

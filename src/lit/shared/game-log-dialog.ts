@@ -9,15 +9,17 @@ import "@material/web/switch/switch.js";
 import { appCall, appSupports, DEFAULT_SAVE_IMPORT, type SaveImportAction, type SaveImportOptions } from "../../lib/app-bridge";
 import { GAME_REGION_NAMES } from "../../lib/game-records";
 import { gameToolOwner, refreshGameToolAccounts } from "../../lib/game-tool-account-store";
-import { latestGameLogSession, readAndroidGameLog } from "../../lib/save-workspace/device-log";
+import { latestGameLogSession, readAndroidGameLog, readGameLogFiles, type GameLogSession } from "../../lib/save-workspace/device-log";
 import { importGameLogAccount, readGameLogAccount, type GameLogImportResult } from "../../lib/save-workspace/game-log-import";
 import type { AccountUpdateSource } from "../../lib/save-workspace/account-update";
+import { saveItemRows, savedPlayerRank } from "../../lib/save-workspace/schema";
 import { onlineImportPreferences } from "../../lib/save-workspace/import-preferences";
 import { snackbar } from "../../lib/snackbar";
 import { clientText } from "../../i18n/client";
 import { preferredLocale } from "./catalog";
 import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
+import { gameHistoryGuide } from "../ui/game-history-help";
 
 const id = "game-log-dialog";
 const actions = [
@@ -139,9 +141,7 @@ class GameLogDialog extends LitElement {
     }
   }
 
-  private async load(text: string, source: string, kind: AccountUpdateSource) {
-    const session = latestGameLogSession(text);
-    if (!session) throw new Error("game_log_no_session");
+  private async load(session: GameLogSession, source: string, kind: AccountUpdateSource) {
     if (!this.owner || gameToolOwner() !== this.owner) throw new Error("account_changed");
     const result = await readGameLogAccount(session, this.owner, this.controller.signal);
     if (!this.isConnected) return;
@@ -158,31 +158,41 @@ class GameLogDialog extends LitElement {
       if (!(await reader.open(this.controller.signal))) return;
       const log = await readAndroidGameLog(reader, this.controller.signal);
       if (!log) throw new Error("game_log_empty");
-      await this.load(log.text, `${log.packageId} (${log.name})`, { kind: "log-usb", packageId: log.packageId });
+      const session = latestGameLogSession(log.text);
+      if (!session) throw new Error("game_log_no_session");
+      await this.load(session, `${log.packageId} (${log.name})`, { kind: "log-usb", packageId: log.packageId });
     } finally { await reader.close().catch(() => {}); }
   });
 
   private readFile = (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = "";
-    if (file) void this.run(async () => { await this.load(await file.text(), file.name, { kind: "log" }); });
+    if (files.length) void this.run(async () => {
+      const { session, name } = await readGameLogFiles(files, this.controller.signal);
+      await this.load(session, name, { kind: "log" });
+    });
   };
 
   private readApp = () => this.run(async () => {
+    if (appSupports("gameLogGuideV1")) {
+      this.remove();
+      await appCall("addGameAccount", { fromAccount: true });
+      return;
+    }
     if (appSupports("gameLogImportV1")) {
-      try {
-        const imported = await appCall("gameLogImport", {});
-        if (imported?.key) {
-          this.remove();
-          await appCall("openGameAccount", { key: imported.key, fromAccount: true });
-          return;
-        }
-      } catch {}
+      const imported = await appCall("gameLogImport", {});
+      if (imported?.key) {
+        this.remove();
+        await appCall("openGameAccount", { key: imported.key, fromAccount: true });
+      }
+      return;
     }
     const log = await appCall("readGameLog", {});
     if (!log) throw new Error("game_log_empty");
-    await this.load(log.text, log.name || "DeviceLogs", { kind: "log-app" });
+    const session = latestGameLogSession(log.text);
+    if (!session) throw new Error("game_log_no_session");
+    await this.load(session, log.name || "DeviceLogs", { kind: "log-app" });
   });
 
   private submit = async (event: SubmitEvent) => {
@@ -206,6 +216,8 @@ class GameLogDialog extends LitElement {
     const result = this.result!;
     const player = result.snapshot.player;
     const count = (key: string) => Array.isArray(player[key]) ? player[key].length : 0;
+    const rank = savedPlayerRank(player);
+    const items = saveItemRows(player._items);
     const vip = (player._vip as { _rank?: unknown } | undefined)?._rank;
     const history = result.history?.batches.reduce((sum, batch) => sum + batch.prizes.length, 0) ?? 0;
     const number = new Intl.NumberFormat(preferredLocale());
@@ -215,6 +227,7 @@ class GameLogDialog extends LitElement {
         <dl class="spec-list spec-list--split">
           <div><dt>${this.t("account", "Account")}</dt><dd>${String(player._name ?? player._profileId ?? "")}</dd></div>
           <div><dt>${this.t("server", "Server")}</dt><dd>${GAME_REGION_NAMES[result.region]}</dd></div>
+          ${rank ? html`<div><dt>${clientText(this.locale, "saveWorkspace.level", "Level")}</dt><dd>${number.format(Number(rank))}</dd></div>` : nothing}
         </dl>
         <dl class="spec-list spec-list--split">
           <div><dt>${this.t("cards", "Cards")}</dt><dd>${number.format(count("_memberCards"))}</dd></div>
@@ -222,6 +235,7 @@ class GameLogDialog extends LitElement {
           <div><dt>${this.t("characters", "Characters")}</dt><dd>${number.format(count("_characters"))}</dd></div>
           <div><dt>${this.t("bandItems", "Band items")}</dt><dd>${number.format(count("_bandItems"))}</dd></div>
           <div><dt>${this.t("songs", "Songs")}</dt><dd>${number.format(count("_liveMusicResults"))}</dd></div>
+          ${player._items !== undefined ? html`<div><dt>${clientText(this.locale, "saveWorkspace._items", "Items")}</dt><dd>${number.format(items.length)}</dd></div>` : nothing}
           <div><dt>${this.t("vip", "TGW CARD")}</dt><dd>${vip === undefined ? "—" : `RANK ${number.format(Number(vip))}`}</dd></div>
           <div><dt>${this.t("gachaHistory", "Gacha History")}</dt><dd>${result.historyError ? "—" : number.format(history)}</dd></div>
         </dl>
@@ -251,7 +265,13 @@ class GameLogDialog extends LitElement {
             ${icon("upload_file", 20)}<span>${this.t("file", "Log file")}</span>${icon("chevron_right", 18)}
           </button></li>
         </ul>
-        <input type="file" accept=".log,text/plain" hidden @change=${this.readFile}>
+        <input type="file" accept=".log,text/plain" multiple hidden @change=${this.readFile}>
+        <details class="fold" ?open=${Boolean(this.error)}>
+          <summary>${clientText(this.locale, "catalog.gachaHistory.readHelp", "Reading help")}</summary>
+          <div class="fold__body stack">
+            ${gameHistoryGuide(key => clientText(this.locale, `catalog.gachaHistory.${key}`, ""))}
+          </div>
+        </details>
         <span class="md-body-small" role="status">${this.error ? this.t(...(errors[this.error] ?? ["unavailable", "Import unavailable"])) : "\u00a0"}</span>
       </div>`;
   }

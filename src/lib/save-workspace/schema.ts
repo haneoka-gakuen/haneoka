@@ -15,6 +15,29 @@ export interface SaveSnapshot {
   persist?: Record<string, unknown> | null;
   permanent?: Record<string, unknown> | null;
 }
+export function savedPlayerRank(player: SaveSnapshot["player"]): string {
+  const transition = player._playerRankUpData as Record<string, unknown> | undefined;
+  for (const value of [transition?._afterRank, player._playerRank, player._rank, player._level])
+    if (/^[1-9]\d{0,7}$/u.test(String(value ?? ""))) return String(value);
+  return "";
+}
+
+/** Native and online saves use different names for the same inventory fields. */
+export function saveItemRows(value: unknown) {
+  if (!value || typeof value !== "object") return [];
+  const items = new Map<string, { _masterItemId: string; _amount: string | null }>();
+  for (const [key, entry] of Object.entries(value)) {
+    const row = entry && typeof entry === "object" && !Array.isArray(entry) ? entry as Record<string, unknown> : undefined;
+    const id = String(row?._masterItemId ?? row?._masterId ?? (Array.isArray(value) ? "" : key));
+    if (!/^[1-9]\d*$/u.test(id)) continue;
+    const quantity = String(row?._amount ?? row?._count ?? (row ? "" : entry ?? ""));
+    const _amount = /^-?\d+$/u.test(quantity) ? quantity : null;
+    const previous = items.get(id);
+    if (_amount !== null || !previous) items.set(id, { _masterItemId: id, _amount });
+  }
+  return [...items.values()];
+}
+
 export function saveSections(player: SaveSnapshot["player"]) {
   const present = (key: string) => Array.isArray(player[key]) && player[key].length > 0;
   return { inventory: present("_memberCards") || present("_supportCards"),
@@ -56,7 +79,7 @@ export function parseSnapshot(text: string): SaveSnapshot {
     Array.isArray(value.player)
   )
     throw new Error("save_invalid");
-  for (const key of ["_memberCards", "_supportCards", "_characters", "_bandItems", "_items", "_liveMusicResults"]) {
+  for (const key of ["_memberCards", "_supportCards", "_characters", "_bandItems", "_liveMusicResults"]) {
     const rows = (value.player as Record<string, unknown>)[key];
     if (
       rows !== undefined &&
@@ -72,6 +95,11 @@ export function parseSnapshot(text: string): SaveSnapshot {
     savedAt: (value.savedAt as string | null) ?? null,
     player: clean(value.player) as Record<string, unknown>,
   };
+  const items = snapshot.player._items;
+  if (items !== undefined) {
+    if (!items || typeof items !== "object") throw new Error("save_invalid");
+    if (Object.keys(items).length && !saveItemRows(items).length) throw new Error("save_invalid");
+  }
   if (!Object.keys(snapshot.player).length) throw new Error("save_empty");
   for (const field of ["settings", "persist", "permanent"] as const) {
     const document = value[field];

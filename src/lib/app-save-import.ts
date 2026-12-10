@@ -461,7 +461,7 @@ export async function runAppSaveImports() {
         }
       } catch (error) {
         const code = error instanceof Error ? error.message : String(error);
-        const needsSource = /no_session|history_session_expired|history_missing_session|game_log_empty|game_log_no_session/u.test(code);
+        const needsSource = /no_session|history_session_expired|history_missing_session|history_account_mismatch|game_log_empty|game_log_no_session/u.test(code);
         if (!needsSource && (error instanceof TypeError ||
             /history_(?:network_error|service_unavailable)|temporarily_unavailable|save_import_song_counts/u.test(code))) {
           retry = true;

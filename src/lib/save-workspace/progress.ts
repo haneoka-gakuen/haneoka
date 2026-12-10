@@ -1,4 +1,5 @@
 import { object, saveEntity, text, type Row, type SaveCatalog } from "./catalog";
+import { savedPlayerRank } from "./schema";
 
 const integer = (value: unknown) => /^\d+$/u.test(String(value ?? "")) ? BigInt(String(value)) : null;
 const id = (value: unknown) => {
@@ -134,6 +135,6 @@ export function saveAccountProgress(player: Row, catalog: SaveCatalog | undefine
     };
   });
   return { characters: [...members.values()], friendships: pairs, missions,
-    playerRank: rank(player, rankThresholds(thresholds?.playerRanks)),
+    playerRank: rank({ ...player, _level: savedPlayerRank(player) }, rankThresholds(thresholds?.playerRanks)),
   };
 }

@@ -17,6 +17,7 @@ import { accordion } from "./ui/accordion";
 import { iconButton } from "./ui/controls";
 import "./ui/scrollable-tabs";
 import { renderDetailSectionHeading } from "./shared/detail-section-heading";
+import { saveItemRows } from "../lib/save-workspace/schema";
 import { saveAccountProgress } from "../lib/save-workspace/progress";
 import { saveCharactersView, saveCharacterName, saveFriendshipsView, saveGrowthRow, savePairName, saveRankMeter } from "./views/save-growth";
 import { snackbar, dismissSnackbar } from "../lib/snackbar";
@@ -700,7 +701,8 @@ export class SaveWorkspace extends LitElement {
   private details(record: StoredSave, fields: readonly string[]) {
     return fields.filter(field => Object.hasOwn(record.snapshot.player, field)).map(field => {
       const value = record.snapshot.player[field];
-      const rows = Array.isArray(value) ? value.map(object) : [object(value)];
+      const rows: Row[] = field === "_items" ? saveItemRows(value)
+        : Array.isArray(value) ? value.map(object) : [object(value)];
       if (field === "_memberCards" || field === "_supportCards") {
         const member = field === "_memberCards",
           resource = member ? "cards" : "support-cards";
@@ -847,7 +849,7 @@ export class SaveWorkspace extends LitElement {
               return {
                 id: String(id), title: this.name(c.resource, id), href: `/${record.snapshot.server}/${this.locale}/${c.resource}/${id}/`,
                 media: image ? html`<img src=${image} alt="" loading="lazy" width="48" height="48" />` : nothing,
-                subtitle: c.columns.map(key => `${this.t(key === "_eventPointCount" ? "_point" : key)} ${this.value(row[key])}`).join(separator()),
+                subtitle: c.columns.map(key => `${this.t(key === "_eventPointCount" ? "_point" : key)} ${row[key] == null ? this.t("unknown") : this.value(row[key])}`).join(separator()),
               };
             }))}
             ${rows.length > (this.rawLimits.get(field) ?? 24) ? this.moreRecords(field, this.rawLimits.get(field) ?? 24, rows.length) : nothing}
@@ -938,7 +940,7 @@ export class SaveWorkspace extends LitElement {
             ${record.profile?.uid ? html`<span class="save-identity__id">UID ${record.profile.uid}</span>` : nothing}
           </div>
           <h2>${name}</h2>
-          ${saveRankMeter({ ...progress.playerRank, level: record.profile?.rank || progress.playerRank.level }, t, locale)}
+          ${saveRankMeter({ ...progress.playerRank, level: progress.playerRank.level || record.profile?.rank || "" }, t, locale)}
           <dl class="spec-list spec-list--split save-identity__facts">
             <div><dt>${t("saved")}</dt><dd>${this.value(record.snapshot.savedAt ? formatDate(locale, record.snapshot.savedAt) : null)}</dd></div>
             ${highScore === undefined ? nothing : html`<div><dt>${t("highScoreRating")}</dt><dd>${number.format(highScore)}</dd></div>`}
@@ -1098,6 +1100,12 @@ export class SaveWorkspace extends LitElement {
               })
             : nothing
         }
+        ${!record && SHOW_LOCAL_GAME_SAVE_IMPORT && !inApp() ? html`
+          ${iconButton({
+            icon: "upload_file", label: this.t("import"), disabled: this.busy,
+            onClick: () => this.querySelector<HTMLInputElement>('input[type="file"]')?.click(),
+          })}
+        ` : nothing}
         ${record && this.section !== "overview" ? html`
           ${iconButton({ icon: "groups", label: this.t("team"), disabled: this.busy, onClick: () => this.team(record) })}
           ${iconButton({ icon: "download", label: this.t("export"), disabled: this.busy, onClick: () => this.export(record) })}

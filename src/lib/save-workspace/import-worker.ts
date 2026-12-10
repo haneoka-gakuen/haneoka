@@ -7,6 +7,7 @@ import { readSaveDocuments } from "@haneoka/game-data-exporter/save-document";
 import { parseSnapshot, type StoredSave } from "./snapshot";
 import { songProgressProfile } from "../song-progress-profile";
 import { object } from "./catalog";
+import { savedPlayerRank } from "./schema";
 
 function rawPlayer(value: Record<string, unknown>) {
   const player = object(value._player ?? value.player ?? value);
@@ -32,7 +33,7 @@ self.onmessage = async (event: MessageEvent<{ files: File[]; server: "jp" | "int
         const snapshot = parseSnapshot(JSON.stringify(value));
         const profile = songProgressProfile({
           name: snapshot.player._name, uid: snapshot.player._profileId,
-          rank: (snapshot.player._playerRankUpData as Record<string, unknown> | undefined)?._afterRank,
+          rank: savedPlayerRank(snapshot.player),
           server: snapshot.server,
         });
         snapshots.push({ label: profile.name || document.name, snapshot, profile });
@@ -49,7 +50,7 @@ self.onmessage = async (event: MessageEvent<{ files: File[]; server: "jp" | "int
         player, settings, persist, permanent };
       const profile = songProgressProfile({
         name: player._name, uid: player._profileId,
-        rank: (player._playerRankUpData as Record<string, unknown> | undefined)?._afterRank,
+        rank: savedPlayerRank(player),
         server: root.server,
       });
       snapshots.push({ label: profile.name || document.name, snapshot: parseSnapshot(JSON.stringify(root)), profile });

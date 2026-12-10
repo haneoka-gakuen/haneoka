@@ -5,6 +5,21 @@ import { appImportGuideHref, inApp } from "../../lib/app-bridge";
 import { modal } from "./modal";
 import { iconButton } from "./controls";
 import type { HistoryHelpKey } from "../../lib/gacha-history-help";
+export function gameHistoryGuide(t: (key: HistoryHelpKey) => string) {
+  return html`
+    <ol class="stack stack--tight md-body-medium">
+      <li>${t("readHelpStep1")}</li>
+      <li>${t("readHelpStep2")}</li>
+      <li>${t("readHelpStep3")}</li>
+    </ol>
+    <p class="md-body-medium">${t("readHelpAndroid")}</p>
+    <code>Android/data/com.bilibili.sirius.official/files/DeviceLogs</code>
+    <p class="md-body-medium">${t("readHelpApple")}</p>
+    <p class="md-body-medium">${t("readHelpCredentials")}</p>
+    <p class="md-body-small">${t("readHelpCredit")}</p>
+  `;
+}
+
 export function gameHistoryHelp(t: (key: HistoryHelpKey) => string, close: () => void, locale: string) {
   return html`
     <dialog class="dialog" aria-label=${t("readHelpTitle")} ${modal(close)}>
@@ -17,12 +32,7 @@ export function gameHistoryHelp(t: (key: HistoryHelpKey) => string, close: () =>
         </header>
         <div class="dialog__body stack">
           <p class="md-body-medium">${t("readHelpSummary")}</p>
-          <p class="md-body-medium">${t("readHelpCredentials")}</p>
-          <ol class="stack stack--tight md-body-medium">
-            <li>${t("readHelpStep1")}</li>
-            <li>${t("readHelpStep2")}</li>
-            <li>${t("readHelpStep3")}</li>
-          </ol>
+          ${gameHistoryGuide(t)}
           <p class="md-body-medium">${t("readHelpPrivacy")}</p>
           <p class="md-body-medium">${t("readHelpOther")}</p>
         </div>
