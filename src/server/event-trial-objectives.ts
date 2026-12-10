@@ -35,6 +35,7 @@ type NativeGoal = Row & {
   _useMusicDifficulty: boolean;
   _musicDifficulty: number;
   _musicLevel: number;
+  _liveMusicType?: number;
   _notesJudgement: number;
   _bandId: number;
   _missionRewardIds: number[];
@@ -50,6 +51,8 @@ type TrialGoal = {
   title: Text;
   condition: Text;
   mode: "live" | "trial" | "gekiso";
+  targetScore?: number;
+  songRules?: { minimumDifficulty: number; minimumLevel: number; bandId: number };
   restrictions: Text[];
   points: number;
   rewards: TrialReward[];
@@ -83,7 +86,7 @@ export function trialObjectivesForEntity(pin: StaticCatalogRelease, payload: Ent
 }
 
 export function staticTrialObjectives(pin: StaticCatalogRelease, event: number): Promise<TrialObjectives | null> {
-  return staticBuildJson(`event-trial-objectives-v1:${pin.server}:${pin.releaseId}:${pin.sourceId}:${event}`, "native-catalog", async () => {
+  return staticBuildJson(`event-trial-objectives-v3:${pin.server}:${pin.releaseId}:${pin.sourceId}:${event}`, "native-catalog", async () => {
     const goals = (await readMaster<NativeGoal>(pin, "MasterTryMission"))
       .filter(row => row._eventId === event)
       .sort((a, b) => a._level - b._level || a._tryType - b._tryType);
@@ -147,6 +150,13 @@ export function staticTrialObjectives(pin: StaticCatalogRelease, event: number):
       level.goals.push({
         title: text(`ui_try_type_${trialTypes[row._tryType]}`), condition,
         mode: row._isTryMusicOnly ? "trial" : gekisoMissions.has(row._missionType) ? "gekiso" : "live",
+        ...(row._tryType === 1 && !row._isTryMusicOnly && !row._liveMusicType && !restrictions.length && row._achievementCount > 0
+          ? { targetScore: row._achievementCount } : {}),
+        ...(row._isTryMusicOnly ? { songRules: {
+          minimumDifficulty: row._useMusicDifficulty ? row._musicDifficulty : 0,
+          minimumLevel: row._musicLevel,
+          bandId: row._bandId,
+        } } : {}),
         restrictions, points: row._rewardEventPoint, rewards: rewards(row._missionRewardIds, missionRewards),
       });
       levels.set(row._level, level);

@@ -570,6 +570,7 @@ export const GEKISO_CLOSED_FORM_MARGIN = 3e-5;
 
 export async function runEngine(master: EngineMaster, charts: ChartCache, request: EngineRequest, onProgress?: (done: number, total: number) => void, onSnapshot?: (snapshot: EngineSnapshot) => void): Promise<EngineResponse> {
   const activity=request.goal;
+  if (activity.kind === "event" && activity.trialSettlement) throw new Error("trial-settlement-native-required");
   const recordedSkip = activity.kind === "event" && activity.skipRank !== undefined;
   if (recordedSkip) {
     if (activity.route !== "skip") throw new RangeError("skip-rank-requires-skip-event");

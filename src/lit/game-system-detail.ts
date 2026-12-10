@@ -46,7 +46,8 @@ import { isContentListed, isContentVisible } from "../lib/content-release";
 import { localizedContent } from "./ui/localized-content";
 import { renderLevelSwitch } from "./ui/level-switch";
 import { clientText } from "../i18n/client";
-import { eventChallengeHref, releaseSongTotal } from "../lib/event-challenge-route";
+import { eventChallengeHref, eventTrialGoalHref, releaseSongTotal } from "../lib/event-challenge-route";
+import "../styles/trial-goals.css";
 import type { TrialObjectives } from "../server/event-trial-objectives";
 import { resourcePath } from "../lib/resource-route";
 import { isPublicReleaseServer } from "../lib/temporary-public-routing";
@@ -1236,10 +1237,16 @@ function renderChallengeLinks(c: Controller, item: Item) {
   const event = String(item.id);
   return html`<section class="detail-section">
     ${renderDetailSectionHeading(label, "songs")}
-    ${trial && tracks.length ? html`<a class="button button--tonal" style="--button-height: var(--md-comp-control-height-touch)"
-      href=${eventChallengeHref(locale, server, event, undefined, undefined, "trial")}>
-      ${eventText(c, "calculateAllTrialSongs", "Calculate all trial songs")}
-    </a>` : nothing}
+    ${trial && tracks.length ? html`<div class="cluster">
+      <a class="button button--tonal" style="--button-height: var(--md-comp-control-height-touch)"
+        href=${eventChallengeHref(locale, server, event, undefined, undefined, "trial")}>
+        ${eventText(c, "calculateAllTrialSongs", "Calculate all trial songs")}
+      </a>
+      <a class="button button--tonal" style="--button-height: var(--md-comp-control-height-touch)"
+        href=${`/${locale}/team-builder/?${new URLSearchParams({ tab: "pt", server, trialFarm: event })}`}>
+        ${clientText(locale, "tools.teamBuilder.nav.rewards", "Farming recommendations")}
+      </a>
+    </div>` : nothing}
     ${!trial && releaseSongTotal(server, Number(event), item.totalMusicRankingEnabled) ? html`<a class="button button--tonal"
       href=${eventChallengeHref(locale, server, event, undefined, undefined, true)}>
       ${clientText(locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
@@ -1703,49 +1710,72 @@ function renderEventEffects(c: Controller, item: Item) {
   `;
 }
 
-function renderTrialObjectives(c: Controller, objectives: TrialObjectives | undefined, eventEightRules: boolean) {
-  if (!objectives && !eventEightRules) return nothing;
-  const unlockLevel = objectives ? objectives.unlockLevel : eventEightRules ? 10 : undefined;
+function renderTrialObjectives(c: Controller, item: Item, objectives: TrialObjectives | undefined) {
+  if (item.eventType !== 2 || !objectives) return nothing;
+  const { unlockLevel, levels } = objectives;
+  const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
+  const locale = c.settings.locale;
+  const buildLabel = clientText(locale, "catalog.events.labels.buildSongTeam", "Build a team");
   const modes = {
     live: eventText(c, "trialModeLive", "LIVE"),
     trial: eventText(c, "trialModeSongs", "Trial Songs only"),
     gekiso: eventText(c, "trialModeGekiso", "GEKISO LIVE / GEKISO ARENA"),
   };
+  const group = (ex: boolean) => {
+    const rows = levels.filter(level => level.ex === ex);
+    if (!rows.length) return nothing;
+    const exBase = unlockLevel ?? (rows[0]!.level - 1);
+    return html`<div class="trial-goals__levels">
+      ${rows.map(level => {
+        const display = eventNumber(c, ex ? level.level - exBase : level.level);
+        const restricted = level.goals.some(goal => goal.mode === "trial");
+        return fold(c, `trial-level-${level.level}`, `${ex ? "EX " : ""}Lv.${display}`, html`
+          <ul class="trial-goals__list">
+            ${level.goals.map(goal => {
+              const requirements = goal.restrictions.map(text => c.localized(text)).filter(Boolean);
+              const href = !isPublicReleaseServer(server) ? undefined
+                : goal.songRules ? eventTrialGoalHref(locale, server, String(item.id), goal.songRules)
+                : goal.targetScore ? `/${locale}/team-builder/?${new URLSearchParams({
+                    tab: "build", server, trialScore: String(goal.targetScore),
+                  })}` : undefined;
+              return html`<li class="trial-goal" data-mode=${goal.mode}>
+                <header class="trial-goal__header">
+                  <h4 lang=${c.localizedLanguage(goal.title) || nothing}>${c.localized(goal.title)}</h4>
+                  <span class="trial-goal__mode">${modes[goal.mode]}</span>
+                </header>
+                <p class="trial-goal__condition" lang=${c.localizedLanguage(goal.condition) || nothing}>${c.plainGameText(goal.condition)}</p>
+                ${requirements.length ? html`<ul class="trial-goal__requirements">${requirements.map(text => html`<li>${text}</li>`)}</ul>` : nothing}
+                ${goal.points || goal.rewards.length ? html`<div class="trial-goal__rewards">
+                  ${goal.points ? html`<strong class="trial-goal__points">${eventPoints(c, goal.points)}</strong>` : nothing}
+                  ${goal.rewards.length ? html`<ul class="detail-object-list">${goal.rewards.map(reward => eventRewardRow(c, reward))}</ul>` : nothing}
+                </div>` : nothing}
+                ${href ? html`<footer class="trial-goal__actions"><a class="button button--tonal" href=${href}>${buildLabel}</a></footer>` : nothing}
+              </li>`;
+            })}
+          </ul>
+          ${level.rewards.length ? html`<div class="trial-goals__level-rewards">
+            <p>${eventText(c, "trialLevelRewards", "Trial Lv rewards")}</p>
+            <ul class="detail-object-list">${level.rewards.map(reward => eventRewardRow(c, reward))}</ul>
+          </div>` : nothing}
+        `, restricted ? modes.trial : nothing);
+      })}
+    </div>`;
+  };
   return html`
-    <section class="detail-section">
+    <section class="detail-section trial-goals">
       ${renderDetailSectionHeading(eventText(c, "trialObjectives", "Trial Goals"), "missions")}
-      ${unlockLevel === undefined && !eventEightRules ? nothing : html`
-        <dl class="spec-list">
-          ${unlockLevel === undefined ? nothing : html`
-            <div>
-              <dt>${eventText(c, "trialEx", "EX Trial Goals")}</dt>
-              <dd>${eventText(c, "trialExUnlock", "Complete every trial objective through Lv.{level} to unlock EX", { level: unlockLevel })}</dd>
-            </div>`}
-          ${eventEightRules ? html`
-            <div>
-              <dt>${eventText(c, "trialClear", "LIVE clear")}</dt>
-              <dd>${eventText(c, "trialLifeRequired", "Finish the LIVE with at least 1 LIFE")}</dd>
-            </div>` : nothing}
-        </dl>`}
-      ${objectives?.levels.map(level => fold(c, `trial-level-${level.level}`,
-        `${level.ex ? "EX " : ""}Lv.${eventNumber(c, level.level)}`,
-        html`<dl class="spec-list">
-          ${level.goals.map(goal => html`
-            <div>
-              <dt lang=${c.localizedLanguage(goal.title) || nothing}>${c.localized(goal.title)}</dt>
-              <dd class="stack stack--tight">
-                <span>${[modes[goal.mode], ...goal.restrictions.map(text => c.localized(text)).filter(Boolean)].join(separator())}</span>
-                <span lang=${c.localizedLanguage(goal.condition) || nothing}>${c.plainGameText(goal.condition)}</span>
-                ${goal.points ? html`<strong>${eventPoints(c, goal.points)}</strong>` : nothing}
-                ${goal.rewards.length ? html`<ul class="detail-object-list">${goal.rewards.map(reward => eventRewardRow(c, reward))}</ul>` : nothing}
-              </dd>
-            </div>`)}
-          ${level.rewards.length ? html`
-            <div>
-              <dt>${eventText(c, "trialLevelRewards", "Trial Lv rewards")}</dt>
-              <dd><ul class="detail-object-list">${level.rewards.map(reward => eventRewardRow(c, reward))}</ul></dd>
-            </div>` : nothing}
-        </dl>`))}
+      <dl class="trial-goals__rules">
+        ${unlockLevel === undefined ? nothing : html`<div>
+          <dt>${eventText(c, "trialEx", "EX Trial Goals")}</dt>
+          <dd>${eventText(c, "trialExUnlock", "Complete every trial objective through Lv.{level} to unlock EX", { level: unlockLevel })}</dd>
+        </div>`}
+        <div>
+          <dt>${eventText(c, "trialClear", "LIVE clear")}</dt>
+          <dd>${eventText(c, "trialLifeRequired", "Finish the LIVE with at least 1 LIFE")}</dd>
+        </div>
+      </dl>
+      ${group(false)}
+      ${group(true)}
     </section>
   `;
 }
@@ -1790,12 +1820,11 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
   switch (resource) {
     case "events": {
       const trialObjectives = item.trialObjectives as TrialObjectives | undefined;
-      const eventEightRules = item.eventType === 2 && String(item.id) === "8";
       return html`
-        ${renderRotatingOverview(c, item)} ${renderChallengeLinks(c, item)} ${renderEventRecruitments(c, item)} ${renderEventPickups(c, item)}
+        ${renderRotatingOverview(c, item)} ${renderChallengeLinks(c, item)} ${renderTrialObjectives(c, item, trialObjectives)}
+        ${renderEventRecruitments(c, item)} ${renderEventPickups(c, item)}
         ${renderEventEffects(c, item)} ${renderEventSong(c, item)} ${renderEventStory(c, item)}
         ${renderEventRankings(c, item)} ${renderEventRewards(c, item)}
-        ${renderTrialObjectives(c, trialObjectives, eventEightRules)}
         ${renderEventMissions(c, item)}
         ${
           !item.story &&
@@ -1806,8 +1835,7 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
           !rankings.length &&
           !effects.length &&
           !eventRows(item.missions).length &&
-          !trialObjectives &&
-          !eventEightRules
+          !trialObjectives
             ? html`
                 <p class="detail-copy">
                   ${eventText(c, "eventDetailsUnavailable", "No linked event details are available in this release.")}

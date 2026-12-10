@@ -5,6 +5,12 @@
 // Effects/Dependencies: Pure rule lookup and URL construction.
 import type { GameRecordsRegion } from "./game-records";
 
+export interface TrialGoalSongRules {
+  minimumDifficulty: number;
+  minimumLevel: number;
+  bandId: number;
+}
+
 // The JP, TW, EN and KR records archives agree for events 1–6. Older release
 // documents serialized a missing disable flag as false, including events 1–3.
 const archivedSongTotals = new Map([[1, false], [2, false], [3, false], [4, true], [5, true], [6, true]]);
@@ -27,5 +33,13 @@ export function eventChallengeHref(locale: string, server: string, event: string
     if (region) params.set("returnBoard", "total");
   }
   if (region) params.set("region", region);
+  return `/${locale}/team-builder/?${params}`;
+}
+
+export function eventTrialGoalHref(locale: string, server: string, event: string | number, rules: TrialGoalSongRules) {
+  const params = new URLSearchParams({ tab: "challenge", server, event: String(event) });
+  if (rules.minimumDifficulty > 0) params.set("trialDifficulty", String(rules.minimumDifficulty));
+  if (rules.minimumLevel > 0) params.set("trialLevel", String(rules.minimumLevel));
+  if (rules.bandId > 0) params.set("trialBand", String(rules.bandId));
   return `/${locale}/team-builder/?${params}`;
 }

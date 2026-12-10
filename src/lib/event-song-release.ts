@@ -41,7 +41,8 @@ export function trialMusicTracks(document: unknown): TrialMusicTrack[] {
     const eventId = Number(row.eventId ?? row._eventId);
     const liveMusicId = Number(row.liveMusicId ?? row._liveMusicId);
     const musicType = Number(row.liveMusicType ?? row._liveMusicType ?? row.musicType);
-    if (![id, eventId, liveMusicId, musicType].every(value => Number.isSafeInteger(value) && value > 0)) return [];
+    if (![id, eventId, liveMusicId].every(value => Number.isSafeInteger(value) && value > 0) ||
+        !Number.isSafeInteger(musicType) || musicType < 0) return [];
     return [{ id, eventId, liveMusicId, musicType, startAt: instant(row.startAt ?? row._startAt), endAt: instant(row.endAt ?? row._endAt) }];
   });
 }
@@ -64,10 +65,10 @@ export function eventSongAvailability(events: unknown, challenges: unknown, tria
     const event = record(entries[String(track.eventId)]);
     const start = instant(event.startAt ?? event._startAt);
     if (!start) continue;
-    const id = String(track.liveMusicId);
-    trialReleases[id] = Math.min(trialReleases[id] ?? Infinity, Math.max(start, track.startAt));
+    const id = String(track.liveMusicId), startAt = Math.max(start, track.startAt);
+    trialReleases[id] = Math.min(trialReleases[id] ?? Infinity, startAt);
     const linked = related.get(id) ?? new Map<string, ChallengeEvent>();
-    linked.set(String(track.eventId), { id: String(track.eventId), startAt: start, musicType: track.musicType });
+    linked.set(String(track.eventId), { id: String(track.eventId), startAt, musicType: track.musicType });
     related.set(id, linked);
   }
   const releases = { ...trialReleases };

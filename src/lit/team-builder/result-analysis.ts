@@ -49,7 +49,7 @@ interface PressureRow {
 export function evaluateResult(source: Source): EvaluateRequest {
   const { hit, input } = source,
     goal = input.goal;
-  const trial = goal.kind === "event" && goal.route === "trial";
+  const trial = goal.kind === "event" && (goal.route === "trial" || goal.route === "skip" && goal.trialSettlement);
   const gk =
     goal.kind === "gekiso"
       ? { accuracy: goal.accuracy, rank: goal.rank, ranks: goal.ranks, seeds: goal.seeds, arena: goal.arena, minJustWindowMs: goal.minJustWindowMs, justWindow: goal.justWindow }
@@ -79,7 +79,8 @@ export function evaluateResult(source: Source): EvaluateRequest {
       goal.kind === "event"
         ? {
             eventId: goal.eventId,
-            route: goal.route === "skip" ? "live" : goal.route,
+            route: goal.route === "skip" && goal.skipRank === undefined ? "live" : goal.route,
+            ...(goal.skipRank === undefined ? {} : { skipRank: goal.skipRank }),
             trialSettlement: goal.trialSettlement,
             consumption: goal.consumption,
             rewardRoom: goal.rewardRoom,

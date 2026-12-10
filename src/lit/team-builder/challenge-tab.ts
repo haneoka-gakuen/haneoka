@@ -19,6 +19,8 @@ import { coverRail } from "../ui/cover-rail";
 import { GAME_RECORDS_REGIONS } from "../shared/game-records";
 
 import { separator } from "../../lib/natural-text";
+const trialRuleParams = ["trialDifficulty", "trialLevel", "trialBand"] as const;
+
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
   const raw = params.get(name);
   if (raw === null) return null;
@@ -40,7 +42,7 @@ export class ChallengeController {
   clearOwnerRoute() {
     this.readRoute(new URLSearchParams());
     const url = new URL(location.href);
-    for (const key of ["event", "challenge", "song", "difficulty", "region", "returnEvent", "returnChallenge", "ranking", "trialSongs", "returnBoard"])
+    for (const key of ["event", "challenge", "song", "difficulty", "region", "returnEvent", "returnChallenge", "ranking", "trialSongs", "returnBoard", ...trialRuleParams])
       url.searchParams.delete(key);
     if (url.href !== location.href) history.replaceState(history.state, "", url);
   }
@@ -81,8 +83,15 @@ export class ChallengeController {
     const { catalog, data } = this.host;
     if (eventId === null || !catalog) return [];
     const now = Date.now();
-    if (this.isTrial(eventId)) return (data?.trialMusic ?? []).filter(track =>
-      track.eventId === eventId && track.startAt <= now && catalog.difficultyRows(track.liveMusicId).length > 0);
+    if (this.isTrial(eventId)) {
+      const event = this.host.master?.events.get(eventId);
+      if (!event?.startAt || event.startAt > now) return [];
+      const startAt = event.startAt;
+      return (data?.trialMusic ?? []).filter(track => track.eventId === eventId &&
+        track.startAt <= now && (!event.endAt || track.startAt < event.endAt) &&
+        (!track.endAt || Math.max(startAt, track.startAt) < track.endAt) &&
+        this.difficultyRows(track.liveMusicId, eventId).length > 0);
+    }
     const regional = this.total.rankedEvent(eventId);
     // A challenge song may debut with its event, so the event's own tracks count as visible.
     return catalog.challengeSongs(eventId).filter(track =>
@@ -91,8 +100,20 @@ export class ChallengeController {
         data?.events[String(eventId)]?.musicRankingDisabled !== true));
   }
 
-  private chart(songId: number, requested: number | null) {
-    const rows = this.host.catalog!.difficultyRows(songId);
+  difficultyRows(songId: number, eventId: number | null) {
+    const catalog = this.host.catalog!;
+    const rows = catalog.difficultyRows(songId);
+    if (!this.isTrial(eventId) || queryInteger(this.route, "event") !== eventId || this.route.has("trialSongs"))
+      return rows;
+    const difficulty = queryInteger(this.route, "trialDifficulty") || 0;
+    const level = queryInteger(this.route, "trialLevel") || 0;
+    const band = queryInteger(this.route, "trialBand") || 0;
+    if (band && !catalog.songBands(songId).includes(band)) return [];
+    return rows.filter(row => Number(row.difficulty) >= difficulty && (!level || Number(row.playLevel) >= level));
+  }
+
+  private chart(songId: number, requested: number | null, eventId: number | null) {
+    const rows = this.difficultyRows(songId, eventId);
     const levels = rows.map(row => Number(row.difficulty));
     const difficulty = requested ?? this.host.songDifficulties.find(id => levels.includes(id)) ?? levels[0];
     return difficulty !== undefined && levels.includes(difficulty) ? [{ songId, difficulty }] : [];
@@ -125,14 +146,17 @@ export class ChallengeController {
     const difficulty = queryInteger(this.route, "difficulty", 0);
     const selected = this.trackFor(event?.id ?? null, tracks);
     const waiting = !!selected && this.fromSingleBoard && difficulty === null;
-    let songs = current.songs.filter(ref => tracks.some(track => track.liveMusicId === ref.songId)).slice(0, 1);
+    let songs = current.songs.filter(ref => tracks.some(track => track.liveMusicId === ref.songId) &&
+      this.difficultyRows(ref.songId, event?.id ?? null).some(row => Number(row.difficulty) === ref.difficulty)).slice(0, 1);
     if (this.wantedChart) {
-      songs = selected && !waiting ? this.chart(selected.liveMusicId, difficulty) : [];
+      songs = selected && !waiting ? this.chart(selected.liveMusicId, difficulty, event?.id ?? null) : [];
     } else if (requestedEvent !== null && current.eventId !== requestedEvent) songs = [];
     const trial = this.isTrial(event?.id ?? null);
     const challengeTotal = trial
-      ? !this.wantedChart && (this.route.get("trialSongs") === "all" || (!this.wantedEvent && current.eventId === event?.id && !!current.challengeTotal))
+      ? !this.wantedChart && this.route.get("trialSongs") === "all"
       : this.route.get("ranking") === "total" || (!this.wantedEvent && !!current.challengeTotal && !this.isTrial(current.eventId));
+    if (trial && !this.wantedChart && !challengeTotal && !songs.length && tracks[0])
+      songs = this.chart(tracks[0].liveMusicId, null, event!.id);
     const selection = { eventId: event?.id ?? null, eventLatestSeen: follow || requestedEvent !== null ? latest?.id ?? null : current.eventLatestSeen, songs, challengeTotal };
     if ((requestedEvent !== null && !event) || (this.wantedChart && !songs.length && !waiting)) {
       this.unavailable = selection;
@@ -156,7 +180,9 @@ export class ChallengeController {
     const url = new URL(location.href);
     const board = this.isTrial(eventId) ? null : this.routeBoard();
     if (this.isTrial(eventId)) url.searchParams.delete("region");
-    const songs = track && (difficulty !== undefined || !this.fromSingleBoard) ? this.chart(track.liveMusicId, difficulty ?? null) : [];
+    const songs = track && (difficulty !== undefined || !this.fromSingleBoard) ? this.chart(track.liveMusicId, difficulty ?? null, eventId) : [];
+    if (total || queryInteger(this.route, "event") !== eventId)
+      for (const key of trialRuleParams) url.searchParams.delete(key);
     url.searchParams.set("event", String(eventId));
     for (const key of ["challenge", "song", "difficulty", "returnEvent", "returnChallenge", "ranking", "trialSongs", "returnBoard"]) url.searchParams.delete(key);
     if (board) {
@@ -246,7 +272,7 @@ export function renderChallengeTab(host: TeamBuilder) {
   const quickChart = compact && challenge.fromSingleBoard && !total && !!track;
   const difficulty = (type: "buttons" | "select") => track ? choiceField({
     type, label: host.t("difficulty", "Difficulty"), value: String(song?.difficulty ?? ""),
-    options: catalog!.difficultyRows(track.liveMusicId).map(row => ({
+    options: challenge.difficultyRows(track.liveMusicId, event?.id ?? null).map(row => ({
       value: String(row.difficulty), label: catalog!.difficultyLabel(track.liveMusicId, Number(row.difficulty)),
     })),
     onSelect: value => challenge.select(event!.id, track.id, Number(value)),

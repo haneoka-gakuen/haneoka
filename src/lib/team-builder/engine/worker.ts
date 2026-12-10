@@ -15,6 +15,11 @@ import type { EventTeamSearchResult } from "../../event-team-analysis";
 
 function nativeTrialEvaluation<T extends { event?: EvaluateRequest["event"]; challengeEventId: number | null }>(request: T): T {
   const event = request.event;
+  if (event?.route === "skip" && event.trialSettlement) {
+    const eventId = trialSettlementEventId(event.eventId);
+    return { ...request, challengeEventId: eventId,
+      event: { ...event, eventId, consumption: nativeTrialSkipCost(event.consumption) } };
+  }
   if (event?.route !== "trial") return request;
   const eventId = event.trialSettlement ? trialSettlementEventId(event.eventId) : -event.eventId;
   return { ...request, challengeEventId: eventId, event: { ...event, eventId, route: "challenge" } };

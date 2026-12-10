@@ -25,7 +25,7 @@ export type EvaluateRequest = {
   play: PlayModel;
   gekiso?: Pick<Extract<Goal, { kind: "gekiso" }>, "accuracy" | "rank" | "ranks" | "seeds" | "arena" | "minJustWindowMs" | "justWindow">;
   challengeEventId: number | null;
-  event: { eventId: number; route: "live" | "challenge" | "trial"; consumption: number; trialSettlement?: true; rewardRoom?: import("./api").RewardRoom; eventEffects?: readonly import("./master").EventEffectRow[] } | null;
+  event: { eventId: number; route: "live" | "challenge" | "trial" | "skip"; consumption: number; skipRank?: number; trialSettlement?: true; rewardRoom?: import("./api").RewardRoom; eventEffects?: readonly import("./master").EventEffectRow[] } | null;
 };
 export type SampleRequest = EvaluateRequest & { order: number; includeNotes?: boolean };
 export interface SectionMetricDistribution {

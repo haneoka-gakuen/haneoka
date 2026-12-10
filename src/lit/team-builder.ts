@@ -761,8 +761,46 @@ export class TeamBuilder extends LitElement {
     }
   }
 
+  private requestedTrialScore: { target: number; server: string | null } | null = null;
+  private applyTrialScoreRoute() {
+    const route = this.requestedTrialScore;
+    if (!route || this.tab !== "build" || !this.catalog || !this.snapshot ||
+        (route.server && route.server !== this.data?.identity.server)) return;
+    this.requestedTrialScore = null;
+    const url = navigationDocumentUrl();
+    url.searchParams.delete("trialScore");
+    history.replaceState(history.state, "", url);
+    this.updateSettings({
+      goal: "score", challengeRules: false, aggregation: "individual", criterion: "mean",
+      scoreTarget: "at-least", targetScore: route.target, targetRank: null, songRules: { ...ORIGINAL_SONG_RULES },
+    });
+  }
+
+  private requestedTrialFarm: { id: number; server: string | null } | null = null;
+  private applyTrialFarmRoute() {
+    const route = this.requestedTrialFarm;
+    if (!route || this.tab !== "pt" || !this.catalog || !this.snapshot ||
+        (route.server && route.server !== this.data?.identity.server)) return;
+    const { id } = route;
+    this.requestedTrialFarm = null;
+    if (!this.challenge.isTrial(id) || !this.catalog.events().some(event => event.id === id)) return;
+
+    this.updateSettings({
+      eventId: id,
+      manualEventEnabled: false,
+      farming: { ...this.settings.farming, play: "solo", skipRecord: skipRecordForEvent(this.settings.farming.skipRecord, id) },
+      rewardMode: "recommendation",
+    });
+  }
+
   private restoreRoute(params: URLSearchParams) {
     const tab = linkedTab(params.get("tab")) ?? "build";
+    const target = Number(params.get("trialScore"));
+    this.requestedTrialScore = tab === "build" && params.get("mode") !== "manual" && Number.isSafeInteger(target) && target > 0
+      ? { target, server: params.get("server") } : null;
+    const farm = Number(params.get("trialFarm"));
+    this.requestedTrialFarm = tab === "pt" && Number.isSafeInteger(farm) && farm > 0
+      ? { id: farm, server: params.get("server") } : null;
     const origin = linkedTab(params.get("fromTask"));
     this.profileReturn = sectionFor[tab] === "box" && origin && sectionFor[origin] !== "box" ? origin : undefined;
     if (this.profileReturn) this.lastTaskTab = this.profileReturn;
@@ -776,6 +814,8 @@ export class TeamBuilder extends LitElement {
     if (this.tab === tab && this.participation.size) this.refreshTemporaryView();
     this.setTab(tab, { focusPanel: false, writeHistory: false });
     if (tab === "challenge") this.challenge.applyRoute();
+    if (tab === "pt") this.applyTrialFarmRoute();
+    if (tab === "build") this.applyTrialScoreRoute();
     this.requestUpdate();
   }
   connectedCallback() {
@@ -1325,6 +1365,8 @@ export class TeamBuilder extends LitElement {
       this.songComparison.restore();
       this.arena.restore(ownerChanged ? undefined : this.arena.draft.build.required);
       if (this.tab === "challenge") this.challenge.applyRoute();
+      if (this.tab === "pt") this.applyTrialFarmRoute();
+      if (this.tab === "build") this.applyTrialScoreRoute();
       this.engine?.prefetch(this.searchSettings.songs);
       this.imports.rebase();
     }
@@ -2026,7 +2068,7 @@ export class TeamBuilder extends LitElement {
   }
   usesTrialSettlement(eventId: number | null) {
     const event = eventId === null ? undefined : this.data?.events[String(eventId)];
-    return event?.eventType === 2 && !event.plannerRules;
+    return event?.eventType === 2 && event.kind !== "planner-event";
   }
   trialSettlementScope(eventId: number | null) {
     return eventId !== null && this.data && this.trialFarmingTracks(eventId).length
@@ -2064,9 +2106,9 @@ export class TeamBuilder extends LitElement {
   trialFarmingTracks(eventId: number | null) {
     if (eventId === null || !this.challenge.isTrial(eventId)) return [];
     const event = this.master?.events.get(eventId);
-    if (!event?.startAt || event.startAt > Date.now()) return [];
-    if ((this.data?.crossServer?.owners.events?.[String(eventId)] ?? this.data?.identity.server) !== this.server) return [];
     const now = Date.now();
+    if (!event?.startAt || event.startAt > now || (event.endAt && now >= event.endAt)) return [];
+    if ((this.data?.crossServer?.owners.events?.[String(eventId)] ?? this.data?.identity.server) !== this.server) return [];
     return this.challenge.tracks(eventId).filter(track => !("endAt" in track) || typeof track.endAt !== "number" || !track.endAt || now < track.endAt);
   }
   farmingEarnsCp(settings = this.searchSettings) {
