@@ -325,7 +325,8 @@ export function forecastGacha(
     .map((x) => ({ option: options.find((o) => String(o.id) === x.product), left: x.uses }));
   if (
     runs.length &&
-    [option, ...runs.map((r) => r.option)].some((o) => !o || !["stars", "paidStars"].includes(shopPaymentKind(o)))
+    (!["stars", "paidStars"].includes(shopPaymentKind(option)) ||
+      runs.some((run) => !run.option || !["stars", "paidStars", "free"].includes(shopPaymentKind(run.option))))
   )
     return result("unsupported");
   const forecastOptions = item.forecastOptions as { seals?: ForecastSealScenario } | undefined;
@@ -394,9 +395,8 @@ export function forecastGacha(
     }
     return true;
   };
-  const pending = (r: (typeof rewards)[number]) => {
-    // The exact tail runs only after the fixed purchase sequence has ended.
-    if (r.counter === "seals" && !sealProducts.has(String(option.id))) return false;
+  const pending = (r: (typeof rewards)[number], earnedSeals: number) => {
+    if (r.counter === "seals" && !earnedSeals) return false;
     if ((r.counter === "seals" ? seals : draws) >= r.draw && !r.every) return false;
     if (r.target.startsWith("lot:")) return true;
     if (r.target === "points") return points < maxPoints;
@@ -438,6 +438,7 @@ export function forecastGacha(
     const { count, paid } = law;
     const perUse = Number(product.gachaPoint) || 0;
     const price = gachaUsePrice(product, used);
+    const earnedSeals = price > 0 && sealProducts.has(id) ? count : 0;
     const addCharge = (map: Map<string, ForecastCharge>, uses: number, cost: number) => {
       const row = map.get(chargeKey) ?? { product: id, day, uses: 0, cost: 0, draws: 0, paid };
       row.uses += uses;
@@ -448,7 +449,7 @@ export function forecastGacha(
     if (!mean && !impossible && !run && !limit && (!perUse || points >= maxPoints)) {
       const tail = tailUses(live, required, points, law.transitions);
       // Future grants can only shorten the no-bonus tail. Bound the residual in both units.
-      if (rewards.some(pending)) {
+      if (rewards.some((reward) => pending(reward, earnedSeals))) {
         if (tail * Math.max(count, price, 1) < 1e-9) mean = copy(expected);
       } else if (!Number.isFinite(tail)) impossible = true;
       else {
@@ -475,16 +476,15 @@ export function forecastGacha(
         [live, next] = [next, live];
       }
     points += perUse;
-    const earned = sealProducts.has(id) ? count : 0;
     for (const r of rewards) {
       const before = r.counter === "seals" ? seals : draws;
-      const advance = r.counter === "seals" ? earned : count;
+      const advance = r.counter === "seals" ? earnedSeals : count;
       const amount = (occurrences(r, before + advance) - occurrences(r, before)) * r.amount;
       if (!amount) continue;
       if (!bonus(r, amount)) return result("bounded");
     }
     draws += count;
-    seals += earned;
+    seals += earnedSeals;
     survival = 0;
     for (let s = 0; s < states; s++) {
       if (required[s] <= points) {

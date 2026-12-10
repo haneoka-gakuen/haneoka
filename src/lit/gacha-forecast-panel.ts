@@ -404,7 +404,12 @@ class GachaForecastPanel extends LitElement {
   private planPanel(cards: Map<string, Row>, options: Row[], option: Row) {
     const { prefix = [], rewards = [] } = this.settings;
     const names: [string, string][] = [...cards].map(([key, card]) => [key, this.cardName(key, card)]);
-    const products = options.filter((o) => ["stars", "paidStars"].includes(shopPaymentKind(o)));
+    const starPayments = ["stars", "paidStars"];
+    const freePrefix = starPayments.includes(shopPaymentKind(option));
+    const products = options.filter((product) => {
+      const payment = shopPaymentKind(product);
+      return starPayments.includes(payment) || (freePrefix && payment === "free");
+    });
     const productChoices = products.map((o): [string, string] => [String(o.id), this.productLabel(o)]);
     const seals = this.supplemental?.seals;
     const pickupTicket = this.tickets?.find((ticket) => ticket.id === seals?.pickupTicket);
