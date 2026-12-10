@@ -24,6 +24,7 @@ import { accordion } from "../ui/accordion";
 import { ANDROID_CHANNELS } from "@haneoka/game-data-exporter";
 import { importSourceRow } from "./import-source-row";
 import { fileImportText } from "./file-import-review";
+import { modal } from "../ui/modal";
 import { gameLogImportLabel, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./game-log-entry";
 
 import { separator } from "../../lib/natural-text";
@@ -272,10 +273,8 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
     <dialog
       class="selection-pane team-builder__box-review"
       aria-label=${t("title", "Import Box")}
-      @cancel=${(event: Event) => {
-      event.preventDefault();
-      actions.close();
-    }}
+      data-managed-modal
+      ${modal(actions.close)}
     >
       <header class="sheet__header">
         <div class="team-builder__import-heading">

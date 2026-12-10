@@ -1,4 +1,5 @@
 import { importSourceRow } from "./import-source-row";
+import { modal } from "../ui/modal";
 import { html, nothing } from "lit";
 import "@material/web/slider/slider.js";
 import "@material/web/checkbox/checkbox.js";
@@ -78,7 +79,7 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
   const reviewed = new Set(state.preview?.cards.flatMap(card => card.observations.map(({ image, index }) => `${image}:${index}`)));
   return html`
     <dialog class="selection-pane team-builder__screenshot-review" aria-label=${t("title", "Import screenshots")}
-      @cancel=${(event: Event) => { event.preventDefault(); actions.close(); }}>
+      data-managed-modal ${modal(actions.close)}>
       <header class="sheet__header">
         <div class="team-builder__import-heading">
           <strong>${t("title", "Import screenshots")}</strong>
@@ -107,6 +108,7 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
               after: html`<input hidden type="file" accept="video/*"
                 @change=${(event: Event) => { const input = event.target as HTMLInputElement;
                   const file = input.files?.[0]; if (file) actions.video!(file); input.value = ""; }} />` }) : nothing}
+            ${importSourceRow({ glyph: "add", title: actions.quickEntry.label, onClick: actions.quickEntry.run })}
           </ul>` : nothing}
         ${busy ? html`<p role="status">${t(state.phase, "Recognizing screenshots")}</p>` : nothing}
         ${(state.results ?? []).map((result, image) => {
@@ -184,7 +186,6 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
           </div>` : nothing}
       </div>
       <footer class="selection-pane__footer team-builder__actions">
-        ${canChooseFiles ? html`<button class="button button--outlined" type="button" @click=${actions.quickEntry.run}>${actions.quickEntry.label}</button>` : nothing}
         ${state.phase === "preview" ? html`<button class="button" @click=${actions.upload}>${t("upload", "Recognize")}</button>` : nothing}
         ${busy ? html`<button class="button button--outlined" @click=${actions.cancel}>${t("cancel", "Cancel")}</button>` : nothing}
         ${state.phase === "review" ? html`<button class="button" ?disabled=${!state.canConfirm} @click=${actions.confirm}>${t("confirm", "Confirm import")}</button>` : nothing}

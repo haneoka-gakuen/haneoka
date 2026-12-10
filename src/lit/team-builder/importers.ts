@@ -1003,6 +1003,7 @@ export class ImportController {
           );
         return selectionPane({
           id: "tb-screenshot-correct",
+          managed: true,
           title: host.t("correctCard", "Choose the right card"),
           closeLabel: host.common("common.actions.close", "Close"),
           close: () => {
