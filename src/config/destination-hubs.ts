@@ -50,7 +50,7 @@ const compact = (route: string) => tile(route, "icon", "compact");
 const curated: Record<HubId, HubTile[]> = {
   event: [
     tile("/catalog/events", "banner", "wide", { related: ["/catalog/events/tracker", "/calendar"] }),
-    tile("/catalog/arena", "frames", "wide", { frame: "piece" }),
+    compact("/catalog/arena"),
     tile("/catalog/gacha", "banner", "square"),
     tile("/catalog/exchange", "banner", "square"),
     tile("/catalog/login-campaigns", "banner", "square"),

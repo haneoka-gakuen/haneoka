@@ -3,7 +3,6 @@
 // Output: Recent artwork, rendered model previews, native formation slots and a friendship board.
 // Pos: [Map](L2-2.md); display-only projections of current catalogue objects.
 // Effects/Dependencies: Captures the compact projection before frozen locale rendering; reads pinned catalogues and recent story references.
-import { arenaCatalog } from "./arena-catalog";
 import { staticBuildJson } from "./static-input-store";
 import { loadStaticCrossServerCatalogs } from "../lib/cross-server/static";
 import type { CrossCatalogResource, CrossCatalogRow, CrossCatalogIdentity } from "../lib/cross-server/catalog";
@@ -224,11 +223,6 @@ async function loadMedia(id: HubId, server: ReleaseServer, locale: Locale): Prom
     "tgw-card",
   ] as const)
     assign([`/catalog/${kind}`], display(kind), ["image", "thumbnail", "icon", "banner"], 4);
-  if (id === "event") {
-    const arena = await arenaCatalog(server);
-    const ranks = Object.values(arena.images?.ranks ?? {}).reverse();
-    result["/catalog/arena"] = { images: ranks.slice(0, 5).map(pin) };
-  }
   if (id === "catalog") {
     assign(
       ["/catalog/skills"],
