@@ -3,10 +3,12 @@
 // Output: Exact grouped play plans or the nearest reachable totals and native score-rank intervals.
 // Pos: [Map](L2-2.md); event parking arithmetic, independent of team search and chart replay.
 // Effects/Dependencies: Pure; reuses native integer settlement and local event rule projection.
-import type { EngineMaster } from "./engine/master";
+import type { EngineMaster, trialSettlementTables } from "./engine/master";
 import { plannerMaster } from "./planner-data";
 import { settleEventPoints } from "./event-settlement";
 import { liveBoostRow } from "./engine/boosts";
+
+export type ParkingRoute = "live" | "challenge" | "trial";
 
 export interface ParkingPlay {
   teamKey?: string;
@@ -32,12 +34,17 @@ export interface ParkingResult {
   above: ParkingPlan | null;
 }
 
-export function parkingPlays(master: EngineMaster, eventId: number, songId: number, challenge: boolean, consumption: number, bonusBP: number, scoreMin: number, scoreMax: number): ParkingPlay[] {
+export function parkingPlays(
+  master: EngineMaster, eventId: number, songId: number, route: ParkingRoute, consumption: number,
+  bonusBP: number, scoreMin: number, scoreMax: number, trial?: ReturnType<typeof trialSettlementTables>,
+): ParkingPlay[] {
+  const challenge = route === "challenge";
   const rules = plannerMaster(master, eventId, challenge);
   const event = rules.events.get(eventId), song = rules.songs.get(songId);
-  if (!event || !song) return [];
-  if (challenge && consumption <= 0) return [];
-  const boost = challenge ? rules.challengeBoosts.find(row => row.consumed === consumption) : liveBoostRow(rules.boosts, consumption);
+  if (!event || !song || route !== "live" && consumption <= 0 || route === "trial" && !trial) return [];
+  const trialRules = route === "trial" ? trial : null;
+  const boost = challenge ? rules.challengeBoosts.find(row => row.consumed === consumption)
+    : liveBoostRow(trialRules?.boosts ?? rules.boosts, consumption);
   const rate = boost?.eventPointRate;
   if (rate === undefined) return [];
   const thresholds = new Map<number, number>([[2, 0]]);
@@ -45,14 +52,16 @@ export function parkingPlays(master: EngineMaster, eventId: number, songId: numb
     if (row.rank > 2) thresholds.set(row.rank, Math.min(thresholds.get(row.rank) ?? Infinity, row.required));
   }
   const ranks = [...thresholds].sort((a, b) => a[0] - b[0]);
-  const points = challenge ? event.challengePoints : event.livePoints;
+  const points = trialRules ? new Map(trialRules.points.map(row => [Number(row.scoreRank), Number(row.value)]))
+    : challenge ? event.challengePoints : event.livePoints;
   return ranks.flatMap(([rank, required], index) => {
+    if (rank < (trialRules?.minimumRank ?? 2)) return [];
     const minimum = Math.max(scoreMin, required);
     const maximum = Math.min(scoreMax, Math.min(0x80000000, ...ranks.slice(index + 1).map(row => row[1])) - 1);
     const amount = settleEventPoints(points.get(rank) ?? 0, bonusBP, rate);
     return minimum <= maximum && amount > 0 ? [{ rank, points: amount, scoreMin: minimum, scoreMax: maximum,
       boosts: challenge ? 0 : consumption, cpCost: challenge ? consumption : 0,
-      cpGain: challenge ? 0 : Math.imul(rules.liveChallengePoints.get(rank) ?? 0, rate) }] : [];
+      cpGain: route === "live" ? Math.imul(rules.liveChallengePoints.get(rank) ?? 0, rate) : 0 }] : [];
   });
 }
 
