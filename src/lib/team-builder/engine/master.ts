@@ -128,6 +128,20 @@ export interface EventEffectRow {
   bonusType: number;
   perRank: readonly number[];
 }
+/** Ordinary lives in a Trial event combine member and Snapshot bonuses for both rewards. */
+export function ordinaryTrialEventRewardEffects(effects: readonly EventEffectRow[]): EventEffectRow[] {
+  const key = (effect: EventEffectRow, bonusType: number) => [
+    effect.resourceType, effect.characterId, effect.bandId, effect.cardType,
+    effect.tagId, effect.memberCardId, effect.supportCardId, bonusType,
+  ].join(":");
+  const rules = new Set(effects.map(effect => key(effect, effect.bonusType)));
+  return effects.flatMap(effect => {
+    const other = effect.bonusType === 0 && effect.resourceType === 2 ? 1
+      : effect.bonusType === 1 && effect.resourceType === 3 ? 0 : undefined;
+    return other !== undefined && !rules.has(key(effect, other))
+      ? [effect, { ...effect, bonusType: other }] : [effect];
+  });
+}
 export const trialSettlementEventId = (eventId: number) => -0x40000000 - eventId;
 // A native recorded skip selects the event-power path above the LIVE BOOST cost range.
 export const nativeTrialSkipCost = (boosts: number) => 10 + boosts;
@@ -568,7 +582,9 @@ function compile(tables: Tables): EngineMaster {
       liveMusicId: num(row.liveMusicId),
       musicType: num(row.liveMusicType ?? row.musicType),
     })),
-    events: new Map(tables.events.map(event => [event.id, event])),
+    events: new Map(tables.events.map(event => [
+      event.id, event.eventType === 2 ? { ...event, effects: ordinaryTrialEventRewardEffects(event.effects) } : event,
+    ])),
     liveChallengePoints: new Map(tables.liveChallengePoints.map((row) => [num(row.scoreRank), num(row.value)])),
     boosts: boostRows(tables.boosts, "consumedLiveBoostCount"),
     challengeBoosts: boostRows(tables.challengeBoosts, "consumedChallengePointCount"),

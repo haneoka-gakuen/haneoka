@@ -8,7 +8,7 @@ import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 /** Main-thread handle on the engine Worker. Cancelling replaces the Worker, so a long search never blocks. */
 import { dataRows, nativeRow, objectRow, type DataRow, type TeamBuilderData } from "../data";
 import { teamBuilderSourceIdentity } from "../data/source";
-import { boostRows, nativeTrialSkipCost, trialSettlementEventId, trialSettlementTables } from "./master";
+import { boostRows, eventEffect, nativeTrialSkipCost, ordinaryTrialEventRewardEffects, trialSettlementEventId, trialSettlementTables } from "./master";
 import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, TeamEvaluation, Timeline, RewardFloor, RewardRankingPlan } from "./api";
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineChartSources, EngineReply, EvaluateRequest, ExplainRequest, EngineSnapshot, StopReason } from "./protocol";
 import type { EventTeamGrowthRequest, EventTeamSearchPage, EventTeamSearchResult } from "../../event-team-analysis";
@@ -164,6 +164,12 @@ function workerData(data: TeamBuilderData): Uint8Array {
     if (row.eventType !== 2) return [[id, event]];
     // The locked engine applies event power on its challenge route. The worker-only
     // event uses that scoring path with LIVE BOOST costs and no payout tables.
+    const ordinaryEffects = ordinaryTrialEventRewardEffects(dataRows(row.effects ?? tables.MasterEventEffect).map(nativeRow).map(eventEffect))
+      .map(({ bonusType, resourceType, perRank, ...effect }) => ({
+        ...effect, eventBonusType: bonusType, resourceTypeConstraint: resourceType,
+        perRank: perRank.map((value, index) => ({ rank: index + 1, value })),
+      }));
+    const ordinaryEvent = { ...event, effects: ordinaryEffects };
     const trialId = -Number(id);
     trialEventIds.set(Number(id), [trialId]);
     const trialEvent = {
@@ -173,10 +179,10 @@ function workerData(data: TeamBuilderData): Uint8Array {
       tables: { MasterEventEffect: tables.MasterEventEffect },
     };
     const settlement = trialSettlementTables(data, Number(id));
-    if (!settlement) return [[id, event], [String(trialId), trialEvent]];
+    if (!settlement) return [[id, ordinaryEvent], [String(trialId), trialEvent]];
     const settlementId = trialSettlementEventId(Number(id));
     trialEventIds.set(Number(id), [trialId, settlementId]);
-    return [[id, event], [String(trialId), trialEvent], [String(settlementId), {
+    return [[id, ordinaryEvent], [String(trialId), trialEvent], [String(settlementId), {
       ...trialEvent,
       id: settlementId,
       plannerRules: { challengeBoosts: [...settlement.boosts, ...settlement.boosts.map(row => ({
