@@ -165,6 +165,9 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
     };
   }
   settings.farming = { ...structuredClone(DEFAULT_FARMING), ...settings.farming, ...(CUSTOM_ACCURACY ? {} : { playMode: "ap" as const }) };
+  const trial = settings.farming.trialChart;
+  if (!Number.isSafeInteger(trial?.eventId) || !Number.isSafeInteger(trial?.chart?.songId) ||
+      !Number.isSafeInteger(trial?.chart?.difficulty)) delete settings.farming.trialChart;
   const record = settings.farming.skipRecord;
   const chart = record?.chart;
   const selection = chart && Number.isSafeInteger(chart.songId) && Number.isSafeInteger(chart.difficulty)
@@ -196,7 +199,7 @@ export function farmingMode(draft: FarmingSettings): "recommendation" | "event" 
 }
 export function farmingSettings(settings: BuildSettings): BuildSettings {
   const draft = settings.manualEventEnabled
-    ? { ...settings.farming, play: settings.farming.play === "challenge" ? "solo" as const : settings.farming.play, ptCycle: false }
+    ? { ...settings.farming, play: settings.farming.play === "challenge" || settings.farming.play === "trial" ? "solo" as const : settings.farming.play, ptCycle: false }
     : settings.farming;
   const skipRecord = settings.manualEventEnabled && draft.skipRecord.mode === "challenge"
     ? DEFAULT_FARMING.skipRecord : skipRecordForEvent(draft.skipRecord, settings.eventId);

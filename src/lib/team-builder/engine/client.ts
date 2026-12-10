@@ -8,6 +8,7 @@ import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 /** Main-thread handle on the engine Worker. Cancelling replaces the Worker, so a long search never blocks. */
 import { dataRows, nativeRow, objectRow, type DataRow, type TeamBuilderData } from "../data";
 import { teamBuilderSourceIdentity } from "../data/source";
+import { boostRows, eventEffect, trialRewardEffects } from "./master";
 import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, TeamEvaluation, Timeline, RewardFloor } from "./api";
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineChartSources, EngineReply, EvaluateRequest, ExplainRequest, EngineSnapshot, StopReason } from "./protocol";
 import type { EventTeamGrowthRequest, EventTeamSearchPage, EventTeamSearchResult } from "../../event-team-analysis";
@@ -141,9 +142,10 @@ function workerData(data: TeamBuilderData): Uint8Array {
     })),
   }]));
   const eventTables = ["MasterEventEffect", "MasterLiveEventPoint", "MasterChallengeLiveEventPoint", "MasterLiveEventReward", "MasterChallengeLiveEventReward"];
-  const events = Object.fromEntries(Object.entries(data.events).map(([id, row]) => {
+  const liveBoosts = boostRows(dataRows(data.liveTools.liveBoostBonuses).map(nativeRow), "consumedLiveBoostCount");
+  const events = Object.fromEntries(Object.entries(data.events).flatMap(([id, row]) => {
     const tables = objectRow(row.tables);
-    return [id, {
+    const event = {
       id: row.id,
       startAt: row.startAt,
       endAt: row.endAt,
@@ -156,7 +158,29 @@ function workerData(data: TeamBuilderData): Uint8Array {
       challengeLiveEventPointGroup: row.challengeLiveEventPointGroup,
       effects: row.effects,
       tables: Object.fromEntries(eventTables.map(key => [key, tables[key]])),
-    }];
+    };
+    if (row.eventType !== 2) return [[id, event]];
+    // The locked engine applies event power on its challenge route. A worker-only
+    // event pairs that scoring path with the trial's boost-based payout.
+    const trialId = -Number(id);
+    const effects = trialRewardEffects(dataRows(row.effects ?? tables.MasterEventEffect).map(nativeRow).map(eventEffect));
+    const trialEvent = {
+      ...event,
+      id: trialId,
+      plannerRules: { challengeBoosts: liveBoosts },
+      challengeLiveEventPointGroup: row.liveEventPointGroup,
+      groups: { challengeLiveEventPointGroup: objectRow(row.groups).liveEventPointGroup },
+      effects: effects.map(({ bonusType, resourceType, perRank, ...effect }) => ({
+        ...effect, eventBonusType: bonusType, resourceTypeConstraint: resourceType,
+        perRank: perRank.map((value, index) => ({ rank: index + 1, value })),
+      })),
+      tables: {
+        ...event.tables,
+        MasterChallengeLiveEventPoint: tables.MasterLiveEventPoint,
+        MasterChallengeLiveEventReward: tables.MasterLiveEventReward,
+      },
+    };
+    return [[id, event], [String(trialId), trialEvent]];
   }));
   const songs = Object.fromEntries(Object.entries(data.songs).map(([id, row]) => {
     const { musicTitle: _title, bandName: _band, jacketThumbUrl: _jacket, ...rules } = row;
@@ -554,7 +578,7 @@ function weightedLiveReward(request: EngineRequest): boolean {
 }
 function wholeChallengeReward(request: EngineRequest): boolean {
   const goal = request.goal;
-  if (goal.kind !== "event" || goal.gekiso || goal.route !== "challenge" || goal.songs.length !== 1) return false;
+  if (goal.kind !== "event" || goal.gekiso || (goal.route !== "challenge" && goal.route !== "trial") || goal.songs.length !== 1) return false;
   const play = goal.play;
   return request.k > 1 || !!goal.rewardPlan?.tieBreak && !play?.great && !play?.good && !play?.bad
     && !play?.miss && !play?.missEvery && !play?.mistakes?.indices.length && !play?.cumulativeTiming;

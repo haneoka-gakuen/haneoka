@@ -4042,6 +4042,7 @@
       "route": "游玩方式",
       "routeLive": "普通演出",
       "routeChallenge": "挑战演出",
+      "routeTrial": "试炼演出",
       "routeSkip": "跳过",
       "measure": "最大化",
       "measurePoints": "活动点数",

@@ -90,6 +90,7 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
           `${host.t("farm.memory", "Character / song memory bonuses")}: ${s.goal === "plan" || (s.farming.includeMemory && s.rewardMode !== "recommendation") ? host.t("farm.included", "Included") : host.t("farm.excluded", "Excluded")}`,
         ]
       : []),
+    ...(s.route === "trial" ? [host.t("routeTrial", "Trial LIVE")] : []),
     ...(hit.event?.rewardPlan ? [
       `${host.t("rewardPlan.order", "Ranking")}: ${rewardRankingLabel(host, hit.event.rewardPlan)}`,
       ...(hit.event.rewardPlan.minimumRank ? [`${host.t("analysis.minimumRank", "Every order reaches")} ${scoreRankName(hit.event.rewardPlan.minimumRank)}`] : []),
@@ -175,7 +176,7 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
 export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?: number } | null = resultSettings(host).arena ?? resultInputs(host)?.songRules ?? null,
   s = resultSettings(host)): TemplateResult {
   const catalog = host.catalog!;
-  const challenge = s.goal === "event" ? s.route === "challenge" : (s.goal === "score" || s.goal === "power") && s.challengeRules;
+  const challenge = s.goal === "event" ? (s.route === "challenge" || s.route === "trial") : (s.goal === "score" || s.goal === "power") && s.challengeRules;
   const challengeType = challenge ? catalog.challengeMusicType(song.songId, s.eventId) : undefined;
   const attribute = rule?.musicType || challengeType || Number(catalog.song(song.songId).musicType);
   const attributeIcon = catalog.attributeIcon(attribute);
@@ -296,7 +297,8 @@ function farmingResult(host: TeamBuilder, hit: EngineHit, settings: BuildSetting
   if (direct === null) return null;
   const skip = goal.route === "skip";
   const challenge = challengeEventForGoal(goal) !== null;
-  const play = challenge ? host.t("routeChallenge", "Challenge live")
+  const play = goal.route === "trial" ? host.t("routeTrial", "Trial LIVE")
+    : challenge ? host.t("routeChallenge", "Challenge live")
     : goal.gekiso ? host.t("pt.gekiso", "GEKISO") : host.t("routeLive", "Normal live");
   const context = [
     !settings.manualEventEnabled ? host.catalog!.events().find(event => event.id === settings.eventId)?.name : host.t("manualEvent.summary", "Manual / Rules"),
@@ -808,7 +810,7 @@ function orderTimeline(host: TeamBuilder, hit: EngineHit, index: number, withTim
                 play: evaluation.play,
                 gekiso: evaluation.gekiso,
                 challengeEventId: request.goal.kind === "score" ? request.goal.challengeEventId
-                  : request.goal.kind === "event" && request.goal.route === "challenge" ? request.goal.eventId : null,
+                  : request.goal.kind === "event" && (request.goal.route === "challenge" || request.goal.route === "trial") ? request.goal.eventId : null,
               },
             }
           : {}),

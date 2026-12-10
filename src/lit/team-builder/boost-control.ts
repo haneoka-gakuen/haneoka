@@ -4,11 +4,11 @@ import { LIVE_BOOST_COSTS, liveBoostRow } from "../../lib/team-builder/engine/bo
 import { choiceField } from "./catalog";
 import type { BoostRow } from "../../lib/team-builder/engine/master";
 
-export function boostControl(host: TeamBuilder, value: number, change: (value: number) => void, rows: readonly BoostRow[] = host.settlementMaster!.boosts): TemplateResult {
+export function boostControl(host: TeamBuilder, value: number, change: (value: number) => void, rows: readonly BoostRow[] = host.settlementMaster!.boosts, requiresBoost = false): TemplateResult {
   return choiceField({
     type: "select",
     label: host.t("boosts", "Boosts per live"), value: String(value),
-    options: LIVE_BOOST_COSTS.map(cost => ({value: String(cost), label: String(cost), disabled: !liveBoostRow(rows, cost)})),
+    options: LIVE_BOOST_COSTS.filter(cost => cost > 0 || !requiresBoost).map(cost => ({value: String(cost), label: String(cost), disabled: !liveBoostRow(rows, cost)})),
     onSelect: value => change(Number(value)),
   });
 }

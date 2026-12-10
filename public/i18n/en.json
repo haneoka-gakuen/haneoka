@@ -4042,6 +4042,7 @@
       "route": "Play",
       "routeLive": "Normal LIVE",
       "routeChallenge": "Challenge LIVE",
+      "routeTrial": "Trial LIVE",
       "routeSkip": "Skip",
       "measure": "Maximize",
       "measurePoints": "Event points",

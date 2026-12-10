@@ -172,7 +172,7 @@ export type Goal =
   | {
       kind: "event";
       measure: "points" | "items" | "challenge-points";
-      route: "live" | "challenge" | "skip";
+      route: "live" | "challenge" | "trial" | "skip";
       eventId: number;
       eventEffects?: readonly EventEffectRow[];
       songs: SongRef[];
@@ -465,7 +465,7 @@ export function musicView(master: EngineMaster, songId: number, challengeEventId
   }
   return { musicType, bestTags: song.bestTags, memoryKey: songId };
 }
-export function eventRoute(master: EngineMaster, eventId: number, route: "live" | "challenge" | "skip", consumption: number, effects?: readonly EventEffectRow[]): EventRoute {
+export function eventRoute(master: EngineMaster, eventId: number, route: "live" | "challenge" | "trial" | "skip", consumption: number, effects?: readonly EventEffectRow[]): EventRoute {
   master=plannerMaster(master,eventId,route==="challenge"||route==="skip"&&consumption>10);
   const event = master.events.get(eventId);
   if (!event) throw new RangeError(`unknown-event:${eventId}`);
@@ -476,14 +476,14 @@ export function eventRoute(master: EngineMaster, eventId: number, route: "live" 
   const rate = challenge ? (consumption <= 200 ? row?.eventPointRate ?? 1 : row?.eventPointRate ?? 1) : consumption < 1 ? 1 : row?.eventPointRate ?? 1;
   const rewardRate = challenge ? row?.rewardRate ?? 1 : consumption < 1 ? 1 : row?.rewardRate ?? 1;
   return {
-    kind: route === "challenge" ? "challenge" : route,
+    kind: route === "trial" ? "live" : route,
     rate,
     rewardRate,
-    cpRate: challenge ? null : rate,
+    cpRate: challenge || route === "trial" ? null : rate,
     points: challenge ? event.challengePoints : event.livePoints,
     rewards: challenge ? event.challengeRewards : event.liveRewards,
     itemId: event.itemId,
-    challengePoints: master.liveChallengePoints,
+    challengePoints: route === "trial" ? new Map() : master.liveChallengePoints,
     effects: effects ?? event.effects,
   };
 }
@@ -697,7 +697,7 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
     songsLeft = songs.length - index;
     onProgress?.(index, songs.length);
     const challengeId = goal.kind === "power" || goal.kind === "score" ? goal.challengeEventId
-      : goal.kind === "event" && (goal.route === "challenge" || goal.route === "skip" && goal.skipRank !== undefined && goal.consumption > 10) ? goal.eventId : null;
+      : goal.kind === "event" && (goal.route === "challenge" || goal.route === "trial" || goal.route === "skip" && goal.skipRank !== undefined && goal.consumption > 10) ? goal.eventId : null;
     const music = song ? musicView(master, song.songId, challengeId) : null;
     const powerEffects = challengeId !== null ? (master.events.get(challengeId)?.effects ?? []) : [];
     const chart = song && goal.kind !== "power" && !recordedSkip ? await charts.chart(song) : null;

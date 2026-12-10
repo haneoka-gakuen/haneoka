@@ -4042,6 +4042,7 @@
       "route": "플레이 방식",
       "routeLive": "일반 라이브",
       "routeChallenge": "챌린지 라이브",
+      "routeTrial": "시련 라이브",
       "routeSkip": "스킵",
       "measure": "최대화",
       "measurePoints": "이벤트 포인트",

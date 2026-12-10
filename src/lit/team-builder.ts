@@ -51,6 +51,7 @@ import { fetchCrossServerTeamBuilderData, mergeTeamBuilderData } from "../lib/te
 import { visibleContentServers } from "../lib/content-sources";
 import type { TeamBuilderData } from "../lib/team-builder/data";
 import { compileFromTeamData, type EngineMaster } from "../lib/team-builder/engine/master";
+import { trialRewardEffects } from "../lib/team-builder/engine/master";
 import { maxAccountPlayer, maxMemberGrowth, maxSnapGrowth } from "../lib/team-builder/engine/box";
 import { clock, completeResponse, emptyResponse, singleSongRequest } from "../lib/team-builder/engine/execution";
 import { ENGINE_MODEL_VERSION, EngineClient, type ProofProgress } from "../lib/team-builder/engine/client";
@@ -84,6 +85,7 @@ import {
   challengeEventForGoal,
   farmingChallenge,
   farmingConditions,
+  farmingMode,
   farmingSettings,
   fullManualGrowth,
   parseOpponents,
@@ -1567,7 +1569,12 @@ export class TeamBuilder extends LitElement {
     if (patch.eventId !== undefined) {
       const farming = patch.farming ?? this.settings.farming;
       const skipRecord = skipRecordForEvent(farming.skipRecord, patch.eventId);
-      if (skipRecord !== farming.skipRecord) patch = { ...patch, farming: { ...farming, skipRecord } };
+      const play = this.farmingPlayForEvent(farming.play, patch.eventId);
+      if (skipRecord !== farming.skipRecord || play !== farming.play) {
+        const next = { ...farming, skipRecord, play };
+        const rewardMode = (patch.rewardMode ?? this.settings.rewardMode) === "plan" ? "plan" : farmingMode(next);
+        patch = { ...patch, farming: next, rewardMode };
+      }
     }
     this.settings = { ...this.settings, ...patch };
     this.stopChangedSearch();
@@ -2018,6 +2025,28 @@ export class TeamBuilder extends LitElement {
     const event = eventId === null ? undefined : this.data?.events[String(eventId)];
     return event?.eventType === 2 && !event.plannerRules;
   }
+  farmingChallengeAvailable(eventId: number | null) {
+    const event = eventId === null ? undefined : this.master?.events.get(eventId);
+    return !event || ((event.challengePoints.size > 0 || event.challengeRewards.length > 0) &&
+      !!this.catalog?.challengeSongs(eventId).length);
+  }
+  private farmingPlayForEvent(play: FarmingSettings["play"], eventId: number | null): FarmingSettings["play"] {
+    if (play === "trial" && !this.trialFarmingTracks(eventId).length) return "solo";
+    if (play === "challenge" && !this.farmingChallengeAvailable(eventId)) return "solo";
+    return play;
+  }
+  trialFarmingTracks(eventId: number | null) {
+    if (eventId === null || !this.challenge.isTrial(eventId)) return [];
+    const event = this.master?.events.get(eventId);
+    if (!event?.startAt || event.startAt > Date.now() ||
+        !event.livePoints.size || !event.liveRewards.some(row => row.resourceId === event.itemId)) return [];
+    if ((this.data?.crossServer?.owners.events?.[String(eventId)] ?? this.data?.identity.server) !== this.server) return [];
+    return this.challenge.tracks(eventId);
+  }
+  farmingEarnsCp(settings = this.searchSettings) {
+    const eventId = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
+    return settings.route !== "trial" && !farmingChallenge(settings) && !this.usesTrialSettlement(eventId);
+  }
   get settlementMaster() {
     const s = this.searchSettings;
     return this.master ? plannerMaster(this.master, s.eventId, farmingChallenge(s)) : null;
@@ -2033,7 +2062,7 @@ export class TeamBuilder extends LitElement {
   challengeSongTypeForSettings(s = this.workspaceSettings) {
     const challenge =
       s.goal === "event"
-        ? s.route === "challenge"
+        ? s.route === "challenge" || s.route === "trial"
         : (s.goal === "score" || (s.goal === "power" && s.powerSong)) && s.challengeRules;
     return challenge ? this.challengeSongType(s.eventId, s.songs[0]?.songId) : undefined;
   }
@@ -2048,7 +2077,7 @@ export class TeamBuilder extends LitElement {
         (goal.kind === "event" && goal.route === "skip")
       )
         return undefined;
-      const challenge = challengeEventForGoal(goal);
+      const challenge = goal.kind === "event" && goal.route === "trial" ? goal.eventId : challengeEventForGoal(goal);
       const song = goal.kind === "power" ? goal.song : "songs" in goal ? goal.songs[0] : null;
       const rule =
         challenge === null
@@ -2133,6 +2162,18 @@ export class TeamBuilder extends LitElement {
       };
     }
     const challengeIds = new Set(this.catalog.challengeSongs(settings.eventId).map((row) => row.liveMusicId));
+    const trialTracks = goal === "event" && settings.route === "trial" ? this.trialFarmingTracks(settings.eventId) : [];
+    if (goal === "event" && (settings.route === "trial" && !trialTracks.length ||
+        settings.route === "challenge" && !this.farmingChallengeAvailable(settings.eventId))) {
+      settings = { ...settings, route: "live", farming: { ...settings.farming, play: "solo" } };
+    }
+    if (settings.route === "trial") {
+      const plan = effectiveRewardPlan(settings.rewardPlan ?? legacyRewardPlan(settings), true);
+      settings = {
+        ...settings, rewardPlan: plan, measure: plan.primary, ptCycle: false, weighted: false,
+        aggregation: "individual", boosts: settings.boosts || 1,
+      };
+    }
     const recordedSkip = this.tab === "pt" && goal === "event" && settings.route === "skip";
     if (recordedSkip) {
       const event = settings.eventId === null ? undefined : this.master?.events.get(settings.eventId);
@@ -2151,7 +2192,7 @@ export class TeamBuilder extends LitElement {
         : (goal === "score" || goal === "power") && settings.challengeRules;
     const normalEvent = goal === "event" || goal === "plan" || goal === "recommendation";
     if (!["event", "recommendation"].includes(goal)) settings = { ...settings, manualEventEnabled: false };
-    const allowed = challenge
+    const allowed = settings.route === "trial" ? new Set(trialTracks.map(row => row.liveMusicId)) : challenge
       ? this.challenge.isTrial(settings.eventId) && (goal === "score" || goal === "power")
         ? new Set(this.catalog.eventScoreSongs(settings.eventId).map((row) => row.liveMusicId))
         : challengeIds
@@ -2161,7 +2202,11 @@ export class TeamBuilder extends LitElement {
     const exists = (song: { songId: number; difficulty: number }) =>
       this.catalog!.difficultyRows(song.songId).some((row) => Number(row.difficulty) === song.difficulty);
     const selected = recordedSkip ? settings.farming.skipRecord.chart : null;
-    const availableSongs = (recordedSkip ? selected ? [selected] : [] : settings.songs).filter((song) =>
+    const trialChart = settings.farming.trialChart;
+    const draftSongs = settings.route === "trial"
+      ? trialChart?.eventId === settings.eventId ? [trialChart.chart] : []
+      : settings.songs;
+    const availableSongs = (recordedSkip ? selected ? [selected] : [] : draftSongs).filter((song) =>
       exists(song) && (!allowed || allowed.has(song.songId)) &&
       (!recordedSkip || !challenge || this.catalog!.songVisible(song.songId, settings.eventId ?? undefined)));
     const songs =
@@ -2431,7 +2476,7 @@ export class TeamBuilder extends LitElement {
     if (
       s.goal === "event" &&
       s.rewardPlan &&
-      !compileRewardPlan(effectiveRewardPlan(s.rewardPlan, farmingChallenge(s)), {
+      !compileRewardPlan(effectiveRewardPlan(s.rewardPlan, !this.farmingEarnsCp(s)), {
         songs: s.planChallengeSongs,
         consumption: s.challengePoints,
       }, s.route === "skip")
@@ -2755,7 +2800,7 @@ export class TeamBuilder extends LitElement {
         )
           return null;
         if (s.rewardPlan || s.weighted) {
-          const plan = effectiveRewardPlan(s.rewardPlan ?? legacyRewardPlan(s), challenge);
+          const plan = effectiveRewardPlan(s.rewardPlan ?? legacyRewardPlan(s), !this.farmingEarnsCp(s));
           const compiled = compileRewardPlan(
             plan,
             { songs: s.planChallengeSongs, consumption: s.challengePoints },
@@ -2918,6 +2963,9 @@ export class TeamBuilder extends LitElement {
     if (!goal || !this.view || (this.tab === "pt" && s.rewardMode === "event" && !s.rewardPlan && s.ptCycle))
       return null;
     const cards = this.engineCards();
+    if (goal.kind === "event" && goal.route === "trial") {
+      goal = { ...goal, eventEffects: trialRewardEffects(this.master!.events.get(goal.eventId)!.effects) };
+    }
     if (goal.kind === "event" && s.manualEventEnabled) {
       const resolved = resolveManualEvent(this.master!, s.manualEvent);
       if (!resolved.effects || goal.route === "challenge" || s.ptCycle) return null;
