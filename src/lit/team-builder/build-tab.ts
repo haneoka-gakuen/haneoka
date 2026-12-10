@@ -430,22 +430,22 @@ export function songList(
                       : 0;
                     const attributeIcon = attribute ? catalog.attributeIcon(attribute) : "";
                     return html`
-                    <div class="list-item list-item--two-line tb-song">
-                      <span class="list-item__leading tb-song__art">
-                        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, options?.challengeEventId)), marks: [] })}
-                      </span>
-                      <span class="list-item__body">
-                        <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
-                        <span class="list-item__supporting">
-                          ${attributeIcon ? html`<img src=${attributeIcon} width="18" height="18" alt=${catalog.attributeName(attribute)} decoding="async" />` : nothing}
-                          ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? `${separator()}${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? `${separator()}${host.t("unavailable", "Unavailable")}` : ""}
+                      <div class="list-item list-item--two-line tb-song">
+                        <span class="list-item__leading tb-song__art">
+                          ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, options?.challengeEventId)), marks: [] })}
                         </span>
-                      </span>
-                      ${options?.removable !== false ? html`<span class="list-item__trailing">
-                        ${iconButton({ icon: "close", label: host.common("common.actions.remove", "Remove"), onClick: () => change(songs.filter((_, at) => at !== index)) })}
-                      </span>` : nothing}
-                    </div>
-                  `;
+                        <span class="list-item__body">
+                          <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
+                          <span class=${attributeIcon ? "list-item__supporting row" : "list-item__supporting"}>
+                            ${attributeIcon ? html`<img src=${attributeIcon} width="18" height="18" alt=${catalog.attributeName(attribute)} decoding="async" />` : nothing}
+                            ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? `${separator()}${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? `${separator()}${host.t("unavailable", "Unavailable")}` : ""}
+                          </span>
+                        </span>
+                        ${options?.removable !== false ? html`<span class="list-item__trailing">
+                          ${iconButton({ icon: "close", label: host.common("common.actions.remove", "Remove"), onClick: () => change(songs.filter((_, at) => at !== index)) })}
+                        </span>` : nothing}
+                      </div>
+                    `;
                   },
                 )}
               </div>
