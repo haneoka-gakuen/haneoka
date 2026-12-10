@@ -11,6 +11,7 @@ import { GAME_REGION_NAMES } from "../../lib/game-records";
 import { gameToolOwner, refreshGameToolAccounts } from "../../lib/game-tool-account-store";
 import { latestGameLogSession, readAndroidGameLog } from "../../lib/save-workspace/device-log";
 import { importGameLogAccount, readGameLogAccount, type GameLogImportResult } from "../../lib/save-workspace/game-log-import";
+import type { AccountUpdateSource } from "../../lib/save-workspace/account-update";
 import { onlineImportPreferences } from "../../lib/save-workspace/import-preferences";
 import { snackbar } from "../../lib/snackbar";
 import { clientText } from "../../i18n/client";
@@ -45,11 +46,17 @@ const errors: Record<string, [string, string]> = {
   device_permission: ["permission", "Allow access to the game's files on the phone."],
 };
 
-export function openGameLogImport(locale: string) {
+export interface GameLogFallbackAction {
+  label: string;
+  run: () => void;
+}
+
+export function openGameLogImport(locale: string, alternatives: readonly GameLogFallbackAction[] = []) {
   if (document.getElementById(id)) return;
   const dialog = new GameLogDialog();
   dialog.id = id;
   dialog.locale = locale;
+  dialog.alternatives = alternatives;
   document.body.append(dialog);
 }
 
@@ -59,6 +66,7 @@ class GameLogDialog extends LitElement {
     result: { state: true }, source: { state: true }, options: { state: true },
   };
   locale = "en";
+  alternatives: readonly GameLogFallbackAction[] = [];
   declare private busy: boolean;
   declare private ready: boolean;
   declare private error: string;
@@ -68,6 +76,7 @@ class GameLogDialog extends LitElement {
   declare private options: SaveImportOptions;
   private readonly controller = new AbortController();
   private owner: string | null = null;
+  private sourceKind: AccountUpdateSource = { kind: "log" };
   private usb?: typeof import("@haneoka/game-data-exporter/webusb");
 
   constructor() {
@@ -130,7 +139,7 @@ class GameLogDialog extends LitElement {
     }
   }
 
-  private async load(text: string, source: string) {
+  private async load(text: string, source: string, kind: AccountUpdateSource) {
     const session = latestGameLogSession(text);
     if (!session) throw new Error("game_log_no_session");
     if (!this.owner || gameToolOwner() !== this.owner) throw new Error("account_changed");
@@ -138,6 +147,7 @@ class GameLogDialog extends LitElement {
     if (!this.isConnected) return;
     this.result = result;
     this.source = source;
+    this.sourceKind = kind;
     this.step = "preview";
   }
 
@@ -148,7 +158,7 @@ class GameLogDialog extends LitElement {
       if (!(await reader.open(this.controller.signal))) return;
       const log = await readAndroidGameLog(reader, this.controller.signal);
       if (!log) throw new Error("game_log_empty");
-      await this.load(log.text, `${log.packageId} (${log.name})`);
+      await this.load(log.text, `${log.packageId} (${log.name})`, { kind: "log-usb", packageId: log.packageId });
     } finally { await reader.close().catch(() => {}); }
   });
 
@@ -156,7 +166,7 @@ class GameLogDialog extends LitElement {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (file) void this.run(async () => { await this.load(await file.text(), file.name); });
+    if (file) void this.run(async () => { await this.load(await file.text(), file.name, { kind: "log" }); });
   };
 
   private readApp = () => this.run(async () => {
@@ -172,7 +182,7 @@ class GameLogDialog extends LitElement {
     }
     const log = await appCall("readGameLog", {});
     if (!log) throw new Error("game_log_empty");
-    await this.load(log.text, log.name || "DeviceLogs");
+    await this.load(log.text, log.name || "DeviceLogs", { kind: "log-app" });
   });
 
   private submit = async (event: SubmitEvent) => {
@@ -180,12 +190,13 @@ class GameLogDialog extends LitElement {
     if (this.busy || !this.result || !this.owner || gameToolOwner() !== this.owner) return;
     this.busy = true;
     try {
-      const result = await importGameLogAccount(this.result, this.options, this.owner);
+      const result = await importGameLogAccount(this.result, this.options, this.owner, undefined, false, this.sourceKind);
       this.remove();
-      snackbar(result.complete
-        ? this.t("imported", "Game account imported")
+      const older = Object.values(result.update.parts).includes("older");
+      snackbar(older ? clientText(this.locale, "account.page.toolAccounts.updateSave.older", "Older save · Kept current data")
+        : result.complete ? this.t("imported", "Game account imported")
         : clientText(this.locale, "account.page.autoImportFailed", "Some save data could not be imported"),
-        { error: !result.complete });
+        { error: !older && !result.complete });
     } catch (error) {
       if (this.isConnected) this.error = error instanceof Error ? error.message : "game_log_unavailable";
     } finally { this.busy = false; }
@@ -255,6 +266,12 @@ class GameLogDialog extends LitElement {
         </header>
         ${preview ? this.preview() : this.sourceStep()}
         <div class="dialog__actions">
+          ${!preview && this.error && !this.busy ? this.alternatives.map(action => html`
+            <button type="button" class="button button--outlined" @click=${() => {
+              this.close();
+              action.run();
+            }}>${action.label}</button>
+          `) : nothing}
           <button type="button" class="button button--text" ?disabled=${this.busy}
             @click=${preview ? () => { this.step = "source"; this.result = null; this.error = ""; } : this.close}>
             ${preview ? this.t("back", "Back") : clientText(this.locale, "common.actions.close", "Close")}

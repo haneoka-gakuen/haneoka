@@ -1,5 +1,25 @@
 {
   "common": {
+    "fileImport": {
+      "file": "파일 선택",
+      "fileHint": "게임 저장 데이터, 보유 카드 또는 모집 기록",
+      "save": "게임 저장 데이터",
+      "box": "보유 카드",
+      "songs": "악곡 성적",
+      "history": "모집 기록",
+      "provided": "포함됨",
+      "absent": "이번에 제공되지 않음",
+      "intl": "글로벌 서버",
+      "destination": "가져올 계정",
+      "open-save": "저장 데이터 가져오기로 이동",
+      "open-box": "편성 도구로 이동",
+      "open-history": "모집 기록으로 이동",
+      "import-save": "저장 데이터 가져오기",
+      "import-box": "보유 카드 확인",
+      "import-history": "모집 기록 가져오기",
+      "accountMismatch": "다른 게임 계정 또는 서버의 모집 기록입니다.",
+      "transferFailed": "다음 페이지에서 파일을 열 수 없습니다."
+    },
     "rankHistoryChart": {
       "range": "시간 범위",
       "all": "전체 기간",
@@ -3522,6 +3542,8 @@
         "policy": "보유 카드"
       },
       "screenshotImport": {
+        "songResultsMissing": "악곡 기록 · 미제공",
+        "recruitHistoryMissing": "모집 기록 · 미제공",
         "title": "스크린샷 가져오기",
         "chooseImages": "스크린샷 선택",
         "uploading": "스크린샷 업로드 중",
@@ -6343,6 +6365,23 @@
       "autoHistory": "뽑기 기록 자동으로 불러오기",
       "autoLink": "게임 계정 자동 연결",
       "toolAccounts": {
+        "updateSave": {
+          "web": "웹 저장 데이터",
+          "device": "앱 저장 데이터",
+          "action": "저장 데이터 업데이트",
+          "updated": "마지막 업데이트 {date}",
+          "mismatch": "이 서버와 플레이어의 파일을 선택하세요",
+          "retry": "다시 시도",
+          "local": "이 기기에 저장됨",
+          "cloud": "동기화됨",
+          "missing": "제공되지 않음",
+          "off": "꺼짐",
+          "failed": "실패",
+          "local-failed": "이 기기에 저장됨 · 동기화 실패",
+          "source-failed": "원본을 읽지 못함",
+          "older": "이전 파일 · 기존 데이터 유지",
+          "songs": "곡별 성적"
+        },
         "gameLog": {
           "title": "게임 계정 읽기",
           "account": "계정",

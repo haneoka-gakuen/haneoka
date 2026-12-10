@@ -9,17 +9,20 @@ import type { InventoryV2 } from "../../lib/team-builder/inventory";
 import { practiceRanges } from "../../lib/team-builder/inventory";
 import { parseBoxLocally } from "../../lib/team-builder/box-import/client";
 import { isInventoryListInput, previewInventoryListInput } from "../../lib/team-builder/box-import/list";
-import { BoxImportError } from "@haneoka/game-data-exporter";
+import { BoxImportError, type BoxParseResult } from "@haneoka/game-data-exporter";
+import { inspectFileImport } from "../../lib/save-workspace/file-import";
+import { sendFileImport, takeFileImport } from "../../lib/save-workspace/file-import-transfer";
+import { fileImportText, reviewFileImport } from "../shared/file-import-review";
 import { previewBoxImport, withTgwRank, type BoxReviewContext } from "../../lib/team-builder/box-import/preview";
 import { applyConfirmedBoxImport, type BoxConfirmation } from "../../lib/team-builder/box-import/merge";
-import { completeGameToolSaveMerge } from "../../lib/game-tool-account-store";
+import { completeGameToolSaveMerge, gameToolOwner } from "../../lib/game-tool-account-store";
 import { buildBoxImportReview } from "../../lib/team-builder/box-review-model";
 import { createScreenshotImportSession } from "../../lib/team-builder/screenshot-import-session";
 import type { BoxValue } from "../../lib/team-builder/sync/box-doc";
 import { inventoryChanges } from "../../lib/team-builder/sync/legacy";
 import type { BoxView } from "../../lib/team-builder/sync/box-view";
 import { renderBoxImportDialog, type BoxImportDialogState } from "../shared/team-box-import";
-import { openGameLogImport } from "../shared/game-log-entry";
+import { openGameLogImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "../shared/game-log-entry";
 import { renderScreenshotImportDialog, type ScreenshotImportDialogState } from "../shared/team-screenshot-import";
 import { readLocalSource } from "../../lib/team-builder/save-sources/client";
 import { icon } from "../ui/icon";
@@ -89,6 +92,7 @@ export class ImportController {
   private boxContext: BoxReviewContext | null = null;
   private boxBase: InventoryV2 | null = null;
   private boxText: string | null = null;
+  private pendingSave?: { raw: string; account: string; owner: string | null; server: string };
   private boxStore: TeamBuilder["store"] = null;
   private boxOwner: string | null | undefined;
   private boxOwnership = "";
@@ -96,6 +100,7 @@ export class ImportController {
   private generation = 0;
   private sourceStatus = "";
   private parserController: AbortController | null = null;
+  private fileController?: AbortController;
   private deviceController: AbortController | null = null;
   private usb: typeof import("@haneoka/game-data-exporter/webusb") | null = null;
   private expanded: Record<string, boolean> = {};
@@ -161,6 +166,7 @@ export class ImportController {
   }
   /** The Box changed under an open review, as when sign-in sync finishes after a save handoff: review the same text against it. */
   rebase() {
+    if (!this.pendingScopeMatches()) { this.closeBox(); return; }
     const text = this.boxText;
     if (!this.box || text === null || !this.host.persistentView) return;
     if (this.host.store === this.boxStore && this.host.snapshot?.owner === this.boxOwner
@@ -168,6 +174,34 @@ export class ImportController {
     if (!this.captureBase()) return;
     void this.parse({ text });
   }
+  private quickEntry() {
+    return {
+      label: this.host.t("quickEntry", "Quick add"),
+      run: () => {
+        this.dispose();
+        this.host.openRoster(true);
+      },
+    };
+  }
+
+  openGameLog() {
+    this.dispose();
+    const host = this.host;
+    const account = host.gameAccount?.id;
+    const store = host.store;
+    const alternatives = [this.quickEntry()];
+    if (SHOW_LOCAL_GAME_SAVE_IMPORT) alternatives.unshift({
+      label: this.text("screenshots", "Screenshots or screen recording"),
+      run: () => this.openScreenshots(),
+    });
+    openGameLogImport(host.locale, alternatives.map(action => ({
+      ...action,
+      run: () => {
+        if (host.isConnected && host.store === store && host.gameAccount?.id === account) action.run();
+      },
+    })));
+  }
+
   openBox() {
     this.dispose();
     this.boxText = null;
@@ -231,7 +265,18 @@ export class ImportController {
       this.host.requestUpdate();
     }
   }
+  private pendingScopeMatches() {
+    const pending = this.pendingSave;
+    return !pending || (pending.owner === gameToolOwner() && pending.owner === this.host.snapshot?.owner
+      && pending.account === this.host.gameAccount?.id && pending.server === this.host.data?.identity.server);
+  }
   private closeBox() {
+    if (this.pendingSave) {
+      if (sessionStorage.getItem("haneoka:pending-save-box") === this.pendingSave.raw)
+        sessionStorage.removeItem("haneoka:pending-save-box");
+      this.pendingSave = undefined;
+    }
+    this.fileController?.abort();
     ++this.generation;
     this.parserController?.abort();
     this.parserController = null;
@@ -243,7 +288,70 @@ export class ImportController {
     this.boxStore = null;
     this.host.requestUpdate();
   }
-  private async parse(input: { files: readonly File[] } | { text: string }, tgwPoints?: number | null) {
+  private async files(files: File[]) {
+    this.fileController?.abort();
+    const server = this.box?.server;
+    if (!files.length || (server !== "jp" && server !== "intl")) return;
+    if (isInventoryListInput({ files })) {
+      await this.parse({ files });
+      return;
+    }
+
+    const controller = this.fileController = new AbortController();
+    const signal = controller.signal;
+    const { host } = this;
+    const store = host.store;
+    const account = host.gameAccount;
+    const owner = host.snapshot?.owner;
+    const current = () => !signal.aborted && !!this.box && host.store === store
+      && host.gameAccount?.id === account?.id && host.snapshot?.owner === owner;
+    const loading = beginLoading(this.text("parsing", "Reading Box locally"), { signal, scope: "owner" });
+    try {
+      const value = await inspectFileImport(files, server, signal).catch(() => null);
+      loading.finish();
+      if (!current()) return;
+      if (!value) {
+        await this.parse({ files });
+        return;
+      }
+      if (value.kind === "box") {
+        await this.parse({ prepared: value.box });
+        return;
+      }
+      const eligible = value.kind === "save" ? value.records.flatMap((save, index) => {
+        const { player } = save.snapshot;
+        const hasBox = Array.isArray(player._memberCards) || Array.isArray(player._supportCards);
+        return hasBox && save.snapshot.server === server && (!account?.uid || save.profile?.uid === account.uid) ? [index] : [];
+      }) : [];
+      const takeBox = eligible.length > 0;
+      const accountName = takeBox && account
+        ? [account.settings?.alias || account.name, account.uid ? "UID " + account.uid : ""].filter(Boolean).join(" · ")
+        : undefined;
+      const confirmation = await reviewFileImport(host.locale, value, signal, {
+        action: takeBox ? "box" : value.kind,
+        forward: !takeBox,
+        accountName,
+        eligibleSaves: takeBox && value.kind === "save" && value.records.length > 1 ? eligible : undefined,
+      });
+      if (!confirmation || !current()) return;
+      if (takeBox && value.kind === "save") {
+        const snapshot = value.records[confirmation.saveIndex]!.snapshot;
+        const parsed = await parseBoxLocally({ text: JSON.stringify(snapshot) }, { signal });
+        if (current()) await this.parse({ prepared: parsed });
+      } else await sendFileImport(host.locale, value, server, signal);
+    } catch (error) {
+      if (current() && this.box) {
+        if (error instanceof BoxImportError) this.box = { ...this.box, error: error.code };
+        else this.sourceStatus = fileImportText(host.locale, "transferFailed");
+        host.requestUpdate();
+      }
+    } finally {
+      loading.finish();
+      if (this.fileController === controller) this.fileController = undefined;
+    }
+  }
+
+  private async parse(input: { files: readonly File[] } | { text: string } | { prepared: BoxParseResult }, tgwPoints?: number | null) {
     if ("files" in input && input.files.length === 1 && /\.(zip|imazingapp)$/i.test(input.files[0]!.name)) {
       return this.importSource(
         (signal, progress) => readLocalSource({ archive: input.files[0]! }, "archive", "", { signal, progress }),
@@ -263,7 +371,7 @@ export class ImportController {
     });
     this.host.requestUpdate();
     try {
-      if (isInventoryListInput(input)) {
+      if (!("prepared" in input) && isInventoryListInput(input)) {
         const preview = await previewInventoryListInput(
           input,
           this.boxBase,
@@ -283,7 +391,7 @@ export class ImportController {
         this.reconfirm(this.box.confirmation);
         return;
       }
-      const parsed = await parseBoxLocally(input, {
+      const parsed = "prepared" in input ? input.prepared : await parseBoxLocally(input, {
         signal: controller.signal,
         progress: (completed, total) => {
           if (generation !== this.generation || !this.box) return;
@@ -481,6 +589,7 @@ export class ImportController {
     this.host.requestUpdate();
   }
   private confirmBox() {
+    if (!this.pendingScopeMatches()) { this.closeBox(); return; }
     const state = this.box;
     if (!state?.canConfirm || !state.preview || !this.boxBase || !this.boxContext) return;
     try {
@@ -510,7 +619,6 @@ export class ImportController {
       }
       const url = new URL(location.href);
       if (url.searchParams.has("saveImport")) {
-        sessionStorage.removeItem("haneoka:pending-save-box");
         url.searchParams.delete("saveImport");
         history.replaceState(history.state, "", url);
       }
@@ -722,20 +830,43 @@ export class ImportController {
 
   /** A local or native save opens the existing review; only confirmation consumes the local handoff. */
   async takePending(appImport: AppBoxImport | null) {
+    if (navigationDocumentUrl().searchParams.has("fileImport")) {
+      this.openBox();
+      const generation = this.generation;
+      const store = this.host.store;
+      try {
+        const received = await takeFileImport("team-builder");
+        if (received?.kind !== "box") throw new BoxImportError("box_no_player");
+        if (this.box && generation === this.generation && this.host.store === store) await this.parse({ prepared: received.box });
+      } catch (error) {
+        if (this.box && generation === this.generation) {
+          this.box = { ...this.box, error: error instanceof BoxImportError ? error.code : "box_worker_failed" };
+          this.host.requestUpdate();
+        }
+      }
+      return;
+    }
     const saveId = navigationDocumentUrl().searchParams.get("saveImport");
     if (saveId) {
       this.openBox();
+      const raw = sessionStorage.getItem("haneoka:pending-save-box");
+      let belongsToRoute = true;
       try {
-        const raw = sessionStorage.getItem("haneoka:pending-save-box");
         if (!raw) throw new BoxImportError("box_no_player");
         const pending = JSON.parse(raw);
-        if (pending.id !== saveId || typeof pending.text !== "string") throw new BoxImportError("box_no_player");
+        belongsToRoute = pending.id === saveId;
+        if (!belongsToRoute || typeof pending.text !== "string") throw new BoxImportError("box_no_player");
         const account = pending.accountId ?? `legacy-${pending.server}`;
         if (pending.server !== this.box?.server) throw new BoxImportError("box_incompatible_server");
-        if (account !== this.host.gameAccount?.id || (pending.owner ?? null) !== this.host.snapshot?.owner)
+        this.pendingSave = { raw, account, owner: pending.owner ?? null, server: pending.server };
+        if (!this.pendingScopeMatches())
           throw new BoxImportError("box_review_context");
         await this.parse({ text: pending.text });
+        if (!this.pendingScopeMatches()) this.closeBox();
       } catch (error) {
+        if (belongsToRoute && sessionStorage.getItem("haneoka:pending-save-box") === raw)
+          sessionStorage.removeItem("haneoka:pending-save-box");
+        this.pendingSave = undefined;
         if (this.box)
           this.box = { ...this.box, error: error instanceof BoxImportError ? error.code : "box_invalid_json" };
         this.host.requestUpdate();
@@ -756,21 +887,25 @@ export class ImportController {
 
   render(): TemplateResult | typeof nothing {
     const host = this.host;
+    const serverLabel = (server: string) => this.text(`servers.${server}`, server);
+    const targetLabel = (server: string) => {
+      const account = host.gameAccount;
+      return [serverLabel(server), account?.name || (account?.uid ? `UID …${account.uid.slice(-4)}` : "")]
+        .filter(Boolean).join(separator());
+    };
     if (this.box) {
       const state = this.box;
       const sourceServer = state.candidates.find((candidate) => candidate.id === state.selectedCandidateId)?.declaredIdentity?.server;
-      const serverLabel = (server: string) => this.text(`servers.${server}`, server);
-      const account = this.host.gameAccount;
       return renderBoxImportDialog(
         {
           ...state,
-          serverLabel: [serverLabel(state.server!), account?.name || (account?.uid ? `UID …${account.uid.slice(-4)}` : "")].filter(Boolean).join(separator()),
+          serverLabel: targetLabel(state.server!),
           sourceServerLabel: sourceServer && sourceServer !== state.server ? serverLabel(sourceServer) : undefined,
           error: state.error ? this.boxError(state.error) : null,
         },
         {
           locale: host.locale,
-          gameLog: () => { this.closeBox(); openGameLogImport(host.locale); },
+          gameLog: () => this.openGameLog(),
           onOpenHistory: () => {
             this.closeBox();
             location.assign(`/${host.locale}/gacha-history/`);
@@ -842,10 +977,9 @@ export class ImportController {
             if (path === "account.bandItemTotals") return this.text("itemTotals", "Combined instrument bonuses");
             return this.text("accountGrowth", "Account growth");
           },
-          files: (files) => {
-            if (files.length) void this.parse({ files });
-          },
+          files: (files) => void this.files(files),
           screenshots: () => this.openScreenshots(),
+          quickEntry: this.quickEntry(),
           android: inApp() ? undefined : () => void this.android(),
           channel: (value) => {
             if (
@@ -888,6 +1022,7 @@ export class ImportController {
           );
         return selectionPane({
           id: "tb-screenshot-correct",
+          managed: true,
           title: host.t("correctCard", "Choose the right card"),
           closeLabel: host.common("common.actions.close", "Close"),
           close: () => {
@@ -918,6 +1053,8 @@ export class ImportController {
         });
       }
       return renderScreenshotImportDialog(this.screenshot, {
+        targetLabel: targetLabel(host.data!.identity.server),
+        quickEntry: this.quickEntry(),
         text: (key, fallback) =>
           key.startsWith("existing") || key === "close" || key === "cancel"
             ? this.text(key, fallback)

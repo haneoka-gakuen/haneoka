@@ -76,10 +76,11 @@ async function readText(port: DeviceReader, path: string, signal: AbortSignal): 
   return new TextDecoder().decode(bytes);
 }
 
-/** Reads the newest `.log` from every installed game's DeviceLogs folder. */
-export async function readAndroidGameLog(port: DeviceReader, signal: AbortSignal): Promise<DeviceGameLog | null> {
+/** Reads the newest `.log` from the selected package or all installed games. */
+export async function readAndroidGameLog(port: DeviceReader, signal: AbortSignal, packageId?: string): Promise<DeviceGameLog | null> {
   const found: { channel: typeof ANDROID_CHANNELS[number]; root: string; name: string }[] = [];
   for (const channel of ANDROID_CHANNELS) {
+    if (packageId && channel.packageId !== packageId) continue;
     signal.throwIfAborted();
     const root = `/sdcard/Android/data/${channel.packageId}/files/DeviceLogs`;
     try {

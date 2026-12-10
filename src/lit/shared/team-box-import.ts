@@ -23,6 +23,8 @@ import { iconButton, segmented } from "../ui/controls";
 import { accordion } from "../ui/accordion";
 import { ANDROID_CHANNELS } from "@haneoka/game-data-exporter";
 import { importSourceRow } from "./import-source-row";
+import { fileImportText } from "./file-import-review";
+import { modal } from "../ui/modal";
 import { gameLogImportLabel, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./game-log-entry";
 
 import { separator } from "../../lib/natural-text";
@@ -54,6 +56,7 @@ export interface BoxImportDialogActions {
   backup?: TemplateResult;
   sourceStatus?: string;
   screenshots?: () => void;
+  quickEntry?: { label: string; run: () => void };
   android?: () => void;
   /** In the Haneoka App: the game accounts the app reads natively. */
   appAccount?: () => void;
@@ -88,7 +91,23 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
       <ul class="list" role="list">${rows}</ul>
     </section>
   `;
+  const cardSources = actions.quickEntry || (SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots)
+    ? group(t("groupScreen", "From the game screen"), t("tagCards", "Cards and levels"), html`
+        ${SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots ? importSourceRow({
+          glyph: "screenshot_monitor",
+          title: t("screenshots", "Screenshots or screen recording"),
+          hint: t("screenshotsHint", "Recognized on this device"),
+          onClick: actions.screenshots,
+        }) : nothing}
+        ${actions.quickEntry ? importSourceRow({
+          glyph: "add",
+          title: actions.quickEntry.label,
+          onClick: actions.quickEntry.run,
+        }) : nothing}
+      `)
+    : nothing;
   return html`
+    ${state.error ? cardSources : nothing}
     ${group(t("groupSave", "Game save"), t("tagAll", "All progress"), html`
       ${actions.gameLog ? importSourceRow({ glyph: "login", title: gameLogImportLabel(actions.locale ?? "en"),
         onClick: actions.gameLog }) : nothing}
@@ -111,8 +130,8 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
         : nothing}
       ${importSourceRow({
         glyph: "upload_file",
-        title: t("sourceFile", "Save or export file"),
-        hint: t("sourceFileHint", "ZIP, iMazing, JSON or CSV"),
+        title: fileImportText(actions.locale ?? "en", "file"),
+        hint: fileImportText(actions.locale ?? "en", "fileHint"),
         onClick: (event) => ((event.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement | null)?.click(),
         after: html`<input hidden type="file" multiple @change=${(event: Event) => {
           const input = event.target as HTMLInputElement;
@@ -158,14 +177,7 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
         : nothing}
       ` : nothing}
     `)}
-    ${SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots
-      ? group(t("groupScreen", "From the game screen"), t("tagCards", "Cards and levels"), importSourceRow({
-          glyph: "screenshot_monitor",
-          title: t("screenshots", "Screenshots or screen recording"),
-          hint: t("screenshotsHint", "Recognized on this device"),
-          onClick: actions.screenshots,
-        }))
-      : nothing}
+    ${state.error ? nothing : cardSources}
     ${group(t("groupText", "Text"), t("tagList", "What the text lists"), importSourceRow({
       glyph: "content_paste",
       title: t("paste", "Paste Box text"),
@@ -261,10 +273,8 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
     <dialog
       class="selection-pane team-builder__box-review"
       aria-label=${t("title", "Import Box")}
-      @cancel=${(event: Event) => {
-      event.preventDefault();
-      actions.close();
-    }}
+      data-managed-modal
+      ${modal(actions.close)}
     >
       <header class="sheet__header">
         <div class="team-builder__import-heading">
@@ -291,7 +301,7 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
           : nothing
       }
         ${
-        state.phase === "select"
+        state.phase === "select" || (state.phase === "choose" && state.error)
           ? html`
               ${renderSources(state, actions, channels)}
             `

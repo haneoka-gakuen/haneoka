@@ -1385,38 +1385,10 @@ export class AccountWorkspace extends LitElement {
   private renderDeviceSaves() {
     if (!inApp()) return html`<web-game-save-reader></web-game-save-reader>`;
     const locale = preferredLocale();
-    const number = (value: number) => new Intl.NumberFormat(locale).format(value);
     return html`
       <section id="device-game-saves" class="surface account-block">
         ${this.heading(icon("save", 18), this.label("deviceSaves", "Saves on this device"), this.deviceSaves.length)}
-        ${
-          this.deviceSaves.length
-            ? html`
-                <ul class="detail-object-list" role="list">
-                  ${this.deviceSaves.map(
-                    (save) => html`
-                      <li class="account-object">
-                        <button class="detail-object" type="button" @click=${() => void appCall("openGameAccount", { key: save.key, fromAccount: true })}>
-                          <span class="account-avatar" aria-hidden="true">${icon("sports_esports", 20)}</span>
-                          <span>
-                            ${save.name || save.profileId}
-                            <small class="md-body-small">
-                              ${[
-                                save.region ?? "",
-                                save.profileId,
-                                save.rank === null ? "" : clientText(locale, "account.page.gameRank", "Rank {value}", { value: number(save.rank) }),
-                                save.savedAt === null ? "" : formatDate(locale, save.savedAt),
-                              ].filter(Boolean).join(separator())}
-                            </small>
-                          </span>
-                        </button>
-                      </li>
-                    `,
-                  )}
-                </ul>
-              `
-            : nothing
-        }
+        <web-game-save-reader native .deviceSaves=${this.deviceSaves}></web-game-save-reader>
         <button class="button button--tonal" type="button" @click=${() => openGameLogImport(locale)}>
           ${icon("login", 18)}${gameLogImportLabel(locale)}
         </button>
@@ -1443,7 +1415,6 @@ export class AccountWorkspace extends LitElement {
           </ul>
         ` : nothing}
       </section>
-      <web-game-save-reader native .deviceSaves=${this.deviceSaves}></web-game-save-reader>
     `;
   }
 

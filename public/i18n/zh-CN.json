@@ -1,5 +1,25 @@
 {
   "common": {
+    "fileImport": {
+      "file": "选择文件",
+      "fileHint": "游戏存档、卡库或招募记录",
+      "save": "游戏存档",
+      "box": "卡库",
+      "songs": "乐曲成绩",
+      "history": "招募记录",
+      "provided": "已包含",
+      "absent": "本次未提供",
+      "intl": "国际服",
+      "destination": "导入至",
+      "open-save": "前往导入存档",
+      "open-box": "前往配队工具",
+      "open-history": "前往招募记录",
+      "import-save": "导入存档",
+      "import-box": "核对卡库",
+      "import-history": "导入招募记录",
+      "accountMismatch": "这份招募记录属于其他游戏账号或区服。",
+      "transferFailed": "无法在下一页面打开文件。"
+    },
     "rankHistoryChart": {
       "range": "时间范围",
       "all": "全程",
@@ -3522,6 +3542,8 @@
         "policy": "已有卡牌"
       },
       "screenshotImport": {
+        "songResultsMissing": "乐曲成绩 · 本次未提供",
+        "recruitHistoryMissing": "招募记录 · 本次未提供",
         "title": "导入截图",
         "chooseImages": "选择截图",
         "uploading": "正在上传截图",
@@ -6343,6 +6365,23 @@
       "autoHistory": "自动读取招募记录",
       "autoLink": "自动绑定游戏账号",
       "toolAccounts": {
+        "updateSave": {
+          "web": "网页存档",
+          "device": "App 原存档",
+          "action": "更新存档",
+          "updated": "上次更新 {date}",
+          "mismatch": "请选择此区服和角色的文件",
+          "retry": "重试",
+          "local": "已保存到本机",
+          "cloud": "已同步",
+          "missing": "未提供",
+          "off": "已关闭",
+          "failed": "失败",
+          "local-failed": "已保存到本机 · 同步失败",
+          "source-failed": "来源读取失败",
+          "older": "文件较旧 · 已保留现有数据",
+          "songs": "逐曲成绩"
+        },
         "gameLog": {
           "title": "读取游戏账号",
           "account": "账号",

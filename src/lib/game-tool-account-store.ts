@@ -432,6 +432,10 @@ export async function captureGameToolSaveByKey(key: string, tool: GameTool) {
   const captured = account && (await captureGameToolSave(account, tool, scope));
   return captured?.settings?.removed ? undefined : captured;
 }
+export function gameToolAccountSyncPending(owner: string, id: string) {
+  return directory(owner).pending.includes(id);
+}
+
 export async function associateGameToolHistory(account: GameToolAccount, key: string, scope = gameToolOwner()) {
   const existing = directory(scope).accounts.find(
     (row) => row.tool === account.tool && row.id !== account.id && row.historyKeys.includes(key),

@@ -28,6 +28,7 @@ import { renderResourceSort, sortedCards } from "./catalog-sort";
 import { chooserGroup } from "../ui/chooser-filters";
 import { actionMenu } from "../ui/action-menu";
 import { cardEditorPreview } from "./card-editor-preview";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "../shared/game-log-entry";
 import { selectionPane } from "../ui/selection-pane";
 import { resourcePath } from "../../lib/resource-route";
 import { isPublicReleaseServer } from "../../lib/temporary-public-routing";
@@ -248,6 +249,7 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
   const usedCount = [...(f.kind === "members" ? view.members : view.snaps).values()].filter((row) => row.use).length;
   const requiredCount = clearRequiredChanges(host).length;
   const compact = host.compactConditions;
+  const emptyOwned = !host.boxQuickEntry && f.show === "owned" && !ownedCount;
   return html`
     <div class=${`tb-box${host.pt.showIssues && host.pt.issues.some((issue) => issue.code === "inventory") ? " pt-field--invalid" : ""}`} data-pt-field="inventory" tabindex="-1">
       
@@ -348,8 +350,14 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
       ${temporaryPicker(host)}
       ${rows.length
         ? html`<div class=${`collection collection--${f.kind === "members" ? "member" : "support"} tb-grid${host.boxQuickEntry ? " tb-grid--quick" : ""}`}>${rows.map((row) => renderCard(host, row))}</div>`
-        : html`<div class="state"><p class="state__title">${!host.boxQuickEntry && f.show === "owned" && !ownedCount ? host.t("emptyBox", "No cards yet") : host.t("noMatches", "No cards match")}</p>
-            ${!host.boxQuickEntry && f.show === "owned" && !ownedCount ? html`<div class="state__actions"><button class="button" type="button" @click=${() => set({ show: "all" })}>${host.t("showAll", "All")}</button><button class="button button--tonal" type="button" @click=${() => host.imports.openBox()}>${host.t("importBox", "Import")}</button></div>` : nothing}</div>`}
+        : html`<div class="state">
+            <p class="state__title">${emptyOwned ? host.t("emptyBox", "No cards yet") : host.t("noMatches", "No cards match")}</p>
+            ${emptyOwned ? html`<div class="state__actions">
+              <button class="button button--tonal" type="button" @click=${() => host.openRoster(true)}>${host.t("quickEntry", "Quick add")}</button>
+              ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--outlined" type="button" @click=${() => host.imports.openScreenshots()}>${host.t("boxImport.screenshots", "Screenshots or screen recording")}</button>` : nothing}
+              <button class="button button--outlined" type="button" @click=${() => host.imports.openBox()}>${host.t("importBox", "Import")}</button>
+            </div>` : nothing}
+          </div>`}
       ${host.boxQuickEntry ? nothing : renderCollection(host, f.kind)}
     </div>
   `;

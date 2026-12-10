@@ -1,5 +1,25 @@
 {
   "common": {
+    "fileImport": {
+      "file": "ファイルを選択",
+      "fileHint": "セーブデータ、所持カード、または募集履歴",
+      "save": "セーブデータ",
+      "box": "所持カード",
+      "songs": "楽曲成績",
+      "history": "募集履歴",
+      "provided": "あり",
+      "absent": "今回のデータなし",
+      "intl": "グローバル版",
+      "destination": "取り込み先",
+      "open-save": "セーブデータの取り込みへ",
+      "open-box": "編成ツールへ",
+      "open-history": "募集履歴へ",
+      "import-save": "セーブデータを取り込む",
+      "import-box": "所持カードを確認",
+      "import-history": "募集履歴を取り込む",
+      "accountMismatch": "別のゲームアカウントまたはサーバーの募集履歴です。",
+      "transferFailed": "次のページでファイルを開けませんでした。"
+    },
     "rankHistoryChart": {
       "range": "表示期間",
       "all": "全期間",
@@ -3522,6 +3542,8 @@
         "policy": "所持済みのカード"
       },
       "screenshotImport": {
+        "songResultsMissing": "楽曲成績・未提供",
+        "recruitHistoryMissing": "ガチャ履歴・未提供",
         "title": "スクリーンショットを取り込む",
         "chooseImages": "スクリーンショットを選択",
         "uploading": "アップロード中",
@@ -6343,6 +6365,23 @@
       "autoHistory": "ガチャ履歴を自動で読み込む",
       "autoLink": "ゲームアカウントを自動で連携する",
       "toolAccounts": {
+        "updateSave": {
+          "web": "Webのセーブデータ",
+          "device": "アプリのセーブデータ",
+          "action": "セーブデータを更新",
+          "updated": "最終更新 {date}",
+          "mismatch": "このサーバーとプレイヤーのファイルを選んでください",
+          "retry": "再試行",
+          "local": "端末に保存済み",
+          "cloud": "同期済み",
+          "missing": "データなし",
+          "off": "オフ",
+          "failed": "失敗",
+          "local-failed": "端末に保存済み・同期失敗",
+          "source-failed": "読み込み失敗",
+          "older": "古いデータのため現在の記録を保持",
+          "songs": "楽曲別の成績"
+        },
         "gameLog": {
           "title": "ゲームアカウントを読み取る",
           "account": "アカウント",

@@ -11,5 +11,7 @@ export const SHOW_LOCAL_GAME_SAVE_IMPORT = true;
 export const gameLogImportLabel = (locale: string) =>
   clientText(locale, "account.page.toolAccounts.gameLog.title", "Read game account");
 
-export const openGameLogImport = (locale: string) =>
-  void import("./game-log-dialog").then(module => module.openGameLogImport(locale));
+export const openGameLogImport = (
+  locale: string,
+  alternatives?: readonly import("./game-log-dialog").GameLogFallbackAction[],
+) => void import("./game-log-dialog").then(module => module.openGameLogImport(locale, alternatives));

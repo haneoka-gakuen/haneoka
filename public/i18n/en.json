@@ -1,5 +1,25 @@
 {
   "common": {
+    "fileImport": {
+      "file": "Choose files",
+      "fileHint": "Game save, card inventory or recruitment history",
+      "save": "Game save",
+      "box": "Card inventory",
+      "songs": "Song results",
+      "history": "Recruitment history",
+      "provided": "Included",
+      "absent": "Not provided",
+      "intl": "International",
+      "destination": "Import to",
+      "open-save": "Continue to game saves",
+      "open-box": "Continue to team builder",
+      "open-history": "Continue to recruitment history",
+      "import-save": "Import game save",
+      "import-box": "Review card inventory",
+      "import-history": "Import recruitment history",
+      "accountMismatch": "This record belongs to a different game account or region.",
+      "transferFailed": "Could not open the file in the next tool."
+    },
     "rankHistoryChart": {
       "range": "Time range",
       "all": "All time",
@@ -3522,6 +3542,8 @@
         "policy": "Existing cards"
       },
       "screenshotImport": {
+        "songResultsMissing": "Song results · Not provided",
+        "recruitHistoryMissing": "Recruitment history · Not provided",
         "title": "Import screenshots",
         "chooseImages": "Choose screenshots",
         "uploading": "Uploading screenshots",
@@ -6343,6 +6365,23 @@
       "autoHistory": "Automatically read gacha history",
       "autoLink": "Automatically link game account",
       "toolAccounts": {
+        "updateSave": {
+          "web": "Web save",
+          "device": "App save",
+          "action": "Update save",
+          "updated": "Last updated {date}",
+          "mismatch": "Choose a file for this game account and server",
+          "retry": "Retry",
+          "local": "Saved on this device",
+          "cloud": "Synced",
+          "missing": "Not provided",
+          "off": "Off",
+          "failed": "Failed",
+          "local-failed": "Saved on this device · Sync failed",
+          "source-failed": "Could not read from source",
+          "older": "Older save · Kept current data",
+          "songs": "Song results"
+        },
         "gameLog": {
           "title": "Read game account",
           "account": "Account",
