@@ -9,7 +9,10 @@ import type { InventoryV2 } from "../../lib/team-builder/inventory";
 import { practiceRanges } from "../../lib/team-builder/inventory";
 import { parseBoxLocally } from "../../lib/team-builder/box-import/client";
 import { isInventoryListInput, previewInventoryListInput } from "../../lib/team-builder/box-import/list";
-import { BoxImportError } from "@haneoka/game-data-exporter";
+import { BoxImportError, type BoxParseResult } from "@haneoka/game-data-exporter";
+import { inspectFileImport } from "../../lib/save-workspace/file-import";
+import { sendFileImport, takeFileImport } from "../../lib/save-workspace/file-import-transfer";
+import { fileImportText, reviewFileImport } from "../shared/file-import-review";
 import { previewBoxImport, withTgwRank, type BoxReviewContext } from "../../lib/team-builder/box-import/preview";
 import { applyConfirmedBoxImport, type BoxConfirmation } from "../../lib/team-builder/box-import/merge";
 import { completeGameToolSaveMerge } from "../../lib/game-tool-account-store";
@@ -96,6 +99,7 @@ export class ImportController {
   private generation = 0;
   private sourceStatus = "";
   private parserController: AbortController | null = null;
+  private fileController?: AbortController;
   private deviceController: AbortController | null = null;
   private usb: typeof import("@haneoka/game-data-exporter/webusb") | null = null;
   private expanded: Record<string, boolean> = {};
@@ -232,6 +236,7 @@ export class ImportController {
     }
   }
   private closeBox() {
+    this.fileController?.abort();
     ++this.generation;
     this.parserController?.abort();
     this.parserController = null;
@@ -243,7 +248,70 @@ export class ImportController {
     this.boxStore = null;
     this.host.requestUpdate();
   }
-  private async parse(input: { files: readonly File[] } | { text: string }, tgwPoints?: number | null) {
+  private async files(files: File[]) {
+    this.fileController?.abort();
+    const server = this.box?.server;
+    if (!files.length || (server !== "jp" && server !== "intl")) return;
+    if (isInventoryListInput({ files })) {
+      await this.parse({ files });
+      return;
+    }
+
+    const controller = this.fileController = new AbortController();
+    const signal = controller.signal;
+    const { host } = this;
+    const store = host.store;
+    const account = host.gameAccount;
+    const owner = host.snapshot?.owner;
+    const current = () => !signal.aborted && !!this.box && host.store === store
+      && host.gameAccount?.id === account?.id && host.snapshot?.owner === owner;
+    const loading = beginLoading(this.text("parsing", "Reading Box locally"), { signal, scope: "owner" });
+    try {
+      const value = await inspectFileImport(files, server, signal).catch(() => null);
+      loading.finish();
+      if (!current()) return;
+      if (!value) {
+        await this.parse({ files });
+        return;
+      }
+      if (value.kind === "box") {
+        await this.parse({ prepared: value.box });
+        return;
+      }
+      const eligible = value.kind === "save" ? value.records.flatMap((save, index) => {
+        const { player } = save.snapshot;
+        const hasBox = Array.isArray(player._memberCards) || Array.isArray(player._supportCards);
+        return hasBox && save.snapshot.server === server && (!account?.uid || save.profile?.uid === account.uid) ? [index] : [];
+      }) : [];
+      const takeBox = eligible.length > 0;
+      const accountName = takeBox && account
+        ? [account.settings?.alias || account.name, account.uid ? "UID " + account.uid : ""].filter(Boolean).join(" · ")
+        : undefined;
+      const confirmation = await reviewFileImport(host.locale, value, signal, {
+        action: takeBox ? "box" : value.kind,
+        forward: !takeBox,
+        accountName,
+        eligibleSaves: takeBox && value.kind === "save" && value.records.length > 1 ? eligible : undefined,
+      });
+      if (!confirmation || !current()) return;
+      if (takeBox && value.kind === "save") {
+        const snapshot = value.records[confirmation.saveIndex]!.snapshot;
+        const parsed = await parseBoxLocally({ text: JSON.stringify(snapshot) }, { signal });
+        if (current()) await this.parse({ prepared: parsed });
+      } else await sendFileImport(host.locale, value, server, signal);
+    } catch (error) {
+      if (current() && this.box) {
+        if (error instanceof BoxImportError) this.box = { ...this.box, error: error.code };
+        else this.sourceStatus = fileImportText(host.locale, "transferFailed");
+        host.requestUpdate();
+      }
+    } finally {
+      loading.finish();
+      if (this.fileController === controller) this.fileController = undefined;
+    }
+  }
+
+  private async parse(input: { files: readonly File[] } | { text: string } | { prepared: BoxParseResult }, tgwPoints?: number | null) {
     if ("files" in input && input.files.length === 1 && /\.(zip|imazingapp)$/i.test(input.files[0]!.name)) {
       return this.importSource(
         (signal, progress) => readLocalSource({ archive: input.files[0]! }, "archive", "", { signal, progress }),
@@ -263,7 +331,7 @@ export class ImportController {
     });
     this.host.requestUpdate();
     try {
-      if (isInventoryListInput(input)) {
+      if (!("prepared" in input) && isInventoryListInput(input)) {
         const preview = await previewInventoryListInput(
           input,
           this.boxBase,
@@ -283,7 +351,7 @@ export class ImportController {
         this.reconfirm(this.box.confirmation);
         return;
       }
-      const parsed = await parseBoxLocally(input, {
+      const parsed = "prepared" in input ? input.prepared : await parseBoxLocally(input, {
         signal: controller.signal,
         progress: (completed, total) => {
           if (generation !== this.generation || !this.box) return;
@@ -722,6 +790,22 @@ export class ImportController {
 
   /** A local or native save opens the existing review; only confirmation consumes the local handoff. */
   async takePending(appImport: AppBoxImport | null) {
+    if (navigationDocumentUrl().searchParams.has("fileImport")) {
+      this.openBox();
+      const generation = this.generation;
+      const store = this.host.store;
+      try {
+        const received = await takeFileImport("team-builder");
+        if (received?.kind !== "box") throw new BoxImportError("box_no_player");
+        if (this.box && generation === this.generation && this.host.store === store) await this.parse({ prepared: received.box });
+      } catch (error) {
+        if (this.box && generation === this.generation) {
+          this.box = { ...this.box, error: error instanceof BoxImportError ? error.code : "box_worker_failed" };
+          this.host.requestUpdate();
+        }
+      }
+      return;
+    }
     const saveId = navigationDocumentUrl().searchParams.get("saveImport");
     if (saveId) {
       this.openBox();
@@ -842,9 +926,7 @@ export class ImportController {
             if (path === "account.bandItemTotals") return this.text("itemTotals", "Combined instrument bonuses");
             return this.text("accountGrowth", "Account growth");
           },
-          files: (files) => {
-            if (files.length) void this.parse({ files });
-          },
+          files: (files) => void this.files(files),
           screenshots: () => this.openScreenshots(),
           android: inApp() ? undefined : () => void this.android(),
           channel: (value) => {

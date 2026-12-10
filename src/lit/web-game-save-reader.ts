@@ -15,6 +15,9 @@ import { icon } from "./ui/icon";
 import { iconButton } from "./ui/controls";
 import { accordion } from "./ui/accordion";
 import { modal } from "./ui/modal";
+import { inspectFileImport, type FileImport } from "../lib/save-workspace/file-import";
+import { sendFileImport, takeFileImport } from "../lib/save-workspace/file-import-transfer";
+import { fileImportServer, reviewFileImport } from "./shared/file-import-review";
 import { renderLocalSaveSourcePicker } from "./shared/local-save-source-picker";
 import { GAME_TOOL_ACCOUNTS_CHANGED, gameToolOwner, refreshGameToolAccounts } from "../lib/game-tool-account-store";
 import { saveRecords, type StoredSave } from "../lib/save-workspace/snapshot";
@@ -83,7 +86,15 @@ export class WebGameSaveReader extends LitElement {
     window.addEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.changed);
     window.addEventListener("haneoka-save-import-complete", this.changed);
     window.addEventListener(GAME_IMPORT_PREFERENCES_CHANGED, this.preferencesChanged);
-    void refreshGameToolAccounts().then(this.changed);
+    void refreshGameToolAccounts().then(async () => {
+      if (!this.isConnected) return;
+      this.changed();
+      const owner = gameToolOwner();
+      await this.run(async () => {
+        const received = await takeFileImport("account");
+        if (this.isConnected && received?.kind === "save") await this.review(received, owner);
+      });
+    });
     if ("usb" in navigator)
       void import("@haneoka/game-data-exporter/webusb").then(module => { this.usb = module; this.requestUpdate(); }).catch(() => {});
   }
@@ -134,14 +145,11 @@ export class WebGameSaveReader extends LitElement {
     this.cloud = cloud;
     this.requestUpdate();
   }
-  private async accept(files: File[], server: "jp" | "intl", source: AccountUpdateSource, target?: UpdateTarget) {
-    const owner = target ? target.owner : gameToolOwner();
+  private async accept(records: Extract<FileImport, { kind: "save" }>["records"], source: AccountUpdateSource,
+    owner: string | null, target?: UpdateTarget) {
     if (owner !== gameToolOwner()) throw new Error("account_changed");
     const options = (target && this.reports.get(target.slot)?.options) ?? await onlineImportPreferences(owner);
-    const [{ importSaves }, { updateAccountSave }] = await Promise.all([
-      import("../lib/save-workspace/import"), import("../lib/save-workspace/account-update"),
-    ]);
-    const records = await importSaves(files, server, this.abort.signal);
+    const { updateAccountSave } = await import("../lib/save-workspace/account-update");
     const matching = target
       ? (await Promise.all(records.map(async record => await gameSaveSlot(record.snapshot) === target.slot ? record : undefined)))
         .filter(record => record !== undefined)
@@ -172,6 +180,15 @@ export class WebGameSaveReader extends LitElement {
       this.busy = false; this.requestUpdate();
     }
   }
+  private async review(value: FileImport, owner: string | null) {
+    const locale = preferredLocale();
+    const signal = this.abort.signal;
+    if (owner !== gameToolOwner()) throw new Error("account_changed");
+    if (!await reviewFileImport(locale, value, signal, { action: value.kind, forward: value.kind !== "save" })) return;
+    if (signal.aborted || owner !== gameToolOwner()) return;
+    if (value.kind === "save") await this.accept(value.records, { kind: "files" }, owner);
+    else await sendFileImport(locale, value, fileImportServer(value, readReleaseServer() === "jp" ? "jp" : "intl"), signal);
+  }
   private files = (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
     const files = [...input.files ?? []], target = this.target;
@@ -183,7 +200,14 @@ export class WebGameSaveReader extends LitElement {
       return;
     }
     const source = { kind: input.dataset.source === "folder" ? "folder" : "files" } as const;
-    void this.run(() => this.accept(files, target?.server ?? (readReleaseServer() === "jp" ? "jp" : "intl"), source, target));
+    const server = target?.server ?? (readReleaseServer() === "jp" ? "jp" : "intl");
+    const owner = target ? target.owner : gameToolOwner();
+    void this.run(async () => {
+      if (target || source.kind === "folder") {
+        const { importSaves } = await import("../lib/save-workspace/import");
+        await this.accept(await importSaves(files, server, this.abort.signal), source, owner, target);
+      } else await this.review(await inspectFileImport(files, server, this.abort.signal), owner);
+    });
   };
   private pick(kind: "files" | "folder" | "log", target?: UpdateTarget) {
     this.target = target;
@@ -196,12 +220,16 @@ export class WebGameSaveReader extends LitElement {
     this.requestUpdate();
   }
   private readUsb(channel: typeof ANDROID_CHANNELS[number], target?: UpdateTarget) {
+    const owner = target ? target.owner : gameToolOwner();
     const reader = this.usb?.createUsbReader();
     if (!reader) return;
     this.usbChoice = false;
     void this.run(async () => {
       const files = await readAndroidFiles(reader, channel.packageId, this.abort.signal);
-      if (files?.length) await this.accept(files, channel.server, { kind: "adb", packageId: channel.packageId }, target);
+      if (files?.length) {
+        const { importSaves } = await import("../lib/save-workspace/import");
+        await this.accept(await importSaves(files, channel.server, this.abort.signal), { kind: "adb", packageId: channel.packageId }, owner, target);
+      }
     });
   }
   private async updateLog(text: string, target: UpdateTarget, source: AccountUpdateSource) {

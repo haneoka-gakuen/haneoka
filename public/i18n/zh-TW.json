@@ -1,5 +1,25 @@
 {
   "common": {
+    "fileImport": {
+      "file": "選擇檔案",
+      "fileHint": "遊戲存檔、卡庫或招募紀錄",
+      "save": "遊戲存檔",
+      "box": "卡庫",
+      "songs": "樂曲成績",
+      "history": "招募紀錄",
+      "provided": "已包含",
+      "absent": "本次未提供",
+      "intl": "國際服",
+      "destination": "匯入至",
+      "open-save": "前往匯入存檔",
+      "open-box": "前往組隊工具",
+      "open-history": "前往招募紀錄",
+      "import-save": "匯入存檔",
+      "import-box": "核對卡庫",
+      "import-history": "匯入招募紀錄",
+      "accountMismatch": "這份招募紀錄屬於其他遊戲帳號或區服。",
+      "transferFailed": "無法在下一個頁面開啟檔案。"
+    },
     "rankHistoryChart": {
       "range": "時間範圍",
       "all": "全程",

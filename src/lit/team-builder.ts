@@ -841,7 +841,7 @@ export class TeamBuilder extends LitElement {
     if (requested && !getGameToolAccount(requested, "team")) await refreshGameToolAccounts();
     const fallback = selectedGameToolAccount("team", server, requested);
     const pending =
-      inApp() && !params.has("saveImport") ? await appCall("pendingBoxImport", {}).catch(() => null) : null;
+      inApp() && !params.has("saveImport") && !params.has("fileImport") ? await appCall("pendingBoxImport", {}).catch(() => null) : null;
     if (!this.isConnected) return;
     if (pending && isPublicReleaseServer(pending.server)) {
       const target = pending.key
@@ -1064,7 +1064,7 @@ export class TeamBuilder extends LitElement {
       this.snapshot?.owner !== undefined &&
       (appImport
         ? appImport.server === this.data.identity.server && this.gameAccount?.id === this.pendingBoxAccount
-        : navigationDocumentUrl().searchParams.has("saveImport"))
+        : ["saveImport", "fileImport"].some(key => navigationDocumentUrl().searchParams.has(key)))
     ) {
       this.pendingImportChecked = true;
       this.pendingAppBoxImport = null;

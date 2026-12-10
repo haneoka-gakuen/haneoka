@@ -20,7 +20,9 @@ import { renderDetailSectionHeading } from "./shared/detail-section-heading";
 import { saveAccountProgress } from "../lib/save-workspace/progress";
 import { saveCharactersView, saveCharacterName, saveFriendshipsView, saveGrowthRow, savePairName, saveRankMeter } from "./views/save-growth";
 import { snackbar, dismissSnackbar } from "../lib/snackbar";
-import { importSaves } from "../lib/save-workspace/import";
+import { inspectFileImport, type FileImport } from "../lib/save-workspace/file-import";
+import { sendFileImport } from "../lib/save-workspace/file-import-transfer";
+import { fileImportServer, reviewFileImport } from "./shared/file-import-review";
 import {
   loadSaveCatalog,
   saveEntity,
@@ -270,8 +272,8 @@ export class SaveWorkspace extends LitElement {
       return;
     } finally {
       this.busy = false;
+      if (pending) dismissSnackbar(pending);
     }
-    if (pending) dismissSnackbar(pending);
   }
   private async add(snapshot: SaveSnapshot, label: string, profile?: StoredSave["profile"]) {
     const record: StoredSave = { id: crypto.randomUUID(), label, importedAt: new Date().toISOString(), snapshot, profile };
@@ -285,8 +287,17 @@ export class SaveWorkspace extends LitElement {
     input.value = "";
     if (files.length)
       void this.run(async () => {
-        const values = await importSaves(files, this.server, this.controller.signal);
-        for (const value of values) await this.add(value.snapshot, value.label, value.profile);
+        const server = this.server;
+        const signal = this.controller.signal;
+        const value: FileImport = await inspectFileImport(files, server, signal);
+        if (!await reviewFileImport(this.locale, value, signal, { action: value.kind, forward: value.kind !== "save" })) return;
+        signal.throwIfAborted();
+        if (value.kind === "save") {
+          for (const record of value.records) {
+            signal.throwIfAborted();
+            await this.add(record.snapshot, record.label, record.profile);
+          }
+        } else await sendFileImport(this.locale, value, fileImportServer(value, server), signal);
       }, true);
   };
   private importNative(save: DeviceSave) {

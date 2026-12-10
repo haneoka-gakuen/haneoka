@@ -1,5 +1,25 @@
 {
   "common": {
+    "fileImport": {
+      "file": "Choose files",
+      "fileHint": "Game save, card inventory or recruitment history",
+      "save": "Game save",
+      "box": "Card inventory",
+      "songs": "Song results",
+      "history": "Recruitment history",
+      "provided": "Included",
+      "absent": "Not provided",
+      "intl": "International",
+      "destination": "Import to",
+      "open-save": "Continue to game saves",
+      "open-box": "Continue to team builder",
+      "open-history": "Continue to recruitment history",
+      "import-save": "Import game save",
+      "import-box": "Review card inventory",
+      "import-history": "Import recruitment history",
+      "accountMismatch": "This record belongs to a different game account or region.",
+      "transferFailed": "Could not open the file in the next tool."
+    },
     "rankHistoryChart": {
       "range": "Time range",
       "all": "All time",

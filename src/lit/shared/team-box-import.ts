@@ -23,6 +23,7 @@ import { iconButton, segmented } from "../ui/controls";
 import { accordion } from "../ui/accordion";
 import { ANDROID_CHANNELS } from "@haneoka/game-data-exporter";
 import { importSourceRow } from "./import-source-row";
+import { fileImportText } from "./file-import-review";
 import { gameLogImportLabel, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./game-log-entry";
 
 import { separator } from "../../lib/natural-text";
@@ -111,8 +112,8 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
         : nothing}
       ${importSourceRow({
         glyph: "upload_file",
-        title: t("sourceFile", "Save or export file"),
-        hint: t("sourceFileHint", "ZIP, iMazing, JSON or CSV"),
+        title: fileImportText(actions.locale ?? "en", "file"),
+        hint: fileImportText(actions.locale ?? "en", "fileHint"),
         onClick: (event) => ((event.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement | null)?.click(),
         after: html`<input hidden type="file" multiple @change=${(event: Event) => {
           const input = event.target as HTMLInputElement;
