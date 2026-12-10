@@ -48,7 +48,7 @@ const ACCOUNT_LABEL_KEYS: Readonly<Record<string, string>> = {
 
 type Value = Record<string, unknown>;
 
-/** `Chrome · Windows` from a user-agent string; product names stay as they are in every locale. */
+/** `Chrome, Windows` from a user-agent string; product names stay as they are in every locale. */
 function deviceLabel(agent: unknown) {
   const text = String(agent || "");
   const find = (rules: Array<[RegExp, string]>) => rules.find(([pattern]) => pattern.test(text))?.[1];

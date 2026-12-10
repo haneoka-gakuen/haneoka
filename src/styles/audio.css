@@ -4,7 +4,7 @@
 
      collapsed  now-playing item in the rail, or a bottom mini player with
                 separate title and play/pause targets on compact windows.
-     full   medium+  a docked bar: identity · transport · actions, seek row
+     full   medium+  a docked bar: identity, transport, actions, seek row
             compact  a bottom sheet: drag handle, large artwork, title,
                      seek row with times, 96dp play (ButtonLargeTokens),
                      actions; dismissed by handle, drag, scrim or Escape.

@@ -405,7 +405,7 @@
 
 /* ---------- Tile identity ----------
    Exactly two things: a headline and a subhead. Material's card anatomy is
-   headline · subhead · supporting text · actions, and a 160dp grid tile has
+   headline, subhead, supporting text, actions, and a 160dp grid tile has
    room for the first two — so that is the whole contract. Anything more
    (episode numbers, running times, release dates, unlock levels) belongs in
    the list and table views, which exist for reading data. A tile is for

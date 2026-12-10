@@ -193,7 +193,7 @@ class GameLogDialog extends LitElement {
       const result = await importGameLogAccount(this.result, this.options, this.owner, undefined, false, this.sourceKind);
       this.remove();
       const older = Object.values(result.update.parts).includes("older");
-      snackbar(older ? clientText(this.locale, "account.page.toolAccounts.updateSave.older", "Older save · Kept current data")
+      snackbar(older ? clientText(this.locale, "account.page.toolAccounts.updateSave.older", "Save is older. Current data kept.")
         : result.complete ? this.t("imported", "Game account imported")
         : clientText(this.locale, "account.page.autoImportFailed", "Some save data could not be imported"),
         { error: !older && !result.complete });

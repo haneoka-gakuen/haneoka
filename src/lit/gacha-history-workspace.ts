@@ -43,7 +43,7 @@ import { setGameToolAccountAction } from "./game-tool-account-picker";
 import { chooseAppAccount } from "./ui/app-account-chooser";
 
 import { readReleaseServer } from "../lib/release-server";
-import { separator } from "../lib/natural-text";
+import { joinNatural, separator } from "../lib/natural-text";
 class GachaHistoryWorkspace extends HTMLElement {
   private records: StoredHistory[] = [];
   private localKeys = new Set<string>();
@@ -454,7 +454,7 @@ class GachaHistoryWorkspace extends HTMLElement {
         }
       }
       const name = value.kind === "history" && account
-        ? [account.settings?.alias || account.name, account.uid ? "UID " + account.uid : ""].filter(Boolean).join(" · ")
+        ? joinNatural([account.settings?.alias || account.name, account.uid ? "UID " + account.uid : ""], this.view.locale)
         : undefined;
       if (!await reviewFileImport(this.view.locale, value, signal, { action: value.kind, forward: value.kind !== "history", accountName: name })) return;
       if (signal.aborted || owner !== gameToolOwner() || account?.id !== this.toolAccount?.id) return;

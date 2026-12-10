@@ -125,8 +125,8 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
         })}
         ${state.preview ? html`
           <ul class="team-builder__import-scope">
-            <li>${t("songResultsMissing", "Song results · Not provided")}</li>
-            <li>${t("recruitHistoryMissing", "Recruitment history · Not provided")}</li>
+            <li>${t("songResultsMissing", "No song results provided")}</li>
+            <li>${t("recruitHistoryMissing", "No recruitment history provided")}</li>
           </ul>
           ${segmented<"keep" | "overwrite" | "updates">({
             label: t("existingPolicy", "Existing cards"),

@@ -27,13 +27,13 @@ const onceOpened = directive(OnceOpened);
  * The browse screen.
  *
  * One layout for every filtered collection on the site. It renders:
- *   · an optional pane rail: the collection's primary axis, as artwork;
- *   · a sticky bar carrying the result count, the view and density switches,
+ *   - an optional pane rail: the collection's primary axis, as artwork;
+ *   - a sticky bar carrying the result count, the view and density switches,
  *     any page-specific actions, and the filter toggle with a count badge;
- *   · an optional heading naming what the rail has selected;
- *   · a row of removable chips for every applied filter;
- *   · the results;
- *   · the filter panel — a modal side sheet at every size.
+ *   - an optional heading naming what the rail has selected;
+ *   - a row of removable chips for every applied filter;
+ *   - the results;
+ *   - the filter panel — a modal side sheet at every size.
  *
  * The count is a live region, so changing a filter is announced instead of
  * silently rearranging several thousand rows.

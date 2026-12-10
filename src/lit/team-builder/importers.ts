@@ -33,7 +33,7 @@ import { prepareScreenshot, FULL_SCREENSHOT, type ScreenshotCrop } from "../../l
 import { appImportGuideHref, appSaveImportHref, inApp, type AppBoxImport } from "../../lib/app-bridge";
 import { navigationDocumentUrl } from "../../lib/document-url";
 
-import { separator } from "../../lib/natural-text";
+import { joinNatural, separator } from "../../lib/natural-text";
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   bandItems: "navigation.bandItems",
@@ -325,7 +325,7 @@ export class ImportController {
       }) : [];
       const takeBox = eligible.length > 0;
       const accountName = takeBox && account
-        ? [account.settings?.alias || account.name, account.uid ? "UID " + account.uid : ""].filter(Boolean).join(" · ")
+        ? joinNatural([account.settings?.alias || account.name, account.uid ? "UID " + account.uid : ""], host.locale)
         : undefined;
       const confirmation = await reviewFileImport(host.locale, value, signal, {
         action: takeBox ? "box" : value.kind,

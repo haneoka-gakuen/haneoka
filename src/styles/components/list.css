@@ -33,7 +33,7 @@
   min-width: 0;
   /* A floor, not a fixed height: content taller than the text row wins. */
   min-height: var(--row-height);
-  /* leading (intrinsic) · text (flexes, with a floor) · trailing (yields) */
+  /* leading (intrinsic), text (flexes, with a floor), trailing (yields) */
   grid-template-columns: auto minmax(var(--list-text-floor, min(100%, 12ch)), 1fr) minmax(0, auto);
   align-items: center;
   gap: 0 16px;
@@ -128,7 +128,7 @@
 }
 
 /* ---------- Leading elements ----------
-   24dp icon · 40dp avatar · 56dp image. Each sets --list-lead so the row's
+   24dp icon, 40dp avatar, 56dp image. Each sets --list-lead so the row's
    floor can account for it (leading + 2 × 8dp padding). */
 .list-item:has(.list-item__avatar) {
   min-height: max(var(--row-height), calc(var(--avatar-size, 40px) + 24px));

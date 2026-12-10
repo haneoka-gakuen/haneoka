@@ -32,7 +32,7 @@ export interface ChartOverviewExportMeta {
   /** Band mark and name rendered as the enlarged subtitle line. */
   bandIconUrl?: string;
   bandName?: string;
-  /** Song credits shown as the "作曲 X · 作词 Y · 编曲 Z · 发布 D" row. */
+  /** Song credits shown as the "作曲 X、作词 Y、编曲 Z、发布 D" row. */
   credits?: ChartExportStat[];
   difficultyName: string;
   displayLevel: string | number;
@@ -349,7 +349,7 @@ export async function composeChartOverviewImage(
     }
     context.textBaseline = "alphabetic";
 
-    // Credit row — 作曲 · 作词 · 编曲 · 发布 on the shared left edge. Labels
+    // Credit row — 作曲、作词、编曲、发布 on the shared left edge. Labels
     // share one column width so the values also line up vertically.
     const credits = (meta.credits || []).filter((credit) => credit.value);
     if (credits.length) {

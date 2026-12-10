@@ -1728,7 +1728,7 @@ function renderTrialObjectives(c: Controller, objectives: TrialObjectives | unde
             </div>` : nothing}
         </dl>`}
       ${objectives?.levels.map(level => fold(c, `trial-level-${level.level}`,
-        `${level.ex ? "EX · " : ""}Lv.${eventNumber(c, level.level)}`,
+        `${level.ex ? "EX " : ""}Lv.${eventNumber(c, level.level)}`,
         html`<dl class="spec-list">
           ${level.goals.map(goal => html`
             <div>

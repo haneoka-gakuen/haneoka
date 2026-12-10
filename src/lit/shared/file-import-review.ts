@@ -7,6 +7,7 @@ import { html, nothing, render } from "lit";
 import { clientText } from "../../i18n/client";
 import { saveSections } from "../../lib/save-workspace/schema";
 import { GAME_REGION_NAMES } from "../../lib/game-records";
+import { labelled } from "../../lib/natural-text";
 import type { FileImport } from "../../lib/save-workspace/file-import";
 import { modal } from "../ui/modal";
 import "../../styles/components/overlay.css";
@@ -63,7 +64,7 @@ export function reviewFileImport(
       <dialog class="dialog" aria-labelledby="file-import-title" ${modal(() => finish(false))}>
           <header class="dialog__header"><h2 id="file-import-title">${t(input.kind === "box" ? "box" : input.kind)}</h2></header>
           <div class="dialog__body stack">
-            ${accountName ? html`<div class="md-body-medium">${t("destination")} · ${accountName}</div>` : nothing}
+            ${accountName ? html`<div class="md-body-medium">${labelled(t("destination"), accountName, locale)}</div>` : nothing}
             <ul class="stack detail-object-list" role="list">${rows}</ul>
           </div>
           <footer class="dialog__actions">

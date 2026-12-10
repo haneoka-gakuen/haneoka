@@ -6,7 +6,7 @@
    ========================================================================== */
 
 /* ---------- Button ----------
-   Variants: filled (default) · tonal · outlined · text · elevated.
+   Variants: filled (default), tonal, outlined, text, elevated.
    Emphasis order matches the spec; a screen gets at most one filled button. */
 .button {
   display: inline-flex;

@@ -4,10 +4,10 @@
    sheets each invented their own geometry, z-index and dismissal.
 
    Material 3:
-     · modal side sheet  256–400dp wide, 28dp corner on the leading edge,
+     - modal side sheet  256–400dp wide, 28dp corner on the leading edge,
        enters from the trailing edge, scrim behind, level-1 elevation;
-     · bottom sheet      28dp top corners, 32×4dp drag handle, max 640dp wide;
-     · dialog            28dp corner, 280–560dp wide, 24dp padding.
+     - bottom sheet      28dp top corners, 32×4dp drag handle, max 640dp wide;
+     - dialog            28dp corner, 280–560dp wide, 24dp padding.
    All three trap focus and close on Escape — enforced in lib/overlay.ts, not
    per component.
    ========================================================================== */

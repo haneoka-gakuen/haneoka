@@ -1366,17 +1366,17 @@
     },
     "recruitments": {
       "forecast": {
-        "sealPreset": "SP 贴纸模拟 · 先换 UP，再换 SSR 成员",
+        "sealPreset": "SP 贴纸模拟：先换 UP 保证券，再换 SSR 成员券",
         "sealNotice": "SP 贴纸交换所",
         "sealStart": "累计 SP 贴纸",
         "repeatSeals": "重复间隔（张）",
-        "assumeExchange": "兑换日期冲突 · 假设可按 {cost} Pt 兑换 {limit} 份",
+        "assumeExchange": "兑换日期有冲突，按每份 {cost} Pt、最多 {limit} 份试算",
         "paidPart": "付费星钻",
         "anyPart": "通用星钻",
-        "lotNormal": "免费券 · 本池普通概率",
-        "lotPickup": "UP 保证券 · 按本池概率比例",
-        "lotMember": "SSR 成员券 · 按本池概率比例",
-        "lotSupport": "SSR 留影券 · 按本池概率比例",
+        "lotNormal": "免费券（本池普通概率）",
+        "lotPickup": "UP 保证券（按本池概率分配）",
+        "lotMember": "SSR 成员券（按本池概率分配）",
+        "lotSupport": "SSR 留影券（按本池概率分配）",
         "lotCustom": "自定义概率权重券",
         "otherPrize": "其他奖品",
         "rewardStart": "首次奖励抽数（0 为抽取前）",
@@ -3542,8 +3542,8 @@
         "policy": "已有卡牌"
       },
       "screenshotImport": {
-        "songResultsMissing": "乐曲成绩 · 本次未提供",
-        "recruitHistoryMissing": "招募记录 · 本次未提供",
+        "songResultsMissing": "本次未提供乐曲成绩",
+        "recruitHistoryMissing": "本次未提供招募记录",
         "title": "导入截图",
         "chooseImages": "选择截图",
         "uploading": "正在上传截图",
@@ -6377,9 +6377,9 @@
           "missing": "未提供",
           "off": "已关闭",
           "failed": "失败",
-          "local-failed": "已保存到本机 · 同步失败",
+          "local-failed": "已保存到本机，但同步失败",
           "source-failed": "来源读取失败",
-          "older": "文件较旧 · 已保留现有数据",
+          "older": "存档较旧，已保留现有数据",
           "songs": "逐曲成绩"
         },
         "gameLog": {

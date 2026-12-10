@@ -1366,17 +1366,17 @@
     },
     "recruitments": {
       "forecast": {
-        "sealPreset": "SP 貼紙模擬 · 先換 UP，再換 SSR 成員",
+        "sealPreset": "SP 貼紙試算：先換 UP 保證券，再換 SSR 成員券",
         "sealNotice": "SP 貼紙兌換所",
         "sealStart": "累計 SP 貼紙",
         "repeatSeals": "重複間隔（張）",
-        "assumeExchange": "兌換日期衝突 · 假設可用 {cost} Pt 兌換 {limit} 份",
+        "assumeExchange": "兌換日期有衝突，按每份 {cost} Pt、最多 {limit} 份試算",
         "paidPart": "付費星鑽",
         "anyPart": "通用星鑽",
-        "lotNormal": "免費券 · 本池一般機率",
-        "lotPickup": "UP 保證券 · 按本池機率比例",
-        "lotMember": "SSR 成員券 · 按本池機率比例",
-        "lotSupport": "SSR 快照券 · 按本池機率比例",
+        "lotNormal": "免費券（本池一般機率）",
+        "lotPickup": "UP 保證券（按本池機率分配）",
+        "lotMember": "SSR 成員券（按本池機率分配）",
+        "lotSupport": "SSR 快照券（按本池機率分配）",
         "lotCustom": "自訂機率權重券",
         "otherPrize": "其他獎品",
         "rewardStart": "首次獎勵抽數（0 為抽取前）",
@@ -3542,8 +3542,8 @@
         "policy": "已有卡牌"
       },
       "screenshotImport": {
-        "songResultsMissing": "樂曲成績 · 本次未提供",
-        "recruitHistoryMissing": "招募紀錄 · 本次未提供",
+        "songResultsMissing": "這次未提供樂曲成績",
+        "recruitHistoryMissing": "這次未提供招募紀錄",
         "title": "匯入截圖",
         "chooseImages": "選擇截圖",
         "uploading": "正在上傳截圖",
@@ -6377,9 +6377,9 @@
           "missing": "未提供",
           "off": "已關閉",
           "failed": "失敗",
-          "local-failed": "已儲存至本機 · 同步失敗",
+          "local-failed": "已儲存到這部裝置，但同步失敗",
           "source-failed": "無法讀取來源",
-          "older": "檔案較舊 · 已保留現有資料",
+          "older": "存檔較舊，已保留現有資料",
           "songs": "逐曲成績"
         },
         "gameLog": {

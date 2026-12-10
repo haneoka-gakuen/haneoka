@@ -1124,13 +1124,13 @@
    Home — Material 3 Expressive layer
    Hierarchy comes from emphasized type, tonal containers and one shape per
    role instead of more boxes:
-     · section headers: title-large emphasized beside a cookie-9 icon badge;
-     · the live event: a tonal hero with a headline, a countdown pill and the
+     - section headers: title-large emphasized beside a cookie-9 icon badge;
+     - the live event: a tonal hero with a headline, a countdown pill and the
        elapsed share of the event as a wavy progress line;
-     · birthdays: the countdown as display type, the celebrant in a sunny
+     - birthdays: the countdown as display type, the celebrant in a sunny
        badge;
-     · rankings: numerals in shapes, the leader in the primary role;
-     · the banner carousel: an elongating pill page indicator.
+     - rankings: numerals in shapes, the leader in the primary role;
+     - the banner carousel: an elongating pill page indicator.
    ========================================================================== */
 @layer pages {
   .home-card {

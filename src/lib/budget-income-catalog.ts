@@ -1,14 +1,16 @@
 // L3 — GEB
 // Input: Release-pinned game tables, published event, pass and login entities, and game notices.
 // Output: Dated free-star rules and the labels and links used by the budget editor.
-// Pos: [Map](L2-2.md) · spending budget.
+// Pos: [Map](L2-2.md), spending budget.
 // Effects/Dependencies: Build-time reads only. Retains claim IDs from earlier saved budgets.
 import type { Locale } from "../i18n/locales";
+import { serverText } from "../i18n/server";
 import { announcementPageData } from "../server/announcement-page-data";
 import { budgetLaunchDay as launchDay, budgetDayStart, budgetGameDay } from "./budget-gacha-goal";
 import { contentPublished } from "./content-publication";
 import type { DailyIncome, IncomeAnnouncement, IncomeCatalog } from "./budget-income";
 import { resolveLocalizedText } from "./localized-text";
+import { joinNatural } from "./natural-text";
 import { asRecord, fetchStaticCatalog, type StaticCatalogRelease } from "./static-catalog-source";
 
 type Row = Record<string, unknown>;
@@ -197,7 +199,10 @@ export async function buildBudgetIncome(
         const first = budgetDayStart(server, gameDay(startsAt)) + (slot.day - 1) * 86400000;
         campaigns.push({
           id,
-          title: days.length === 1 ? title : `${title} · ${slot.day}`,
+          title: days.length === 1 ? title : joinNatural([
+            title,
+            serverText(locale, "tools.spendingBudget.income.loginDay", { day: slot.day }, "Day {day}"),
+          ], locale),
           source,
           condition: "claim",
           startsAt: Math.max(first, startsAt),

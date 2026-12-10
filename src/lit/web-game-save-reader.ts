@@ -162,7 +162,7 @@ export class WebGameSaveReader extends LitElement {
       older ||= Object.values(update.parts).includes("older");
     }
     await this.reload();
-    if (older && owner === gameToolOwner()) snackbar(this.t("updateSave.older", "Older save · Kept current data"));
+    if (older && owner === gameToolOwner()) snackbar(this.t("updateSave.older", "Save is older. Current data kept."));
   }
   private async run(action: () => Promise<void>) {
     if (this.busy) return;
@@ -250,7 +250,7 @@ export class WebGameSaveReader extends LitElement {
     const { update } = await importGameLogAccount(result, options, owner, slot, historyOnly, source);
     await this.reload();
     if (owner === gameToolOwner() && Object.values(update.parts).includes("older"))
-      snackbar(this.t("updateSave.older", "Older save · Kept current data"));
+      snackbar(this.t("updateSave.older", "Save is older. Current data kept."));
   }
   private updateSave(slot: string, server: "jp" | "intl", historyOnly = false) {
     const target = { slot, server, owner: this.loadedOwner, historyOnly };
@@ -268,7 +268,7 @@ export class WebGameSaveReader extends LitElement {
           : await updateAppLogAccount(slot, owner, options, historyOnly, this.abort.signal);
         await this.reload();
         if (owner === gameToolOwner() && Object.values(update.parts).includes("older"))
-          snackbar(this.t("updateSave.older", "Older save · Kept current data"));
+          snackbar(this.t("updateSave.older", "Save is older. Current data kept."));
       });
       return;
     }
