@@ -26,6 +26,7 @@ import {
 import { CanvasRenderer } from "echarts/renderers";
 
 import { separator } from "../lib/natural-text";
+import { ipRegionName } from "../lib/ip-location";
 use([
   LineChart,
   BarChart,
@@ -159,11 +160,8 @@ export class AdminAnalyticsView {
   }
   private country(code: string | null) {
     if (!code) return this.label("unknownCountry");
-    try {
-      return `${new Intl.DisplayNames([this.options.locale], { type: "region" }).of(code) || code} (${code})`;
-    } catch {
-      return code;
-    }
+    const name = ipRegionName(code, this.options.locale);
+    return name ? `${name} (${code})` : code;
   }
   private colors() {
     const style = getComputedStyle(this.root);

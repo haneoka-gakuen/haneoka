@@ -5,6 +5,7 @@
 // Effects/Dependencies: Authenticated mutations and visible-page task polling; access loss clears private state.
 import "@material/web/radio/radio.js";
 import { dateField } from "./ui/date-field";
+import { ipRegionName } from "../lib/ip-location";
 import { communityStoryPath } from "../lib/community-story-route";
 import { applyVisibilitySettings } from "../lib/content-policy-browser";
 import { VISIBILITY_SETTING_TYPES, parseVisibilityPolicy, visibilityRuleFor,
@@ -485,12 +486,8 @@ export class AdminWorkspace extends LitElement {
   private country(value: unknown) {
     const code = typeof value === "string" ? value : "";
     if (!/^[A-Z]{2}$/u.test(code) || code === "XX") return "";
-    try {
-      const name = new Intl.DisplayNames([preferredLocale()], { type: "region" }).of(code);
-      return name && name !== code ? name : "";
-    } catch {
-      return "";
-    }
+    const name = ipRegionName(code, preferredLocale());
+    return name && name !== code ? name : "";
   }
   private renderIpAudit(value: Value, includeAddress = true) {
     const location = value.ipLocation as Value | undefined;

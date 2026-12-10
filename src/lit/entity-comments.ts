@@ -7,7 +7,8 @@ import { fetchJson, JsonResponseError, preferredLocale } from "./shared/catalog"
 import { clientText, initializeI18nClient } from "../i18n/client";
 import { normalizeLocale, type Catalog, type MessageParams } from "@haneoka/i18n";
 import { loadingState, errorState } from "./ui/state";
-import { communityCommentName, communityCommentLocation } from "../lib/community-comment-metadata";
+import { communityCommentName } from "../lib/community-comment-metadata";
+import { publicIpLocationLabel } from "../lib/ip-location";
 import { RequestScope } from "../lib/request-scope";
 import { readCommunityViewer, CommunityRealmChanged, type CommunityViewer } from "../lib/community-viewer";
 import { CommunityReactions } from "../lib/community-reaction";
@@ -824,7 +825,7 @@ export class EntityComments extends LitElement {
       label: this.label,
       time: (value) => formatCommunityTime(value, this.uiLocale()),
       authorName: (comment) => communityCommentName(comment, this.label("member", "Member")),
-      ipLocation: (comment) => communityCommentLocation(comment.ipLocation, this.uiLocale()),
+      ipLocation: (comment) => publicIpLocationLabel(comment.ipLocation, this.uiLocale()),
       authorHref: (comment) => {
         const page = navigationDocumentUrl();
         return returnLink("/" + this.uiLocale() + "/community/users/" + encodeURIComponent(comment.authorUid) + "/", page.pathname + page.search + page.hash);

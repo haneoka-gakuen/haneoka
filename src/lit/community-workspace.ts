@@ -4,6 +4,7 @@
 // Pos: [Map](L2-2.md)；社区交互和状态生命周期的协调枢纽。
 // Effects/Dependencies: 认证 HTTP、上传与持久操作由 API 执行；本文件管理 DOM、异步请求和界面状态。
 import { datePreferences } from "../lib/date-format";
+import { publicIpLocationLabel } from "../lib/ip-location";
 import { normalizeSearchText } from "../lib/search-text";
 import { formatDocumentTitle } from "../lib/document-title";
 import { parsePlaylistDocument, playlistPath } from "../lib/playlists/static-routing";
@@ -1552,25 +1553,6 @@ export class CommunityWorkspace extends LitElement {
           </time>
         `
       : nothing;
-  }
-  private ipLocation(value: unknown) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return "";
-    const location = value as Value;
-    const countryCode = String(location.countryCode || "")
-      .trim()
-      .toUpperCase();
-    if (!/^[A-Z]{2}$/u.test(countryCode)) return "";
-    let country = "";
-    try {
-      country =
-        new Intl.DisplayNames([this.locale], { type: "region" }).of(
-          countryCode,
-        ) || "";
-    } catch {
-      country = "";
-    }
-    if (!country) return "";
-    return country === countryCode ? "" : country;
   }
   /**
    * Internal routes are emitted with the visitor's locale prefix: the worker
@@ -3975,7 +3957,7 @@ export class CommunityWorkspace extends LitElement {
         return [];
       }
     });
-    const postLocation = this.ipLocation(post.ipLocation);
+    const postLocation = publicIpLocationLabel(post.ipLocation, this.locale);
     setAppBarActions(
       this,
       COMMUNITY_BAR_OWNER,
@@ -6493,11 +6475,11 @@ export class CommunityWorkspace extends LitElement {
                         : nothing
                     }
                     ${
-                      this.ipLocation(comment.ipLocation)
+                      publicIpLocationLabel(comment.ipLocation, this.locale)
                         ? html`
                             <span>
                               ${this.label("ipLocation", "IP location")}:
-                              ${this.ipLocation(comment.ipLocation)}
+                              ${publicIpLocationLabel(comment.ipLocation, this.locale)}
                             </span>
                           `
                         : nothing

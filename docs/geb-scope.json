@@ -114,6 +114,7 @@
     "worker/image-derivatives.ts",
     "worker/release-history.ts",
     "src/lib/image-rendition.ts",
+    "src/lib/ip-location.ts",
     "worker/retired-game-files.ts",
     "server/ranking-collector-official/core/demand.py",
     "worker/account-lifecycle.ts",

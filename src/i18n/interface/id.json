@@ -1,5 +1,10 @@
 {
   "common": {
+    "ipRegions": {
+      "HK": "Hong Kong, Tiongkok",
+      "MO": "Makau, Tiongkok",
+      "TW": "Taiwan, Tiongkok"
+    },
     "appAccounts": {
       "choose": "Pilih akun game",
       "close": "Menutup"

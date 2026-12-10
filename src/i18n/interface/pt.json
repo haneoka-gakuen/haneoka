@@ -1,5 +1,10 @@
 {
   "common": {
+    "ipRegions": {
+      "HK": "Hong Kong (China)",
+      "MO": "Macau (China)",
+      "TW": "Taiwan (China)"
+    },
     "appAccounts": {
       "choose": "Escolha uma conta de jogo",
       "close": "Fechar"

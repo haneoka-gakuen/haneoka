@@ -1,5 +1,10 @@
 {
   "common": {
+    "ipRegions": {
+      "HK": "중국 홍콩",
+      "MO": "중국 마카오",
+      "TW": "중국 대만"
+    },
     "fileImport": {
       "file": "파일 선택",
       "fileHint": "게임 저장 데이터, 보유 카드 또는 모집 기록",

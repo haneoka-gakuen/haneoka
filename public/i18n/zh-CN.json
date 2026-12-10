@@ -1,5 +1,10 @@
 {
   "common": {
+    "ipRegions": {
+      "HK": "中国香港",
+      "MO": "中国澳门",
+      "TW": "中国台湾"
+    },
     "fileImport": {
       "file": "选择文件",
       "fileHint": "游戏存档、卡库或招募记录",

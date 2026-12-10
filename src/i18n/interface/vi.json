@@ -1,5 +1,10 @@
 {
   "common": {
+    "ipRegions": {
+      "HK": "Hồng Kông (Trung Quốc)",
+      "MO": "Ma Cao (Trung Quốc)",
+      "TW": "Đài Loan (Trung Quốc)"
+    },
     "appAccounts": {
       "choose": "Chọn tài khoản game",
       "close": "Đóng"
