@@ -763,8 +763,17 @@ export class EngineClient {
         const previous = latest.results.find(part => part.song?.songId === result.song?.songId && part.song?.difficulty === result.song?.difficulty);
         if (!previous || result.proven || result.exclusion) return result;
         if (previous.proven || previous.exclusion) return previous;
+        let hits = [...result.hits, ...previous.hits];
+        if (sectionSearch) {
+          hits = hits.filter(hit => !hit.sectionReference);
+          if (!hits.length) {
+            // The first native reference hit leads its snapshot. Its key only marks the search phase.
+            result.hits = result.hits.length ? result.hits : previous.hits;
+            return result;
+          }
+        }
         const seen = new Set<string>();
-        result.hits = [...result.hits, ...previous.hits].sort(compareHits).filter(hit => {
+        result.hits = hits.sort(compareHits).filter(hit => {
           const key = memberSet(hit);
           if (seen.has(key)) return false;
           seen.add(key); return true;

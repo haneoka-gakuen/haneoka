@@ -11,7 +11,7 @@ import { collectionTable } from "../ui/collection-view";
 import { specList } from "../ui/spec";
 import { resultRequest } from "./score-goal";
 
-export function sectionResults(host: TeamBuilder, hit: EngineHit, reference: TemplateResult) {
+export function sectionResults(host: TeamBuilder, hit: EngineHit, reference?: TemplateResult) {
   const value = hit.sectionPerformance;
   if (!value) return nothing;
   const t = (key: string, fallback: string) => host.t(`arena.sections.${key}`, fallback);
@@ -46,6 +46,6 @@ export function sectionResults(host: TeamBuilder, hit: EngineHit, reference: Tem
         number(summary.lowerDecile[index]!, 1), `${number(summary.minimum[index]!, 1)} – ${number(summary.maximum[index]!, 1)}`,
         ...(summary.wins ? [percent(summary.wins[index]!)] : []),
       ])), { numeric: true }))}
-    ${fold("reference", t("confirmedReference", "Confirmed reference team"), reference)}
+    ${reference ? fold("reference", t("confirmedReference", "Confirmed reference team"), reference) : nothing}
   </div>`;
 }
