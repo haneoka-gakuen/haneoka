@@ -34,6 +34,11 @@ export async function catalogPageData(
     payload.sourceId !== identity.sourceId
   )
     throw new Error(`Page projection identity differs: ${server}/${resource}/${id}`);
+  if (resource === "events" && payload.item.eventType === 2 && (server === "jp" || server === "intl")) {
+    const { staticTrialObjectives } = await import("./event-trial-objectives");
+    const trialObjectives = await staticTrialObjectives(identity, Number(id));
+    if (trialObjectives) payload.item = { ...payload.item, trialObjectives };
+  }
   if (resource === "gacha" && (server === "jp" || server === "intl")) {
     const { forecastOptions } = await import("./forecast-options");
     const catalog = await fetchStaticCatalog("gacha", server, identity);

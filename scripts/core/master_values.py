@@ -14,6 +14,10 @@ LOCALE_FIELDS = (
     "_korean",
 )
 JST = timezone(timedelta(hours=9))
+TRIAL_OBJECTIVE_TABLES = frozenset({
+    "MasterTryMission", "MasterTryLevelReward", "MasterMissionReward", "MasterReward",
+    "MasterItem", "MasterDegree", "MasterBand", "MasterText",
+})
 
 
 def _localized(row: dict[str, Any] | None, fallback: str = "") -> list[str]:

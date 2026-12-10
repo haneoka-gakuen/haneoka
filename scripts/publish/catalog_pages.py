@@ -21,9 +21,16 @@ from types import SimpleNamespace
 from botocore.exceptions import ClientError
 from core.contracts import RELEASE_IDENTITY_FILENAME, release_identity_descriptor
 from core.manifests import write_json
+from core.master_values import TRIAL_OBJECTIVE_TABLES
 from core.paths import validate_release_path
 from core.storage import cas_key
 from publish.r2 import R2Store, _current_pointer, _current_release_manifest, IMMUTABLE_CACHE
+
+
+CATALOG_MASTER_PATHS = {
+    f"objects/master/{table}.json"
+    for table in TRIAL_OBJECTIVE_TABLES | {"MasterEvent", "MasterChallengeMusic", "MasterTryMusic"}
+}
 
 
 def store_config(server="jp"):
@@ -63,11 +70,9 @@ def stage(store, output):
             if relative in seen:
                 raise ValueError("duplicate release path")
             seen.add(relative)
-            if relative.endswith(".json") and (relative.startswith(("api/", "metadata/")) or relative in {
-                "objects/master/MasterEvent.json",
-                "objects/master/MasterChallengeMusic.json",
-                "objects/master/MasterTryMusic.json",
-            }):
+            if relative.endswith(".json") and (
+                relative.startswith(("api/", "metadata/")) or relative in CATALOG_MASTER_PATHS
+            ):
                 selected.append(entry)
         def download(entry):
             destination = root.joinpath(*entry["path"].split("/"))

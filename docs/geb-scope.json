@@ -214,6 +214,7 @@
     "src/server/static-publications.ts",
     "src/server/static-visibility.ts",
     "src/server/event-song-release.ts",
+    "src/server/event-trial-objectives.ts",
     "src/server/event-tracker-page-data.ts",
     "src/server/repository-commits.ts",
     "src/server/story-dialogue-index.ts",
