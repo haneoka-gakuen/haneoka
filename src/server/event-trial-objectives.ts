@@ -43,16 +43,14 @@ type NativeGoal = Row & {
 };
 type NativeLevel = Row & { _eventId: number; _level: number; _rewardIds: number[] };
 type NativeReward = Row & { _resourceType: number; _resourceId: number; _resourceCount: number };
-type NamedResource = Row & { _nameTextId: string };
+type NamedResource = Row & { _nameTextId: string; _imagePath: string };
 type NativeBand = Row & { _nameTextID: string };
 
-type TrialReward = { name: Text; count: number; href: string };
+type TrialReward = { name: Text; count: number; href: string; image?: string };
 type TrialGoal = {
   title: Text;
   condition: Text;
   mode: "live" | "trial" | "gekiso";
-  targetScore?: number;
-  songRules?: { minimumDifficulty: number; minimumLevel: number; bandId: number };
   restrictions: Text[];
   points: number;
   rewards: TrialReward[];
@@ -86,7 +84,7 @@ export function trialObjectivesForEntity(pin: StaticCatalogRelease, payload: Ent
 }
 
 export function staticTrialObjectives(pin: StaticCatalogRelease, event: number): Promise<TrialObjectives | null> {
-  return staticBuildJson(`event-trial-objectives-v3:${pin.server}:${pin.releaseId}:${pin.sourceId}:${event}`, "native-catalog", async () => {
+  return staticBuildJson(`event-trial-objectives-v4:${pin.server}:${pin.releaseId}:${pin.sourceId}:${event}`, "native-catalog", async () => {
     const goals = (await readMaster<NativeGoal>(pin, "MasterTryMission"))
       .filter(row => row._eventId === event)
       .sort((a, b) => a._level - b._level || a._tryType - b._tryType);
@@ -112,9 +110,11 @@ export function staticTrialObjectives(pin: StaticCatalogRelease, event: number):
       const item = reward._resourceType === 1;
       const resource = item ? items.get(reward._resourceId) : reward._resourceType === 17 ? degrees.get(reward._resourceId) : undefined;
       if (!resource) throw new Error(`Unresolved trial reward resource ${reward._resourceType}:${reward._resourceId}`);
+      const image = resource._imagePath?.replace(/^\/+|\/+$/gu, "");
       return {
         name: text(resource._nameTextId),
         count: reward._resourceCount,
+        ...(image ? { image: `/assets/${pin.server}/Assets/AddressableResources/${image.split("/").map(encodeURIComponent).join("/")}.png` } : {}),
         href: item ? `/catalog/items?item=${resource._id}` : `/catalog/stickers?sticker=${resource._id}`,
       };
     });
@@ -150,13 +150,7 @@ export function staticTrialObjectives(pin: StaticCatalogRelease, event: number):
       level.goals.push({
         title: text(`ui_try_type_${trialTypes[row._tryType]}`), condition,
         mode: row._isTryMusicOnly ? "trial" : gekisoMissions.has(row._missionType) ? "gekiso" : "live",
-        ...(row._tryType === 1 && !row._isTryMusicOnly && !row._liveMusicType && !restrictions.length && row._achievementCount > 0
-          ? { targetScore: row._achievementCount } : {}),
-        ...(row._isTryMusicOnly ? { songRules: {
-          minimumDifficulty: row._useMusicDifficulty ? row._musicDifficulty : 0,
-          minimumLevel: row._musicLevel,
-          bandId: row._bandId,
-        } } : {}),
+
         restrictions, points: row._rewardEventPoint, rewards: rewards(row._missionRewardIds, missionRewards),
       });
       levels.set(row._level, level);

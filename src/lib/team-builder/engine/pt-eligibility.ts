@@ -2,7 +2,7 @@
 // Input: Recorded card/player inputs, reward rules and an AP event request.
 // Output: Field issues for the native strict reward domain, including the 64-bit settlement range.
 // Pos: [Map](L2-2.md); shared UI and retained-TS reward input qualification.
-// Effects/Dependencies: Pure; preserves native integer bounds without filling unknown growth.
+// Effects/Dependencies: Pure; the separate input adapter resolves GEKISO growth according to the selected policy before validation.
 import type { EngineRequest, SongRef } from "./api";
 import { resolveBox, memberGrowth, snapGrowth } from "./box";
 import type { ChartSource } from "./chart";
@@ -20,6 +20,49 @@ export interface PtIssue {
 }
 const integer = (n: unknown, min = 0): n is number =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= 2_147_483_647;
+
+/** Keep old saves intact and send the native validator levels from this release's skill tables. */
+export function prepareGekisoPtInput(master: EngineMaster, request: EngineRequest, requireGrowth: boolean): EngineRequest {
+  const goal = request.goal;
+  if (goal.kind !== "event" || goal.ranking !== "pt-only" || !goal.gekiso) return request;
+  const members = request.members.map(row => {
+    const card = master.members.get(row.cardId);
+    if (!card) return row;
+    const growth = memberGrowth(master, card, row, request.unknownPolicy);
+    if (!requireGrowth) return { ...row, ...growth };
+    return {
+      ...row,
+      liveSkillLevel: integer(row.liveSkillLevel, 1) ? growth.liveSkillLevel : row.liveSkillLevel,
+      gekisoSkillLevel: integer(row.gekisoSkillLevel, 1) ? growth.gekisoSkillLevel : row.gekisoSkillLevel,
+    };
+  });
+  if (requireGrowth) return { ...request, members };
+
+  const snaps = request.snaps.map(row => {
+    const card = master.snaps.get(row.cardId);
+    return card ? { ...row, ...snapGrowth(master, card, row, request.unknownPolicy) } : row;
+  });
+  const player = request.player;
+  return {
+    ...request, members, snaps,
+    player: {
+      ...player,
+      characterRanks: Object.fromEntries([...master.characters.keys()].map(id => [id, player.characterRanks[id] ?? 1])),
+      characterMemory: Object.fromEntries([...master.characters.keys()].map(id => [id, player.characterMemory[id] ?? 0])),
+      musicMemory: Object.fromEntries([...master.songs.keys()].map(id => [id, player.musicMemory[id] ?? 0])),
+      bandItems: Object.fromEntries([...master.bandItems.keys()].map(id => [id, player.bandItems[id] ?? 0])),
+      vipRank: player.vipRank ?? 1,
+    },
+  };
+}
+
+export function nativePtIssues(reason: string): PtIssue[] {
+  if (!reason.startsWith("pt-input:")) return [];
+  return reason.slice("pt-input:".length).split(",").flatMap(value => {
+    const match = /^(mode|inventory|practice|player|constraint|event|chart|skill|rules):(.+)$/u.exec(value);
+    return match ? [{ code: match[1] as PtIssue["code"], target: match[2]! }] : [];
+  });
+}
 
 export function validatePtRequest(master: EngineMaster, request: EngineRequest): PtIssue[] {
   if(request.goal.kind==="event")master=plannerMaster(master,request.goal.eventId,request.goal.route==="challenge");

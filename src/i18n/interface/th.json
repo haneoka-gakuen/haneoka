@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "คะแนน",
+        "life": "LIFE",
+        "judgement": "ผลการกด",
+        "combo": "คอมโบ",
+        "gekiso-score": "คะแนน GEKISO",
+        "just": "JUST ใน GEKISO",
+        "gekiso-combo": "คอมโบใน GEKISO",
+        "luck": "LUCK ใน GEKISO",
+        "clearRate": "อัตราทำเป้าหมายสำเร็จ"
+      },
       "onlineRoom": {
         "searchInOtherTab": "กำลังคำนวณสำหรับห้องนี้ในแท็บอื่น"
       },

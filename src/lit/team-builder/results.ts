@@ -293,6 +293,10 @@ function eventRewards(s: BuildSettings, event: NonNullable<EngineHit["event"]>) 
 }
 
 function primary(host: TeamBuilder, hit: EngineHit): { label: string; value: string; unit?: string } {
+  if (hit.trial) return {
+    label: host.t("trialGoal.clearRate", "Trial goal completion rate"),
+    value: `${format(host, 100 * hit.trial.passed / hit.trial.attempts, 1)}%`,
+  };
   const metric = resultMetric(host, hit, resultSettings(host, hit));
   return {
     label: metric.label,

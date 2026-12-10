@@ -3141,6 +3141,17 @@
       "share": "지출 비중"
     },
     "teamBuilder": {
+      "trialGoal": {
+        "score": "점수",
+        "life": "LIFE",
+        "judgement": "판정",
+        "combo": "콤보",
+        "gekiso-score": "격주 점수",
+        "just": "JUST 격주",
+        "gekiso-combo": "COMBO 격주",
+        "luck": "LUCK 격주",
+        "clearRate": "트라이 목표 달성률"
+      },
       "openPacePlanner": "이 이벤트 Pt로 계획",
       "onlineRoom": {
         "searchInOtherTab": "다른 탭에서 이 방의 편성을 계산 중입니다",

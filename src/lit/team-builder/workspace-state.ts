@@ -202,11 +202,11 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
   return settings;
 }
 
-/** Gekisou rewards retain the engine's AP / recorded-input contract; other play drafts survive the switch. */
+/** Gekisou rewards retain the engine's AP scoring contract and the selected growth policy. */
 export function farmingConditions(draft: FarmingSettings): FarmingSettings {
   if (draft.play === "skip") return { ...draft, playMode: "ap", ptCycle: false };
   if (draft.play !== "gekiso") return { ...draft, measure: draft.play === "challenge" && draft.measure === "challenge-points" ? "points" : draft.measure };
-  return { ...draft, playMode: "ap", requireGrowth: true, unknownPolicy: "min", includeMemory: false,
+  return { ...draft, playMode: "ap", includeMemory: false,
     measure: draft.measure === "items" ? "items" : "points", weighted: false, fullRanking: false, k: 1 };
 }
 export function farmingMode(draft: FarmingSettings): "recommendation" | "event" {

@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Punteggio",
+        "life": "LIFE",
+        "judgement": "Giudizi",
+        "combo": "Combo",
+        "gekiso-score": "Punteggio GEKISO",
+        "just": "JUST in GEKISO",
+        "gekiso-combo": "Combo in GEKISO",
+        "luck": "LUCK in GEKISO",
+        "clearRate": "Percentuale di riuscita"
+      },
       "onlineRoom": {
         "searchInOtherTab": "Il calcolo per questa stanza è in corso in un’altra scheda."
       },

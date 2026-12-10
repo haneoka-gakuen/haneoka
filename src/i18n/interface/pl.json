@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Wynik",
+        "life": "LIFE",
+        "judgement": "Oceny trafień",
+        "combo": "Kombo",
+        "gekiso-score": "Wynik GEKISO",
+        "just": "JUST w GEKISO",
+        "gekiso-combo": "Kombo w GEKISO",
+        "luck": "LUCK w GEKISO",
+        "clearRate": "Skuteczność realizacji celu"
+      },
       "onlineRoom": {
         "searchInOtherTab": "Obliczenia dla tego pokoju trwają w innej karcie."
       },

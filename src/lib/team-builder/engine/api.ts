@@ -236,6 +236,7 @@ export type Goal =
     };
 export type RewardFloor = [number, number, number];
 export interface EngineRequest {
+  trialObjective?: import("../trial-mission").TrialObjective;
   aggregation?: "mean";
   songRules?: import("../arena").SongRules;
   resolveRewardPlan?: boolean;
@@ -297,6 +298,7 @@ export interface HitScore {
 /** Native settlement may wrap below zero; the denominator stays positive. */
 export interface RewardFraction { numerator: string; denominator: string; value: number }
 export interface EngineHit {
+  trial?: { passed: number; attempts: number };
   pendingScores?: true;
   sectionReference?: boolean;
   sectionRanking?: [number, number];
@@ -570,6 +572,7 @@ export const GEKISO_CLOSED_FORM_MARGIN = 3e-5;
 
 export async function runEngine(master: EngineMaster, charts: ChartCache, request: EngineRequest, onProgress?: (done: number, total: number) => void, onSnapshot?: (snapshot: EngineSnapshot) => void): Promise<EngineResponse> {
   const activity=request.goal;
+  if (request.trialObjective) throw new Error("trial-objective-native-required");
   if (activity.kind === "event" && activity.trialSettlement) throw new Error("trial-settlement-native-required");
   const recordedSkip = activity.kind === "event" && activity.skipRank !== undefined;
   if (recordedSkip) {

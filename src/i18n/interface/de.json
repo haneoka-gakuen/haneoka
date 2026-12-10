@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Punktzahl",
+        "life": "LIFE",
+        "judgement": "Trefferwertung",
+        "combo": "Kombo",
+        "gekiso-score": "GEKISO-Punktzahl",
+        "just": "GEKISO-JUST",
+        "gekiso-combo": "GEKISO-Kombo",
+        "luck": "GEKISO-LUCK",
+        "clearRate": "Erfolgsquote für das Prüfungsziel"
+      },
       "onlineRoom": {
         "searchInOtherTab": "Die Berechnung für diesen Raum läuft in einem anderen Tab."
       },

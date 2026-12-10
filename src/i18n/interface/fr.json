@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Score",
+        "life": "LIFE",
+        "judgement": "Jugements",
+        "combo": "Combo",
+        "gekiso-score": "Score GEKISO",
+        "just": "JUST en GEKISO",
+        "gekiso-combo": "Combo en GEKISO",
+        "luck": "LUCK en GEKISO",
+        "clearRate": "Taux de réussite de l’objectif"
+      },
       "onlineRoom": {
         "searchInOtherTab": "Le calcul pour ce salon est en cours dans un autre onglet."
       },

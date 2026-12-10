@@ -9,7 +9,7 @@ import "@material/web/progress/linear-progress.js";
 import type { TeamBuilder } from "../team-builder";
 import { isPlayerScoreRank, PLAYER_SCORE_RANKS, type EngineHit, type EngineRequest, type SongRef } from "../../lib/team-builder/engine/api";
 import { multiSongControl, songRulesControl } from "./song-rules";
-import { validatePtRequest, type PtIssue } from "../../lib/team-builder/engine/pt-eligibility";
+import { nativePtIssues, validatePtRequest, type PtIssue } from "../../lib/team-builder/engine/pt-eligibility";
 import {
   canonical,
   createPtJob,
@@ -445,7 +445,13 @@ export class PtController {
       );
       await this.runner.run(job, scope, deadline);
     } catch (error) {
-      if (current()) this.error = host.errorReason(error);
+      if (current()) {
+        const issues = nativePtIssues(error instanceof Error ? error.message : String(error));
+        if (issues.length) {
+          this.issues = issues;
+          this.showIssues = true;
+        } else this.error = host.errorReason(error);
+      }
     } finally {
       if (this.task === task) {
         this.running = false;

@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Điểm",
+        "life": "LIFE",
+        "judgement": "Phán định",
+        "combo": "Combo",
+        "gekiso-score": "Điểm GEKISO",
+        "just": "JUST trong GEKISO",
+        "gekiso-combo": "Combo trong GEKISO",
+        "luck": "LUCK trong GEKISO",
+        "clearRate": "Tỷ lệ hoàn thành mục tiêu"
+      },
       "onlineRoom": {
         "searchInOtherTab": "Một thẻ khác đang tính toán cho phòng này."
       },

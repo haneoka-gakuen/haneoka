@@ -8,6 +8,7 @@ import { adaptArenaCatalog, type ArenaCatalog } from "./arena";
 import { projectEventDetail } from "./data/events";
 import { adaptChallengeMusicTable, type ChallengeMusicTable } from "./data/resource-stage";
 import { trialMusicTracks, type TrialMusicTrack } from "../event-song-release";
+import { trialMissions, type TrialMission } from "./trial-mission";
 import { adaptRuntimeRules, adaptChallengePointTable, adaptBoostTables, adaptGekisoTimelineTables, GEKISO_TIMELINE_MASTER_TABLES, type RuntimeRules, type LiveChallengePointTable } from "./data/runtime-rules";
 import { adaptMasterCharacterRoster } from "./data/character-rank-scope";
 import { nativeRuleSupports } from "./solver/native-rule-profile";
@@ -86,6 +87,7 @@ export interface TeamBuilderData {
   challengePointTable?: LiveChallengePointTable;
   challengeMusicTable?: ChallengeMusicTable;
   trialMusic?: TrialMusicTrack[];
+  trialMissions?: TrialMission[];
   gaps: string[];
   /** Complete source Master box; account completeness is a separate private declaration. */
   masterCharacterRoster?: import("./data/character-rank-scope").MasterCharacterRosterSource;
@@ -254,6 +256,7 @@ export function adaptTeamBuilderData(
   const challengePointTable = adaptChallengePointTable(identity, objectRow(documents["runtime-rules"]).challengePointTable);
   const challengeMusicTable = adaptChallengeMusicTable(identity, objectRow(documents["runtime-rules"]).challengeMusicTable);
   const trialMusic = trialMusicTracks(objectRow(documents["runtime-rules"]).trialMusic);
+  const trials = trialMissions(objectRow(documents["runtime-rules"]).trialMissions);
   const boosts = adaptBoostTables(identity, objectRow(documents["runtime-rules"]).boostTables);
   const liveTools = compactNative(
     pick(objectRow(documents["live-tools"]), [
@@ -384,6 +387,7 @@ export function adaptTeamBuilderData(
     ...(challengePointTable ? { challengePointTable } : {}),
     ...(challengeMusicTable ? { challengeMusicTable } : {}),
     ...(trialMusic.length ? { trialMusic } : {}),
+    ...(trials.length ? { trialMissions: trials } : {}),
     gaps: [
       "full-player-and-song-power-stacking-unresolved",
       ...(!nativeSnapshotEquipRuleKnown(identity) ? ["native-snapshot-equip-rule-unverified-for-source"] : []),

@@ -3141,6 +3141,17 @@
       "share": "开支占比"
     },
     "teamBuilder": {
+      "trialGoal": {
+        "score": "分数",
+        "life": "生命",
+        "judgement": "判定",
+        "combo": "连击",
+        "gekiso-score": "激奏分数",
+        "just": "激奏 JUST",
+        "gekiso-combo": "激奏 COMBO",
+        "luck": "激奏 LUCK",
+        "clearRate": "试炼目标达成率"
+      },
       "openPacePlanner": "用此积分规划",
       "onlineRoom": {
         "searchInOtherTab": "另一个标签页正在为这个房间配队",

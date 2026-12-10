@@ -3141,6 +3141,17 @@
       "share": "支出の割合"
     },
     "teamBuilder": {
+      "trialGoal": {
+        "score": "スコア",
+        "life": "ライフ",
+        "judgement": "判定",
+        "combo": "コンボ",
+        "gekiso-score": "撃奏スコア",
+        "just": "JUST撃奏",
+        "gekiso-combo": "COMBO撃奏",
+        "luck": "LUCK撃奏",
+        "clearRate": "トライ目標達成率"
+      },
       "openPacePlanner": "このイベントPtで計画",
       "onlineRoom": {
         "searchInOtherTab": "別のタブでこのルームの編成を計算中です",

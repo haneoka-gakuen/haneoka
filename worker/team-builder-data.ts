@@ -54,6 +54,11 @@ async function presentTeamBuilderData(response: Response, view: ContentView): Pr
     const events = dto.events as Record<string, Row>;
     dto.trialMusic = trialMusicTracks(dto.trialMusic).filter(track => Object.hasOwn(events, String(track.eventId)));
   }
+  if (Array.isArray(dto.trialMissions)) {
+    const events = dto.events as Record<string, Row>;
+    dto.trialMissions = dto.trialMissions.filter(row =>
+      row && typeof row === "object" && Object.hasOwn(events, String((row as Row).eventId)));
+  }
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   return { response: new Response(JSON.stringify(dto), { status: response.status, headers }), until: Number.isFinite(until) ? until : null };

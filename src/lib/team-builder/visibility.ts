@@ -31,7 +31,9 @@ export function visibleTeamBuilderData(data: TeamBuilderData): TeamBuilderData {
   const snapshots = listed(data.snapshots, (card) => cardListed("snaps", card));
   const events = listed(data.events, (row, id) => row.kind === "planner-event" || isContentListed("events", row, id));
   if (members === data.members && snapshots === data.snapshots && events === data.events) return data;
-  return { ...data, members, snapshots, events };
+  return { ...data, members, snapshots, events,
+    trialMissions: data.trialMissions?.filter(mission => Object.hasOwn(events, String(mission.eventId))),
+  };
 }
 
 export function visibleTeamBox(view: BoxView, data: TeamBuilderData): BoxView {

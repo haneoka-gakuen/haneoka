@@ -2954,6 +2954,7 @@ const TEAM_BUILDER_RUNTIME_MASTER_TABLES: ReadonlySet<string> = new Set([
   "MasterChallengeMusicBoostBonus",
   "MasterChallengeMusic",
   "MasterTryMusic",
+  "MasterTryMission",
   "MasterLiveGekisouRankingScoreBonus",
   "MasterLiveGekisouLuckBasePoint",
   "MasterLiveGekisouLuckBonusLot",

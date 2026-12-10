@@ -865,7 +865,7 @@ export function renderCandidates(host: TeamBuilder): TemplateResult {
         activity && s.rewardMode !== "plan" && s.scope === "box"
           ? html`
               ${recordedGrowthControl(host, farmingConditions(s.farming).requireGrowth ? "required" : s.unknownPolicy,
-                value => host.updateFarming(value === "required" ? { requireGrowth: true } : { requireGrowth: false, unknownPolicy: value }), s.farming.play === "gekiso")}
+                value => host.updateFarming(value === "required" ? { requireGrowth: true } : { requireGrowth: false, unknownPolicy: value }))}
             `
           : nothing
       }

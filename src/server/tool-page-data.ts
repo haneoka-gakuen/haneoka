@@ -20,6 +20,8 @@ import { rankingCardCatalog } from "../lib/ranking-card-catalog";
 import { PUBLIC_RELEASE_SERVERS, isPublicReleaseServer } from "../lib/temporary-public-routing.ts";
 import { staticBuildJson } from "./static-input-store";
 import { staticEventSongs, staticTrialMusic } from "./event-song-release";
+import { hasStagedArenaInputs, stagedArenaMaster } from "./arena-master-inputs";
+import { trialMissions } from "../lib/team-builder/trial-mission";
 type RankingCardsPageData = Record<"intl" | "jp", Awaited<ReturnType<typeof rankingCardCatalog>>>;
 const rankingCards = new Map<boolean, Promise<RankingCardsPageData>>();
 export function rankingCardsPageData(includeCardIdentities = false) {
@@ -202,7 +204,11 @@ export function teamSource(server: string): Promise<TeamBuilderData> {
           };
         }
         const trialMusic = await staticTrialMusic(identity, data.trialMusic);
-        return trialMusic.length ? { ...data, trialMusic } : data;
+        if (!trialMusic.length) return data;
+        const goals = hasStagedArenaInputs()
+          ? trialMissions(objectRow(await stagedArenaMaster(identity, "MasterTryMission"))._allData)
+          : data.trialMissions;
+        return { ...data, trialMusic, trialMissions: goals?.filter(row => Object.hasOwn(data.events, String(row.eventId))) };
       }
       const read = (resource: string) => fetchStaticCatalog(resource, server, identity);
       const documents = Object.fromEntries(

@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Puntuación",
+        "life": "LIFE",
+        "judgement": "Precisión",
+        "combo": "Combo",
+        "gekiso-score": "Puntuación GEKISO",
+        "just": "JUST en GEKISO",
+        "gekiso-combo": "Combo en GEKISO",
+        "luck": "LUCK en GEKISO",
+        "clearRate": "Tasa de éxito del objetivo"
+      },
       "onlineRoom": {
         "searchInOtherTab": "El cálculo de esta sala se está ejecutando en otra pestaña."
       },

@@ -52,6 +52,7 @@ import { visibleContentServers } from "../lib/content-sources";
 import type { TeamBuilderData } from "../lib/team-builder/data";
 import { compileFromTeamData, trialSettlementTables, type EngineMaster } from "../lib/team-builder/engine/master";
 import { LIVE_BOOST_COSTS, liveBoostRow } from "../lib/team-builder/engine/boosts";
+import { nativePtIssues, prepareGekisoPtInput } from "../lib/team-builder/engine/pt-eligibility";
 import { maxAccountPlayer, maxMemberGrowth, maxSnapGrowth } from "../lib/team-builder/engine/box";
 import { clock, completeResponse, emptyResponse, singleSongRequest } from "../lib/team-builder/engine/execution";
 import { ENGINE_MODEL_VERSION, EngineClient, type ProofProgress } from "../lib/team-builder/engine/client";
@@ -761,21 +762,6 @@ export class TeamBuilder extends LitElement {
     }
   }
 
-  private requestedTrialScore: { target: number; server: string | null } | null = null;
-  private applyTrialScoreRoute() {
-    const route = this.requestedTrialScore;
-    if (!route || this.tab !== "build" || !this.catalog || !this.snapshot ||
-        (route.server && route.server !== this.data?.identity.server)) return;
-    this.requestedTrialScore = null;
-    const url = navigationDocumentUrl();
-    url.searchParams.delete("trialScore");
-    history.replaceState(history.state, "", url);
-    this.updateSettings({
-      goal: "score", challengeRules: false, aggregation: "individual", criterion: "mean",
-      scoreTarget: "at-least", targetScore: route.target, targetRank: null, songRules: { ...ORIGINAL_SONG_RULES },
-    });
-  }
-
   private requestedTrialFarm: { id: number; server: string | null } | null = null;
   private applyTrialFarmRoute() {
     const route = this.requestedTrialFarm;
@@ -795,9 +781,6 @@ export class TeamBuilder extends LitElement {
 
   private restoreRoute(params: URLSearchParams) {
     const tab = linkedTab(params.get("tab")) ?? "build";
-    const target = Number(params.get("trialScore"));
-    this.requestedTrialScore = tab === "build" && params.get("mode") !== "manual" && Number.isSafeInteger(target) && target > 0
-      ? { target, server: params.get("server") } : null;
     const farm = Number(params.get("trialFarm"));
     this.requestedTrialFarm = tab === "pt" && Number.isSafeInteger(farm) && farm > 0
       ? { id: farm, server: params.get("server") } : null;
@@ -815,7 +798,6 @@ export class TeamBuilder extends LitElement {
     this.setTab(tab, { focusPanel: false, writeHistory: false });
     if (tab === "challenge") this.challenge.applyRoute();
     if (tab === "pt") this.applyTrialFarmRoute();
-    if (tab === "build") this.applyTrialScoreRoute();
     this.requestUpdate();
   }
   connectedCallback() {
@@ -1366,7 +1348,6 @@ export class TeamBuilder extends LitElement {
       this.arena.restore(ownerChanged ? undefined : this.arena.draft.build.required);
       if (this.tab === "challenge") this.challenge.applyRoute();
       if (this.tab === "pt") this.applyTrialFarmRoute();
-      if (this.tab === "build") this.applyTrialScoreRoute();
       this.engine?.prefetch(this.searchSettings.songs);
       this.imports.rebase();
     }
@@ -2109,7 +2090,7 @@ export class TeamBuilder extends LitElement {
     const now = Date.now();
     if (!event?.startAt || event.startAt > now || (event.endAt && now >= event.endAt)) return [];
     if ((this.data?.crossServer?.owners.events?.[String(eventId)] ?? this.data?.identity.server) !== this.server) return [];
-    return this.challenge.tracks(eventId).filter(track => !("endAt" in track) || typeof track.endAt !== "number" || !track.endAt || now < track.endAt);
+    return this.challenge.tracks(eventId, false).filter(track => !("endAt" in track) || typeof track.endAt !== "number" || !track.endAt || now < track.endAt);
   }
   farmingEarnsCp(settings = this.searchSettings) {
     const eventId = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
@@ -2135,7 +2116,7 @@ export class TeamBuilder extends LitElement {
     return challenge ? this.challengeSongType(s.eventId, s.songs[0]?.songId) : undefined;
   }
   songRules(goal?: Goal | null) {
-    if (this.tab === "arena") return undefined;
+    if (this.tab === "arena" || (this.tab === "challenge" && this.challenge.mission())) return undefined;
     if (this.tab === "song-comparison") return activeSongRules(this.songComparison.settings.songRules, true);
     if (goal !== undefined) {
       if (
@@ -3107,7 +3088,9 @@ export class TeamBuilder extends LitElement {
     }
     const theoretical = s.scope === "theoretical";
     const player = this.playerInput(s);
-    return singleSongRequest({
+    const mission = this.tab === "challenge" && (goal.kind === "score" || goal.kind === "gekiso") ? this.challenge.mission(s.eventId) : undefined;
+    const request: EngineRequest = singleSongRequest({
+      ...(mission ? { trialObjective: mission.objective } : {}),
       songRules: this.songRules(goal),
       ...(s.aggregation === "mean" &&
       this.tab !== "arena" &&
@@ -3132,6 +3115,7 @@ export class TeamBuilder extends LitElement {
       k: s.k,
       timeLimitMs: s.timeLimit ? s.timeLimit * 1000 : null,
     });
+    return this.master ? prepareGekisoPtInput(this.master, request, s.farming.requireGrowth) : request;
   }
   private activeSearch: { current: () => boolean; stop: () => void } | null = null;
   private stopChangedSearch() {
@@ -3267,9 +3251,13 @@ export class TeamBuilder extends LitElement {
         !(error instanceof DOMException && error.name === "AbortError")
       ) {
         if (slot.results) slot.results = { ...slot.results, stopReason: "error" };
-        this.error = this.t("searchFailed", "The search failed: {reason}", {
-          reason: this.errorReason(error),
-        });
+        const issues = this.tab === "pt" ? nativePtIssues(error instanceof Error ? error.message : String(error)) : [];
+        if (issues.length) {
+          this.pt.issues = issues;
+          this.pt.showIssues = true;
+        } else {
+          this.error = this.t("searchFailed", "The search failed: {reason}", { reason: this.errorReason(error) });
+        }
       }
     } finally {
       loading.finish();

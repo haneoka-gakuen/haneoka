@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Очки",
+        "life": "LIFE",
+        "judgement": "Точность",
+        "combo": "Комбо",
+        "gekiso-score": "Очки GEKISO",
+        "just": "JUST в GEKISO",
+        "gekiso-combo": "Комбо в GEKISO",
+        "luck": "LUCK в GEKISO",
+        "clearRate": "Вероятность выполнения цели"
+      },
       "onlineRoom": {
         "searchInOtherTab": "Расчёт для этой комнаты уже идёт в другой вкладке."
       },

@@ -7,6 +7,7 @@ import { html, nothing } from "lit";
 import { join } from "lit/directives/join.js";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
+import type { TrialMission } from "../../lib/team-builder/trial-mission";
 import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates } from "./build-tab";
 import { choiceField, sectionHeading } from "./catalog";
 import { renderResults, searchMobileAction } from "./results";
@@ -19,7 +20,7 @@ import { coverRail } from "../ui/cover-rail";
 import { GAME_RECORDS_REGIONS } from "../shared/game-records";
 
 import { separator } from "../../lib/natural-text";
-const trialRuleParams = ["trialDifficulty", "trialLevel", "trialBand"] as const;
+const trialRuleParams = ["trialDifficulty", "trialLevel", "trialBand", "trialGoals", "trialMission"] as const;
 
 function queryInteger(params: URLSearchParams, name: string, minimum = 1) {
   const raw = params.get(name);
@@ -50,6 +51,14 @@ export class ChallengeController {
     const s = this.host.settings;
     const selection = this.unavailable ? { ...s, ...this.unavailable } : s;
     const trial = this.isTrial(selection.eventId);
+    const mission = this.mission(selection.eventId);
+    if (mission) return {
+      ...selection, goal: mission.mode === "gekiso" ? "gekiso" : "score",
+      challengeRules: mission.mode === "trial", challengeTotal: false, aggregation: "individual",
+      criterion: "mean", scoreTarget: "none", scoreTiming: "nominal",
+      arena: undefined, gekisoPlacementMode: "rank", minComboBonus: 1, justWindowMode: "off",
+      minMissionMembers: [0, 0, 0],
+    };
     if (trial) {
       const challengeTotal = !this.unavailable && this.total.selected;
       return { ...selection, challengeRules: true, challengeTotal,
@@ -74,23 +83,58 @@ export class ChallengeController {
     return eventId !== null && this.host.data?.events[String(eventId)]?.eventType === 2;
   }
 
+  missions(eventId: number | null) {
+    return this.host.data?.trialMissions?.filter(row => row.eventId === eventId) ?? [];
+  }
+
+  mission(eventId: number | null = this.host.settings.eventId) {
+    if (this.route.get("trialGoals") !== "1" || !this.isTrial(eventId)) return undefined;
+    const rows = this.missions(eventId);
+    const selected = queryInteger(this.route, "trialMission");
+    return rows.find(row => row.id === selected) ?? rows[0];
+  }
+
+  selectMission(eventId: number, id?: number) {
+    const url = new URL(location.href);
+    url.searchParams.set("event", String(eventId));
+    for (const key of ["challenge", "song", "difficulty", "region", "ranking", "trialSongs", ...trialRuleParams])
+      url.searchParams.delete(key);
+    url.searchParams.set("trialGoals", "1");
+    if (id) url.searchParams.set("trialMission", String(id));
+    this.readRoute(url.searchParams);
+    history.replaceState(history.state, "", url);
+    this.applyRoute();
+  }
+
   label(eventId: number | null) {
     return this.isTrial(eventId) ? this.host.t("challenge.trial", "Trial Songs")
       : this.host.t("nav.challenge", "Challenge song ranking");
   }
 
-  tracks(eventId: number | null) {
+  tracks(eventId: number | null, scopeToMission = true) {
     const { catalog, data } = this.host;
     if (eventId === null || !catalog) return [];
     const now = Date.now();
     if (this.isTrial(eventId)) {
       const event = this.host.master?.events.get(eventId);
       if (!event?.startAt || event.startAt > now) return [];
+      const mission = scopeToMission ? this.mission(eventId) : undefined;
+      if (mission && mission.mode !== "trial") {
+        const section = mission.objective.kind === "gekiso-combo" ? 1
+          : mission.objective.kind === "luck" ? 2 : mission.objective.kind === "just" ? 3 : 0;
+        return catalog.normalEventSongIds(eventId).flatMap(liveMusicId => {
+          const song = this.host.master?.songs.get(liveMusicId);
+          if (!song || (mission.mode === "gekiso" && (!song.gekisoMissions.length ||
+              section && !song.gekisoMissions.includes(section))) ||
+              !this.difficultyRows(liveMusicId, eventId).length) return [];
+          return [{ id: liveMusicId, liveMusicId, eventId, musicType: song.musicType }];
+        });
+      }
       const startAt = event.startAt;
       return (data?.trialMusic ?? []).filter(track => track.eventId === eventId &&
         track.startAt <= now && (!event.endAt || track.startAt < event.endAt) &&
         (!track.endAt || Math.max(startAt, track.startAt) < track.endAt) &&
-        this.difficultyRows(track.liveMusicId, eventId).length > 0);
+        (scopeToMission ? this.difficultyRows(track.liveMusicId, eventId) : catalog.difficultyRows(track.liveMusicId)).length > 0);
     }
     const regional = this.total.rankedEvent(eventId);
     // A challenge song may debut with its event, so the event's own tracks count as visible.
@@ -105,10 +149,17 @@ export class ChallengeController {
     const rows = catalog.difficultyRows(songId);
     if (!this.isTrial(eventId) || queryInteger(this.route, "event") !== eventId || this.route.has("trialSongs"))
       return rows;
-    const difficulty = queryInteger(this.route, "trialDifficulty") || 0;
-    const level = queryInteger(this.route, "trialLevel") || 0;
-    const band = queryInteger(this.route, "trialBand") || 0;
+    const mission = this.mission(eventId);
+    const difficulty = mission?.minimumDifficulty ?? (queryInteger(this.route, "trialDifficulty") || 0);
+    const level = mission?.minimumLevel ?? (queryInteger(this.route, "trialLevel") || 0);
+    const band = mission?.bandId ?? (queryInteger(this.route, "trialBand") || 0);
     if (band && !catalog.songBands(songId).includes(band)) return [];
+    if (mission?.musicType) {
+      const trial = mission.mode === "trial" ? this.host.data?.trialMusic?.find(
+        track => track.eventId === eventId && track.liveMusicId === songId,
+      ) : undefined;
+      if ((trial?.musicType || this.host.master?.songs.get(songId)?.musicType) !== mission.musicType) return [];
+    }
     return rows.filter(row => Number(row.difficulty) >= difficulty && (!level || Number(row.playLevel) >= level));
   }
 
@@ -153,7 +204,7 @@ export class ChallengeController {
     } else if (requestedEvent !== null && current.eventId !== requestedEvent) songs = [];
     const trial = this.isTrial(event?.id ?? null);
     const challengeTotal = trial
-      ? !this.wantedChart && this.route.get("trialSongs") === "all"
+      ? !this.wantedChart && !this.mission(event?.id ?? null) && this.route.get("trialSongs") === "all"
       : this.route.get("ranking") === "total" || (!this.wantedEvent && !!current.challengeTotal && !this.isTrial(current.eventId));
     if (trial && !this.wantedChart && !challengeTotal && !songs.length && tracks[0])
       songs = this.chart(tracks[0].liveMusicId, null, event!.id);
@@ -175,13 +226,13 @@ export class ChallengeController {
     host.requestUpdate();
   }
 
-  select(eventId: number, challengeId?: number, difficulty?: number, total = false) {
+  select(eventId: number, challengeId?: number, difficulty?: number, total = false, regular = false) {
     const track = this.tracks(eventId).find(row => row.id === challengeId);
     const url = new URL(location.href);
     const board = this.isTrial(eventId) ? null : this.routeBoard();
     if (this.isTrial(eventId)) url.searchParams.delete("region");
     const songs = track && (difficulty !== undefined || !this.fromSingleBoard) ? this.chart(track.liveMusicId, difficulty ?? null, eventId) : [];
-    if (total || queryInteger(this.route, "event") !== eventId)
+    if (regular || total || queryInteger(this.route, "event") !== eventId)
       for (const key of trialRuleParams) url.searchParams.delete(key);
     url.searchParams.set("event", String(eventId));
     for (const key of ["challenge", "song", "difficulty", "returnEvent", "returnChallenge", "ranking", "trialSongs", "returnBoard"]) url.searchParams.delete(key);
@@ -240,6 +291,43 @@ export class ChallengeController {
   get wantedChart() { return this.route.has("challenge") || this.route.has("song"); }
 }
 
+const missionLabels = {
+  score: "Score", life: "LIFE", judgement: "Judgement", combo: "Combo",
+  "gekiso-score": "GEKISO score", just: "GEKISO JUST", "gekiso-combo": "GEKISO COMBO", luck: "GEKISO LUCK",
+} as const;
+
+function missionKindLabel(host: TeamBuilder, row: TrialMission) {
+  return host.t(`trialGoal.${row.objective.kind}`, missionLabels[row.objective.kind]);
+}
+
+function missionControls(host: TeamBuilder, challenge: ChallengeController, selected: TrialMission, missions: TrialMission[]) {
+  const firstByKind = [...new Map(missions.slice().reverse().map(row => [row.objective.kind, row])).values()].reverse();
+  const sameKind = missions.filter(row => row.objective.kind === selected.objective.kind);
+  const normalMax = Math.max(0, ...missions.filter(row => !row.ex).map(row => row.level));
+  const target = selected.objective;
+  const grade = ["", "MISS", "BAD", "GOOD", "GREAT", "PERFECT", "JUST"][target.judgement ?? 0];
+  const value = target.target.toLocaleString(host.locale);
+  const rule = target.fullCombo ? "FULL COMBO" : target.kind === "judgement" ? `≤ ${value} ${grade}` : `≥ ${value}`;
+  return html`
+    <div class="row row--wrap">
+      ${choiceField({
+        type: "select", label: host.common("catalog.events.labels.trialObjectives", "Trial Goals"),
+        value: selected.objective.kind,
+        options: firstByKind.map(row => ({ value: row.objective.kind, label: missionKindLabel(host, row) })),
+        onSelect: value => challenge.selectMission(selected.eventId, firstByKind.find(row => row.objective.kind === value)?.id),
+      })}
+      ${choiceField({
+        type: "select", label: host.common("common.fields.level", "Level"), value: String(selected.id),
+        options: sameKind.map(row => ({
+          value: String(row.id), label: row.ex ? `EX Lv.${row.level - normalMax}` : `Lv.${row.level}`,
+        })),
+        onSelect: value => challenge.selectMission(selected.eventId, Number(value)),
+      })}
+    </div>
+    <span class="tb-results__meta">${rule}</span>
+  `;
+}
+
 export function renderChallengeTab(host: TeamBuilder) {
   const { challenge, catalog } = host;
   const s = host.searchSettings;
@@ -249,10 +337,13 @@ export function renderChallengeTab(host: TeamBuilder) {
   const song = s.songs[0];
   const track = challenge.selectedTrack(event?.id ?? null, song?.songId, tracks);
   const trial = challenge.isTrial(event?.id ?? null);
-  const total = challenge.total.selected;
+  const mission = challenge.mission(s.eventId);
+  const missions = challenge.missions(s.eventId);
+  const total = !mission && challenge.total.selected;
+  const objectives = host.common("catalog.events.labels.trialObjectives", "Trial Goals");
   const allLabel = trial ? host.t("challenge.allTrial", "Calculate all trial songs") : host.t("challenge.all", "All challenge songs");
-  const title = trial ? challenge.label(s.eventId) : host.t("challenge.title", "Challenge song ranking");
-  const goal = scoreGoalLabel(host, scoreGoal(s), trial);
+  const title = mission ? objectives : trial ? challenge.label(s.eventId) : host.t("challenge.title", "Challenge song ranking");
+  const goal = mission ? missionKindLabel(host, mission) : scoreGoalLabel(host, scoreGoal(s), trial);
   const unavailable = host.t("unavailable", "Unavailable");
   const region = trial ? undefined : GAME_RECORDS_REGIONS.find(option => option.value === challenge.region);
   const scope = region && [
@@ -293,13 +384,20 @@ export function renderChallengeTab(host: TeamBuilder) {
         onSelect: value => challenge.select(Number(value)),
       })}</div>
       <div id="tb-songs" class="stack" data-tb-field tabindex="-1">
-        ${challenge.total.enabled(event?.id ?? null) ? choiceField({
-          type: "buttons", label: trial ? title : host.t("challenge.board", "Ranking"), value: total ? "all" : "single",
-          options: [{ value: "single", label: trial ? host.t("challenge.singleTrial", "Single song") : host.t("challenge.single", "Single song"), disabled: !tracks.length },
-            { value: "all", label: allLabel }],
-          onSelect: value => challenge.select(event!.id, undefined, undefined, value === "all"),
+        ${(missions.length || challenge.total.enabled(event?.id ?? null)) ? choiceField({
+          type: "buttons", label: trial ? challenge.label(s.eventId) : host.t("challenge.board", "Ranking"),
+          value: mission ? "mission" : total ? "all" : "single",
+          options: [{ value: "single", label: trial ? host.t("challenge.singleTrial", "Single song") : host.t("challenge.single", "Single song"), disabled: !mission && !tracks.length },
+            { value: "all", label: allLabel }, ...(missions.length ? [{ value: "mission", label: objectives }] : [])],
+          onSelect: value => value === "mission" ? challenge.selectMission(event!.id) :
+            challenge.select(event!.id, undefined, undefined, value === "all", true),
         }) : nothing}
-        ${!total ? tracks.length ? coverRail({
+        ${mission ? missionControls(host, challenge, mission, missions) : nothing}
+        ${!total ? tracks.length ? mission && mission.mode !== "trial" ? choiceField({
+          type: "select", label: host.t("song", "Song"), value: String(track?.id ?? ""),
+          options: tracks.map(row => ({ value: String(row.id), label: catalog!.songTitle(row.liveMusicId) })),
+          onSelect: value => challenge.select(event!.id, Number(value)),
+        }) : coverRail({
           locale: host.locale,
           label: trial ? title : host.t("planChallengeSongs", "Challenge songs"),
           idPrefix: "tb-challenge-song",
@@ -314,7 +412,7 @@ export function renderChallengeTab(host: TeamBuilder) {
           <div id=${quickChart && !host.conditionsOpen ? nothing : "tb-challenge-difficulty"} data-tb-field tabindex="-1">${difficulty("buttons")}</div>` : nothing}
       </div>
       ${trial ? nothing : html`<span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${total ? html`${separator()}${goal}` : nothing}</span>`}
-      ${total ? nothing : renderScoreGoal(host, s, patch => host.updateSettings(patch), trial)}
+      ${total || mission ? nothing : renderScoreGoal(host, s, patch => host.updateSettings(patch), trial)}
       ${playConditions(host, s)}
     </section>
     ${renderCandidates(host)}`, renderBuildRun(host), html`

@@ -3141,6 +3141,17 @@
       "share": "Share of spending"
     },
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Score",
+        "life": "LIFE",
+        "judgement": "Judgement",
+        "combo": "Combo",
+        "gekiso-score": "GEKISO score",
+        "just": "GEKISO JUST",
+        "gekiso-combo": "GEKISO COMBO",
+        "luck": "GEKISO LUCK",
+        "clearRate": "Trial goal completion rate"
+      },
       "openPacePlanner": "Plan with these points",
       "onlineRoom": {
         "searchInOtherTab": "Another tab is calculating this room.",

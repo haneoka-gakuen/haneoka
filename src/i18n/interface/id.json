@@ -2521,6 +2521,17 @@
   },
   "tools": {
     "teamBuilder": {
+      "trialGoal": {
+        "score": "Skor",
+        "life": "LIFE",
+        "judgement": "Penilaian",
+        "combo": "Kombo",
+        "gekiso-score": "Skor GEKISO",
+        "just": "JUST GEKISO",
+        "gekiso-combo": "COMBO GEKISO",
+        "luck": "LUCK GEKISO",
+        "clearRate": "Tingkat keberhasilan target"
+      },
       "onlineRoom": {
         "searchInOtherTab": "Perhitungan untuk ruangan ini sedang berjalan di tab lain."
       },

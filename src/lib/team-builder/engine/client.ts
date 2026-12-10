@@ -70,7 +70,7 @@ function engineModule() {
     }).finally(() => { clearTimeout(timer); request.cancel(); });
 }
 
-export const ENGINE_MODEL_VERSION = "native-trial-settlement-v2";
+export const ENGINE_MODEL_VERSION = "native-trial-goals-v3";
 
 export type ProofProgress = { unit: "charts" | "shards" | "joint"; checkedTeams?: number };
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void;
@@ -1003,6 +1003,11 @@ export class EngineClient {
     const work = async (): Promise<EngineResponse> => {
       if (!remaining(deadline)) { stop("budget"); return latest; }
       if (completeResponse(latest)) return latest;
+      if (request.trialObjective) {
+        const result = await idlest().send<EngineResponse>({ type: "run", id: 0, request }, progress, accept);
+        publish(result, true);
+        return latest;
+      }
       if (request.goal.kind === "event" && request.goal.rewardPlan?.autoCp) {
         // The native calibration discards ordinary search seeds and completed rows. This client owns a fixed release.
         const { deadline: _deadline, timeLimitMs: _time, requestId: _id, contextKey: _context,
