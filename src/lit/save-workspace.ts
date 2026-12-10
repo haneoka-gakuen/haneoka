@@ -155,17 +155,17 @@ export class SaveWorkspace extends LitElement {
   private movedMenu?: { menu: HTMLElement; leading: HTMLElement; group: HTMLElement };
   private controller = new AbortController();
   private listedOwner = gameToolOwner();
-  private fileScope?: { owner: string | null; server: "jp" | "intl"; controller: AbortController };
-  private beginFile = () => {
-    this.fileScope?.controller.abort();
-    return this.fileScope = { owner: gameToolOwner(), server: this.server, controller: new AbortController() };
+  private importScope?: { owner: string | null; server: "jp" | "intl"; controller: AbortController };
+  private beginImport = () => {
+    this.importScope?.controller.abort();
+    return this.importScope = { owner: gameToolOwner(), server: this.server, controller: new AbortController() };
   };
-  private checkFile = () => {
-    const scope = this.fileScope;
+  private checkImport = () => {
+    const scope = this.importScope;
     if (scope && (scope.owner !== gameToolOwner() || scope.server !== this.server)) scope.controller.abort();
   };
   private ownerChanged = () => {
-    this.checkFile();
+    this.checkImport();
     if (this.listedOwner === gameToolOwner()) return;
     this.listedOwner = gameToolOwner();
     this.records = [];
@@ -198,7 +198,7 @@ export class SaveWorkspace extends LitElement {
     this.disposeSongDisplay?.();
     super.disconnectedCallback();
     this.controller.abort();
-    this.fileScope?.controller.abort();
+    this.importScope?.controller.abort();
     this.catalogController?.abort();
     this.catalogServer = "";
     window.removeEventListener(GAME_TOOL_ACCOUNTS_CHANGED, this.ownerChanged);
@@ -300,27 +300,21 @@ export class SaveWorkspace extends LitElement {
       if (pending) dismissSnackbar(pending);
     }
   }
-  private async add(snapshot: SaveSnapshot, label: string, profile?: StoredSave["profile"]) {
-    const record: StoredSave = { id: crypto.randomUUID(), label, importedAt: new Date().toISOString(), snapshot, profile };
-    await saveRecords("put", record);
-    await this.reload();
-    location.hash = record.id;
-  }
   private file = (event: Event) => {
     const input = event.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = "";
     if (!files.length) return;
-    const scope = this.fileScope ?? this.beginFile();
+    const scope = this.importScope ?? this.beginImport();
     const { owner, server, controller: { signal } } = scope;
     void this.run(async () => {
       try {
-        this.checkFile();
+        this.checkImport();
         signal.throwIfAborted();
         const value: FileImport = await inspectFileImport(files, server, signal);
-        this.checkFile();
+        this.checkImport();
         if (!await reviewFileImport(this.locale, value, signal, { action: value.kind, forward: value.kind !== "save" })) return;
-        this.checkFile();
+        this.checkImport();
         signal.throwIfAborted();
         if (value.kind !== "save") {
           await sendFileImport(this.locale, value, fileImportServer(value, server), signal);
@@ -332,16 +326,27 @@ export class SaveWorkspace extends LitElement {
         await this.reload();
         if (!signal.aborted && owner === gameToolOwner() && records.length) location.hash = records.at(-1)!.id;
       } finally {
-        if (this.fileScope === scope) this.fileScope = undefined;
+        if (this.importScope === scope) this.importScope = undefined;
       }
     }, true);
   };
   private importNative(save: DeviceSave) {
     void this.run(async () => {
+      const { owner, controller: { signal } } = this.beginImport();
       const result = await appCall("saveSnapshot", { key: save.key, complete: true });
-      await this.add(parseSnapshot(result.text), save.name ?? save.profileId, songProgressProfile({
-        name: save.name, uid: save.profileId, rank: save.rank, region: save.region, server: save.server,
-      }));
+      this.checkImport();
+      signal.throwIfAborted();
+      const snapshot = parseSnapshot(result.text);
+      if ((save.server && snapshot.server !== save.server) || String(snapshot.player._profileId ?? "") !== save.profileId)
+        throw new Error("save_account_mismatch");
+      const record: StoredSave = { id: crypto.randomUUID(), importedAt: new Date().toISOString(), snapshot,
+        label: save.name ?? save.profileId, profile: songProgressProfile({
+          name: save.name, uid: save.profileId, rank: save.rank, region: save.region, server: save.server,
+        }) };
+      await saveRecords("put", record, { owner, signal });
+      signal.throwIfAborted();
+      await this.reload();
+      if (!signal.aborted && owner === gameToolOwner()) location.hash = record.id;
     }, true);
   }
   private export(record: StoredSave) {
@@ -351,13 +356,17 @@ export class SaveWorkspace extends LitElement {
     );
   }
   private team(record: StoredSave) {
+    const { owner, controller: { signal } } = this.beginImport();
+    const current = () => !signal.aborted && this.isConnected && owner === gameToolOwner()
+      && this.listedOwner === owner && this.record?.id === record.id && this.server === record.snapshot.server;
     void this.run(async () => {
+      if (!current()) return;
       const { player, ...snapshot } = record.snapshot;
       const uid = typeof player._profileId === "string" || typeof player._profileId === "number" ? String(player._profileId) : record.profile?.uid;
       let accountId: string | undefined;
       const { captureGameToolSave, refreshGameToolAccounts, selectedGameToolAccount } = await import("../lib/game-tool-account-store");
       await refreshGameToolAccounts();
-      const owner = gameToolOwner();
+      if (!current()) return;
       if (uid) {
         const account = await captureGameToolSave({
           key: `${snapshot.server}-${uid}`, profileId: uid, server: snapshot.server,
@@ -371,7 +380,7 @@ export class SaveWorkspace extends LitElement {
         const selected = selectedGameToolAccount("team", snapshot.server);
         accountId = selected.server === snapshot.server ? selected.id : `legacy-${snapshot.server}`;
       }
-      if (owner !== gameToolOwner()) throw new Error("game_tool_account_changed");
+      if (!current()) return;
       const box = Object.fromEntries(
         ["_memberCards", "_supportCards", "_characters", "_bandItems"].flatMap((key) =>
           player[key] === undefined ? [] : [[key, player[key]]],
@@ -1070,7 +1079,7 @@ export class SaveWorkspace extends LitElement {
     this.route();
   }
   protected updated() {
-    this.checkFile();
+    this.checkImport();
     this.lazyImages.observe(this);
     this.syncShell();
     const record = this.record;
@@ -1104,7 +1113,7 @@ export class SaveWorkspace extends LitElement {
     const record = this.record;
     return html`
       ${this.historyHelpOpen ? gameHistoryHelp(key => this.t(key), () => { this.historyHelpOpen = false; }, this.locale) : nothing}
-      <input type="file" multiple hidden @click=${this.beginFile} @change=${this.file} />
+      <input type="file" multiple hidden @click=${this.beginImport} @change=${this.file} />
       <div class="save-workspace stack" aria-busy=${this.busy}>
         ${
           record ? this.renderRecord(record) : html`

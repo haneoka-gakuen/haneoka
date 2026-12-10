@@ -15,7 +15,7 @@ import { sendFileImport, takeFileImport } from "../../lib/save-workspace/file-im
 import { fileImportText, reviewFileImport } from "../shared/file-import-review";
 import { previewBoxImport, withTgwRank, type BoxReviewContext } from "../../lib/team-builder/box-import/preview";
 import { applyConfirmedBoxImport, type BoxConfirmation } from "../../lib/team-builder/box-import/merge";
-import { completeGameToolSaveMerge } from "../../lib/game-tool-account-store";
+import { completeGameToolSaveMerge, gameToolOwner } from "../../lib/game-tool-account-store";
 import { buildBoxImportReview } from "../../lib/team-builder/box-review-model";
 import { createScreenshotImportSession } from "../../lib/team-builder/screenshot-import-session";
 import type { BoxValue } from "../../lib/team-builder/sync/box-doc";
@@ -92,6 +92,7 @@ export class ImportController {
   private boxContext: BoxReviewContext | null = null;
   private boxBase: InventoryV2 | null = null;
   private boxText: string | null = null;
+  private pendingSave?: { raw: string; account: string; owner: string | null; server: string };
   private boxStore: TeamBuilder["store"] = null;
   private boxOwner: string | null | undefined;
   private boxOwnership = "";
@@ -165,6 +166,7 @@ export class ImportController {
   }
   /** The Box changed under an open review, as when sign-in sync finishes after a save handoff: review the same text against it. */
   rebase() {
+    if (!this.pendingScopeMatches()) { this.closeBox(); return; }
     const text = this.boxText;
     if (!this.box || text === null || !this.host.persistentView) return;
     if (this.host.store === this.boxStore && this.host.snapshot?.owner === this.boxOwner
@@ -263,7 +265,17 @@ export class ImportController {
       this.host.requestUpdate();
     }
   }
+  private pendingScopeMatches() {
+    const pending = this.pendingSave;
+    return !pending || (pending.owner === gameToolOwner() && pending.owner === this.host.snapshot?.owner
+      && pending.account === this.host.gameAccount?.id && pending.server === this.host.data?.identity.server);
+  }
   private closeBox() {
+    if (this.pendingSave) {
+      if (sessionStorage.getItem("haneoka:pending-save-box") === this.pendingSave.raw)
+        sessionStorage.removeItem("haneoka:pending-save-box");
+      this.pendingSave = undefined;
+    }
     this.fileController?.abort();
     ++this.generation;
     this.parserController?.abort();
@@ -577,6 +589,7 @@ export class ImportController {
     this.host.requestUpdate();
   }
   private confirmBox() {
+    if (!this.pendingScopeMatches()) { this.closeBox(); return; }
     const state = this.box;
     if (!state?.canConfirm || !state.preview || !this.boxBase || !this.boxContext) return;
     try {
@@ -606,7 +619,6 @@ export class ImportController {
       }
       const url = new URL(location.href);
       if (url.searchParams.has("saveImport")) {
-        sessionStorage.removeItem("haneoka:pending-save-box");
         url.searchParams.delete("saveImport");
         history.replaceState(history.state, "", url);
       }
@@ -837,17 +849,22 @@ export class ImportController {
     const saveId = navigationDocumentUrl().searchParams.get("saveImport");
     if (saveId) {
       this.openBox();
+      const raw = sessionStorage.getItem("haneoka:pending-save-box");
       try {
-        const raw = sessionStorage.getItem("haneoka:pending-save-box");
         if (!raw) throw new BoxImportError("box_no_player");
         const pending = JSON.parse(raw);
         if (pending.id !== saveId || typeof pending.text !== "string") throw new BoxImportError("box_no_player");
         const account = pending.accountId ?? `legacy-${pending.server}`;
         if (pending.server !== this.box?.server) throw new BoxImportError("box_incompatible_server");
-        if (account !== this.host.gameAccount?.id || (pending.owner ?? null) !== this.host.snapshot?.owner)
+        this.pendingSave = { raw, account, owner: pending.owner ?? null, server: pending.server };
+        if (!this.pendingScopeMatches())
           throw new BoxImportError("box_review_context");
         await this.parse({ text: pending.text });
+        if (!this.pendingScopeMatches()) this.closeBox();
       } catch (error) {
+        if (sessionStorage.getItem("haneoka:pending-save-box") === raw)
+          sessionStorage.removeItem("haneoka:pending-save-box");
+        this.pendingSave = undefined;
         if (this.box)
           this.box = { ...this.box, error: error instanceof BoxImportError ? error.code : "box_invalid_json" };
         this.host.requestUpdate();
