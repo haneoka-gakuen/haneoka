@@ -1160,13 +1160,6 @@ export function renderPtTab(host: TeamBuilder): TemplateResult {
     </section>
   `;
   if (host.pt.parking) return renderParking(host, modes);
-  if (mode === "plan" && host.usesTrialSettlement(host.searchSettings.eventId)) {
-    return html`${modes}<section class="surface stack">
-      ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}
-      ${eventSection(host, host.searchSettings, { manageInHeading: true })}
-      <p>${host.t("farm.planChallengeOnly", "Select a challenge event to plan resources. For this trial event, use farming recommendations or the parking calculator.")}</p>
-    </section>`;
-  }
   if (mode === "plan") return renderBuildTab(host, modes);
   const recommendation = usesPtResults(host);
   const job = host.pt.job;

@@ -217,6 +217,7 @@ export type Goal =
   | {
       kind: "plan";
       eventId: number;
+      normalOnly?: { measure: "points" | "items"; itemsKnown: boolean };
       normalSongs: SongRef[];
       challengeSongs: SongRef[];
       boostsPerLive: number;
@@ -354,7 +355,9 @@ export interface PlanSummary {
   challengePointsEarned: number;
   leftoverChallengePoints: number;
   eventPoints: number;
-  /** Event points per boost spent, over the whole cycle. */
+  eventItems?: number | null;
+  leftoverBoosts?: number;
+  /** Primary reward per boost spent. The challenge cycle uses event points. */
   perBoost: number;
 }
 export interface EngineResponse {
@@ -580,7 +583,8 @@ export async function runEngine(master: EngineMaster, charts: ChartCache, reques
   const placementGoal = request.goal;
   if (placementGoal.kind === "gekiso" && placementGoal.ranks?.some(rank => rank !== placementGoal.rank)) throw new Error("range-ranks-native-required");
   if (request.goal.kind === "gekiso" && request.goal.arena) throw new Error("arena-native-required");
-  if (request.goal.kind === "event" && request.goal.rewardPlan) throw new Error("reward-plan-native-required");
+  if ((request.goal.kind === "event" && request.goal.rewardPlan) || (request.goal.kind === "plan" && request.goal.normalOnly))
+    throw new Error("reward-plan-native-required");
   if (request.goal.kind === "event" && request.goal.route === "skip" && request.goal.measure === "challenge-points") throw new Error("skip-cp-native-required");
   if (request.goal.kind === "event" && request.goal.rewardRoom && (request.goal.rewardRoom.mode === "solo" || request.goal.rewardRoom.players !== 5 || request.goal.rewardRoom.otherAverageScore !== undefined)) throw new Error("reward-room-native-required");
   if (request.constraints.skillRoles) throw new Error("skill-roles-native-required");

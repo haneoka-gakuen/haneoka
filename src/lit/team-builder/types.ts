@@ -70,6 +70,7 @@ export interface BuildSettings {
   powerSong: boolean;
   window: number;
   planBudget: number;
+  planMeasure: "points" | "items";
   planBoostsPerLive: number;
   planStartingCp: number;
   planChallengeSongs: SongRef[];
@@ -186,6 +187,7 @@ export const DEFAULT_SETTINGS: BuildSettings = {
   powerSong: true,
   window: 120,
   planBudget: 100,
+  planMeasure: "points",
   planBoostsPerLive: 3,
   planStartingCp: 0,
   planChallengeSongs: [],

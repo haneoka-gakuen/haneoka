@@ -9,12 +9,12 @@ import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 import { dataRows, nativeRow, objectRow, type DataRow, type TeamBuilderData } from "../data";
 import { teamBuilderSourceIdentity } from "../data/source";
 import { boostRows, eventEffect, trialRewardEffects } from "./master";
-import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, TeamEvaluation, Timeline, RewardFloor } from "./api";
+import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, TeamEvaluation, Timeline, RewardFloor, RewardRankingPlan } from "./api";
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineChartSources, EngineReply, EvaluateRequest, ExplainRequest, EngineSnapshot, StopReason } from "./protocol";
 import type { EventTeamGrowthRequest, EventTeamSearchPage, EventTeamSearchResult } from "../../event-team-analysis";
 import { RequestScope, throwIfAborted } from "../../request-scope";
 import { clock, deadlineOf, remaining, emptyResponse, completeResponse, requestSongs, requestChartSongs, singleSongRequest } from "./execution";
-import { aspirationHeld, compareHits, memberSetKey, mergeLockedGekiso, mergeShardResponses } from "./merge";
+import { aspirationHeld, compareHits, memberSetKey, mergeLockedGekiso, mergeShardResponses, settleNormalResourcePlan } from "./merge";
 import { canPartitionEvent, partitionEvent, type PartitionBatch } from "./event-partitions";
 import { canUseSharedEventRosters } from "./shared-event-rosters";
 import { proveSharedEvent } from "./shared-event-search";
@@ -651,6 +651,29 @@ export class EngineClient {
   }
 
   run(request: EngineRequest, progress?: Pending["progress"], snapshot?: Pending["snapshot"], onFinalResult?: FinalResultHandler): Promise<EngineResponse> {
+    const { goal } = request;
+    if (goal.kind === "plan" && goal.normalOnly) {
+      const normalOnly = goal.normalOnly;
+      const { measure, itemsKnown } = normalOnly;
+      const budget = { boostBudget: goal.boostBudget, boostsPerLive: goal.boostsPerLive };
+      const settle = (response: EngineResponse) => settleNormalResourcePlan(budget, normalOnly, response);
+      const levels: RewardRankingPlan["levels"] = [[{ metric: measure, weight: 1 }]];
+      if (itemsKnown) levels.push([{ metric: measure === "points" ? "items" : "points", weight: 1 }]);
+      return this.run(
+        {
+          ...request,
+          contextKey: request.contextKey ?? JSON.stringify([this.dataIdentity, request]),
+          goal: {
+            kind: "event", route: "live", eventId: goal.eventId, songs: goal.normalSongs,
+            consumption: budget.boostsPerLive, play: goal.play, measure,
+            rewardPlan: { unit: 1, levels, tieBreak: "score" },
+          },
+        },
+        progress,
+        snapshot && (value => snapshot({ ...value, response: settle(value.response) })),
+        onFinalResult && (value => onFinalResult({ ...value, response: settle(value.response) })),
+      ).then(settle);
+    }
     const started = clock();
     const deadline = deadlineOf(request);
     request = submittedRequest(request);

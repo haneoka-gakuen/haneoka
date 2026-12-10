@@ -160,14 +160,47 @@ export function aspirationHeld(response: EngineResponse, k: number): boolean {
   );
 }
 
+type PlanGoal = Extract<Goal, { kind: "plan" }>;
+type PlanBudget = Pick<PlanGoal, "boostBudget" | "boostsPerLive">;
+const normalLives = ({ boostBudget, boostsPerLive }: PlanBudget) =>
+  boostsPerLive > 0 ? Math.floor(boostBudget / boostsPerLive) : boostBudget;
+
+export function settleNormalResourcePlan(
+  budget: PlanBudget,
+  { measure, itemsKnown }: NonNullable<PlanGoal["normalOnly"]>,
+  response: EngineResponse,
+): EngineResponse {
+  const normal = response.overall[0];
+  const rewards = normal?.event?.rewardValues;
+  if (!normal || !rewards) return response;
+  const lives = normalLives(budget);
+  const spent = lives * budget.boostsPerLive;
+  const eventPoints = lives * rewards.points.value;
+  return {
+    ...response,
+    plan: {
+      normal,
+      challenge: null,
+      normalLives: lives,
+      challengeLives: 0,
+      challengePointsEarned: 0,
+      leftoverChallengePoints: 0,
+      eventPoints,
+      eventItems: itemsKnown ? lives * rewards.items.value : null,
+      leftoverBoosts: budget.boostBudget - spent,
+      perBoost: spent ? rewards[measure].value / budget.boostsPerLive : 0,
+    },
+  };
+}
+
 /** The cycle a plan settles into: normal lives spend the boosts and earn challenge points, challenge lives spend those. */
 export function planSummary(
-  goal: Extract<Goal, { kind: "plan" }>,
+  goal: PlanGoal,
   bestNormal: EngineHit | null,
   bestChallenge: EngineHit | null,
   pointsPerChallenge: number,
 ): PlanSummary {
-  const lives = goal.boostsPerLive > 0 ? Math.floor(goal.boostBudget / goal.boostsPerLive) : goal.boostBudget;
+  const lives = normalLives(goal);
   const earned = Math.floor(lives * (bestNormal?.event?.challengePoints ?? 0));
   const pool = goal.startingChallengePoints + earned;
   const challengeLives = goal.challengePointsPerLive > 0 ? Math.floor(pool / goal.challengePointsPerLive) : 0;

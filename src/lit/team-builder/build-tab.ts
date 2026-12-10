@@ -1014,6 +1014,8 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
       ? host.catalog!.normalEventSongIds(s.manualEventEnabled ? null : s.eventId)
       : undefined;
   const set = (patch: Partial<BuildSettings>) => host.updateSettings(patch);
+  const planMode = s.goal === "plan" ? host.resourcePlanMode(s.eventId) : null;
+  const normalPlan = planMode?.kind === "normal" ? planMode : null;
   const needsSongs =
     s.goal === "score" ||
     s.goal === "gekiso" ||
@@ -1210,32 +1212,49 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                 ${sectionHeading({ icon: "cycle", label: host.t("planSetup", "Resource plan") })}
                 ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}
                 ${eventSection(host, s, { manageInHeading: true })}
+                ${normalPlan ? html`
+                  <span class="tb-field__label">${host.t("routeLive", "Normal LIVE")}</span>
+                  ${host.usesTrialSettlement(s.eventId) ? html`<span class="tb-results__meta">
+                    ${host.t("rewardPlan.trialRewardsUnavailable", "Trial PT and badge data unavailable")}
+                  </span>` : nothing}
+                  ${normalPlan.itemsKnown ? segmented({
+                    label: host.t("farm.reward", "Prioritize"), value: s.planMeasure,
+                    options: [
+                      { value: "points", label: "PT" },
+                      { value: "items", label: host.t("rewardPlan.badges", "Badges") },
+                    ],
+                    onSelect: planMeasure => set({ planMeasure }),
+                  }) : nothing}
+                ` : nothing}
                 ${playConditions(host, s)}
                 <span class="tb-results__meta">
                   ${host.t("farm.memory", "Character / song memory bonuses")}: ${host.t("farm.included", "Included")}
                 </span>
-                <div class="tb-number-grid">
+                <div class=${normalPlan ? "stack" : "tb-number-grid"}>
                   <md-outlined-text-field
+                    id="tb-plan-budget" data-tb-field
                     type="number"
-                    min="0"
+                    min="0" step="1"
                     label=${host.t("planBudget", "Boosts to spend")}
                     .value=${live(String(s.planBudget))}
                     @change=${(e: Event) => set({ planBudget: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })}
                   ></md-outlined-text-field>
-                  ${boostControl(host, s.planBoostsPerLive, (planBoostsPerLive) => set({ planBoostsPerLive }))}
-                  <md-outlined-text-field
+                  ${boostControl(host, s.planBoostsPerLive, (planBoostsPerLive) => set({ planBoostsPerLive }), undefined, !!normalPlan)}
+                  ${planMode?.kind === "challenge" ? html`<md-outlined-text-field
                     type="number"
                     min="0"
                     label=${host.t("planStartCp", "Challenge points now")}
                     .value=${live(String(s.planStartingCp))}
                     @change=${(e: Event) => set({ planStartingCp: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })}
-                  ></md-outlined-text-field>
+                  ></md-outlined-text-field>` : nothing}
                 </div>
-                ${challengeCostControl(host, s.challengePoints, challengePoints => set({ challengePoints }))}
-                <span class="tb-field__label">${host.t("planChallengeSongs", "Challenge songs")}</span>
-                ${songList(host, host.settings.planChallengeSongs, (planChallengeSongs) => set({ planChallengeSongs }),
-                  false, challengeSongs, "tb-challenge-songs", undefined,
-                  { challengeEventId: s.eventId ?? undefined, poolAction: useChallengeSongsButton(host, challengeSongs, (planChallengeSongs) => set({ planChallengeSongs })) })}
+                ${planMode?.kind === "challenge" ? html`
+                  ${challengeCostControl(host, s.challengePoints, challengePoints => set({ challengePoints }))}
+                  <span class="tb-field__label">${host.t("planChallengeSongs", "Challenge songs")}</span>
+                  ${songList(host, host.settings.planChallengeSongs, (planChallengeSongs) => set({ planChallengeSongs }),
+                    false, challengeSongs, "tb-challenge-songs", undefined,
+                    { challengeEventId: s.eventId ?? undefined, poolAction: useChallengeSongsButton(host, challengeSongs, (planChallengeSongs) => set({ planChallengeSongs })) })}
+                ` : nothing}
               </section>
             `
           : nothing

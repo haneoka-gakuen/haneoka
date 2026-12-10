@@ -71,6 +71,7 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
   const s = resultSettings(host, hit),
     input = resultInputs(host, hit);
   const skip = input?.goal.kind === "event" && input.goal.route === "skip" ? input.goal : null;
+  const plan = input?.goal.kind === "plan" ? input.goal : null;
   const challenge = s.route === "challenge" || !!skip && challengeEventForGoal(skip) !== null;
   const source = hit.song ? host.catalog!.songIdentity(hit.song.songId) : host.catalog!.data.identity;
   return [
@@ -96,7 +97,8 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
         ? host.t("rewardPlan.maximizeBonus", "Maximum bonus") : rewardRankingLabel(host, hit.event.rewardPlan)}`,
       ...(hit.event.rewardPlan.minimumRank ? [`${host.t("analysis.minimumRank", "Every order reaches")} ${scoreRankName(hit.event.rewardPlan.minimumRank)}`] : []),
       ...(s.route === "trial" ? [trialRewardsUnavailable(host)] : Object.entries(hit.event.rewardValues ?? {})
-        .filter(([metric]) => metric !== "challenge-points" || !host.usesTrialSettlement(input?.goal.kind === "event" ? input.goal.eventId : s.eventId))
+        .filter(([metric]) => (!plan?.normalOnly || metric === "points" || metric === "items" && plan.normalOnly.itemsKnown)
+          && (metric !== "challenge-points" || !host.usesTrialSettlement(input?.goal.kind === "event" ? input.goal.eventId : s.eventId)))
         .map(([metric, value]) => `${rewardLabel(host, metric as "points" | "items" | "challenge-points")}: ${format(host, value.value, 4)}`)),
     ] : []),
     ...(input?.goal.kind === "event" && input.goal.weights
@@ -166,11 +168,12 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
         ] : []),
     ...(s.goal === "plan"
       ? [
-          `${host.t("planBudget", "Boosts to spend")}: ${s.planBudget}${separator()}${host.t("planStartCp", "Challenge points now")}: ${s.planStartingCp}`,
+          `${host.t("planBudget", "Boosts to spend")}: ${s.planBudget}`,
+          ...(!plan?.normalOnly ? [`${host.t("planStartCp", "Challenge points now")}: ${s.planStartingCp}`] : []),
         ]
       : []),
     ...(s.goal === "event" || s.goal === "plan"
-      ? [`${challenge ? "CP" : "Boost"}: ${skip?.consumption ?? (challenge ? s.challengePoints : s.boosts)}`]
+      ? [`${challenge ? "CP" : "Boost"}: ${plan?.boostsPerLive ?? skip?.consumption ?? (challenge ? s.challengePoints : s.boosts)}`]
       : []),
     ...(skip?.skipRank === undefined ? [] : [`${host.t("farm.skipRecordRank", "Highest recorded score rank")} ${scoreRankName(skip.skipRank)}`]),
   ];
@@ -420,7 +423,9 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
     const qualifier = criterion === "mean" ? ""
       : criterion === "restart" ? (restart ? `${host.t("analysis.restartTo", "Restart until")} ${scoreRankName(restart.rank) || restart.rank}` : "")
       : host.t(`rewardCriterion.${criterion}`, criterion === "max" ? "Best play" : "Worst play");
+    const normalPlan = request?.goal.kind === "plan" ? request.goal.normalOnly : undefined;
     for (const [name, reward] of Object.entries(hit.event.rewardValues)) {
+      if (normalPlan && (name === "challenge-points" || name === "items" && !normalPlan.itemsKnown)) continue;
       if (name === "challenge-points" && host.usesTrialSettlement(request?.goal.kind === "event" ? request.goal.eventId : s.eventId)) continue;
       if (farming && (criterion === "mean" && name === farming.measure
           || name === "challenge-points" && !reward.value)) continue;
@@ -1933,7 +1938,10 @@ export function renderResults(
   const goal = resultRequest(host)?.goal;
   const fixed = goal?.kind === "gekiso" && !!host.liveFixedTeam;
   const unranked = fixed && goal.songs.length === 1;
-  const farming = host.tab === "pt" && !host.classicLayout && !results.plan;
+  const farming = host.tab === "pt" && !host.classicLayout && goal?.kind !== "plan";
+  const normalPlan = goal?.kind === "plan" ? goal.normalOnly : undefined;
+  const pointsTitle = host.t("planTotal", "Total event points");
+  const itemsTitle = host.t("pt.totalItems", "Total medals");
   const followUp = cpFollowUp ?? (results.cpChallenge
     ? renderHit(host, results.cpChallenge, -1, { rank: icon("swords", 18),
         subtitle: host.t("pt.challengeBest", "Challenge team"), stale })
@@ -2019,13 +2027,25 @@ export function renderResults(
         results.plan
           ? html`
               <section class="surface surface--tonal stack tb-plan">
-                <strong class="tb-subtitle">${host.t("planTotal", "Total event points")}</strong>
-                <strong class="tb-hit__value tabular">${format(host, results.plan.eventPoints)}</strong>
+                <strong class="tb-subtitle">${normalPlan?.measure === "items" ? itemsTitle : pointsTitle}</strong>
+                <strong class="tb-hit__value tabular">${format(host, normalPlan?.measure === "items" ? results.plan.eventItems! : results.plan.eventPoints, normalPlan ? 4 : 0)}</strong>
                 <div class="cluster">
+                  ${normalPlan ? html`
+                    <span class="tb-chip">
+                      <span class="tb-chip__label">${normalPlan.measure === "items" ? pointsTitle : itemsTitle}</span>
+                      <strong>${normalPlan.measure === "items" ? format(host, results.plan.eventPoints, 4)
+                        : results.plan.eventItems == null ? "—" : format(host, results.plan.eventItems, 4)}</strong>
+                    </span>` : nothing}
                   <span class="tb-chip">
                     <span class="tb-chip__label">${host.t("normalLives", "Normal lives")}</span>
                     <strong>${results.plan.normalLives}</strong>
                   </span>
+                  ${normalPlan ? html`
+                    <span class="tb-chip">
+                      <span class="tb-chip__label">${host.t("planBoostsLeft", "LIVE BOOST left")}</span>
+                      <strong>${format(host, results.plan.leftoverBoosts ?? 0)}</strong>
+                    </span>
+                  ` : html`
                   <span class="tb-chip">
                     <span class="tb-chip__label">${host.t("challengeLives", "Challenge lives")}</span>
                     <strong>
@@ -2044,9 +2064,10 @@ export function renderResults(
                       ${results.plan.leftoverChallengePoints.toLocaleString(host.locale, { maximumFractionDigits: 2 })}
                     </strong>
                   </span>
+                  `}
                   <span class="tb-chip">
                     <span class="tb-chip__label">${host.t("perBoost", "Per boost")}</span>
-                    <strong>${format(host, results.plan.perBoost, 1)}</strong>
+                    <strong>${format(host, results.plan.perBoost, 1)}${normalPlan ? ` ${rewardLabel(host, normalPlan.measure)}` : nothing}</strong>
                   </span>
                 </div>
               </section>

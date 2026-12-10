@@ -51,6 +51,7 @@ import { fetchCrossServerTeamBuilderData, mergeTeamBuilderData } from "../lib/te
 import { visibleContentServers } from "../lib/content-sources";
 import type { TeamBuilderData } from "../lib/team-builder/data";
 import { compileFromTeamData, type EngineMaster } from "../lib/team-builder/engine/master";
+import { LIVE_BOOST_COSTS, liveBoostRow } from "../lib/team-builder/engine/boosts";
 import { maxAccountPlayer, maxMemberGrowth, maxSnapGrowth } from "../lib/team-builder/engine/box";
 import { clock, completeResponse, emptyResponse, singleSongRequest } from "../lib/team-builder/engine/execution";
 import { ENGINE_MODEL_VERSION, EngineClient, type ProofProgress } from "../lib/team-builder/engine/client";
@@ -2026,6 +2027,21 @@ export class TeamBuilder extends LitElement {
     const event = eventId === null ? undefined : this.data?.events[String(eventId)];
     return event?.eventType === 2 && !event.plannerRules;
   }
+  resourcePlanMode(eventId: number | null) {
+    if (eventId === null || !this.master) return null;
+    const event = this.master.events.get(eventId);
+    if (!event) return null;
+    const master = plannerMaster(this.master, eventId);
+    if (!this.usesTrialSettlement(eventId) && this.farmingChallengeAvailable(eventId) &&
+        master.challengeBoosts.some(row => row.consumed > 0)) return { kind: "challenge" } as const;
+    if ((event.eventType !== 2 && !event.plannerRules) || !event.livePoints.size) return null;
+    const boosts = LIVE_BOOST_COSTS.filter(cost => cost > 0 && liveBoostRow(master.boosts, cost));
+    if (!boosts.length) return null;
+    const badges = event.liveRewards.filter(row => row.resourceType === 1 && row.resourceId === event.itemId);
+    const itemsKnown = badges.length > 0 && (!!event.plannerRules || [...event.livePoints].every(([rank, points]) =>
+      points === 0 || badges.some(row => row.scoreRank === rank)));
+    return { kind: "normal", boosts, itemsKnown } as const;
+  }
   farmingChallengeAvailable(eventId: number | null) {
     const event = eventId === null ? undefined : this.master?.events.get(eventId);
     return !event || ((event.challengePoints.size > 0 || event.challengeRewards.length > 0) &&
@@ -2149,6 +2165,18 @@ export class TeamBuilder extends LitElement {
           ? settings.manualScoreMode
           : settings.goal);
     const settlementEvent = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
+    if (goal === "plan") {
+      const plan = this.resourcePlanMode(settings.eventId);
+      settings = { ...settings, route: "live" };
+      if (plan?.kind === "normal") settings = {
+        ...settings,
+        planMeasure: plan.itemsKnown && settings.planMeasure === "items" ? "items" : "points",
+        planBoostsPerLive: plan.boosts.find(cost => cost === settings.planBoostsPerLive) ?? plan.boosts[0]!,
+        planStartingCp: 0,
+        challengePoints: 0,
+        planChallengeSongs: [],
+      };
+    }
     if ((goal === "event" || goal === "recommendation") && this.usesTrialSettlement(settlementEvent)) {
       const plan = settings.rewardPlan;
       settings = {
@@ -2409,8 +2437,14 @@ export class TeamBuilder extends LitElement {
           add("tb-challenge-difficulty", "challenge.chooseDifficulty", "Choose a difficulty");
         else add("tb-songs", "needSongs", "Choose playable charts");
       }
-      if (s.goal === "plan" && !s.planChallengeSongs.length)
-        add("tb-challenge-songs", "needChallengeSongs", "Choose challenge charts");
+      if (s.goal === "plan" && s.eventId !== null) {
+        const mode = this.resourcePlanMode(s.eventId);
+        if (mode?.kind === "challenge" && !s.planChallengeSongs.length)
+          add("tb-challenge-songs", "needChallengeSongs", "Choose challenge charts");
+        if (!mode) add("tb-event", "targetUnavailable", "Calculation unavailable for this mode");
+        if (mode?.kind === "normal" && (!Number.isSafeInteger(s.planBudget) || s.planBudget < 0))
+          add("tb-plan-budget", "planBudgetInvalid", "Enter a whole LIVE BOOST amount");
+      }
       if (this.tab === "pt" && s.goal === "event" && s.route === "skip") {
         if (!s.songs.length) add("tb-skip-chart", "farm.needSkipChart", "Choose a chart to skip");
         else if (!isPlayerScoreRank(s.farming.skipRecord.rank))
@@ -2895,8 +2929,11 @@ export class TeamBuilder extends LitElement {
       }
       case "potential":
         return { kind: "potential", windowSeconds: s.window };
-      case "plan":
-        if (s.eventId === null || !s.songs.length || !s.planChallengeSongs.length) return null;
+      case "plan": {
+        const mode = this.resourcePlanMode(s.eventId);
+        if (!mode || s.eventId === null || !s.songs.length ||
+            (mode.kind === "challenge" && !s.planChallengeSongs.length) ||
+            (mode.kind === "normal" && (!Number.isSafeInteger(s.planBudget) || s.planBudget < 0))) return null;
         return {
           kind: "plan",
           eventId: s.eventId,
@@ -2906,8 +2943,10 @@ export class TeamBuilder extends LitElement {
           boostBudget: s.planBudget,
           startingChallengePoints: s.planStartingCp,
           challengePointsPerLive: s.challengePoints,
+          ...(mode.kind === "normal" ? { normalOnly: { measure: s.planMeasure, itemsKnown: mode.itemsKnown } } : {}),
           play,
         };
+      }
     }
   }
   get canRecommendCharts(): boolean {
@@ -3061,7 +3100,7 @@ export class TeamBuilder extends LitElement {
     const request = { ...inputs, contextKey, deadline: inputs.timeLimitMs === null ? Infinity : started + inputs.timeLimitMs };
     if (continuing) {
       request.seeds = slot.results!.results.flatMap(result => result.hits);
-      if (request.goal.kind !== "plan") request.completed = slot.results!.results.filter(result => result.proven);
+      if (request.goal.kind !== "plan" || request.goal.normalOnly) request.completed = slot.results!.results.filter(result => result.proven);
       slot.results = { ...slot.results!, stopReason: undefined, error: undefined };
     } else {
       slot.session = crypto.randomUUID();
