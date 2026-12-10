@@ -2176,6 +2176,8 @@ export class TeamBuilder extends LitElement {
     const settlementEvent = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
     if (goal === "plan") {
       const plan = this.resourcePlanMode(settings.eventId);
+      const trialBoosts = plan?.kind === "normal" ? this.trialSettlementScope(settings.eventId)?.boosts : undefined;
+      const trialCost = settings.planTrialBoostsPerLive || settings.planBoostsPerLive;
       settings = { ...settings, route: "live" };
       if (plan?.kind === "normal") settings = {
         ...settings,
@@ -2184,7 +2186,8 @@ export class TeamBuilder extends LitElement {
         planStartingCp: 0,
         challengePoints: 0,
         planChallengeSongs: [],
-        planTrialBoostsPerLive: settings.planTrialBoostsPerLive || settings.planBoostsPerLive || 1,
+        planTrialBoostsPerLive: (trialCost > 0 && trialBoosts?.some(row => row.consumed === trialCost))
+          ? trialCost : trialBoosts?.find(row => row.consumed > 0)?.consumed ?? 1,
       };
     }
     if ((goal === "event" || goal === "recommendation") && this.usesTrialSettlement(settlementEvent)) {

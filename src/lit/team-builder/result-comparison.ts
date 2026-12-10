@@ -12,7 +12,7 @@ import { modal } from "../ui/modal";
 import { iconButton, inputChip } from "../ui/controls";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
-import { isCpChallenge, resultRequest, resultSettings, usesPtResults, manualResultSource, resultOrderIndex, scoreRankName } from "./score-goal";
+import { isCpChallenge, resourceResultRoute, resultRequest, resultSettings, usesPtResults, manualResultSource, resultOrderIndex, scoreRankName } from "./score-goal";
 import { challengeEventForGoal } from "./workspace-state";
 import { manualResultHit } from "./manual-results";
 import { resultMetric, sampledLuck, type ResultMetric } from "./result-metric";
@@ -181,6 +181,13 @@ export class ResultComparison {
       challengeKeys.add(key);
       converted.push(entry(host, hit, "cp-challenge", { proven: true }, input, host.resultSession, resultSettings(host, hit)));
     }
+    const plan = [host.results?.plan?.normal, host.results?.plan?.trialAlternatives?.trial?.trial]
+      .flatMap(hit => {
+        if (!hit) return [];
+        const source = this.planSource(host, hit);
+        return source && selected.has(identity(source.source, hit))
+          ? [entry(host, hit, source.source, source.result, source.input, host.resultSession, source.settings)] : [];
+      });
     const manual = host.manualResultsFor === host.manualContext() ? (host.manualResults ?? [])
       .map(manualResultHit)
       .filter((hit) => selected.has(identity("manual", hit)))
@@ -193,11 +200,21 @@ export class ResultComparison {
         const source = host.challenge.total.resultSource(hit);
         return source ? [entry(host, hit, "challenge-total", source.chart, source.input, host.challenge.total.session, source.settings)] : [];
       });
-    return [...manual, ...challenge, ...converted, ...(host.resultInputs ? (host.results?.results.flatMap((result) =>
+    return [...manual, ...challenge, ...converted, ...plan, ...(host.resultInputs ? (host.results?.results.flatMap((result) =>
           result.hits
             .filter((hit) => selected.has(identity("build", hit)))
             .map((hit) => entry(host, hit, "build", result, host.resultInputs!, host.resultSession)),
         ) ?? []) : [])];
+  }
+  private planSource(host: TeamBuilder, hit: EngineHit) {
+    const plan = host.results?.plan;
+    const route = resourceResultRoute(host, hit);
+    if (!plan?.boostGoals || route !== "live" && route !== "trial") return null;
+    const input = resultRequest(host, hit);
+    if (!input || input.goal.kind !== "event") return null;
+    const proven = route === "trial" ? plan.trialAlternatives?.proven === true
+      : host.results!.results.find(result => result.hits.includes(hit))?.proven === true;
+    return { input, settings: resultSettings(host, hit), source: `plan:${route}`, result: { proven } };
   }
   private source(host: TeamBuilder, hit: EngineHit): {
     input: EngineRequest; settings: BuildSettings; source: string; session?: string;
@@ -212,6 +229,8 @@ export class ResultComparison {
       input: challenge.input, settings: challenge.settings, session: host.challenge.total.session,
       source: "challenge-total", result: challenge.chart,
     };
+    const plan = this.planSource(host, hit);
+    if (plan) return plan;
     if (isCpChallenge(host, hit)) {
       const input = resultRequest(host, hit);
       return input ? { result: { proven: true }, input, source: "cp-challenge", settings: resultSettings(host, hit) } : null;

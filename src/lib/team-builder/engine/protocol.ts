@@ -25,7 +25,7 @@ export type EvaluateRequest = {
   play: PlayModel;
   gekiso?: Pick<Extract<Goal, { kind: "gekiso" }>, "accuracy" | "rank" | "ranks" | "seeds" | "arena" | "minJustWindowMs" | "justWindow">;
   challengeEventId: number | null;
-  event: { eventId: number; route: "live" | "challenge"; consumption: number; rewardRoom?: import("./api").RewardRoom; eventEffects?: readonly import("./master").EventEffectRow[] } | null;
+  event: { eventId: number; route: "live" | "challenge" | "trial"; consumption: number; trialSettlement?: true; rewardRoom?: import("./api").RewardRoom; eventEffects?: readonly import("./master").EventEffectRow[] } | null;
 };
 export type SampleRequest = EvaluateRequest & { order: number; includeNotes?: boolean };
 export interface SectionMetricDistribution {
@@ -64,7 +64,7 @@ export type ExplainRequest = {
   eventOrder: string[];
   play: PlayModel;
   /** Frozen evaluation context for the selected order's input guide. */
-  timing?: { player: PlayerInput; play: PlayModel; challengeEventId: number | null; gekiso?: EvaluateRequest["gekiso"] };
+  timing?: Pick<EvaluateRequest, "player" | "play" | "challengeEventId" | "gekiso"> & { event?: EvaluateRequest["event"] };
 };
 export type EngineChartSources = Record<string, { identity: TeamBuilderData["identity"]; file: string; apiBase?: string }>;
 export type EngineChart = { song: SongRef; chart: Record<string, unknown> };

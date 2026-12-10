@@ -162,11 +162,23 @@ export const usesPtResults = (host: TeamBuilder) =>
   (host.farmResultMode ?? host.settings.rewardMode) === "recommendation";
 export const isCpChallenge = (host: TeamBuilder, hit: EngineHit) =>
   hit === host.results?.cpChallenge || host.results?.cpChallengeAlternatives?.includes(hit) === true;
+export function resourceResultRoute(host: TeamBuilder, hit: EngineHit) {
+  const plan = host.results?.plan;
+  return hit === plan?.normal ? "live" : hit === plan?.challenge ? "challenge"
+    : hit === plan?.trialAlternatives?.trial?.trial ? "trial" : null;
+}
 export const resultRequest = (host: TeamBuilder, hit?: EngineHit): EngineRequest | null => {
   const source = hit && (manualResultSource(hit) ?? host.challenge.total.resultSource(hit));
   if (source) return source.input;
   const input = usesPtResults(host) ? (host.pt.job?.request ?? null) : host.resultInputs;
-  if (!input || !hit || !isCpChallenge(host, hit) || input.goal.kind !== "event") return input;
+  if (!input || !hit) return input;
+  if (input.goal.kind === "plan" && input.goal.boostPlan) {
+    const route = resourceResultRoute(host, hit);
+    const goals = host.results?.plan?.boostGoals;
+    const goal = route === "trial" ? goals?.trial : route === "live" ? goals?.normal : undefined;
+    if (goal) return { ...input, goal, ...(route === "trial" ? { songRules: undefined } : {}) };
+  }
+  if (!isCpChallenge(host, hit) || input.goal.kind !== "event") return input;
   const auto = input.goal.rewardPlan?.autoCp;
   if (!auto) return input;
   const { aggregation: _aggregation, shard: _shard, floors: _floors, cutoff: _cutoff, rewardCutoff: _rewardCutoff,
@@ -220,13 +232,15 @@ export const resultSettings = (
       ptMode: "solo", songs: input.goal.songs, challengePoints: input.goal.consumption,
       farming: { ...settings.farming, play: "challenge", ptCycle: false } };
   }
-  if (settings.goal === "plan" && hit)
+  if (settings.goal === "plan" && hit) {
+    const route = resourceResultRoute(host, hit) ?? "live";
+    const goal = resultRequest(host, hit)?.goal;
     return {
-      ...settings,
-      route: hit === host.results?.plan?.challenge ? "challenge" : "live",
-      boosts: settings.planBoostsPerLive,
-      measure: "points",
+      ...settings, route,
+      ...(goal?.kind === "event" ? { eventId: goal.eventId, songs: goal.songs,
+        boosts: goal.consumption, measure: goal.measure } : { boosts: settings.planBoostsPerLive, measure: "points" }),
     };
+  }
   return settings;
 };
 

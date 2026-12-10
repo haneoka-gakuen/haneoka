@@ -76,10 +76,11 @@ export function evaluateResult(source: Source): EvaluateRequest {
     gekiso: gk,
     challengeEventId: goal.kind === "score" ? goal.challengeEventId : trial ? goal.eventId : null,
     event:
-      goal.kind === "event" && !trial
+      goal.kind === "event"
         ? {
             eventId: goal.eventId,
-            route: goal.route === "challenge" ? "challenge" : "live",
+            route: goal.route === "skip" ? "live" : goal.route,
+            trialSettlement: goal.trialSettlement,
             consumption: goal.consumption,
             rewardRoom: goal.rewardRoom,
             eventEffects: goal.eventEffects,

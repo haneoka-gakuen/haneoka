@@ -10,8 +10,15 @@ import { trialSettlementEventId } from "./master";
 import { chartKey, EngineCharts } from "./charts";
 import type { EngineHit, EngineRequest, EngineResponse, SongRef, TeamEvaluation, Timeline, RewardFloor } from "./api";
 import { emptyResponse, requestChartSongs, requestSongs } from "./execution";
-import type { EncodedEngineChart, EngineCall, EngineChart, EngineReply, ExplainRequest } from "./protocol";
+import type { EncodedEngineChart, EngineCall, EngineChart, EngineReply, EvaluateRequest, ExplainRequest } from "./protocol";
 import type { EventTeamSearchResult } from "../../event-team-analysis";
+
+function nativeTrialEvaluation<T extends { event?: EvaluateRequest["event"]; challengeEventId: number | null }>(request: T): T {
+  const event = request.event;
+  if (event?.route !== "trial") return request;
+  const eventId = event.trialSettlement ? trialSettlementEventId(event.eventId) : -event.eventId;
+  return { ...request, challengeEventId: eventId, event: { ...event, eventId, route: "challenge" } };
+}
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -317,14 +324,14 @@ async function execute(call: EngineCall) {
       }
     } else if (call.type === "sample") {
       const rows = await charts(call.request.songs, loaded);
-      post({ type: "result", id: call.id, result: await invoke(requestWithCharts({ op: "sample", handle, request: call.request }, rows)), cachedCharts: cached });
+      post({ type: "result", id: call.id, result: await invoke(requestWithCharts({ op: "sample", handle, request: nativeTrialEvaluation(call.request) }, rows)), cachedCharts: cached });
     } else if (call.type === "evaluate") {
       const rows = await charts(call.request.songs, loaded);
-      const result = await invoke(requestWithCharts({ op: "evaluateAll", handle, request: call.request }, rows));
+      const result = await invoke(requestWithCharts({ op: "evaluateAll", handle, request: nativeTrialEvaluation(call.request) }, rows));
       post({ type: "result", id: call.id, result: result.evaluations as TeamEvaluation[], cachedCharts: cached });
     } else if (call.type === "sectionMetrics") {
       const rows = await charts(call.request.songs, loaded);
-      const result = await invoke(requestWithCharts({ op: "sectionMetrics", handle, request: call.request }, rows));
+      const result = await invoke(requestWithCharts({ op: "sectionMetrics", handle, request: nativeTrialEvaluation(call.request) }, rows));
       post({ type: "result", id: call.id, result: result.metrics, cachedCharts: cached });
     } else if (call.type === "explain") {
       const request: ExplainRequest = call.request;
@@ -337,7 +344,7 @@ async function execute(call: EngineCall) {
       const result = await invoke(requestWithCharts({
         op: "timeline",
         handle,
-        request: { ...request, memberKeys, snapKeys, order: order.filter((slot) => slot >= 0) },
+        request: { ...request, timing: request.timing && nativeTrialEvaluation(request.timing), memberKeys, snapKeys, order: order.filter((slot) => slot >= 0) },
       }, rows));
       post({ type: "result", id: call.id, result: { ...(result as unknown as Timeline), score: 0 }, cachedCharts: cached });
     } else if (call.type === "charts") {

@@ -70,7 +70,7 @@ function engineModule() {
     }).finally(() => { clearTimeout(timer); request.cancel(); });
 }
 
-export const ENGINE_MODEL_VERSION = "native-frame-origins-v1";
+export const ENGINE_MODEL_VERSION = "native-trial-settlement-v1";
 
 export type ProofProgress = { unit: "charts" | "shards" | "joint"; checkedTeams?: number };
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void;
@@ -670,11 +670,10 @@ export class EngineClient {
       const boostPlan = structuredClone(goal.boostPlan);
       const { measure, itemsKnown } = boostPlan;
       const budget = { boostBudget: goal.boostBudget, boostsPerLive: goal.boostsPerLive };
-      const settle = (response: EngineResponse) => settleNormalResourcePlan(budget, boostPlan, response);
       const levels: RewardRankingPlan["levels"] = [[{ metric: measure, weight: 1 }]];
       if (itemsKnown) levels.push([{ metric: measure === "points" ? "items" : "points", weight: 1 }]);
       const rewardPlan: RewardRankingPlan = { unit: 1, levels, tieBreak: "score" };
-      const normal: EngineRequest = {
+      const normal: EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "event" }> } = {
         ...request,
         contextKey: request.contextKey ?? JSON.stringify([this.dataIdentity, request]),
         goal: {
@@ -683,6 +682,11 @@ export class EngineClient {
         },
       };
       if (boostPlan.trial) return this.compareBoostPlans({ ...request, goal }, normal, boostPlan, progress, snapshot, onFinalResult);
+      const settle = (response: EngineResponse) => {
+        const settled = settleNormalResourcePlan(budget, boostPlan, response);
+        if (settled.plan) settled.plan.boostGoals = { normal: normal.goal };
+        return settled;
+      };
       return this.run(
         normal,
         progress,
@@ -737,7 +741,7 @@ export class EngineClient {
 
   private async compareBoostPlans(
     request: EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "plan" }> },
-    normal: EngineRequest,
+    normal: EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "event" }> },
     boostPlan: NonNullable<Extract<EngineRequest["goal"], { kind: "plan" }>["boostPlan"]>,
     progress?: Pending["progress"],
     snapshot?: Pending["snapshot"],
@@ -756,7 +760,7 @@ export class EngineClient {
     const contextKey = normal.contextKey!;
     const identity = { requestId, contextKey };
     const total = goal.normalSongs.length + Number(affordable);
-    const trialInput: EngineRequest | null = affordable ? structuredClone<EngineRequest>({
+    const trialInput: (EngineRequest & { goal: Extract<EngineRequest["goal"], { kind: "event" }> }) | null = affordable ? {
       ...request, ...identity, deadline, seeds: undefined, completed: undefined,
       songRules: { ...ORIGINAL_SONG_RULES, musicType: trial.musicType },
       goal: {
@@ -768,7 +772,7 @@ export class EngineClient {
           levels: [[{ metric: measure, weight: 1 }], [{ metric: measure === "points" ? "items" : "points", weight: 1 }]],
         },
       },
-    }) : null;
+    } : null;
     let ordinaryResult = emptyResponse(normal);
     let trialResult: EngineResponse | undefined;
     const coveredHit = () => {
@@ -792,7 +796,8 @@ export class EngineClient {
       } : undefined);
       const response: EngineResponse = {
         ...settled, stopReason, elapsedMs: clock() - started,
-        ...(plan ? { plan: { ...plan, trialAlternatives: { ...choices, proven } } } : {}),
+        ...(plan ? { plan: { ...plan, boostGoals: { normal: normal.goal, trial: trialInput?.goal },
+          trialAlternatives: { ...choices, proven } } } : {}),
         ...(trialResult?.error ? { error: trialResult.error } : {}),
       };
       const completed = ordinaryResult.results.filter(result => result.proven || result.exclusion !== undefined ||

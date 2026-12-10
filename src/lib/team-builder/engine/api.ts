@@ -362,6 +362,7 @@ export interface PlanSummary {
   eventPoints: number;
   eventItems?: number | null;
   leftoverBoosts?: number;
+  boostGoals?: { normal: Extract<Goal, { kind: "event" }>; trial?: Extract<Goal, { kind: "event" }> };
   trialAlternatives?: { trial: ResourceBoostAllocation | null; mixed: ResourceBoostAllocation | null; proven: boolean };
   /** Primary reward per boost spent. The challenge cycle uses event points. */
   perBoost: number;

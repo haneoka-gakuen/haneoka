@@ -1231,7 +1231,6 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                 ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}
                 ${eventSection(host, s, { manageInHeading: true })}
                 ${normalPlan ? html`
-                  <span class="tb-field__label">${host.t("routeLive", "Normal LIVE")}</span>
                   ${trialPlan ? html`<label class="tb-check">
                     <md-checkbox touch-target="wrapper" .checked=${Boolean(s.planIncludeTrial)}
                       @change=${(event: Event) => set({ planIncludeTrial: (event.target as HTMLInputElement).checked })}></md-checkbox>
@@ -1241,7 +1240,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                     ${songList(host, trialChart ? [trialChart] : [], ([chart]) =>
                       set({ planTrialChart: chart ? { eventId: s.eventId!, chart } : undefined }), true,
                       host.trialFarmingTracks(s.eventId).map(track => track.liveMusicId), "tb-plan-trial-songs", undefined,
-                      { challengeEventId: s.eventId ?? undefined, context: `plan:trial:${s.eventId}`, showMissions: false, songRules: null })}
+                      { challengeEventId: s.eventId ?? undefined, context: `plan:trial:${s.eventId}`, showMissions: false, showAttribute: true, songRules: null })}
                     ${boostControl(host, s.planTrialBoostsPerLive ?? 1, planTrialBoostsPerLive => set({ planTrialBoostsPerLive }), trialPlan.boosts, true)}
                   ` : nothing}` : host.usesTrialSettlement(s.eventId) ? html`<span class="tb-results__meta">
                     ${host.t("rewardPlan.trialRewardsUnavailable", "Trial PT and badge data unavailable")}
@@ -1268,6 +1267,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
                     .value=${live(String(s.planBudget))}
                     @change=${(e: Event) => set({ planBudget: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })}
                   ></md-outlined-text-field>
+                  ${normalPlan && trialPlan && s.planIncludeTrial ? html`<span class="tb-field__label">${host.t("routeLive", "Normal LIVE")}</span>` : nothing}
                   ${boostControl(host, s.planBoostsPerLive, (planBoostsPerLive) => set({ planBoostsPerLive }), undefined, !!normalPlan)}
                   ${planMode?.kind === "challenge" ? html`<md-outlined-text-field
                     type="number"
