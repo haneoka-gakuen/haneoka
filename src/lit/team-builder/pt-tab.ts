@@ -250,19 +250,14 @@ export class PtController {
         return;
       }
       if (request?.goal.kind === "event" && this.host.master) {
-        for (const route of (this.cycle() ? ["live", "challenge"] : ["live"]) as ("live" | "challenge")[])
-          for (const measure of [this.measure]) {
-            const goal = { ...request.goal, route, measure };
-            if (route === "live") goal.cpExchange = { numerator: 0, denominator: 1 };
-            else {
-              goal.songs = this.cycle()!.songs;
-              goal.consumption = this.cycle()!.consumption;
-              delete goal.gekiso;
-            }
-            // The native request validates skill programs; retained TS scoring has a smaller skill set.
-            this.issues.push(...validatePtRequest(this.host.master, { ...request, goal }).filter((issue) => issue.code !== "skill"));
-          }
-        if (this.cycle() && !this.cycle()!.songs.length)
+        const cycle = this.cycle();
+        const goals = [cycle ? { ...request.goal, cpExchange: { numerator: 0, denominator: 1 } } : request.goal];
+        if (cycle) goals.push({ ...request.goal, route: "challenge", songs: cycle.songs, consumption: cycle.consumption, gekiso: undefined });
+        for (const goal of goals) {
+          // The native request validates skill programs; retained TS scoring has a smaller skill set.
+          this.issues.push(...validatePtRequest(this.host.master, { ...request, goal }).filter((issue) => issue.code !== "skill"));
+        }
+        if (cycle && !cycle.songs.length)
           this.issues.push({ code: "chart", target: "challenge-selection" });
         this.issues = [...new Map(this.issues.map((issue) => [`${issue.code}:${issue.target}`, issue])).values()];
       }
@@ -273,6 +268,11 @@ export class PtController {
     const tasks = this.job.tasks.filter(task => task.route === "live");
     return tasks.length > 0 && tasks.every(task => task.status === "empty" && task.result?.proven && !task.result.hits.length);
   }
+  private rewardFingerprint(request: EngineRequest): string {
+    const goal = request.goal;
+    return goal.kind === "event" && this.host.usesTrialSettlement(goal.eventId)
+      ? this.dataFingerprint + "/trial-no-cp-v1" : this.dataFingerprint;
+  }
   get stale() {
     return (
       !!this.job &&
@@ -281,7 +281,7 @@ export class PtController {
         canonical([this.job.request, this.job.cycle, this.job.owner, this.host.data?.identity]) !==
           this.inputSignature() ||
         this.job.owner !== this.owner ||
-        this.job.dataFingerprint !== this.dataFingerprint)
+        this.job.dataFingerprint !== this.rewardFingerprint(this.job.request))
     );
   }
   async restore() {
@@ -305,9 +305,9 @@ export class PtController {
       if (generation !== this.generation) return;
       for (const task of job?.tasks ?? []) if (task.status === "running") task.status = "queued";
       this.dataFingerprint = hash;
-      this.job = job?.dataFingerprint === hash ? job : null;
+      this.job = job && job.dataFingerprint === this.rewardFingerprint(job.request) ? job : null;
       if (!this.host.farmResultMode) {
-        if (saved?.dataFingerprint === hash && saved.owner === owner && saved.updatedAt >= (this.job?.updatedAt ?? 0)) {
+        if (saved && saved.dataFingerprint === this.rewardFingerprint(saved.request) && saved.owner === owner && saved.updatedAt >= (this.job?.updatedAt ?? 0)) {
           this.host.restoreFarmingResult(saved.response, saved.settings, saved.request, saved.contextKey, saved.session);
           this.host.farmResultMode = "event";
         } else if (this.job) this.host.farmResultMode = "recommendation";
@@ -328,7 +328,7 @@ export class PtController {
         || !completeResponse(host.results) || host.results.stopReason !== "complete") return;
     const generation = this.generation;
     try {
-      await this.store.saveResult({ server: host.data.identity.server, owner: this.owner, dataFingerprint: this.dataFingerprint,
+      await this.store.saveResult({ server: host.data.identity.server, owner: this.owner, dataFingerprint: this.rewardFingerprint(host.resultInputs),
         contextKey: host.resultsFor, request: host.resultInputs, response: host.results, settings: host.resultSettings,
         session: host.resultSession, updatedAt: Date.now() });
     } catch {
@@ -405,7 +405,8 @@ export class PtController {
     host.requestUpdate();
     try {
       let job = this.job;
-      const fingerprint = await ptFingerprint(request, this.dataFingerprint, this.owner, cycle);
+      const dataFingerprint = this.rewardFingerprint(request);
+      const fingerprint = await ptFingerprint(request, dataFingerprint, this.owner, cycle);
       if (!current()) return;
       if (!resume || !job || job.fingerprint !== fingerprint) {
         if (resume) throw new Error("pt-input-changed");
@@ -416,7 +417,7 @@ export class PtController {
             releaseId: host.data.identity.releaseId,
             sourceId: host.data.identity.sourceId ?? "",
             owner: this.owner,
-            dataFingerprint: this.dataFingerprint,
+            dataFingerprint,
             assumptions: [],
           },
           cycle,
@@ -1155,6 +1156,13 @@ export function renderPtTab(host: TeamBuilder): TemplateResult {
     </section>
   `;
   if (host.pt.parking) return renderParking(host, modes);
+  if (mode === "plan" && host.usesTrialSettlement(host.searchSettings.eventId)) {
+    return html`${modes}<section class="surface stack">
+      ${eventSectionHeading(host, { icon: "event", label: host.t("event", "Event") })}
+      ${eventSection(host, host.searchSettings, { manageInHeading: true })}
+      <p>${host.t("farm.planChallengeOnly", "Select a challenge event to plan resources. For this trial event, use farming recommendations or the parking calculator.")}</p>
+    </section>`;
+  }
   if (mode === "plan") return renderBuildTab(host, modes);
   const recommendation = usesPtResults(host);
   const job = host.pt.job;

@@ -571,8 +571,9 @@ export function rewritePlannerReferences<T>(value: T, ids: ReadonlyMap<number, n
 
 /** Settlement views replace event-owned tables without changing public gameplay data. */
 export function plannerMaster(master: EngineMaster, eventId: number | null, challenge = false): EngineMaster {
-  const rules = eventId === null ? undefined : master.events.get(eventId)?.plannerRules;
-  if (!rules) return master;
+  const event = eventId === null ? undefined : master.events.get(eventId);
+  const rules = event?.plannerRules;
+  if (!rules) return event?.eventType === 2 ? { ...master, liveChallengePoints: new Map() } : master;
   const ranks = challenge ? rules.challengeRanks : rules.normalRanks;
   return {
     ...master,

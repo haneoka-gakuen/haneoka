@@ -93,7 +93,9 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
     ...(hit.event?.rewardPlan ? [
       `${host.t("rewardPlan.order", "Ranking")}: ${rewardRankingLabel(host, hit.event.rewardPlan)}`,
       ...(hit.event.rewardPlan.minimumRank ? [`${host.t("analysis.minimumRank", "Every order reaches")} ${scoreRankName(hit.event.rewardPlan.minimumRank)}`] : []),
-      ...Object.entries(hit.event.rewardValues ?? {}).map(([metric, value]) => `${rewardLabel(host, metric as "points" | "items" | "challenge-points")}: ${format(host, value.value, 4)}`),
+      ...Object.entries(hit.event.rewardValues ?? {})
+        .filter(([metric]) => metric !== "challenge-points" || !host.usesTrialSettlement(input?.goal.kind === "event" ? input.goal.eventId : s.eventId))
+        .map(([metric, value]) => `${rewardLabel(host, metric as "points" | "items" | "challenge-points")}: ${format(host, value.value, 4)}`),
     ] : []),
     ...(input?.goal.kind === "event" && input.goal.weights
       ? [
@@ -407,6 +409,7 @@ function chips(host: TeamBuilder, hit: EngineHit, compact = false, farming?: Non
       : criterion === "restart" ? (restart ? `${host.t("analysis.restartTo", "Restart until")} ${scoreRankName(restart.rank) || restart.rank}` : "")
       : host.t(`rewardCriterion.${criterion}`, criterion === "max" ? "Best play" : "Worst play");
     for (const [name, reward] of Object.entries(hit.event.rewardValues)) {
+      if (name === "challenge-points" && host.usesTrialSettlement(request?.goal.kind === "event" ? request.goal.eventId : s.eventId)) continue;
       if (farming && (criterion === "mean" && name === farming.measure
           || name === "challenge-points" && !reward.value)) continue;
       const label = rewardLabel(host, name as "points" | "items" | "challenge-points");

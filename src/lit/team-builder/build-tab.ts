@@ -1340,7 +1340,10 @@ export function renderBuildRun(host: TeamBuilder, showTimeLimit = true, next?: {
                         : (total ? total.stale : host.stale)
                         ? host.t("rerun", "Search again")
                         : html`
-                            ${icon("search", 20)}${total ? host.t("challenge.runTotal", "Calculate song total") : host.tab === "pt" ? (s.goal === "plan" ? host.t("farm.planRun", "Calculate resource plan") : s.route === "skip" ? host.t("farm.skipRun", "Recommend skip team") : host.t("farm.run", "Recommend songs and teams")) : host.t("findTeams", "Find teams")}
+                            ${icon("search", 20)}${total?.trial ? host.t("challenge.allTrial", "Calculate all trial songs")
+                              : total ? host.t("challenge.runTotal", "Calculate song total")
+                              : host.tab === "pt" ? (s.goal === "plan" ? host.t("farm.planRun", "Calculate resource plan") : s.route === "skip" ? host.t("farm.skipRun", "Recommend skip team") : host.t("farm.run", "Recommend songs and teams"))
+                              : host.t("findTeams", "Find teams")}
                           `
                 }
               </button>

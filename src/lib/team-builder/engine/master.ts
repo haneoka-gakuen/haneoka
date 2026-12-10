@@ -138,6 +138,7 @@ export interface RewardRow {
 }
 export interface GameEvent {
   id: number;
+  eventType?: number;
   startAt: number | null;
   endAt: number | null;
   itemId: number;
@@ -595,6 +596,7 @@ function dtoEvents(data: TeamBuilderData): GameEvent[] {
     const effects = Array.isArray(event.effects) ? rowsOf(event.effects) : table("MasterEventEffect");
     return {
       id,
+      eventType: num(event.eventType),
       startAt: time(event.startAt),
       endAt: time(event.endAt),
       itemId: num(objectRow(event.eventItem).resourceId ?? objectRow(event.eventItem).id ?? event.eventItemId),
@@ -746,6 +748,7 @@ export function compileFromMasterTables(
       rows(table).filter((row) => num(row[field]) === num(event[groupKey]));
     return {
       id,
+      eventType: num(event.eventType),
       startAt: time(event.startAt),
       endAt: time(event.endAt),
       itemId: num(event.eventItemId),
