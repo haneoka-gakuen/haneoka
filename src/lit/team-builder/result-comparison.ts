@@ -306,7 +306,9 @@ export class ResultComparison {
       host.requestUpdate();
     };
     const signed = (v: number, digits = 0) => `${v > 0 ? "+" : ""}${format(v, digits)}`;
-    const wideValues = this.items.some((item) => format(item.metric.value, item.metric.digits).length > 12);
+    const score = ({ metric }: ComparisonEntry) =>
+      `${format(metric.value, metric.digits)}${metric.unit ? ` ${metric.unit}` : ""}`;
+    const wideValues = this.items.some((item) => score(item).length > 11);
     const side = (item: ComparisonEntry) =>
       item.id === base.id ? "is-baseline" : item.id === this.candidate ? "is-candidate" : "is-hidden-mobile";
     const row = (label: string, value: (item: ComparisonEntry) => unknown, main = false) => html`
@@ -426,9 +428,7 @@ export class ResultComparison {
               ${row(
                 host.t("comparisonValue", "Value"),
                 (item) => html`
-                  <strong class="tb-hit__value">
-                    ${format(item.metric.value, item.metric.digits)}${item.metric.unit ? ` ${item.metric.unit}` : ""}
-                  </strong>
+                  <strong class="tb-hit__value">${score(item)}</strong>
                 `,
                 true,
               )}
