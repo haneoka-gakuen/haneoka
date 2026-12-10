@@ -180,13 +180,13 @@ export class WebGameSaveReader extends LitElement {
       this.busy = false; this.requestUpdate();
     }
   }
-  private async review(value: FileImport, owner: string | null) {
+  private async review(value: FileImport, owner: string | null, source: AccountUpdateSource = { kind: "files" }) {
     const locale = preferredLocale();
     const signal = this.abort.signal;
     if (owner !== gameToolOwner()) throw new Error("account_changed");
     if (!await reviewFileImport(locale, value, signal, { action: value.kind, forward: value.kind !== "save" })) return;
     if (signal.aborted || owner !== gameToolOwner()) return;
-    if (value.kind === "save") await this.accept(value.records, { kind: "files" }, owner);
+    if (value.kind === "save") await this.accept(value.records, source, owner);
     else await sendFileImport(locale, value, fileImportServer(value, readReleaseServer() === "jp" ? "jp" : "intl"), signal);
   }
   private files = (event: Event) => {
@@ -205,7 +205,9 @@ export class WebGameSaveReader extends LitElement {
     void this.run(async () => {
       if (target || source.kind === "folder") {
         const { importSaves } = await import("../lib/save-workspace/import");
-        await this.accept(await importSaves(files, server, this.abort.signal), source, owner, target);
+        const records = await importSaves(files, server, this.abort.signal);
+        if (target) await this.accept(records, source, owner, target);
+        else await this.review({ kind: "save", records }, owner, source);
       } else await this.review(await inspectFileImport(files, server, this.abort.signal), owner);
     });
   };
@@ -228,7 +230,10 @@ export class WebGameSaveReader extends LitElement {
       const files = await readAndroidFiles(reader, channel.packageId, this.abort.signal);
       if (files?.length) {
         const { importSaves } = await import("../lib/save-workspace/import");
-        await this.accept(await importSaves(files, channel.server, this.abort.signal), { kind: "adb", packageId: channel.packageId }, owner, target);
+        const records = await importSaves(files, channel.server, this.abort.signal);
+        const source = { kind: "adb", packageId: channel.packageId } as const;
+        if (target) await this.accept(records, source, owner, target);
+        else await this.review({ kind: "save", records }, owner, source);
       }
     });
   }
