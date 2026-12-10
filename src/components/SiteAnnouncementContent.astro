@@ -1,0 +1,23 @@
+---
+import type { SiteAnnouncement } from "../config/site-announcements";
+import type { Locale } from "../i18n/locales";
+import { formatDate } from "../lib/date-format";
+import I18nText from "./I18nText.astro";
+
+interface Props {
+  locale: Locale;
+  announcement: SiteAnnouncement;
+  dialog?: boolean;
+}
+const { locale, announcement, dialog } = Astro.props;
+---
+
+<header class:list={["site-notice__header", { dialog__header: dialog }]}>
+  <h2 id={dialog ? "site-announcement-prompt-title" : undefined}>
+    <I18nText keyName={announcement.titleKey} locale={locale} />
+  </h2>
+  <time class="site-notice__date" datetime={announcement.publishedAt} data-display-date>{formatDate(locale, announcement.publishedAt)}</time>
+</header>
+<div class:list={["site-notice__body", { dialog__body: dialog }]}>
+  {announcement.paragraphKeys.map((key) => <I18nText as="p" keyName={key} locale={locale} />)}
+</div>

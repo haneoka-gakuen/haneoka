@@ -205,6 +205,10 @@
     }
   },
   "navigation": {
+    "siteAnnouncements": "Pengumuman Situs",
+    "gameAnnouncements": "Pengumuman Game",
+    "siteAnnouncementsEmpty": "Belum ada pengumuman situs",
+    "viewSiteAnnouncement": "Lihat Pengumuman",
     "eventHub": "Event",
     "dataHub": "Data",
     "songRankings": "Peringkat lagu",
@@ -365,6 +369,17 @@
     }
   },
   "home": {
+    "siteAnnouncements": {
+      "recentIncident": {
+        "title": "Pengumuman Situs Terkait Informasi Tidak Benar Baru-Baru Ini",
+        "salutation": "Kepada seluruh pemain,",
+        "statement": "Beberapa pernyataan mengenai Haneoka yang beredar di sebuah situs baru-baru ini adalah informasi yang tidak benar. Ucapan tersebut merupakan tindakan pribadi dari mantan penanggung jawab situs tersebut, sehingga sudah seharusnya pihak yang memublikasikannya sendiri yang bertanggung jawab dan meluruskannya. Situs tersebut dan timnya tidak terlibat.",
+        "response": "Sangat disayangkan bahwa tempat yang semula digunakan pemain untuk mencari informasi dan memakai alat bantu justru dimanfaatkan oleh yang bersangkutan untuk melampiaskan kemarahan yang tidak berdasar dan emosi yang berniat buruk, sehingga membuat semua orang harus membuang waktu untuk memilah klaim-klaim yang tidak benar tersebut. Kami berharap yang bersangkutan dapat mengakui kesalahannya dengan tulus dan berinisiatif mengklarifikasi konten tidak akurat yang telah dipublikasikannya.",
+        "community": "Pada akhirnya, mengelola situs panduan bergantung pada apakah produk yang dibuat benar-benar berguna. Tenaga yang dipakai untuk mengawasi gerak-gerik sesama situs panduan sebenarnya lebih baik dicurahkan pada produk sendiri. Siapa yang dipilih pemain untuk didukung bergantung pada apakah pengelolanya mau mendengarkan masukan pemain dengan sungguh-sungguh dalam keseharian. Kami membuat Haneoka karena benar-benar menyukai Our Notes, dan ingin orang-orang yang juga menyukai game ini memiliki alat yang nyaman digunakan. Berkat niat awal inilah kami dikenal dari mulut ke mulut dan meraih reputasi yang baik di komunitas pemain berbagai bahasa, hingga kini menjadi situs panduan Our Notes dengan jumlah pengguna terbanyak di dunia. Dalam interaksi komunitas selama ini, tidak sedikit yang bersedia menulis panduan panjang untuk membantu pengguna lain memakai alat kami, dan tidak sedikit pula pemain yang berbagi pengalaman penggunaan serta memberikan saran peningkatan yang berharga. Ketika pemain bersedia meluangkan waktu tersebut, kami sebagai pengelola situs wajib menanggapinya dengan serius dan memasukkan perbaikan atas masalah yang dapat diselesaikan ke dalam pembaruan, bukan bekerja asal-asalan dan bersikap pasif, lalu justru menghabiskan tenaga untuk saling menjatuhkan serta mengarang konten tidak benar demi menarik perhatian.",
+        "next": "Saat ini kedua belah pihak sedang menjalin komunikasi kembali, dan perkembangan selanjutnya akan diperbarui melalui pengumuman situs. Sebelum pernyataan baru dirilis, kami berharap semua pihak tidak memercayai maupun menyebarkan rumor, menolak informasi palsu dan tidak benar, menghormati hak setiap pemain untuk bebas memilih alat yang ingin digunakan, serta menolak perpecahan antarkomunitas.",
+        "signature": "Tim Haneoka"
+      }
+    },
     "dashboard": {
       "overview": "Ikhtisar rumah",
       "greetings": {

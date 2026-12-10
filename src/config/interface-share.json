@@ -26,7 +26,7 @@
     "description": "common.seo.resources.events",
     "icon": "event",
     "section": "library",
-    "paths": ["/events", "/catalog/events", "/calendar", "/announcements"]
+    "paths": ["/events", "/catalog/events", "/calendar"]
   },
   "catalog": {
     "key": "navigation.catalog",

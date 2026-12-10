@@ -2,7 +2,7 @@ import type { Locale } from "../i18n/locales";
 import { group, t } from "../i18n/messages";
 
 export type PageKind =
-  "hub" | "arena" | "download" | "home" | "index" | "catalog" | "tgw-card" | "studio" | "level-exp" | "band-rating" | "high-score-rating" | "missions" | "event-tracker" | "song-puzzle" | "stamp-maker" | "changelog" | "legal" | "notice";
+  "hub" | "arena" | "download" | "home" | "index" | "catalog" | "tgw-card" | "studio" | "level-exp" | "band-rating" | "high-score-rating" | "missions" | "event-tracker" | "song-puzzle" | "stamp-maker" | "changelog" | "legal" | "notice" | "site-announcements";
 export interface RouteDefinition {
   route: string;
   kind: PageKind;
@@ -78,6 +78,7 @@ const appPages: Array<[string, string]> = [
 ];
 
 export const ROUTES: RouteDefinition[] = [
+  { route: "/announcements", kind: "site-announcements", key: "site-announcements", titleKey: "navigation.siteAnnouncements" },
   // { route: "/changelog", kind: "changelog", key: "changelog", titleKey: "navigation.changelog" },
   { route: "/catalog/arena", kind: "arena", key: "arena", titleKey: "navigation.arena" },
   { route: "/download", kind: "download", key: "download", titleKey: "download.title" },

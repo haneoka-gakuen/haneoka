@@ -285,6 +285,7 @@ export function pageStructuredData(
 export function pageDescriptionKey(locale: Locale, route: string): string {
   if (route === "/tools") return "common.seo.descriptions.tools";
   if (route === "/about") return "legal.about.description";
+  if (route === "/announcements") return "navigation.siteAnnouncements";
   // Pages without content of their own carry a sentence written for them, keyed by route.
   const pageKey = route.replace(/^\/(?:catalog\/)?/u, "").split(/[/-]/u).filter(Boolean)
     .map((part, index) => (index ? part[0]!.toUpperCase() + part.slice(1) : part)).join("");
@@ -304,7 +305,7 @@ export function pageDescriptionKey(locale: Locale, route: string): string {
         ? "stampMaker"
         : route.startsWith("/chart-editor")
           ? "chartEditor"
-          : /\/announcements(?:\/|$)/u.test(route)
+          : /\/(?:game-)?announcements(?:\/|$)/u.test(route)
             ? "announcements"
             : route === "/catalog"
               ? "catalog"
@@ -340,7 +341,8 @@ export function socialCardPath(route: string, locale: Locale = localeFromPath(ro
   const path = canonicalPath(route).replace(/\/$/u, "") || "/";
   const server = /^\/(?:jp|intl)(?=\/)/u.test(path);
   const logical = path.replace(/^\/(?:jp|intl)(?=\/)/u, "").replace(/^\/(?:ja|en|ko|zh-CN|zh-TW)(?=\/|$)/u, "") || "/";
-  const candidates = server && logical !== "/" ? [`/catalog${logical}`, logical] : [logical];
+  const candidates = server && logical !== "/" ? [`/catalog${logical}`, logical]
+    : logical === "/announcements" ? ["/"] : [logical];
   let best = "/";
   for (const candidate of candidates)
     for (const key of Object.keys(cards))

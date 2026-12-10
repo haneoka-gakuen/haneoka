@@ -90,6 +90,7 @@ const eventItems = [
   { route: "/catalog/gacha", icon: "redeem", label: "navigation.gacha" },
   { route: "/catalog/exchange", icon: "swap_horiz", label: "navigation.exchange" },
   { route: "/catalog/login-campaigns", icon: "event_available", label: "navigation.loginCampaigns" },
+  { route: "/game-announcements", icon: "newspaper", label: "navigation.gameAnnouncements" },
 ];
 const dataItems = [
   { route: "/catalog/song-rankings", icon: "leaderboard", label: "navigation.songRankings" },
@@ -162,7 +163,7 @@ const sections: NavSection[] = [
     id: "home",
     label: "navigation.home",
     items: [
-      { route: "/announcements", icon: "newspaper", label: "home.announcements.title" },
+      { route: "/announcements", icon: "newspaper", label: "navigation.siteAnnouncements" },
       { route: "/feedback", icon: "bug_report", label: "legal.feedback.title" },
       { route: "/sponsor", icon: "favorite", label: "legal.sponsor.title" },
       { route: "/download", icon: "download", label: "download.title" },

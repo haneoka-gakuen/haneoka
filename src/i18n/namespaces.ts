@@ -165,7 +165,7 @@ export const featureNamespaceForRoute = (route = "/"): MainI18nNamespace => {
         .slice(releaseServerFromPath(rawPathname) ? 2 : 1)
         .join("/")}`
     : rawPathname;
-  if (pathname === "/" || pathname === "" || pathname === "/announcements" || pathname.startsWith("/announcements/"))
+  if (pathname === "/" || pathname === "" || pathname === "/announcements" || pathname.startsWith("/announcements/") || pathname === "/game-announcements")
     return HOME_I18N_NAMESPACE;
   if (pathname === "/calendar" || pathname.startsWith("/calendar/")) return CALENDAR_I18N_NAMESPACE;
   if (pathname === "/spending-budget" || pathname.startsWith("/spending-budget/")) return SPENDING_BUDGET_I18N_NAMESPACE;

@@ -64,7 +64,9 @@ export function interfaceHref(value: string, locale: InterfaceLanguageId, source
 }
 
 export function interfaceSocialGroup(path: string): string {
-  const logical = englishInterfacePath(path).replace(localePrefix, "").replace(/\/$/u, "");
+  const source = englishInterfacePath(path);
+  const logical = source.replace(localePrefix, "").replace(/\/$/u, "");
+  if (/^\/(?:jp|intl)\//u.test(source) && /^\/announcements(?:\/|$)/u.test(logical)) return "event";
   let selected = "home";
   let length = 0;
   for (const [id, { paths }] of Object.entries(groups)) {

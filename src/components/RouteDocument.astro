@@ -9,6 +9,7 @@ import FeedbackPage from "./pages/FeedbackPage.astro";
 import SponsorPage from "./pages/SponsorPage.astro";
 import LegalPage from "./pages/LegalPage.astro";
 import NoticePage from "./pages/NoticePage.astro";
+import SiteAnnouncementsPage from "./pages/SiteAnnouncementsPage.astro";
 import EventTrackerPage from "./pages/EventTrackerPage.astro";
 import { nativeMetaPublicationFor } from "../server/native-meta-publication";
 import { staticCatalogRelease } from "../lib/static-catalog-source";
@@ -87,6 +88,7 @@ const trackerPage = trackerPayload ? await renderEventTracker(trackerPayload, lo
   seoDescriptionValues={documentDescriptionValues}
 >
   <AppShell locale={locale} route={entry.route} title={title} titleKey={entry.titleKey} server={server} appBar={collectionPage?.appBar || systemPage?.appBar || trackerPage?.appBar}>
+    {entry.kind === "site-announcements" && <SiteAnnouncementsPage locale={locale} />}
     {entry.kind === "download" && <DownloadPage locale={locale} />}
     {entry.kind === "index" && <CatalogIndexPage locale={locale} server={server} />}
     {entry.kind === "legal" && entry.page === "aboutPage" && <AboutPage locale={locale} />}

@@ -205,6 +205,10 @@
     }
   },
   "navigation": {
+    "siteAnnouncements": "Avisos del sitio",
+    "gameAnnouncements": "Avisos del juego",
+    "siteAnnouncementsEmpty": "Aún no hay avisos del sitio",
+    "viewSiteAnnouncement": "Ver aviso",
     "eventHub": "Eventos",
     "dataHub": "Datos",
     "songRankings": "Clasificaciones por canción",
@@ -365,6 +369,17 @@
     }
   },
   "home": {
+    "siteAnnouncements": {
+      "recentIncident": {
+        "title": "Aviso de administración del sitio sobre información falsa reciente",
+        "salutation": "Estimados jugadores:",
+        "statement": "Algunas de las afirmaciones sobre Haneoka que han circulado recientemente en cierto sitio web son falsas. Dichas declaraciones son fruto de la actuación personal de un antiguo responsable de ese sitio, por lo que corresponde a quien las publicó asumir la responsabilidad y corregirlas. El sitio web y su equipo fueron ajenos a esas declaraciones.",
+        "response": "Es lamentable que un espacio al que los jugadores acuden para consultar información y utilizar herramientas haya sido usado por la persona implicada para descargar una hostilidad infundada y emociones malintencionadas, obligando a todos a perder el tiempo en discernir estas afirmaciones falsas. Esperamos que la persona implicada reconozca sinceramente su error y aclare por iniciativa propia el contenido inexacto que ha publicado.",
+        "community": "Al fin y al cabo, lo que cuenta en un sitio de guías es que lo que ofrece funcione bien y sea útil. El esfuerzo dedicado a vigilar los movimientos de otros sitios debería invertirse más bien en el propio producto. A quién deciden apoyar los jugadores depende de si en el día a día uno está dispuesto a escuchar de verdad sus opiniones. Creamos Haneoka porque sentimos un aprecio sincero por Our Notes y queremos que quienes comparten ese cariño por el juego cuenten con herramientas cómodas y prácticas. Gracias a ese propósito inicial, nos hemos dado a conocer de boca en boca en comunidades de jugadores de distintos idiomas, nos hemos ganado una gran reputación y hoy somos el sitio de guías de Our Notes con más usuarios en todo el mundo. En nuestras interacciones pasadas con la comunidad, nunca han faltado personas dispuestas a escribir textos extensos para enseñar a otros usuarios cómo aprovechar nuestras herramientas, ni jugadores que compartan su experiencia de uso y nos aporten valiosas sugerencias de mejora. Si los jugadores dedican ese tiempo, quienes mantenemos el sitio debemos atenderlo con seriedad y plasmar en las actualizaciones los problemas que puedan resolverse, en lugar de salir del paso con desidia y pasividad mientras se malgasta energía en intrigas y en inventar contenido falso para llamar la atención.",
+        "next": "Actualmente ambas partes están retomando la comunicación y las novedades se irán publicando en los avisos de administración del sitio. Hasta que se publique una nueva aclaración, pedimos a todos que no crean ni difundan rumores, que rechacen la información falsa, que respeten el derecho de cada jugador a elegir libremente sus herramientas y que rechacen el enfrentamiento entre comunidades.",
+        "signature": "El equipo de Haneoka"
+      }
+    },
     "dashboard": {
       "overview": "Descripción general de la casa",
       "greetings": {

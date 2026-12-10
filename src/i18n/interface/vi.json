@@ -205,6 +205,10 @@
     }
   },
   "navigation": {
+    "siteAnnouncements": "Thông báo trang web",
+    "gameAnnouncements": "Thông báo trong trò chơi",
+    "siteAnnouncementsEmpty": "Chưa có thông báo từ trang web",
+    "viewSiteAnnouncement": "Xem thông báo",
     "eventHub": "Sự kiện",
     "dataHub": "Dữ liệu",
     "songRankings": "Bảng xếp hạng bài hát",
@@ -365,6 +369,17 @@
     }
   },
   "home": {
+    "siteAnnouncements": {
+      "recentIncident": {
+        "title": "Thông báo từ ban quản trị về các thông tin sai sự thật gần đây",
+        "salutation": "Thân gửi toàn thể người chơi,",
+        "statement": "Một số phát ngôn nhắm vào Haneoka đang lan truyền gần đây trên một trang web là thông tin sai sự thật. Những phát ngôn liên quan là hành vi cá nhân của một cựu người phụ trách phía bên đó, vốn dĩ phải do chính người đăng tải chịu trách nhiệm và đính chính. Trang web và đội ngũ của trang không liên quan đến những phát ngôn này.",
+        "response": "Điều đáng tiếc là nơi vốn để người chơi tra cứu tài liệu và sử dụng công cụ lại bị người trong cuộc dùng để trút sự hằn học vô cớ và cảm xúc ác ý, khiến mọi người phải mất thời gian vô ích để phân biệt những phát ngôn sai sự thật này. Chúng tôi hy vọng người trong cuộc sẽ thành khẩn nhận ra sai lầm của mình và chủ động làm rõ những nội dung sai lệch mà bản thân đã đăng tải.",
+        "community": "Làm trang hướng dẫn suy cho cùng vẫn là xem sản phẩm có thật sự hữu ích và dễ dùng hay không. Công sức bỏ ra để dõi theo động tĩnh của những người làm cùng lĩnh vực thật ra cũng nên dành cho chính sản phẩm của mình. Người chơi sẵn lòng ủng hộ ai phụ thuộc vào việc thường ngày bạn có thật sự nghiêm túc lắng nghe ý kiến của người chơi hay không. Chúng tôi xây dựng Haneoka là vì thật lòng yêu thích Our Notes, cũng muốn những người cùng yêu thích tựa game này có được công cụ tiện lợi để sử dụng. Chính nhờ tâm nguyện ban đầu ấy mà chúng tôi đã được truyền miệng và đánh giá cao trong cộng đồng người chơi ở nhiều ngôn ngữ khác nhau, trở thành trang hướng dẫn về Our Notes có lượng người dùng đông đảo nhất thế giới hiện nay. Trong các cuộc trao đổi cộng đồng trước đây, không ít người sẵn lòng viết những bài dài hướng dẫn người dùng khác cách sử dụng công cụ của chúng tôi, cũng không ít người chơi chia sẻ kinh nghiệm sử dụng và đưa ra những góp ý cải thiện quý báu. Người chơi đã sẵn sàng bỏ ra thời gian ấy thì những người duy trì trang web như chúng tôi càng phải tiếp nhận và xử lý nghiêm túc, đưa những vấn đề có thể giải quyết vào các bản cập nhật, chứ không phải làm cho có lệ, trì trệ lười biếng, mà lại dồn sức vào chuyện đấu đá ngầm và bịa đặt nội dung sai sự thật để thu hút sự chú ý.",
+        "next": "Hiện tại hai bên đang trao đổi lại với nhau, và những diễn biến tiếp theo sẽ được cập nhật trong mục thông báo của trang web. Trước khi có thông báo giải thích mới, chúng tôi mong mọi người không tin, không lan truyền tin đồn, bài trừ thông tin giả mạo sai sự thật, tôn trọng quyền tự do lựa chọn công cụ của mỗi người chơi và nói không với sự chia rẽ, đối lập trong cộng đồng.",
+        "signature": "Đội ngũ Haneoka"
+      }
+    },
     "dashboard": {
       "overview": "Tổng quan về trang chủ",
       "greetings": {

@@ -1,0 +1,31 @@
+---
+import { siteAnnouncements } from "../../config/site-announcements";
+import type { Locale } from "../../i18n/locales";
+import I18nText from "../I18nText.astro";
+import Icon from "../Icon.astro";
+import SiteAnnouncementContent from "../SiteAnnouncementContent.astro";
+import "../../styles/site-announcements.css";
+
+const { locale } = Astro.props as { locale: Locale };
+---
+
+<div class="page site-notices" data-site-announcements>
+  {siteAnnouncements.length ? (
+    <ul>
+      {siteAnnouncements.map((announcement) => (
+        <li>
+          <article class="surface site-notice" id={announcement.id}>
+            <SiteAnnouncementContent locale={locale} announcement={announcement} />
+          </article>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <div class="surface site-notice site-notice--empty">
+      <div class="state">
+        <span class="state__icon" aria-hidden="true"><Icon name="newspaper" /></span>
+        <p class="state__title"><I18nText keyName="navigation.siteAnnouncementsEmpty" fallback="No site announcements yet" locale={locale} /></p>
+      </div>
+    </div>
+  )}
+</div>

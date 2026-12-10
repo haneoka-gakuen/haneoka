@@ -41,7 +41,6 @@ const sectionActive = (section: { items: { route: string }[] }) => section.items
 const navigationServer = server?.startsWith("jp") ? "jp" : "intl";
 const navigationHref = (target: string) => {
   if (target === "/") return `/${navigationServer}/${locale}/`;
-  if (target === "/announcements") return `/${navigationServer}/${locale}/announcements/`;
   const resource = resourceCollectionHref(target, navigationServer, locale);
   if (resource) return resource;
   const href = localePath(target, locale);

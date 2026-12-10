@@ -205,6 +205,10 @@
     }
   },
   "navigation": {
+    "siteAnnouncements": "Ogłoszenia serwisu",
+    "gameAnnouncements": "Ogłoszenia w grze",
+    "siteAnnouncementsEmpty": "Brak ogłoszeń serwisu",
+    "viewSiteAnnouncement": "Zobacz ogłoszenie",
     "eventHub": "Wydarzenia",
     "dataHub": "Dane",
     "songRankings": "Rankingi utworów",
@@ -365,6 +369,17 @@
     }
   },
   "home": {
+    "siteAnnouncements": {
+      "recentIncident": {
+        "title": "Ogłoszenie administracji strony w sprawie niedawnych nieprawdziwych informacji",
+        "salutation": "Drodzy Gracze,",
+        "statement": "Część krążących ostatnio na pewnej stronie twierdzeń skierowanych przeciwko Haneoka to nieprawdziwe informacje. Wypowiedzi te stanowią osobiste działanie byłej osoby zarządzającej tamtą stroną i to sam ich autor powinien wziąć za nie odpowiedzialność oraz je sprostować. Strona oraz jej zespół nie mieli związku z tymi wypowiedziami.",
+        "response": "To przykre, że miejsce, z którego gracze mieli pierwotnie korzystać do sprawdzania informacji i używania narzędzi, zostało wykorzystane przez tę osobę do wyładowywania bezpodstawnej wrogości i złych emocji, przez co wszyscy muszą niepotrzebnie tracić czas na weryfikowanie tych nieprawdziwych twierdzeń. Mamy nadzieję, że osoba ta szczerze uzna swój błąd i z własnej inicjatywy wyjaśni opublikowane przez siebie nieprawdziwe treści.",
+        "community": "Prowadzenie strony z poradnikami sprowadza się w ostatecznym rozrachunku do tego, czy to, co się tworzy, jest naprawdę użyteczne. Energię poświęcaną na śledzenie poczynań innych podobnych serwisów warto raczej przeznaczyć na własny produkt. To, kogo gracze chcą wspierać, zależy od tego, czy na co dzień rzeczywiście uważnie słucha się ich opinii. Tworzymy Haneoka, ponieważ szczerze lubimy Our Notes i chcemy, aby inne osoby lubiące tę grę miały do dyspozycji wygodne narzędzia. Właśnie dzięki temu pierwotnemu założeniu zyskaliśmy świetną renomę przekazywaną z ust do ust w społecznościach graczy różnych języków, stając się dziś stroną z poradnikami do Our Notes o największej liczbie użytkowników na świecie. W dotychczasowej wymianie zdań w społeczności nie brakowało osób gotowych pisać obszerne teksty uczące innych, jak korzystać z naszych narzędzi, ani graczy dzielących się swoimi doświadczeniami i cennymi propozycjami ulepszeń. Skoro gracze chcą poświęcać na to swój czas, my jako opiekunowie strony powinniśmy traktować to poważnie i wdrażać możliwe do rozwiązania poprawki w aktualizacjach, zamiast załatwiać sprawy po łebkach i popadać w bierność, a energię zużywać na wzajemne intrygi oraz fabrykowanie nieprawdziwych treści dla zdobycia uwagi.",
+        "next": "Obecnie obie strony ponownie podjęły rozmowy, a o dalszych postępach będziemy informować w ogłoszeniach administracji. Do czasu publikacji nowego komunikatu prosimy, aby nie wierzyć w plotki ani ich nie rozpowszechniać, odrzucać fałszywe i nieprawdziwe informacje, szanować prawo każdego gracza do swobodnego wyboru narzędzi oraz odrzucać podziały w społeczności.",
+        "signature": "Zespół Haneoka"
+      }
+    },
     "dashboard": {
       "overview": "Home Przegląd",
       "greetings": {

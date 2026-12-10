@@ -260,6 +260,10 @@
     }
   },
   "navigation": {
+    "siteAnnouncements": "Site Announcements",
+    "gameAnnouncements": "Game Announcements",
+    "siteAnnouncementsEmpty": "No site announcements yet",
+    "viewSiteAnnouncement": "View Announcement",
     "eventHub": "Event",
     "dataHub": "Data",
     "songRankings": "Song Rankings",
@@ -422,6 +426,17 @@
     }
   },
   "home": {
+    "siteAnnouncements": {
+      "recentIncident": {
+        "title": "Site Announcement Regarding Recent Misinformation",
+        "salutation": "Dear Players,",
+        "statement": "Some of the claims circulating recently on another website about Haneoka are untrue. Those remarks were the personal actions of a former person in charge of that site, and the individual who made them should take responsibility and correct them. The website and its team were not involved.",
+        "response": "It is regrettable that a space meant for players to look up information and use tools was used by the individual involved to vent unwarranted hostility and malice, forcing everyone to spend time sorting through these false claims for no reason. We hope this individual will sincerely recognize their mistake and take the initiative to clarify the inaccurate content they posted.",
+        "community": "At the end of the day, running a guide site comes down to whether what you build is genuinely useful. The energy spent keeping an eye on peers would be better put into one's own product. Who players choose to support depends on whether you sincerely listen to player feedback day to day. We created Haneoka because we genuinely love Our Notes and wanted others who love the game to have intuitive, reliable tools. It is thanks to that original purpose that we gained word-of-mouth support and a strong reputation across player communities in many languages, becoming the Our Notes guide site with the largest user base worldwide today. In past community discussions, many players have generously written long guides to help others use our tools, shared their experiences, and offered valuable suggestions for improvement. When players are willing to take that time, we as site maintainers owe it to them to follow through seriously and bring solvable issues into actual updates, rather than brushing them off with neglect and complacency while spending energy on infighting and fabricating false stories for attention.",
+        "next": "Both sides are currently resuming communication, and further updates will be posted in our site announcements. Until a new statement is released, we ask everyone not to believe or spread rumors, to reject false and misleading information, to respect every player's right to freely choose their own tools, and to refuse factional division within the community.",
+        "signature": "The Haneoka Team"
+      }
+    },
     "dashboard": {
       "overview": "Home Overview",
       "greetings": {

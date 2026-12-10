@@ -14,13 +14,13 @@ const snapshot = await announcementPageData(server, locale);
 const entry = id ? snapshot.entries.find(row => row.id === id) : undefined;
 const payload = entry ? { ...snapshot, entries: [entry] } : snapshot;
 const page = await renderAnnouncements(payload, locale, detail, id);
-const title = entry?.title || t(locale, "home.announcements.title", "Announcements");
+const title = entry?.title || t(locale, "navigation.gameAnnouncements", "Game Announcements");
 const listPath = announcementPath(server, locale);
 const canonicalRoute = id ? announcementPath(server, locale, id) : detail ? `${listPath}detail/` : listPath;
 const dataId = `announcement-page-${id || (detail ? "detail" : "feed")}`;
 ---
-<Base locale={locale} route="/announcements" canonicalRoute={canonicalRoute} title={title} titleKey={entry ? undefined : "home.announcements.title"} description={entry?.title || t(locale, "home.announcements.description", "Latest in-game announcements.")} searchImage={entry?.banner || entry?.bodyImage} searchTitle={title}>
-  <AppShell locale={locale} server={server} route="/announcements" title={title} titleKey={entry ? undefined : "home.announcements.title"} entity={detail ? { title, backHref: listPath } : undefined} appBar={page.appBar}>
+<Base locale={locale} route="/game-announcements" canonicalRoute={canonicalRoute} title={title} titleKey={entry ? undefined : "navigation.gameAnnouncements"} description={entry?.title || t(locale, "home.announcements.description", "Latest in-game announcements.")} searchImage={entry?.banner || entry?.bodyImage} searchTitle={title}>
+  <AppShell locale={locale} server={server} route="/game-announcements" title={title} titleKey={entry ? undefined : "navigation.gameAnnouncements"} entity={detail ? { title, backHref: listPath } : undefined} appBar={page.appBar}>
     <script is:inline type="application/json" id={dataId} set:html={serializePageData(payload)}></script>
     {detail ? <announcement-detail locale={locale} data-page-data={dataId} data-prerendered set:html={page.body}></announcement-detail> : <div class="announcement-page"><announcement-feed locale={locale} data-page-data={dataId} data-prerendered set:html={page.body}></announcement-feed></div>}
   </AppShell>

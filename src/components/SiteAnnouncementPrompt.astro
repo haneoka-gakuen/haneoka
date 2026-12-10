@@ -1,0 +1,87 @@
+---
+import type { SiteAnnouncement } from "../config/site-announcements";
+import { localePath, type Locale } from "../i18n/locales";
+import I18nText from "./I18nText.astro";
+import SiteAnnouncementContent from "./SiteAnnouncementContent.astro";
+import "../styles/site-announcements.css";
+
+interface Props {
+  locale: Locale;
+  announcement: SiteAnnouncement;
+  startsAt: number;
+  endsAt: number;
+}
+const { locale, announcement, startsAt, endsAt } = Astro.props;
+---
+
+<template data-site-announcement-prompt={announcement.id} data-starts-at={startsAt} data-ends-at={endsAt}>
+  <SiteAnnouncementContent locale={locale} announcement={announcement} dialog />
+  <footer class="dialog__actions">
+    <button class="button button--text" type="button" data-dismiss>
+      <I18nText keyName="common.actions.close" fallback="Close" locale={locale} />
+    </button>
+    <a class="button" href={`${localePath("/announcements", locale)}#${announcement.id}`}>
+      <I18nText keyName="navigation.viewSiteAnnouncement" fallback="View Announcement" locale={locale} />
+    </a>
+  </footer>
+</template>
+
+<script>
+  import { html, nothing, render } from "lit";
+  import { modal } from "../lit/ui/modal";
+
+  const seen = new Set<string>();
+  let closePrompt: (() => void) | undefined;
+
+  function showPrompt() {
+    const template = document.querySelector<HTMLTemplateElement>("template[data-site-announcement-prompt]");
+    if (!template || closePrompt || document.querySelector("dialog[open]")) return;
+
+    const now = Date.now();
+    if (now < Number(template.dataset.startsAt) || now >= Number(template.dataset.endsAt)) return;
+    const id = template.dataset.siteAnnouncementPrompt!;
+    const key = `haneoka.site-announcement.${id}`;
+    if (seen.has(id)) return;
+    try {
+      if (localStorage.getItem(key)) return;
+    } catch {
+      // Keep the acknowledgement in memory when storage is unavailable.
+    }
+
+    const markSeen = () => {
+      seen.add(id);
+      try {
+        localStorage.setItem(key, "seen");
+      } catch {
+        // Keep the in-memory acknowledgement when storage is unavailable.
+      }
+    };
+
+    if (document.querySelector("[data-site-announcements]")) {
+      markSeen();
+      return;
+    }
+
+    const host = document.body.appendChild(document.createElement("div"));
+    const content = template.content.cloneNode(true) as DocumentFragment;
+    const dismiss = () => closePrompt?.();
+    content.querySelector("[data-dismiss]")?.addEventListener("click", dismiss);
+    closePrompt = () => {
+      render(nothing, host);
+      host.remove();
+      closePrompt = undefined;
+    };
+    render(html`
+      <dialog class="dialog site-notice-dialog" aria-labelledby="site-announcement-prompt-title" ${modal(dismiss)}>
+        ${content}
+      </dialog>
+    `, host);
+    queueMicrotask(() => {
+      if (host.querySelector("dialog")?.open) markSeen();
+    });
+  }
+
+  document.addEventListener("astro:page-load", showPrompt);
+  document.addEventListener("astro:before-swap", () => closePrompt?.());
+  showPrompt();
+</script>

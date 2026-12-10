@@ -69,7 +69,7 @@ async function buildDocuments(): Promise<SitemapDocument[]> {
     ]);
     for (const locale of LOCALES) {
       add(locale, announcementPath(server, locale));
-      for (const route of routes) add(locale, route === "/" ? homePath(server, locale) : route === "/announcements" ? announcementPath(server, locale)
+      for (const route of routes) add(locale, route === "/" ? homePath(server, locale)
         : resourceCollectionHref(route, server, locale) ?? localePath(route, locale));
       const artwork = new Map(catalog.map((page) => [`${page.route}/${encodeURIComponent(page.id)}/`, page.image]));
       for (const route of [...artwork.keys(), ...stories, ...models, ...help]) {

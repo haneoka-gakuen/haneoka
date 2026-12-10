@@ -3,6 +3,8 @@ import "../styles/index.css";
 import "@fontsource-variable/roboto/wght.css";
 import "@fontsource-variable/noto-sans/wght.css";
 import { ClientRouter } from "astro:transitions";
+import SiteAnnouncementPrompt from "../components/SiteAnnouncementPrompt.astro";
+import { firstVisitAnnouncement } from "../config/site-announcements";
 import { uiFontStyles } from "../lib/ui-fonts";
 import { localeFromPath, localePath, localeTag, type Locale } from "../i18n/locales";
 import { group, t } from "../i18n/messages";
@@ -53,6 +55,7 @@ const {
   searchTitle,
 } = Astro.props;
 const origin = Astro.site?.origin ?? "https://haneoka.org";
+const siteAnnouncementPrompt = firstVisitAnnouncement(staticVisibilityTime());
 const communityHiddenHosts = process.env.COMMUNITY_HIDDEN_HOSTS ?? DEFAULT_COMMUNITY_HIDDEN_HOSTS;
 const isLocalizedRoute = canonicalRoute
   ? localeFromPath(canonicalRoute) !== undefined
@@ -367,6 +370,7 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
   <body>
     <script type="application/json" id="haneoka-birthdays" set:html={JSON.stringify(birthdays)} />
     <Fragment set:html={body} />
+    {siteAnnouncementPrompt && <SiteAnnouncementPrompt locale={locale} {...siteAnnouncementPrompt} />}
     <audio-dock transition:persist="haneoka-audio"></audio-dock>
     <script>
       import "@lit-labs/ssr-client/lit-element-hydrate-support.js";

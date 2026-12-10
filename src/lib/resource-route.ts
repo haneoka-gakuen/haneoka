@@ -375,6 +375,7 @@ export function legacyEntityRedirectTarget(pathname: string, search = ""): strin
 /** Map logical catalogue destinations to the selected server's collections. */
 export function resourceCollectionHref(route: string, server: ReleaseServer, locale: Locale): string | undefined {
   const source = new URL(route, "https://route.invalid");
+  if (source.pathname === "/game-announcements") return `/${server}/${locale}/announcements/${source.search}`;
   if (source.pathname === "/community/stories") return `${communityStoryPath(server, locale)}${source.search}`;
   if (source.pathname === "/community/charts") return `${communityChartPath(server, locale)}${source.search}`;
   const parts = source.pathname.replace(/^\/+|\/+$/gu, "").split("/");
@@ -526,8 +527,9 @@ export function documentPrefixRedirectTarget(
   const legacyFeedback = parts.length === 1 && parts[0] === "join";
   if (legacyFeedback) parts[0] = "feedback";
   const root = parts[0] || "";
-  const native = !root || SERVER_DOCUMENT_ROOTS.has(root);
-  if (!native && !LOCALE_DOCUMENT_ROOTS.has(root)) return undefined;
+  const siteAnnouncements = !server && root === "announcements" && parts.length === 1;
+  const native = !siteAnnouncements && (!root || SERVER_DOCUMENT_ROOTS.has(root));
+  if (!native && !siteAnnouncements && !LOCALE_DOCUMENT_ROOTS.has(root)) return undefined;
   if (!server && locale && !native && !legacyFeedback) return undefined;
   if (!server && !locale && ((root === "assets" && parts.length > 1) || root === "sonolus")) return undefined;
   if (!native && parts.at(-1)?.includes(".")) return undefined;
