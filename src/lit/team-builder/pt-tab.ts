@@ -561,7 +561,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
     <section class="surface stack">
       ${eventSectionHeading(host, { icon: "emoji_events", label: host.t("eventSetup", "Event") })}
       ${ptField(host, "event", eventSection(host, s, { manageInHeading: true }))}
-      ${host.classicLayout || trial && !host.trialPayoutAvailable(s.eventId, s.songs, s.boosts)
+      ${host.classicLayout || trial && !host.trialPayoutAvailable(s.eventId, s.boosts)
         ? nothing : renderPrimaryReward(host, plan)}
       <div
         class="cluster tb-goals"

@@ -2031,9 +2031,9 @@ export class TeamBuilder extends LitElement {
     return eventId !== null && this.data && this.trialFarmingTracks(eventId).length
       ? trialSettlementTables(this.data, eventId) : null;
   }
-  trialPayoutAvailable(eventId: number | null, songs: readonly SongRef[], cost: number) {
+  trialPayoutAvailable(eventId: number | null, cost: number) {
     const rule = this.trialSettlementScope(eventId);
-    return rule && songs.length && cost > 0 && liveBoostRow(rule.boosts, cost) ? rule : null;
+    return rule && cost > 0 && liveBoostRow(rule.boosts, cost) ? rule : null;
   }
   resourcePlanMode(eventId: number | null) {
     if (eventId === null || !this.master) return null;
@@ -2065,7 +2065,8 @@ export class TeamBuilder extends LitElement {
     const event = this.master?.events.get(eventId);
     if (!event?.startAt || event.startAt > Date.now()) return [];
     if ((this.data?.crossServer?.owners.events?.[String(eventId)] ?? this.data?.identity.server) !== this.server) return [];
-    return this.challenge.tracks(eventId);
+    const now = Date.now();
+    return this.challenge.tracks(eventId).filter(track => !("endAt" in track) || typeof track.endAt !== "number" || !track.endAt || now < track.endAt);
   }
   farmingEarnsCp(settings = this.searchSettings) {
     const eventId = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
@@ -2258,7 +2259,7 @@ export class TeamBuilder extends LitElement {
     if (settings.route === "trial") {
       const draft = effectiveRewardPlan(settings.farming.trialRewardPlan ??
         { ...rewardPlan(), minimumRank: settings.farming.trialMinimumRank }, true);
-      const supported = this.trialPayoutAvailable(settings.eventId, songs, settings.boosts);
+      const supported = this.trialPayoutAvailable(settings.eventId, settings.boosts);
       const plan = supported ? {
         ...draft,
         ...(!draft.bonus && supported.minimumRank !== undefined ? {
@@ -2869,7 +2870,7 @@ export class TeamBuilder extends LitElement {
             s.route === "skip",
           );
           if (!compiled) return null;
-          const trial = s.route === "trial" ? this.trialPayoutAvailable(s.eventId, songs, consumption) : null;
+          const trial = s.route === "trial" ? this.trialPayoutAvailable(s.eventId, consumption) : null;
           return {
             kind: "event",
             rewardPlan: compiled,

@@ -95,7 +95,7 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
     setRewardPlan(host, rewardPlan);
   const settings = host.searchSettings;
   const trial = settings.route === "trial";
-  const trialPayout = trial ? host.trialPayoutAvailable(settings.eventId, settings.songs, settings.boosts) : null;
+  const trialPayout = trial ? host.trialPayoutAvailable(settings.eventId, settings.boosts) : null;
   if (trial && !trialPayout) {
     const saved = settings.farming.trialRewardPlan ?? { ...legacyRewardPlan(settings), bonus: undefined };
     return html`<section class="surface stack" id="tb-reward-plan" data-tb-field tabindex="-1">

@@ -1700,7 +1700,7 @@ export function renderHit(
     : undefined;
   const source = resultRequest(host, hit);
   const settings = resultSettings(host, hit);
-  const farming = options.farming || settings.goal === "plan" && settings.route === "trial" ? farmingResult(host, hit, settings) : null;
+  const farming = options.farming || settings.route === "trial" ? farmingResult(host, hit, settings) : null;
   const main = farming ?? primary(host, hit);
   const position = options.unranked ? null : `#${index + 1}`;
   const accessibleLabel = [options.subtitle ?? position, `${main.label} ${main.value}`].filter(Boolean).join(separator());
@@ -1953,9 +1953,10 @@ export function renderResults(
   const leadingLabel = host.t("arena.sections.leadingReference", "Current leading reference team");
   const confirmedLabel = host.t("arena.sections.confirmedReference", "Confirmed reference team");
   const saveInFooter = host.tab === "challenge" && mobileResultCount(host, results, shown) === 1;
-  const proven = groups.length > 0 && groups.every((result) => result.proven);
+  const alternatives = results.plan?.trialAlternatives;
+  const proven = groups.length > 0 && groups.every((result) => result.proven) && (alternatives?.proven ?? true);
   const sampled = proven && groups.some(group => group.hits.some(hit => sampledLuck(host, hit)));
-  const gap = proven || provisional.length ? null : improvementPercent(groups);
+  const gap = proven || provisional.length || alternatives ? null : improvementPercent(groups);
   const goal = resultRequest(host)?.goal;
   const fixed = goal?.kind === "gekiso" && !!host.liveFixedTeam;
   const unranked = fixed && goal.songs.length === 1;
@@ -1963,7 +1964,6 @@ export function renderResults(
   const normalPlan = goal?.kind === "plan" ? goal.boostPlan : undefined;
   const pointsTitle = host.t("planTotal", "Total event points");
   const itemsTitle = host.t("pt.totalItems", "Total medals");
-  const alternatives = results.plan?.trialAlternatives;
   const followUp = cpFollowUp ?? (results.cpChallenge
     ? renderHit(host, results.cpChallenge, -1, { rank: icon("swords", 18),
         subtitle: host.t("pt.challengeBest", "Challenge team"), stale })

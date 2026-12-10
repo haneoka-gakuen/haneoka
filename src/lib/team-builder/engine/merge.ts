@@ -219,10 +219,15 @@ export function trialResourceAllocations(
   normalHit: EngineHit | undefined,
   trialHit: EngineHit | undefined,
 ): { trial: ResourceBoostAllocation | null; mixed: ResourceBoostAllocation | null } {
+  if (!trial) return { trial: null, mixed: null };
+  const trialCost = trial.boostCost;
+  if (boostBudget < trialCost) return { trial: {
+    normal: null, trial: null, normalLives: 0, trialLives: 0, leftoverBoosts: boostBudget,
+    eventPoints: 0, eventItems: 0, perBoost: 0,
+  }, mixed: null };
   const ordinary = boostStage(normalHit);
   const observed = boostStage(trialHit);
-  if (!trial || !observed || boostBudget < trial.boostCost) return { trial: null, mixed: null };
-  const trialCost = trial.boostCost;
+  if (!observed) return { trial: null, mixed: null };
   const allocate = (normalLives: number, trialLives: number): ResourceBoostAllocation => {
     const spent = normalLives * boostsPerLive + trialLives * trialCost;
     const total = (metric: "points" | "items") =>
