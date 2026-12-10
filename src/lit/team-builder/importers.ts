@@ -850,10 +850,12 @@ export class ImportController {
     if (saveId) {
       this.openBox();
       const raw = sessionStorage.getItem("haneoka:pending-save-box");
+      let belongsToRoute = true;
       try {
         if (!raw) throw new BoxImportError("box_no_player");
         const pending = JSON.parse(raw);
-        if (pending.id !== saveId || typeof pending.text !== "string") throw new BoxImportError("box_no_player");
+        belongsToRoute = pending.id === saveId;
+        if (!belongsToRoute || typeof pending.text !== "string") throw new BoxImportError("box_no_player");
         const account = pending.accountId ?? `legacy-${pending.server}`;
         if (pending.server !== this.box?.server) throw new BoxImportError("box_incompatible_server");
         this.pendingSave = { raw, account, owner: pending.owner ?? null, server: pending.server };
@@ -862,7 +864,7 @@ export class ImportController {
         await this.parse({ text: pending.text });
         if (!this.pendingScopeMatches()) this.closeBox();
       } catch (error) {
-        if (sessionStorage.getItem("haneoka:pending-save-box") === raw)
+        if (belongsToRoute && sessionStorage.getItem("haneoka:pending-save-box") === raw)
           sessionStorage.removeItem("haneoka:pending-save-box");
         this.pendingSave = undefined;
         if (this.box)

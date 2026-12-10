@@ -20,6 +20,7 @@ import { renderDetailSectionHeading } from "./shared/detail-section-heading";
 import { saveAccountProgress } from "../lib/save-workspace/progress";
 import { saveCharactersView, saveCharacterName, saveFriendshipsView, saveGrowthRow, savePairName, saveRankMeter } from "./views/save-growth";
 import { snackbar, dismissSnackbar } from "../lib/snackbar";
+import { profileRegion } from "../lib/game-records";
 import { GAME_TOOL_ACCOUNTS_CHANGED, gameToolOwner } from "../lib/game-tool-account-store";
 import { inspectFileImport, type FileImport } from "../lib/save-workspace/file-import";
 import { sendFileImport } from "../lib/save-workspace/file-import-transfer";
@@ -363,6 +364,8 @@ export class SaveWorkspace extends LitElement {
       if (!current()) return;
       const { player, ...snapshot } = record.snapshot;
       const uid = typeof player._profileId === "string" || typeof player._profileId === "number" ? String(player._profileId) : record.profile?.uid;
+      const region = uid && profileRegion(uid);
+      if (region && (region === "jp") !== (snapshot.server === "jp")) throw new Error("save_account_mismatch");
       let accountId: string | undefined;
       const { captureGameToolSave, refreshGameToolAccounts, selectedGameToolAccount } = await import("../lib/game-tool-account-store");
       await refreshGameToolAccounts();
