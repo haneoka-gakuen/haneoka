@@ -8,7 +8,7 @@ import { chooserFacet, chooserGroup } from "./ui/chooser-filters";
 import { emptySongPickerFilters, songPickerAppliedFilters, songPickerDifficultyFilters, songPickerFilterGroups, type SongPickerFilters } from "./ui/song-picker-filters";
 import { sortControl } from "./ui/sort-control";
 import { catalogSortOptions, compareCatalogSort } from "../lib/catalog-sort";
-import { matchesSongMissions } from "../lib/catalog-filters";
+import { matchesSongMissions, songCategoryLabel } from "../lib/catalog-filters";
 import { selectionPane } from "./ui/selection-pane";
 import { songTile } from "./shared/song-tile";
 import { songPerformerAdornment } from "./shared/song-performer-adornment";
@@ -352,8 +352,7 @@ export class ChartCreationLibrary extends LitElement {
   private pickerText = (key: string, fallback: string) => clientText(this.locale, `tools.teamBuilder.${key}`, fallback);
   private common = (key: string, fallback: string) => clientText(this.locale, key, fallback);
   private categoryName(id: string) {
-    const name = ["original", "virtual", "jpop", "anime", "game"][Number(id) - 1];
-    return name ? this.common(`catalog.songs.types.${name}`, id) : id;
+    return songCategoryLabel(id, this.common);
   }
   private attributeName(id: string) {
     const name = ["red", "blue", "green", "yellow", "purple"][Number(id) - 1];
@@ -568,9 +567,7 @@ export class ChartCreationLibrary extends LitElement {
     return this.searchSnapshot = { items: this.items, locale: this.locale, context: this.filterCatalog, rows, bands, policy: visibilityPolicyKey() };
   }
   private categoryMark(item: CatalogueRecord) {
-    const labels = ["", "original", "virtual", "jpop", "anime", "game"];
-    const names = (Array.isArray(item.musicCategories) ? item.musicCategories : [])
-      .map((id) => labels[Number(id)]).filter(Boolean).map((key) => clientText(this.locale, `catalog.songs.types.${key}`));
+    const names = (Array.isArray(item.musicCategories) ? item.musicCategories : []).map(id => this.categoryName(String(id)));
     return names.length ? [{ at: "bottom-start" as const, text: new Intl.ListFormat(this.locale, { type: "unit" }).format(names) }] : [];
   }
   private sortValue(id: string, song: CreationSong, difficulty?: CreationDifficulty) {

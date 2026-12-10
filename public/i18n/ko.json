@@ -140,6 +140,7 @@
       "compact": "촘촘하게"
     },
     "errors": {
+      "integerRange": "{label} 값은 {min} 이상 {max} 이하의 정수여야 합니다.",
       "page": {
         "notFoundTitle": "페이지를 찾을 수 없습니다",
         "unexpectedTitle": "오류가 발생했습니다",
@@ -579,6 +580,7 @@
         "jpop": "J-POP",
         "anime": "애니메이션",
         "game": "게임",
+        "other": "기타",
         "normal": "일반",
         "tie_up": "타이업"
       },
@@ -917,7 +919,7 @@
         "gekisouTimingNotes": "{count}노트",
         "gekisouJustable": "JUST 가능",
         "metaEffCurrent": "현실 덱 효율",
-        "metaTier": "참조 덱",
+        "metaTier": "배율 기준 덱",
         "metaTierTheorySub": "이상적 덱",
         "metaTierCurrentSub": "보유 카드 풀",
         "metaOfficialLevel": "공식 난이도",

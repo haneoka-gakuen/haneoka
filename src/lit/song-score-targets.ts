@@ -10,7 +10,7 @@ import {
   type ChartRates,
   type DeckSlot,
 } from "../lib/chart-rates";
-import { DEFAULT_DECK, rememberDeck, rememberedDeck, type Deck } from "../lib/deck-state";
+import { DECK_POWER_RANGE, DEFAULT_DECK, rememberDeck, rememberedDeck, type Deck } from "../lib/deck-state";
 import { accordion } from "./ui/accordion";
 import { renderDetailSectionHeading } from "./shared/detail-section-heading";
 import { scoreRankIcon } from "./shared/score-rank";
@@ -87,7 +87,8 @@ export class SongScoreTargets extends LitElement {
     const deckFields = html`
       <div class="detail-fold__body">
         <div class="filter-range">
-          ${this.number(deck.power, this.text("deckPower", "Power"), 99999999, "1", (value) => value >= 1 && this.set({ power: Math.round(value) }))}
+          ${numberField({ label: this.text("deckPower", "Power"), value: deck.power, ...DECK_POWER_RANGE,
+            commitOnChange: true, integerRange: true, onInput: (power) => this.set({ power }) })}
           ${this.number(deck.great, this.text("deckGreat", "Great (%)"), 100, "1", (value) => this.set({ great: Math.round(value) }))}
         </div>
         <h4 class="song-detail-subheading">${this.text("deckSkills", "Score skills (%)")}</h4>

@@ -111,6 +111,7 @@
       "compact": "Nhỏ gọn"
     },
     "errors": {
+      "integerRange": "Giá trị của {label} phải là số nguyên từ {min} đến {max}.",
       "page": {
         "notFoundTitle": "Không tìm thấy trang",
         "unexpectedTitle": "Đã xảy ra lỗi",
@@ -522,6 +523,7 @@
         "jpop": "J-POP",
         "anime": "Anime",
         "game": "Game",
+        "other": "Khác",
         "normal": "Normal",
         "tie_up": "Tie-up"
       },

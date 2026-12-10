@@ -127,15 +127,16 @@ function installReturnNavigation(): void {
   if (returnNavigationInstalled) return;
   returnNavigationInstalled = true;
   setEntityReturnLink(returnLink);
-  document.addEventListener(
-    "click",
-    (event) => {
-      const link = (event.target as Element)?.closest<HTMLAnchorElement>("a[href]");
-      if (!link || link.hasAttribute("download") || link.hasAttribute("data-entity-back")) return;
-      rememberArrival(new URL(link.href));
-    },
-    { capture: true },
-  );
+  const rememberLink = (event: MouseEvent, linkType: typeof HTMLAnchorElement | typeof SVGAElement) => {
+    if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element)?.closest("a[href]");
+    if (!(link instanceof linkType) || link.hasAttribute("download") || link.hasAttribute("data-entity-back")) return;
+    const target = link.getAttribute("target");
+    if (target && target.toLowerCase() !== "_self") return;
+    rememberArrival(new URL(link.getAttribute("href")!, link.baseURI));
+  };
+  document.addEventListener("click", event => rememberLink(event, HTMLAnchorElement), { capture: true });
+  window.addEventListener("click", event => rememberLink(event, SVGAElement));
   document.addEventListener("astro:before-preparation", (event) => {
     const navigation = event as Event & { to: URL; from: URL; navigationType: string; sourceElement?: Element };
     if (navigation.navigationType !== "traverse" && !navigation.sourceElement?.closest("[data-entity-back]"))

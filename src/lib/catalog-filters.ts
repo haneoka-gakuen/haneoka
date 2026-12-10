@@ -33,6 +33,15 @@ export function skillFacetValues(item: CatalogRecord, key: string): string[] | u
   const facet = CARD_SKILL_FACETS.find((facet) => facet.key === key);
   return facet ? [...new Set(cardSkills(item, facet.role).map(skillTypeKey).filter(Boolean))] : undefined;
 }
+const SONG_CATEGORY_NAMES: Readonly<Record<string, string>> = {
+  1: "original", 2: "virtual", 3: "jpop", 4: "anime", 5: "game", 7: "other",
+};
+
+export function songCategoryLabel(id: number | string, text: (key: string, fallback: string) => string): string {
+  const name = SONG_CATEGORY_NAMES[id];
+  return name ? text(`catalog.songs.types.${name}`, String(id)) : String(id);
+}
+
 export function songMissions(item: CatalogRecord): string[] {
   const value = item.gekisou as CatalogRecord | undefined;
   const types = value?.missionTypes ?? value?.missionPattern;

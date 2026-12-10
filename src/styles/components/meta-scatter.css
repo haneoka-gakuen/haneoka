@@ -1,5 +1,6 @@
 /* Scatter of song charts: one point per chart, coloured by difficulty. */
 .meta-scatter {
+  display: block;
   min-width: 0;
   margin: 0;
   padding: var(--md-sys-spacing-3);

@@ -111,6 +111,7 @@
       "compact": "Kompaktowy"
     },
     "errors": {
+      "integerRange": "Wartość pola „{label}” musi być liczbą całkowitą od {min} do {max}.",
       "page": {
         "notFoundTitle": "Strona nie znaleziono",
         "unexpectedTitle": "Coś się nie udało",
@@ -522,6 +523,7 @@
         "jpop": "J-POP",
         "anime": "Anime",
         "game": "Game",
+        "other": "Inne",
         "normal": "Normal",
         "tie_up": "Tie-up"
       },

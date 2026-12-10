@@ -18,6 +18,7 @@ export interface Deck {
   pointBonus: number;
   itemBonus: number;
 }
+export const DECK_POWER_RANGE = { min: 1, max: 99999999 } as const;
 export const DEFAULT_DECK: Deck = {
   power: 1000000,
   slots: Array.from({ length: 5 }, () => ({ score: 100, perfect: 0, extensionMs: 0 })),
@@ -49,7 +50,7 @@ export function parseDeck(params: URLSearchParams, fallback: Deck = DEFAULT_DECK
     return params.has(key) && Number.isFinite(parsed) ? Math.min(high, Math.max(low, parsed)) : value;
   };
   return {
-    power: whole("deckPower", 1, 99999999, fallback.power),
+    power: whole("deckPower", DECK_POWER_RANGE.min, DECK_POWER_RANGE.max, fallback.power),
     slots: parseSlots(params.get("deckSlots")) ?? parseSlots(params.get("deckSkills")) ?? fallback.slots,
     rank: whole("deckRank", 3, 7, fallback.rank),
     room: whole("deckRoom", 1, 5, fallback.room),

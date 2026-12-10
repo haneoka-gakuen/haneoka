@@ -4,7 +4,7 @@
 // Pos: [Map](../L2-2.md); shared team workspace chart chooser.
 // Effects/Dependencies: Lit modal, Box-persisted difficulty selection and lazy reads of release-pinned metadata and rates.
 import { normalizeSearchText } from "../../lib/search-text";
-import { matchesSongMissions, matchesSelections } from "../../lib/catalog-filters";
+import { matchesSongMissions, matchesSelections, songCategoryLabel } from "../../lib/catalog-filters";
 import {
   catalogQueryNames,
   parseCatalogQuery,
@@ -201,10 +201,7 @@ export function renderSongPicker(host: TeamBuilder): TemplateResult {
     return credit ? [`credit:${credit}`] : [];
   };
   const bandOptions = new Map(Object.keys(catalog.data.bands).map(id => [id, { value: id, label: catalog.bandName(Number(id)) }]));
-  const categoryName = (value: string) => {
-    const key = ["original", "virtual", "jpop", "anime", "game"][Number(value) - 1];
-    return key ? host.common(`catalog.songs.types.${key}`, value) : value;
-  };
+  const categoryName = (value: string) => songCategoryLabel(value, (key, fallback) => host.common(key, fallback));
   const categoryValues = (id: number): string[] => ((catalog.song(id).musicCategories as number[] | undefined) ?? []).map(String);
   const categoryOptions = [...new Set(Object.keys(catalog.data.songs).flatMap(id => categoryValues(Number(id))))]
     .sort((a, b) => Number(a) - Number(b))

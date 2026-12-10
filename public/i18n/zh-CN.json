@@ -140,6 +140,7 @@
       "compact": "紧凑"
     },
     "errors": {
+      "integerRange": "{label}须为 {min} 至 {max} 之间的整数",
       "page": {
         "notFoundTitle": "找不到页面",
         "unexpectedTitle": "出现错误",
@@ -579,6 +580,7 @@
         "jpop": "J-POP",
         "anime": "动画",
         "game": "游戏",
+        "other": "其他",
         "normal": "普通",
         "tie_up": "联动"
       },
@@ -917,7 +919,7 @@
         "gekisouTimingNotes": "{count}键",
         "gekisouJustable": "可JUST",
         "metaEffCurrent": "现实档效率",
-        "metaTier": "参考档位",
+        "metaTier": "倍率参考编队",
         "metaTierTheorySub": "理想编队",
         "metaTierCurrentSub": "现有卡池",
         "metaOfficialLevel": "官方难度",

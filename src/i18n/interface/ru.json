@@ -111,6 +111,7 @@
       "compact": "Компактный"
     },
     "errors": {
+      "integerRange": "В поле «{label}» введите целое число от {min} до {max}.",
       "page": {
         "notFoundTitle": "Страница не найдена",
         "unexpectedTitle": "Что-то пошло не так",
@@ -522,6 +523,7 @@
         "jpop": "J-POP",
         "anime": "Anime",
         "game": "Game",
+        "other": "Другое",
         "normal": "Normal",
         "tie_up": "Tie-up"
       },
