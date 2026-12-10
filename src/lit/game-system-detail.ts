@@ -1235,6 +1235,10 @@ function renderChallengeLinks(c: Controller, item: Item) {
   const event = String(item.id);
   return html`<section class="detail-section">
     ${renderDetailSectionHeading(label, "songs")}
+    ${trial && tracks.length ? html`<a class="button button--tonal" style="--button-height: var(--md-comp-control-height-touch)"
+      href=${eventChallengeHref(locale, server, event, undefined, undefined, "trial")}>
+      ${eventText(c, "calculateAllTrialSongs", "Calculate all trial songs")}
+    </a>` : nothing}
     ${!trial && releaseSongTotal(server, Number(event), item.totalMusicRankingEnabled) ? html`<a class="button button--tonal"
       href=${eventChallengeHref(locale, server, event, undefined, undefined, true)}>
       ${clientText(locale, "tools.teamBuilder.challenge.all", "All challenge songs")}
@@ -1698,6 +1702,24 @@ function renderEventEffects(c: Controller, item: Item) {
   `;
 }
 
+function renderTrialObjectives(c: Controller) {
+  return html`
+    <section class="detail-section">
+      ${renderDetailSectionHeading(eventText(c, "trialObjectives", "Trial objectives"), "missions")}
+      <dl class="spec-list">
+        <div>
+          <dt>${eventText(c, "trialEx", "EX trial objectives")}</dt>
+          <dd>${eventText(c, "trialExUnlock", "Complete every trial objective through Lv.10 to unlock EX")}</dd>
+        </div>
+        <div>
+          <dt>${eventText(c, "trialGekiso", "Single-section GEKISO objectives")}</dt>
+          <dd>${eventText(c, "trialGekisoSection", "Co-op Live: reach the JUST, COMBO, or LUCK pt target in one GEKISO section")}</dd>
+        </div>
+      </dl>
+    </section>
+  `;
+}
+
 function renderEventMissions(c: Controller, item: Item) {
   const missions = eventRows(item.missions).filter((mission) => c.plainGameText(mission.description));
   if (!missions.length) return nothing;
@@ -1736,11 +1758,14 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
   const rankings = (Array.isArray(item.rankings) ? item.rankings : []) as Item[];
   const effects = (Array.isArray(item.effects) ? item.effects : []) as Item[];
   switch (resource) {
-    case "events":
+    case "events": {
+      const trialObjectives = item.eventType === 2 && String(item.id) === "8";
       return html`
         ${renderRotatingOverview(c, item)} ${renderChallengeLinks(c, item)} ${renderEventRecruitments(c, item)} ${renderEventPickups(c, item)}
         ${renderEventEffects(c, item)} ${renderEventSong(c, item)} ${renderEventStory(c, item)}
-        ${renderEventRankings(c, item)} ${renderEventRewards(c, item)} ${renderEventMissions(c, item)}
+        ${renderEventRankings(c, item)} ${renderEventRewards(c, item)}
+        ${trialObjectives ? renderTrialObjectives(c) : nothing}
+        ${renderEventMissions(c, item)}
         ${
           !item.story &&
           !item.song &&
@@ -1749,7 +1774,8 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
           !rewards.length &&
           !rankings.length &&
           !effects.length &&
-          !eventRows(item.missions).length
+          !eventRows(item.missions).length &&
+          !trialObjectives
             ? html`
                 <p class="detail-copy">
                   ${eventText(c, "eventDetailsUnavailable", "No linked event details are available in this release.")}
@@ -1758,6 +1784,7 @@ export function renderGameSystemDetail(c: Controller, item: Item) {
             : nothing
         }
       `;
+    }
     case "gacha": {
       const server = c.unionDetail?.activeServer ?? c.itemSourceServer(item);
       const payload = c.payload?.server === server && String(c.payload.id) === String(item.id) ? c.payload : undefined;

@@ -15,13 +15,14 @@ export function releaseSongTotal(server: string, event: number, published: unkno
 }
 
 export function eventChallengeHref(locale: string, server: string, event: string | number,
-  track?: { id: string | number; musicId: string | number }, region?: GameRecordsRegion, total = false) {
+  track?: { id: string | number; musicId: string | number }, region?: GameRecordsRegion, total: boolean | "trial" = false) {
   const params = new URLSearchParams({ tab: "challenge", server, event: String(event) });
   if (track) {
     params.set("challenge", String(track.id));
     params.set("song", String(track.musicId));
   }
-  if (total) {
+  if (total === "trial") params.set("trialSongs", "all");
+  else if (total) {
     params.set("ranking", "total");
     if (region) params.set("returnBoard", "total");
   }
