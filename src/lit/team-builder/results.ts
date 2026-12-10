@@ -184,7 +184,8 @@ export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?:
   const catalog = host.catalog!;
   const challenge = s.goal === "event" ? (s.route === "challenge" || s.route === "trial") : (s.goal === "score" || s.goal === "power") && s.challengeRules;
   const challengeType = challenge ? catalog.challengeMusicType(song.songId, s.eventId) : undefined;
-  const attribute = rule?.musicType || challengeType || Number(catalog.song(song.songId).musicType);
+  const override = s.goal === "event" && s.route === "trial" ? challengeType : rule?.musicType || challengeType;
+  const attribute = override || Number(catalog.song(song.songId).musicType);
   const attributeIcon = catalog.attributeIcon(attribute);
   const title = catalog.songTitle(song.songId);
   const href = entityHref({
@@ -196,7 +197,7 @@ export function resultSong(host: TeamBuilder, song: SongRef, rule: { musicType?:
   return html`
     <div class="tb-result-song">
       <a class="tb-result-song__cover" href=${href} aria-label=${title}>
-        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, rule?.musicType || challengeType), marks: [], serverMark: undefined })}
+        ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, override || undefined), marks: [], serverMark: undefined })}
       </a>
       <div class="stack stack--tight">
         <div class="row tb-result-song__heading">

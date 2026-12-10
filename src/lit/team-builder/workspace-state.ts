@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Saved build preferences, opponent drafts and chart selections.
-// Output: Migrated drafts, resolved LUCK counts and JUST windows, effective reward conditions and chart-bound skip records.
+// Output: Migrated drafts, resolved LUCK counts and JUST windows, effective reward conditions, trial chart selections and chart-bound skip records.
 // Pos: [Map](../L2-2.md); team workspace input projection.
 // Effects/Dependencies: Pure transformations; no persistence or engine calls.
 import { readFormation } from "../../lib/team-builder/song-comparison";
@@ -165,9 +165,18 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
     };
   }
   settings.farming = { ...structuredClone(DEFAULT_FARMING), ...settings.farming, ...(CUSTOM_ACCURACY ? {} : { playMode: "ap" as const }) };
-  const trial = settings.farming.trialChart;
-  if (!Number.isSafeInteger(trial?.eventId) || !Number.isSafeInteger(trial?.chart?.songId) ||
-      !Number.isSafeInteger(trial?.chart?.difficulty)) delete settings.farming.trialChart;
+  const { trialChart: legacyTrial, trialCharts, ...farming } = settings.farming as FarmingSettings & {
+    trialChart?: { eventId: number; chart: SongRef };
+  };
+  settings.farming = farming;
+  const trial = trialCharts ?? (legacyTrial && { eventId: legacyTrial.eventId, charts: [legacyTrial.chart] });
+  if (trial && Number.isSafeInteger(trial.eventId) && Array.isArray(trial.charts)) {
+    settings.farming.trialCharts = {
+      eventId: trial.eventId,
+      charts: uniqueCharts(trial.charts.filter(chart =>
+        Number.isSafeInteger(chart?.songId) && Number.isSafeInteger(chart?.difficulty))),
+    };
+  }
   if (!isPlayerScoreRank(settings.farming.trialMinimumRank)) delete settings.farming.trialMinimumRank;
   const record = settings.farming.skipRecord;
   const chart = record?.chart;

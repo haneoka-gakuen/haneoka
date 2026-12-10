@@ -4001,6 +4001,7 @@
       "noEvents": "This server's data has no event yet.",
       "useEventSong": "Use the event song",
       "useChallengeSongs": "Use challenge songs",
+      "useTrialSongs": "Use trial songs",
       "play": "Play",
       "playAp": "ALL PERFECT",
       "playCustom": "My accuracy",

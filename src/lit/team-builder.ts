@@ -2086,7 +2086,7 @@ export class TeamBuilder extends LitElement {
   challengeSongTypeForSettings(s = this.workspaceSettings) {
     const challenge =
       s.goal === "event"
-        ? s.route === "challenge" || s.route === "trial"
+        ? s.route === "challenge"
         : (s.goal === "score" || (s.goal === "power" && s.powerSong)) && s.challengeRules;
     return challenge ? this.challengeSongType(s.eventId, s.songs[0]?.songId) : undefined;
   }
@@ -2110,7 +2110,8 @@ export class TeamBuilder extends LitElement {
       return activeSongRules(rule, goal.kind === "gekiso" || (goal.kind === "event" && !!goal.gekiso));
     }
     const s = this.workspaceSettings;
-    if (s.goal === "potential" || (s.goal === "power" && !s.powerSong) || (s.goal === "event" && s.route === "skip"))
+    if (s.goal === "potential" || (s.goal === "power" && !s.powerSong) ||
+        (s.goal === "event" && (s.route === "skip" || s.route === "trial")))
       return undefined;
     const type = this.challengeSongTypeForSettings(s);
     const rule = type === undefined ? s.songRules : { ...ORIGINAL_SONG_RULES, musicType: type };
@@ -2206,7 +2207,7 @@ export class TeamBuilder extends LitElement {
     }
     if (settings.route === "trial") settings = {
       ...settings, ptCycle: false, weighted: false,
-      aggregation: "individual", boosts: settings.boosts || 1,
+      boosts: settings.boosts || 1,
     };
     const recordedSkip = this.tab === "pt" && goal === "event" && settings.route === "skip";
     if (recordedSkip) {
@@ -2236,9 +2237,9 @@ export class TeamBuilder extends LitElement {
     const exists = (song: { songId: number; difficulty: number }) =>
       this.catalog!.difficultyRows(song.songId).some((row) => Number(row.difficulty) === song.difficulty);
     const selected = recordedSkip ? settings.farming.skipRecord.chart : null;
-    const trialChart = settings.farming.trialChart;
+    const trialCharts = settings.farming.trialCharts;
     const draftSongs = settings.route === "trial"
-      ? trialChart?.eventId === settings.eventId ? [trialChart.chart] : []
+      ? trialCharts?.eventId === settings.eventId ? trialCharts.charts : []
       : settings.songs;
     const availableSongs = (recordedSkip ? selected ? [selected] : [] : draftSongs).filter((song) =>
       exists(song) && (!allowed || allowed.has(song.songId)) &&

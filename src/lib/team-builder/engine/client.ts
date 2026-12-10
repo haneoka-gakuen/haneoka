@@ -144,6 +144,7 @@ function workerData(data: TeamBuilderData): Uint8Array {
   }]));
   const eventTables = ["MasterEventEffect", "MasterLiveEventPoint", "MasterChallengeLiveEventPoint", "MasterLiveEventReward", "MasterChallengeLiveEventReward"];
   const liveBoosts = boostRows(dataRows(data.liveTools.liveBoostBonuses).map(nativeRow), "consumedLiveBoostCount");
+  const trialEventIds = new Map<number, number[]>();
   const events = Object.fromEntries(Object.entries(data.events).flatMap(([id, row]) => {
     const tables = objectRow(row.tables);
     const event = {
@@ -164,6 +165,7 @@ function workerData(data: TeamBuilderData): Uint8Array {
     // The locked engine applies event power on its challenge route. The worker-only
     // event uses that scoring path with LIVE BOOST costs and no payout tables.
     const trialId = -Number(id);
+    trialEventIds.set(Number(id), [trialId]);
     const trialEvent = {
       ...event,
       id: trialId,
@@ -173,6 +175,7 @@ function workerData(data: TeamBuilderData): Uint8Array {
     const settlement = trialSettlementTables(data, Number(id));
     if (!settlement) return [[id, event], [String(trialId), trialEvent]];
     const settlementId = trialSettlementEventId(Number(id));
+    trialEventIds.set(Number(id), [trialId, settlementId]);
     return [[id, event], [String(trialId), trialEvent], [String(settlementId), {
       ...trialEvent,
       id: settlementId,
@@ -184,12 +187,6 @@ function workerData(data: TeamBuilderData): Uint8Array {
       },
     }]];
   }));
-  const trialMusic = data.trialMusic?.flatMap(track => [
-    track,
-    ...[-track.eventId, trialSettlementEventId(track.eventId)]
-      .filter(id => events[String(id)] !== undefined)
-      .map(eventId => ({ ...track, eventId })),
-  ]);
   const songs = Object.fromEntries(Object.entries(data.songs).map(([id, row]) => {
     const { musicTitle: _title, bandName: _band, jacketThumbUrl: _jacket, ...rules } = row;
     const difficulty = Array.isArray(row.difficulty)
@@ -199,6 +196,10 @@ function workerData(data: TeamBuilderData): Uint8Array {
       : row.difficulty;
     return [id, { ...rules, difficulty }];
   }));
+  const trialMusic = data.trialMusic?.flatMap(track => [
+    track,
+    ...(trialEventIds.get(track.eventId) ?? []).map(eventId => ({ ...track, eventId })),
+  ]);
   return new TextEncoder().encode(JSON.stringify({
     ...data, members: cards(data.members), snapshots: cards(data.snapshots), skills, bandItems, events, songs, trialMusic,
   }));

@@ -132,7 +132,7 @@ export interface FarmingSettings extends Pick<BuildSettings,
   "weightPoints" | "weightItems" | "weightCp" | "rewardPlan" | "rewardRoomMode" | "rewardPlayers" | "rewardOtherScore" | "unknownPolicy" | "fullRanking" | "k" | "timeLimit" | "ptCycle"> {
   fixedTeam?: import("../../lib/team-builder/song-comparison").Formation | null;
   play: "solo" | "gekiso" | "challenge" | "trial" | "skip";
-  trialChart?: { eventId: number; chart: SongRef };
+  trialCharts?: { eventId: number; charts: SongRef[] };
   trialMinimumRank?: number;
   trialRewardPlan?: RewardPlan;
   skipRecord: SkipRecord;

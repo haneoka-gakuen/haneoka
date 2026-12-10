@@ -358,7 +358,7 @@ export function songList(
   allowedSongIds?: number[],
   fieldId = "tb-songs",
   allowedCharts?: readonly SongRef[],
-  options?: { context?: string; challengeEventId?: number; songRules?: ReturnType<TeamBuilder["songRules"]> | null; showMissions?: boolean; removable?: boolean; poolAction?: TemplateResult | typeof nothing; compact?: boolean; compactShowDifficulty?: boolean },
+  options?: { context?: string; challengeEventId?: number; songRules?: ReturnType<TeamBuilder["songRules"]> | null; showMissions?: boolean; showAttribute?: boolean; removable?: boolean; poolAction?: TemplateResult | typeof nothing; compact?: boolean; compactShowDifficulty?: boolean },
 ): TemplateResult {
   const catalog = host.catalog!;
   const activeRules = () => options?.songRules === null ? undefined : options?.songRules ?? (host.tab === "arena" ? host.arena.rule : host.songRules());
@@ -424,7 +424,12 @@ export function songList(
           ? html`
               <div class="tb-songs__list" role="region" aria-label=${host.t("songs", "Songs")} tabindex="0">
                 ${songs.map(
-                  (song, index) => html`
+                  (song, index) => {
+                    const attribute = options?.showAttribute
+                      ? catalog.challengeMusicType(song.songId, options.challengeEventId) || Number(catalog.song(song.songId).musicType)
+                      : 0;
+                    const attributeIcon = attribute ? catalog.attributeIcon(attribute) : "";
+                    return html`
                     <div class="list-item list-item--two-line tb-song">
                       <span class="list-item__leading tb-song__art">
                         ${tileMedia({ ...catalog.songOptions(song.songId, song.difficulty, catalog.challengeMusicType(song.songId, options?.challengeEventId)), marks: [] })}
@@ -432,6 +437,7 @@ export function songList(
                       <span class="list-item__body">
                         <strong class="list-item__headline clamp-1" lang=${catalog.songTitleLanguage(song.songId)}>${catalog.songTitle(song.songId)}</strong>
                         <span class="list-item__supporting">
+                          ${attributeIcon ? html`<img src=${attributeIcon} width="18" height="18" alt=${catalog.attributeName(attribute)} decoding="async" />` : nothing}
                           ${catalog.difficultyLabel(song.songId, song.difficulty)}${showMissions ? `${separator()}${missionSummary(songMissions(rules ? arenaSongView(catalog.song(song.songId), rules) : catalog.song(song.songId)))}` : ""}${!available(song) ? `${separator()}${host.t("unavailable", "Unavailable")}` : ""}
                         </span>
                       </span>
@@ -439,7 +445,8 @@ export function songList(
                         ${iconButton({ icon: "close", label: host.common("common.actions.remove", "Remove"), onClick: () => change(songs.filter((_, at) => at !== index)) })}
                       </span>` : nothing}
                     </div>
-                  `,
+                  `;
+                  },
                 )}
               </div>
             `
@@ -520,6 +527,15 @@ export function eventSection(host: TeamBuilder, s = host.searchSettings, options
 }
 
 export function useChallengeSongsButton(host: TeamBuilder, ids: readonly number[], change: (songs: SongRef[]) => void, single = false) {
+  return useEventSongPoolButton(host, ids, change, host.t("useChallengeSongs", "Use challenge songs"), "swords", single);
+}
+
+export function useTrialSongsButton(host: TeamBuilder, ids: readonly number[], change: (songs: SongRef[]) => void) {
+  return useEventSongPoolButton(host, ids, change, host.t("useTrialSongs", "Use trial songs"), "flag");
+}
+
+function useEventSongPoolButton(host: TeamBuilder, ids: readonly number[], change: (songs: SongRef[]) => void,
+  label: string, glyph: "swords" | "flag", single = false) {
   if (!ids.length) return nothing;
   const catalog = host.catalog!;
   return html`
@@ -529,7 +545,7 @@ export function useChallengeSongsButton(host: TeamBuilder, ids: readonly number[
         .filter(difficulty => difficulties.includes(Number(difficulty.difficulty)))
         .map(difficulty => ({ songId, difficulty: Number(difficulty.difficulty) })));
       change(songs);
-    }}>${icon("swords", 18)}${host.t("useChallengeSongs", "Use challenge songs")}</button>
+    }}>${glyph === "flag" ? icon("flag", 18) : icon("swords", 18)}${label}</button>
   `;
 }
 

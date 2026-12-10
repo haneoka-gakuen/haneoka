@@ -40,6 +40,7 @@ import {
   eventSection,
   eventSectionHeading,
   useChallengeSongsButton,
+  useTrialSongsButton,
   playSection,
   songList,
 } from "./build-tab";
@@ -516,6 +517,9 @@ function renderSetup(host: TeamBuilder): TemplateResult {
   const skipChallenge = !!event && challenge && skipChallengeCosts.length > 0;
   const trialSongs = host.trialFarmingTracks(s.eventId).map(row => row.liveMusicId);
   const trial = s.route === "trial";
+  const setSongs = (songs: SongRef[]) => trial
+    ? set({ trialCharts: { eventId: s.eventId!, charts: songs } })
+    : host.updateSettings({ songs });
   const skip = s.route === "skip";
   const record = f.skipRecord;
   const playModes = [
@@ -689,21 +693,23 @@ function renderSetup(host: TeamBuilder): TemplateResult {
                 songList(
                   host,
                   trial ? s.songs : host.settings.songs,
-                  (songs) => trial
-                    ? set({ trialChart: songs[0] ? { eventId: s.eventId!, chart: songs[0] } : undefined })
-                    : host.updateSettings({ songs }),
-                  trial,
+                  setSongs,
+                  false,
                   trial ? trialSongs : s.route === "challenge" ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
                   "tb-songs",
                   undefined,
-                  { challengeEventId: trial || s.route === "challenge" ? s.eventId ?? undefined : undefined,
-                    poolAction: s.route === "challenge" && !s.manualEventEnabled
-                    ? useChallengeSongsButton(host, challengeSongs, (songs) => host.updateSettings({ songs }))
-                    : nothing },
+                  {
+                    ...(trial ? { context: "pt:trial", songRules: null, showAttribute: true } : {}),
+                    challengeEventId: trial || s.route === "challenge" ? s.eventId ?? undefined : undefined,
+                    poolAction: trial ? useTrialSongsButton(host, trialSongs, setSongs)
+                      : s.route === "challenge" && !s.manualEventEnabled
+                        ? useChallengeSongsButton(host, challengeSongs, setSongs)
+                        : nothing,
+                  },
                 ),
               )}
-              ${trial ? nothing : multiSongControl(host)}
-              ${songRulesControl(host)}
+              ${multiSongControl(host)}
+              ${trial ? nothing : songRulesControl(host)}
               ${autoCpSetup}
             </section>
           `

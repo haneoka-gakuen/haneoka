@@ -49,6 +49,7 @@ interface PressureRow {
 export function evaluateResult(source: Source): EvaluateRequest {
   const { hit, input } = source,
     goal = input.goal;
+  const trial = goal.kind === "event" && goal.route === "trial";
   const gk =
     goal.kind === "gekiso"
       ? { accuracy: goal.accuracy, rank: goal.rank, ranks: goal.ranks, seeds: goal.seeds, arena: goal.arena, minJustWindowMs: goal.minJustWindowMs, justWindow: goal.justWindow }
@@ -64,7 +65,7 @@ export function evaluateResult(source: Source): EvaluateRequest {
     snaps: input.snaps.filter((row) => hit.snaps.includes(row.key)),
     player: input.player,
     unknownPolicy: input.unknownPolicy,
-    songRules: input.songRules,
+    songRules: trial ? undefined : input.songRules,
     team: { members: [...hit.members], snaps: [...hit.snaps], leader: hit.members[0]! },
     songs: hit.aggregate
       ? hit.aggregate.songs.flatMap((part) => (part.song ? [part.song] : []))
@@ -73,9 +74,9 @@ export function evaluateResult(source: Source): EvaluateRequest {
         : [],
     play: goal.kind === "score" || goal.kind === "event" ? goal.play : { great: 0, good: 0, bad: 0, miss: 0 },
     gekiso: gk,
-    challengeEventId: goal.kind === "score" ? goal.challengeEventId : null,
+    challengeEventId: goal.kind === "score" ? goal.challengeEventId : trial ? goal.eventId : null,
     event:
-      goal.kind === "event"
+      goal.kind === "event" && !trial
         ? {
             eventId: goal.eventId,
             route: goal.route === "challenge" ? "challenge" : "live",
