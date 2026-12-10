@@ -125,7 +125,7 @@ export interface BuildSettings {
 export type SkipRecord = {
   chart: SongRef | null;
   rank: number | null;
-} & ({ mode: "live" } | { mode: "challenge"; eventId: number | null });
+} & ({ mode: "live" } | { mode: "challenge" | "trial"; eventId: number | null });
 
 export interface FarmingSettings extends Pick<BuildSettings,
   "aggregation" | "playMode" | "great" | "good" | "miss" | "missEvery" | "measure" | "weighted" |
@@ -136,6 +136,8 @@ export interface FarmingSettings extends Pick<BuildSettings,
   trialMinimumRank?: number;
   trialRewardPlan?: RewardPlan;
   trialBoosts?: number;
+  trialSkipBoosts?: number;
+  trialSkipRewardPlan?: RewardPlan;
   skipRecord: SkipRecord;
   requireGrowth: boolean;
   includeMemory: boolean;

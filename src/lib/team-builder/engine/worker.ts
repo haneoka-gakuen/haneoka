@@ -6,7 +6,7 @@
 // Effects/Dependencies: 补取未提供的固定谱面、实例化独立 WASM 内存；普通计时沿用同步导入，协作分片通过零指针进度回调按需让出；准备期间保留当前调用的排序下界，JSPI 暂停期间实时接收下界；活动养成复用句柄按八毫秒原生步进，每页就绪后保留搜索前沿，任务队列让出并支持可见性暂停，不读取谱面。
 /** Team engine Worker: the ournotes-team-builder engine (WebAssembly) holds the release and the charts it was sent, and
  * serves searches and evaluations. */
-import { trialSettlementEventId } from "./master";
+import { nativeTrialSkipCost, trialSettlementEventId } from "./master";
 import { chartKey, EngineCharts } from "./charts";
 import type { EngineHit, EngineRequest, EngineResponse, SongRef, TeamEvaluation, Timeline, RewardFloor } from "./api";
 import { emptyResponse, requestChartSongs, requestSongs } from "./execution";
@@ -251,9 +251,11 @@ async function execute(call: EngineCall) {
         cooperativeRun = (sectionPauses.has(call.id) || call.cooperativeFloor === true) && !!promiseWasm.Suspending && !!promiseWasm.promising && !!engine?.haneoka_search_floor;
         nextYield = milliseconds() + 16;
         post({ type: "phase", id: call.id, phase: "computation" });
-        const nativeGoal = goal.kind === "event" && goal.route === "trial"
-          ? { ...goal, eventId: goal.trialSettlement ? trialSettlementEventId(goal.eventId) : -goal.eventId,
-            eventEffects: undefined, route: "challenge" } : goal;
+        const nativeGoal = goal.kind === "event" && goal.route === "skip" && goal.trialSettlement
+          ? { ...goal, eventId: trialSettlementEventId(goal.eventId), consumption: nativeTrialSkipCost(goal.consumption) }
+          : goal.kind === "event" && goal.route === "trial"
+            ? { ...goal, eventId: goal.trialSettlement ? trialSettlementEventId(goal.eventId) : -goal.eventId,
+              eventEffects: undefined, route: "challenge" } : goal;
         const output = await invoke(requestWithCharts({
           op: "run", handle, request: { ...request, goal: nativeGoal, ...(call.deferScores ? { deferScores: true } : {}), ...(pendingReward ? { rewardIncumbent: pendingReward } : {}), cooperativeFloor: call.cooperativeFloor === true && cooperativeRun },
           scoredSeeds: call.scoredSeeds, reportRankChecks: call.reportRankChecks,

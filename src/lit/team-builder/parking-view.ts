@@ -18,8 +18,9 @@ import { teamFormation } from "./results";
 import { scoreRankName } from "./score-goal";
 import { toolLayout } from "./tool-layout";
 import { parkingPlays, parkingPlan, type ParkingPlan, type ParkingPlay, type ParkingResult, type ParkingRoute } from "../../lib/team-builder/parking";
-import { trialSettlementEventId } from "../../lib/team-builder/engine/master";
 import { plannerMaster } from "../../lib/team-builder/planner-data";
+import type { EvaluateRequest } from "../../lib/team-builder/engine/protocol";
+import type { BuildSettings } from "./types";
 import type { SongRef, TeamEvaluation } from "../../lib/team-builder/engine/api";
 
 import { separator } from "../../lib/natural-text";
@@ -28,6 +29,7 @@ interface Candidate {
   name: string;
   team: ManualTeam;
   inputs: ReturnType<TeamBuilder["manualInputs"]>;
+  frozen?: true;
 }
 interface TeamRow extends Candidate {
   evaluation: TeamEvaluation;
@@ -46,6 +48,7 @@ class ParkingDraft {
   songId = 0;
   difficulty = 3;
   includeManual = false;
+  frozen: { team: ManualTeam; inputs: Candidate["inputs"] } | null = null;
   teamIds = new Set<string>();
   submitted = false;
   task: symbol | null = null;
@@ -87,7 +90,10 @@ function selectedTeams(host: TeamBuilder, d: ParkingDraft): Candidate[] {
     ...(d.includeManual ? [{ key: "manual", name: host.t("parking.currentTeam", "Current manual team"), team: host.manual }] : []),
     ...host.view!.teams.filter(team => d.teamIds.has(team.id)).map(team => ({ key: team.id, name: team.name, team: savedFormation(team) })),
   ];
-  return selected.map(row => ({ ...row, inputs: host.manualInputs(row.team) }));
+  return selected.map(row => row.key === "manual" && d.frozen &&
+    JSON.stringify(row.team) === JSON.stringify(d.frozen.team)
+    ? { ...row, inputs: d.frozen.inputs, frozen: true }
+    : { ...row, inputs: host.manualInputs(row.team) });
 }
 function inputKey(host: TeamBuilder, d: ParkingDraft, withTarget = true) {
   return JSON.stringify([host.checkpointOwner, host.data!.crossServer?.identities ?? host.data!.identity, host.settings.eventId, host.settings.scope,
@@ -96,6 +102,8 @@ function inputKey(host: TeamBuilder, d: ParkingDraft, withTarget = true) {
 }
 export function openParking(host: TeamBuilder, input: {
   team?: ManualTeam; eventId?: number; song?: SongRef; route?: ParkingRoute; challenge?: boolean; consumption?: number;
+  evaluation?: Pick<EvaluateRequest, "members" | "snaps" | "player" | "unknownPolicy">;
+  settings?: Pick<BuildSettings, "scope" | "maxAccountBonuses" | "unknownPolicy" | "manualFullGrowth">;
 } = {}) {
   host.cancel();
   const d = draftFor(host);
@@ -106,7 +114,9 @@ export function openParking(host: TeamBuilder, input: {
   if (input.consumption !== undefined) d.consumption = input.consumption;
   host.setTab("pt"); host.pt.parking = true;
   if (input.team) host.manual = structuredClone(input.team);
-  if (input.eventId !== undefined) host.updateSettings({ eventId: input.eventId });
+  d.frozen = input.evaluation && input.team ? { team: structuredClone(input.team), inputs: structuredClone(input.evaluation) } : null;
+  if (input.eventId !== undefined || input.settings) host.updateSettings({ ...input.settings,
+    ...(input.eventId === undefined ? {} : { eventId: input.eventId }) });
   host.openConditions(); host.requestUpdate();
 }
 
@@ -134,9 +144,10 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     .flatMap(cost => { const row = liveBoostRow(liveBoosts, cost); return row ? [row] : []; });
   if (!boosts.some(row => row.consumed === d.consumption)) d.consumption = boosts[0]?.consumed ?? 0;
   const candidates = selectedTeams(host, d), signature = inputKey(host, d);
+  const ready = (row: Candidate) => row.frozen || manualReady(host, row.team);
   const already = d.current !== null && Number.isInteger(d.current) && d.target === d.current;
   const chartKey = `${d.songId}:${d.difficulty}`;
-  if (host.engine && difficulties.length && candidates.some(row => manualReady(host, row.team)) && d.prefetched !== chartKey) {
+  if (host.engine && difficulties.length && candidates.some(ready) && d.prefetched !== chartKey) {
     d.prefetched = chartKey;
     host.engine.prefetchCharts([{ songId: d.songId, difficulty: d.difficulty }]);
   }
@@ -145,7 +156,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     ...(d.target === null || !Number.isInteger(d.target) ? [{ field: "target", message: t("targetMissing", "Enter target PT") }]
       : d.target < (d.current ?? 0) ? [{ field: "target", message: t("targetRequired", "Enter target PT at or above current PT") }] : []),
     ...(!already && !event ? [{ field: "event", message: t("eventRequired", "Choose an event") }] : []),
-    ...(!already && (!candidates.length || candidates.some(row => !manualReady(host, row.team))) ? [{ field: "teams", message: t("needTeams", "Choose complete teams") }] : []),
+    ...(!already && (!candidates.length || candidates.some(row => !ready(row))) ? [{ field: "teams", message: t("needTeams", "Choose complete teams") }] : []),
     ...(!already && !difficulties.length ? [{ field: "song", message: host.t("chooseSongs", "Choose songs") }] : []),
   ];
   const teamInvalid = d.submitted && (errors.some(error => error.field === "teams") || d.resultSignature === signature && d.rows.length > 0 && !d.rows.some(row => row.option));
@@ -157,6 +168,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     if (d.running) host.cancel();
     if (!d.includeManual && candidates[0]) host.manual = structuredClone(candidates[0].team);
     d.includeManual = true;
+    d.frozen = null;
     host.buildMode = "manual"; host.setTab("build");
   };
   const field = (key: "current" | "target", label: string) => html`<div id=${`parking-${key}`} class="stack">
@@ -191,12 +203,12 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
       ${specList([{ label: host.t("playJudgements", "Play judgements"), value: host.t("playAp", "All Perfect") }])}
     </section>
     <section class=${`surface stack${teamInvalid ? " pt-field--invalid" : ""}`} aria-invalid=${String(teamInvalid)} id="parking-teams">${sectionHeading({ icon: "group", label: t("teams", "Available teams") })}
-      ${cardScopeControl(host, host.settings, patch => host.updateSettings(patch), "manual")}
-      ${unknownGrowthControl(host, host.settings.unknownPolicy, unknownPolicy => host.updateSettings({ unknownPolicy }))}
+      ${cardScopeControl(host, host.settings, patch => set(() => { d.frozen = null; host.updateSettings(patch); }), "manual")}
+      ${unknownGrowthControl(host, host.settings.unknownPolicy, unknownPolicy => set(() => { d.frozen = null; host.updateSettings({ unknownPolicy }); }))}
       <div class="cluster">${filterChip({ label: t("currentTeam", "Current manual team"), selected: d.includeManual, onToggle: () => set(() => { d.includeManual = !d.includeManual; }) })}
         ${host.view!.teams.map(team => filterChip({ label: team.name, selected: d.teamIds.has(team.id), onToggle: () => set(() => { if (d.teamIds.has(team.id)) d.teamIds.delete(team.id); else d.teamIds.add(team.id); }) }))}</div>
       <button class="button button--tonal" type="button" @click=${edit}>${t("editTeam", "Edit team")}</button>
-      ${candidates.filter(row => manualReady(host, row.team)).map(row => html`<div class="stack"><strong>${row.name}</strong>${formation(row)}</div>`)}
+      ${candidates.filter(ready).map(row => html`<div class="stack"><strong>${row.name}</strong>${formation(row)}</div>`)}
     </section>`;
 
   const run = async () => {
@@ -216,8 +228,6 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     const task = host.acquireTask("parking");
     if (!task) return;
     const engine = host.engine, revision = d.revision, jobs = structuredClone(candidates), rows: TeamRow[] = [];
-    const nativeEvent = trialLive ? trialSettlementEventId(eventId!) : eventId!;
-    const nativeRoute = route === "live" ? "live" : "challenge";
     d.task = task; host.requestUpdate();
     try {
       for (const job of jobs) {
@@ -227,8 +237,9 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         const row = (await engine.evaluate({ ...job.inputs, player: structuredClone(job.inputs.player!),
           team: { members: job.team.members.map(id => `m${id}`), snaps: job.team.snaps.map(id => id === null ? null : `s${id}`), leader: `m${job.team.members[job.team.leader]}` },
           songs: [{ songId: d.songId, difficulty: d.difficulty }], play: { frameRate: host.settings.frameRate, great: 0, good: 0, bad: 0, miss: 0 },
-          challengeEventId: nativeRoute === "challenge" ? nativeEvent : null,
-          event: { eventId: nativeEvent, route: nativeRoute, consumption: d.consumption, rewardRoom: { mode: "solo" } },
+          challengeEventId: route === "live" ? null : eventId,
+          event: { eventId: eventId!, route, consumption: d.consumption, rewardRoom: { mode: "solo" },
+            ...(trialLive ? { trialSettlement: true as const } : {}) },
         }))[0]!;
         if (!host.ownsTask(task) || revision !== d.revision || signature !== inputKey(host, d)) return;
         const bonus = row.event!.bonusPercent;

@@ -81,11 +81,15 @@ export function challengeEventForGoal(goal: Goal | null | undefined): number | n
 
 export function skipRecordForEvent(record: SkipRecord, eventId: number | null): SkipRecord {
   if (record.mode === "live") return record;
-  return record.eventId === eventId ? record : { mode: "challenge", eventId, chart: null, rank: null };
+  return record.eventId === eventId ? record : { mode: record.mode, eventId, chart: null, rank: null };
 }
 
 export function farmingChallenge(s: Pick<BuildSettings, "route" | "farming">): boolean {
   return s.route === "challenge" || s.route === "skip" && s.farming.skipRecord.mode === "challenge";
+}
+
+export function farmingTrial(s: Pick<BuildSettings, "route" | "farming">): boolean {
+  return s.route === "trial" || s.route === "skip" && s.farming.skipRecord.mode === "trial";
 }
 
 export const BUILD_DRAFTS = ["free", "live", "challenge", "pt"] as const;
@@ -184,13 +188,15 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
     ? { chart, rank: isPlayerScoreRank(record.rank) ? record.rank : null }
     : { chart: null, rank: null };
   settings.farming.skipRecord = skipRecordForEvent(
-    record?.mode === "challenge" ? { ...selection, mode: "challenge", eventId: record.eventId } : { ...selection, mode: "live" },
+    record?.mode === "challenge" || record?.mode === "trial"
+      ? { ...selection, mode: record.mode, eventId: record.eventId } : { ...selection, mode: "live" },
     settings.eventId,
   );
   if (settings.farming.fixedTeam) settings.farming.fixedTeam = readFormation(settings.farming.fixedTeam);
   settings.rewardPlan = restoreRewardPlan(settings.rewardPlan);
   settings.farming.rewardPlan = restoreRewardPlan(settings.farming.rewardPlan);
-  settings.farming.trialRewardPlan = restoreRewardPlan(settings.farming.trialRewardPlan) ?? undefined;
+  settings.farming.trialRewardPlan = restoreRewardPlan(settings.farming.trialRewardPlan ?? null) ?? undefined;
+  settings.farming.trialSkipRewardPlan = restoreRewardPlan(settings.farming.trialSkipRewardPlan ?? null) ?? undefined;
   if (settings.farming.weighted && !settings.farming.rewardPlan) settings.farming.rewardPlan = legacyRewardPlan(settings.farming);
   settings.rewardMode = mode === "plan" && !settings.manualEventEnabled ? "plan" : farmingSettings(settings).rewardMode;
   return settings;
@@ -212,7 +218,7 @@ export function farmingSettings(settings: BuildSettings): BuildSettings {
   const draft = settings.manualEventEnabled
     ? { ...settings.farming, play: settings.farming.play === "challenge" || settings.farming.play === "trial" ? "solo" as const : settings.farming.play, ptCycle: false }
     : settings.farming;
-  const skipRecord = settings.manualEventEnabled && draft.skipRecord.mode === "challenge"
+  const skipRecord = settings.manualEventEnabled && draft.skipRecord.mode !== "live"
     ? DEFAULT_FARMING.skipRecord : skipRecordForEvent(draft.skipRecord, settings.eventId);
   const s = farmingConditions(draft);
   const mode = farmingMode(s);

@@ -128,7 +128,7 @@ export class SkipRecordPlan {
       criterion: "max" as const,
       songs: [source.song],
       play: source.goal.play,
-      challengeEventId: challengeEventForGoal(source.goal),
+      challengeEventId: source.goal.trialSettlement ? source.goal.eventId : challengeEventForGoal(source.goal),
     };
     const scoreRequest = { ...request, constraints: { ...request.constraints, minBonusPercent: null }, goal: score, deadline };
     const assess = (hit: EngineHit | undefined, rank: number): RecordTeam | undefined => {
@@ -207,7 +207,7 @@ export class SkipRecordPlan {
     const number = new Intl.NumberFormat(host.locale, { maximumFractionDigits: 2 });
     const percent = new Intl.NumberFormat(host.locale, { style: "percent", maximumFractionDigits: 1 });
     const challenge = challengeEventForGoal(source.goal) !== null;
-    const cpAvailable = !challenge && !host.usesTrialSettlement(source.goal.eventId);
+    const cpAvailable = !challenge && !source.goal.trialSettlement && !host.usesTrialSettlement(source.goal.eventId);
     const primary = source.goal.measure;
     const metrics: RewardMetric[] = [primary, ...(["points", "items", "challenge-points"] as const)
       .filter(metric => metric !== primary && (cpAvailable || metric !== "challenge-points"))];

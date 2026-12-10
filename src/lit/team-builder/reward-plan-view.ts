@@ -67,10 +67,12 @@ export function rewardPerPlayLabel(host: TeamBuilder, metric: RewardMetric, skip
     : metric === "items" ? host.t("rewardPlan.itemsPerPlay", "Badges per play") : host.t("cpPerPlay", "Challenge points per play");
 }
 
-const setRewardPlan = (host: TeamBuilder, rewardPlan: RewardPlan) =>
-  host.updateFarming(host.searchSettings.route === "trial"
-    ? { trialRewardPlan: rewardPlan }
+const setRewardPlan = (host: TeamBuilder, rewardPlan: RewardPlan) => {
+  const settings = host.searchSettings;
+  host.updateFarming(settings.route === "trial" ? { trialRewardPlan: rewardPlan }
+    : settings.route === "skip" && settings.farming.skipRecord.mode === "trial" ? { trialSkipRewardPlan: rewardPlan }
     : { rewardPlan, ptCycle: false, weighted: false, measure: rewardPlan.primary });
+};
 
 export function renderPrimaryReward(host: TeamBuilder, plan: RewardPlan) {
   const metrics = REWARD_METRICS.filter(metric => metric !== "challenge-points"

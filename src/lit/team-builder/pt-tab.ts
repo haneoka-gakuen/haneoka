@@ -51,7 +51,7 @@ import { rovingKeydown, segmented } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { accordion } from "../ui/accordion";
 import { issueField, ptField, ptFieldInvalid } from "./pt-fields";
-import { chartKey, farmingChallenge, farmingConditions, farmingMode, farmingSettings, resolveLuckSamples, justWindowGoal } from "./workspace-state";
+import { chartKey, farmingChallenge, farmingTrial, farmingConditions, farmingMode, farmingSettings, resolveLuckSamples, justWindowGoal } from "./workspace-state";
 import type { BuildSettings, FarmingSettings } from "./types";
 import { scoreRankName, stoppedSearchLabel, usesPtResults } from "./score-goal";
 import { sampledLuck } from "./result-metric";
@@ -517,6 +517,8 @@ function renderSetup(host: TeamBuilder): TemplateResult {
   const skipChallenge = !!event && challenge && skipChallengeCosts.length > 0;
   const trialSongs = host.trialFarmingTracks(s.eventId).map(row => row.liveMusicId);
   const trial = s.route === "trial";
+  const trialScope = host.trialSettlementScope(s.eventId);
+  const skipTrial = !s.manualEventEnabled && !!trialScope;
   const setSongs = (songs: SongRef[]) => trial
     ? set({ trialCharts: { eventId: s.eventId!, charts: songs } })
     : host.updateSettings({ songs });
@@ -536,7 +538,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
       icon: icon("swords", 20),
       available: challenge,
     },
-    { value: "skip", label: host.t("routeSkip", "Skip"), icon: icon("fast_forward", 20), available: normal || skipChallenge },
+    { value: "skip", label: host.t("routeSkip", "Skip"), icon: icon("fast_forward", 20), available: normal || skipChallenge || skipTrial },
     { value: "trial", label: host.t("routeTrial", "Trial LIVE"), icon: icon("flag", 20), available: !s.manualEventEnabled && trialSongs.length > 0 },
   ] as const;
   const plays = host.classicLayout ? playModes : [playModes[0], playModes[3], playModes[2], playModes[4], playModes[1]];
@@ -587,15 +589,16 @@ function renderSetup(host: TeamBuilder): TemplateResult {
             `,
           )}
       </div>
-      ${skip && skipChallenge ? choiceField({
+      ${skip && (skipChallenge || skipTrial) ? choiceField({
         type: "buttons", label: host.t("farm.skipLiveType", "Live to skip"), value: record.mode,
         options: [
           { value: "live", label: host.t("routeLive", "Normal live"), disabled: !normal },
-          { value: "challenge", label: host.t("routeChallenge", "Challenge live") },
+          ...(skipChallenge ? [{ value: "challenge" as const, label: host.t("routeChallenge", "Challenge live") }] : []),
+          ...(skipTrial ? [{ value: "trial" as const, label: host.t("routeTrial", "Trial LIVE") }] : []),
         ],
         onSelect: (mode) => {
           if (mode === record.mode) return;
-          set({ skipRecord: mode === "challenge"
+          set({ skipRecord: mode !== "live"
             ? { mode, eventId: s.eventId, chart: null, rank: null }
             : { mode, chart: null, rank: null } });
         },
@@ -610,8 +613,9 @@ function renderSetup(host: TeamBuilder): TemplateResult {
           : ptField(
               host,
               "consumption",
-              boostControl(host, s.boosts, (boosts) => trial ? set({ trialBoosts: boosts }) : host.updateSettings({ boosts }),
-                trial ? host.trialSettlementScope(s.eventId)?.boosts : undefined, trial),
+              boostControl(host, s.boosts, (boosts) => trial ? set({ trialBoosts: boosts })
+                : skip && record.mode === "trial" ? set({ trialSkipBoosts: boosts }) : host.updateSettings({ boosts }),
+                farmingTrial(s) ? trialScope?.boosts : undefined, farmingTrial(s)),
             )
       }
       ${!host.classicLayout && f.play === "gekiso" && s.route === "live" && !s.manualEventEnabled && event && !plan.bonus
@@ -666,16 +670,16 @@ function renderSetup(host: TeamBuilder): TemplateResult {
                 if (chart && record.chart && chartKey(chart) === chartKey(record.chart)) return;
                 set({ skipRecord: { ...record, chart: chart ?? null, rank: null } });
               }, true,
-              farmingChallenge(s) ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
+              record.mode === "trial" ? trialSongs : farmingChallenge(s) ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
               "tb-skip-chart", undefined,
-              { context: `pt:skip:${record.mode}:${s.eventId ?? ""}`, challengeEventId: record.mode === "challenge" ? record.eventId ?? undefined : undefined, showMissions: false, songRules: null })}
+              { context: `pt:skip:${record.mode}:${s.eventId ?? ""}`, challengeEventId: record.mode === "live" ? undefined : record.eventId ?? undefined, showMissions: false, showAttribute: record.mode === "trial", songRules: null })}
               <div id="tb-skip-rank" data-tb-field tabindex="-1">
                 ${choiceField({
                   type: "select", label: host.t("farm.skipRecordRank", "Highest recorded score rank"), value: String(record.rank ?? 0),
                   options: [
                     { value: "0", label: host.t("farm.skipRankUnknown", "Choose rank") },
                     ...PLAYER_SCORE_RANKS.map(rank => ({ value: String(rank), label: scoreRankName(rank) })),
-                  ].map(option => ({ ...option, disabled: !s.songs.length })),
+                  ].map(option => ({ ...option, disabled: !s.songs.length || record.mode === "trial" && Number(option.value) > 0 && Number(option.value) < (trialScope?.minimumRank ?? 0) })),
                   onSelect: value => {
                     const rank = Number(value);
                     set({ skipRecord: { ...record, rank: isPlayerScoreRank(rank) ? rank : null } });

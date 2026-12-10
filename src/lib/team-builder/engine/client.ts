@@ -8,7 +8,7 @@ import type { RoomSearchInput, RoomSearchSlice } from "../cooperative-room";
 /** Main-thread handle on the engine Worker. Cancelling replaces the Worker, so a long search never blocks. */
 import { dataRows, nativeRow, objectRow, type DataRow, type TeamBuilderData } from "../data";
 import { teamBuilderSourceIdentity } from "../data/source";
-import { boostRows, trialSettlementEventId, trialSettlementTables } from "./master";
+import { boostRows, nativeTrialSkipCost, trialSettlementEventId, trialSettlementTables } from "./master";
 import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, TeamEvaluation, Timeline, RewardFloor, RewardRankingPlan } from "./api";
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineChartSources, EngineReply, EvaluateRequest, ExplainRequest, EngineSnapshot, StopReason } from "./protocol";
 import type { EventTeamGrowthRequest, EventTeamSearchPage, EventTeamSearchResult } from "../../event-team-analysis";
@@ -179,7 +179,9 @@ function workerData(data: TeamBuilderData): Uint8Array {
     return [[id, event], [String(trialId), trialEvent], [String(settlementId), {
       ...trialEvent,
       id: settlementId,
-      plannerRules: { challengeBoosts: settlement.boosts },
+      plannerRules: { challengeBoosts: [...settlement.boosts, ...settlement.boosts.map(row => ({
+        ...row, consumed: nativeTrialSkipCost(row.consumed),
+      }))] },
       tables: {
         ...trialEvent.tables,
         MasterChallengeLiveEventPoint: settlement.points,
@@ -200,8 +202,17 @@ function workerData(data: TeamBuilderData): Uint8Array {
     track,
     ...(trialEventIds.get(track.eventId) ?? []).map(eventId => ({ ...track, eventId })),
   ]);
+  const trialSkipCharts = data.trialMusic?.flatMap(track => {
+    const eventId = trialSettlementEventId(track.eventId);
+    return trialEventIds.get(track.eventId)?.includes(eventId) ? [{ ...track, eventId }] : [];
+  });
+  const challengeSource = data.crossServer?.challengeMusics;
+  const challengeCharts = [...(challengeSource ?? data.challengeMusicTable?.rows ?? []), ...(trialSkipCharts ?? [])];
   return new TextEncoder().encode(JSON.stringify({
     ...data, members: cards(data.members), snapshots: cards(data.snapshots), skills, bandItems, events, songs, trialMusic,
+    ...(trialSkipCharts?.length ? challengeSource
+      ? { crossServer: { ...data.crossServer, challengeMusics: challengeCharts } }
+      : { challengeMusicTable: { ...data.challengeMusicTable, rows: challengeCharts } } : {}),
   }));
 }
 

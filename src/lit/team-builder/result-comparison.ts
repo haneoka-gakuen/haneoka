@@ -524,9 +524,12 @@ export class ResultComparison {
                       : nothing
                   }
                   ${
-                    item.input.goal.kind === "event" && item.input.goal.route === "trial"
-                      ? html`<span>${host.t("routeTrial", "Trial LIVE")} /
-                          ${host.t("farm.boostCost", "{count} LIVE BOOST", { count: item.input.goal.consumption })}</span>`
+                    item.input.goal.kind === "event" && (item.input.goal.route === "trial" ||
+                      item.input.goal.route === "skip" && item.input.goal.trialSettlement)
+                      ? html`<span>${item.input.goal.route === "skip" ? [host.t("routeSkip", "Skip"), host.t("routeTrial", "Trial LIVE")].join(separator())
+                          : host.t("routeTrial", "Trial LIVE")} /
+                          ${host.t("farm.boostCost", "{count} LIVE BOOST", { count: item.input.goal.consumption })}</span>
+                        ${item.input.goal.skipRank === undefined ? nothing : html`<span>${host.t("farm.skipRecordRank", "Highest recorded score rank")} ${scoreRankName(item.input.goal.skipRank)}</span>`}`
                       : item.settings.goal === "event" || item.settings.goal === "plan"
                       ? html`
                           <span>

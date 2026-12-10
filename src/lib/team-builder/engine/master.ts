@@ -129,6 +129,8 @@ export interface EventEffectRow {
   perRank: readonly number[];
 }
 export const trialSettlementEventId = (eventId: number) => -0x40000000 - eventId;
+// A native recorded skip selects the event-power path above the LIVE BOOST cost range.
+export const nativeTrialSkipCost = (boosts: number) => 10 + boosts;
 
 export function trialSettlementTables(data: TeamBuilderData, eventId: number) {
   if ((data.crossServer?.owners.events?.[String(eventId)] ?? data.identity.server) !== data.identity.server) return null;

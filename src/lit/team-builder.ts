@@ -84,6 +84,7 @@ import { cardRarityAtLeast } from "../lib/card-rarity";
 import {
   challengeEventForGoal,
   farmingChallenge,
+  farmingTrial,
   farmingConditions,
   farmingMode,
   farmingSettings,
@@ -2070,7 +2071,7 @@ export class TeamBuilder extends LitElement {
   }
   farmingEarnsCp(settings = this.searchSettings) {
     const eventId = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
-    return settings.route !== "trial" && !farmingChallenge(settings) && !this.usesTrialSettlement(eventId);
+    return !farmingTrial(settings) && !farmingChallenge(settings) && !this.usesTrialSettlement(eventId);
   }
   get settlementMaster() {
     const s = this.searchSettings;
@@ -2204,16 +2205,10 @@ export class TeamBuilder extends LitElement {
       };
     }
     const challengeIds = new Set(this.catalog.challengeSongs(settings.eventId).map((row) => row.liveMusicId));
-    const trialTracks = goal === "event" && settings.route === "trial" ? this.trialFarmingTracks(settings.eventId) : [];
+    const trialTracks = goal === "event" && farmingTrial(settings) ? this.trialFarmingTracks(settings.eventId) : [];
     if (goal === "event" && (settings.route === "trial" && !trialTracks.length ||
         settings.route === "challenge" && !this.farmingChallengeAvailable(settings.eventId))) {
       settings = { ...settings, route: "live", farming: { ...settings.farming, play: "solo" } };
-    }
-    if (settings.route === "trial") {
-      const costs = this.trialSettlementScope(settings.eventId)?.boosts ?? this.master!.boosts;
-      const savedCost = settings.farming.trialBoosts ?? settings.boosts;
-      settings = { ...settings, ptCycle: false, weighted: false, boosts: savedCost > 0 && liveBoostRow(costs, savedCost)
-        ? savedCost : costs.find(row => row.consumed > 0)?.consumed ?? 1 };
     }
     const recordedSkip = this.tab === "pt" && goal === "event" && settings.route === "skip";
     if (recordedSkip) {
@@ -2222,10 +2217,19 @@ export class TeamBuilder extends LitElement {
         (event.challengePoints.size > 0 || event.challengeRewards.length > 0) &&
         (event.plannerRules?.challengeBoosts ?? this.master!.challengeBoosts).some(row => row.consumed > 10);
       const record = settings.farming.skipRecord;
-      const skipRecord = !canSkipChallenge && record.mode === "challenge" ? { mode: "live" as const, chart: null, rank: null }
+      const canSkipTrial = !settings.manualEventEnabled && !!this.trialSettlementScope(settings.eventId);
+      const skipRecord = (!canSkipChallenge && record.mode === "challenge" || !canSkipTrial && record.mode === "trial")
+        ? { mode: "live" as const, chart: null, rank: null }
         : canSkipChallenge && record.mode === "live" && !event.livePoints.size && !event.liveRewards.length
           ? { mode: "challenge" as const, eventId: settings.eventId, chart: null, rank: null } : record;
       if (skipRecord !== record) settings = { ...settings, farming: { ...settings.farming, skipRecord } };
+    }
+    if (goal === "event" && farmingTrial(settings)) {
+      const costs = this.trialSettlementScope(settings.eventId)?.boosts ?? this.master!.boosts;
+      const trialCost = settings.farming.trialBoosts ?? settings.boosts;
+      const savedCost = recordedSkip ? settings.farming.trialSkipBoosts ?? trialCost : trialCost;
+      settings = { ...settings, ptCycle: false, weighted: false, boosts: savedCost > 0 && liveBoostRow(costs, savedCost)
+        ? savedCost : costs.find(row => row.consumed > 0)?.consumed ?? 1 };
     }
     const challenge =
       goal === "event"
@@ -2233,7 +2237,7 @@ export class TeamBuilder extends LitElement {
         : (goal === "score" || goal === "power") && settings.challengeRules;
     const normalEvent = goal === "event" || goal === "plan" || goal === "recommendation";
     if (!["event", "recommendation"].includes(goal)) settings = { ...settings, manualEventEnabled: false };
-    const allowed = settings.route === "trial" ? new Set(trialTracks.map(row => row.liveMusicId)) : challenge
+    const allowed = goal === "event" && farmingTrial(settings) ? new Set(trialTracks.map(row => row.liveMusicId)) : challenge
       ? this.challenge.isTrial(settings.eventId) && (goal === "score" || goal === "power")
         ? new Set(this.catalog.eventScoreSongs(settings.eventId).map((row) => row.liveMusicId))
         : challengeIds
@@ -2269,6 +2273,10 @@ export class TeamBuilder extends LitElement {
         } : {}),
       } : { ...draft, bonus: draft.primary === "items" ? "items" as const : "points" as const };
       settings = { ...settings, rewardPlan: plan, measure: plan.bonus ?? plan.primary };
+    }
+    if (recordedSkip && farmingTrial(settings)) {
+      const plan = effectiveRewardPlan(settings.farming.trialSkipRewardPlan ?? rewardPlan(), true);
+      settings = { ...settings, rewardPlan: { ...plan, bonus: undefined }, measure: plan.primary };
     }
     const formation = goal === "gekiso" ? this.liveFixedTeam : null;
     return {
@@ -2480,6 +2488,8 @@ export class TeamBuilder extends LitElement {
         if (!s.songs.length) add("tb-skip-chart", "farm.needSkipChart", "Choose a chart to skip");
         else if (!isPlayerScoreRank(s.farming.skipRecord.rank))
           add("tb-skip-rank", "farm.needSkipRank", "Choose the recorded score rank");
+        else if (farmingTrial(s) && s.farming.skipRecord.rank < (this.trialPayoutAvailable(s.eventId, s.boosts)?.minimumRank ?? 0))
+          add("tb-skip-rank", "rewardPlan.trialRewardsUnavailable", "Trial PT and badge data unavailable");
         if (farmingChallenge(s) && !this.settlementMaster?.challengeBoosts.some((row) => row.consumed > 10 && row.consumed === s.challengePoints))
           add("tb-skip-consumption", "farm.needSkipCp", "Choose a challenge point cost");
       }
@@ -2872,11 +2882,12 @@ export class TeamBuilder extends LitElement {
             s.route === "skip",
           );
           if (!compiled) return null;
-          const trial = s.route === "trial" ? this.trialPayoutAvailable(s.eventId, consumption) : null;
+          const trial = farmingTrial(s) ? this.trialPayoutAvailable(s.eventId, consumption) : null;
+          if (recordedSkip && farmingTrial(s) && (!trial || (skipRank ?? 0) < (trial.minimumRank ?? 0))) return null;
           return {
             kind: "event",
             rewardPlan: compiled,
-            ...(trial && (trial.minimumRank === undefined || (compiled.minimumRank ?? 0) >= trial.minimumRank)
+            ...(trial && (trial.minimumRank === undefined || (skipRank ?? compiled.minimumRank ?? 0) >= trial.minimumRank)
               ? { trialSettlement: true as const } : {}),
             measure: compiled.maximizeBonus ? plan.bonus! : plan.primary,
             ...(s.ptMode === "gekiso" && s.route === "live"
