@@ -4923,7 +4923,9 @@
           "low": "下位10%の成績",
           "range": "範囲",
           "referenceTeam": "総スコア基準編成",
-          "findingReference": "基準スコアを計算中",
+          "leadingReference": "暫定首位の基準編成",
+          "findingReference": "他の編成と配置を確認中",
+          "confirmedReference": "確定した基準編成",
           "sampling": "ランダムサンプリング"
         }
       },

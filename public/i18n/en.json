@@ -4923,7 +4923,9 @@
           "low": "10th percentile",
           "range": "Range",
           "referenceTeam": "Score reference team",
-          "findingReference": "Calculating the score reference",
+          "leadingReference": "Current leading reference team",
+          "findingReference": "Checking other lineups and positions",
+          "confirmedReference": "Confirmed reference team",
           "sampling": "Random sampling"
         }
       },

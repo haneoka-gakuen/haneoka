@@ -4090,7 +4090,9 @@
           "low": "10th percentile",
           "range": "Reichweite",
           "referenceTeam": "Score Referenzteam",
-          "findingReference": "Referenzpunktzahl wird berechnet",
+          "leadingReference": "Derzeit führendes Referenzteam",
+          "findingReference": "Andere Aufstellungen und Positionen werden geprüft",
+          "confirmedReference": "Bestätigtes Referenzteam",
           "sampling": "Random-Sampling"
         }
       },

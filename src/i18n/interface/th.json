@@ -4090,7 +4090,9 @@
           "low": "เซนติเมตร",
           "range": "พิสัย",
           "referenceTeam": "ทีมการดึงหมาย",
-          "findingReference": "กำลังคำนวณคะแนนอ้างอิง",
+          "leadingReference": "ทีมอ้างอิงที่นำอยู่",
+          "findingReference": "กำลังตรวจสอบทีมและตำแหน่งอื่น",
+          "confirmedReference": "ยืนยันทีมอ้างอิงแล้ว",
           "sampling": "ตัวอย่างสุ่ม"
         }
       },

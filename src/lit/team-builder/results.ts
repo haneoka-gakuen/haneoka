@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 冻结的自动／手动配队请求、结果、设置、已存编队槽位与目录。
-// Output: 排名卡片、激奏舞台逐曲排序、共用编队和评分详情、技能顺序、逐键凹分方案及其与手动实绩的分差。
+// Output: 排名卡片、临时和确认的竞技场基准阵容、激奏舞台逐曲排序、共用编队和评分详情、技能顺序、逐键凹分方案及其与手动实绩的分差。
 // Pos: [Map](../L2-2.md)；配队结果视图与网页／API 图片共同的展示逻辑。
 // Effects/Dependencies: 按冻结请求隔离时间线与展开时计算的联合教程；谱面片段按操作懒加载；导出沿用原结果。结果卡面在当前页打开卡牌编辑器。
 import { evaluateResult, rankRisk } from "./result-analysis";
@@ -16,6 +16,7 @@ import { renderGrowthPriorities } from "./growth-priorities";
 import { repeat } from "lit/directives/repeat.js";
 import { actionMenu } from "../ui/action-menu";
 import { improvementPercent } from "../../lib/team-builder/engine/execution";
+import { compareHits } from "../../lib/team-builder/engine/merge";
 /** Search results: ranked team cards, per-song rankings, plan summary, comparison. */
 import { html, nothing, render, type TemplateResult } from "lit";
 import type { EngineHit, EngineResponse, OrderTiming, SongRef, SongResult, Timeline, TimingGuideAction, TimingWindow } from "../../lib/team-builder/engine/api";
@@ -1342,7 +1343,8 @@ function upgradesNeeded(host: TeamBuilder, hit: EngineHit) {
   </div>`;
 }
 
-export function renderResultDetails(host: TeamBuilder, hit: EngineHit): TemplateResult {
+export function renderResultDetails(host: TeamBuilder, hit: EngineHit, showSectionReference?: boolean): TemplateResult {
+  const reference = hit.sectionPerformance?.reference;
   return html`
     <div class="tb-hit__detail stack stack--flex">
       ${host.results && !usesPtResults(host) && !manualResultSource(hit) && !host.challenge.total.resultSource(hit)
@@ -1352,7 +1354,10 @@ export function renderResultDetails(host: TeamBuilder, hit: EngineHit): Template
               : host.t("resultElapsed", "{ms} ms", { ms: format(host, host.results.elapsedMs) })}
           </span>` : nothing}
       <div class="cluster">${chips(host, hit)}</div>
-      ${hit.sectionPerformance ? sectionResults(host, hit, formation(host, hit.sectionPerformance.reference, false)) : nothing}
+      ${hit.sectionPerformance ? sectionResults(host, hit, reference && showSectionReference !== false ? html`
+        ${formation(host, reference, false)}
+        ${showSectionReference ? html`<div class="tb-hit__actions">${saveResultButton(host, reference, host.stale)}</div>` : nothing}
+      ` : undefined) : nothing}
       ${eventBonusDetails(host, hit)}
       ${hit.justWindow ? specList([{ label: host.t("justWindowActual", "JUST tap window"), value: justWindowValue(host, hit.justWindow) }]) : nothing}
       ${hit.justWindow?.coverage ? justWindowResults(host, hit.justWindow) : nothing}
@@ -1462,6 +1467,11 @@ export function saveFormationCopyButton(host: TeamBuilder, onSave: () => void, d
     @click=${onSave}>
     ${icon("bookmark_add", 18)}${host.t("liveFormation.saveAs", "Save as a new team")}
   </button>`;
+}
+
+function saveResultButton(host: TeamBuilder, hit: EngineHit, stale: boolean) {
+  return html`<button class="button button--tonal" type="button" data-tb-save-team ?disabled=${stale}
+    @click=${() => saveResultTeam(host, hit)}>${host.t("saveTeam", "Save team")}</button>`;
 }
 
 export function saveResultTeam(host: TeamBuilder, hit: EngineHit) {
@@ -1637,6 +1647,7 @@ export function renderHit(
   options: {
     rank?: TemplateResult; subtitle?: string; stale?: boolean; content?: TemplateResult; saveInFooter?: boolean;
     farming?: boolean; action?: TemplateResult | typeof nothing; unranked?: boolean;
+    showSectionReference?: boolean;
   } = {},
 ): TemplateResult {
   const key = hitKey(hit);
@@ -1746,12 +1757,11 @@ export function renderHit(
           else host.expanded.delete(key);
           host.requestUpdate();
         },
-        content: cache(expanded ? renderResultDetails(host, hit) : nothing),
+        content: cache(expanded ? renderResultDetails(host, hit, options.showSectionReference) : nothing),
       }),
     actions: html`
         ${options.action ?? nothing}
-        ${options.saveInFooter ? nothing : html`<button class="button button--tonal" type="button" data-tb-save-team ?disabled=${stale}
-          @click=${() => saveResultTeam(host, hit)}>${host.t("saveTeam", "Save team")}</button>`}
+        ${options.saveInFooter ? nothing : saveResultButton(host, hit, stale)}
         ${paceHref ? html`<a class="button button--text" href=${paceHref}>${host.t("openPacePlanner", "Plan with these points")}</a>` : nothing}
         ${onCard.map(action => html`<button class="button button--text" type="button"
           ?disabled=${"disabled" in action && action.disabled}
@@ -1796,6 +1806,7 @@ function bestResultsBySong(results: SongResult[], criterion: BuildSettings["crit
     if (!result.song) continue;
     let score = -Infinity;
     for (const hit of result.hits) {
+      if (hit.sectionReference) continue;
       const value = hit.score?.[criterion] ?? hit.skipScore;
       if (typeof value === "number" && Number.isFinite(value)) score = Math.max(score, value);
     }
@@ -1815,22 +1826,47 @@ export function resultSelection(host: TeamBuilder, results: NonNullable<TeamBuil
   const selected = chartResults.find((result) => chartKey(result.song!) === host.resultTab);
   const selectedChart = selected && (best?.get(selected.song!.songId)?.result ?? selected);
   const tab = multi ? selectedChart ? chartKey(selectedChart.song!) : "overall" : "all";
+  const groups = selectedChart ? [selectedChart] : results.results;
+  const provisional = groups.flatMap(({ hits }) => {
+    const leader = hits[0];
+    return leader?.sectionReference ? [leader] : [];
+  });
+  const overall = tab === "overall" && results.overall.some(hit => hit.sectionReference)
+    ? groups.flatMap(group => group.hits.filter(hit => !hit.sectionReference)).sort(compareHits).slice(0, resultRequest(host)?.k ?? settings.k)
+    : results.overall;
   const unfiltered = results.plan
     ? [results.plan.normal, results.plan.challenge].filter((hit): hit is EngineHit => hit !== null)
-    : tab === "overall" || !multi
-      ? multi
-        ? results.overall
-        : (results.results[0]?.hits ?? [])
-      : (selectedChart?.hits ?? []);
+    : tab === "overall" ? overall : (groups[0]?.hits ?? []);
   const candidates = unfiltered.filter(hit => !hit.sectionReference);
   const shown = settings.goal === "event" && settings.route !== "skip" ? host.analysis.filter(candidates) : candidates;
-  const groups =
-    selectedChart ? [selectedChart] : results.results;
   return {
-    multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups,
+    multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups, provisional,
     hadCandidates: candidates.length > 0,
-    findingReference: candidates.length < unfiltered.length,
   };
+}
+
+function sectionReferences(shown: readonly EngineHit[]) {
+  const confirmed = new Map<string, EngineHit>();
+  const shownKeys = new Set(shown.map(hitKey));
+  const details = new Set<string>();
+  for (const hit of shown) {
+    const reference = hit.sectionPerformance?.reference;
+    if (!reference) continue;
+    const key = hitKey(reference);
+    if (confirmed.has(key)) continue;
+    confirmed.set(key, reference);
+    if (!shownKeys.has(key)) details.add(hitKey(hit));
+  }
+  return { confirmed, details, separate: [...confirmed.values()].filter(hit => !shownKeys.has(hitKey(hit))) };
+}
+
+function referenceCard(host: TeamBuilder, hit: EngineHit, label: string, stale: boolean) {
+  return html`<article class="card card--outlined tb-hit" data-result-key=${hitKey(hit)} aria-label=${label}>
+    <h3 class="detail-section-title">${label}</h3>
+    ${hit.song ? resultSong(host, hit.song) : nothing}
+    ${formation(host, hit, false)}
+    <div class="tb-hit__actions">${saveResultButton(host, hit, stale)}</div>
+  </article>`;
 }
 
 function taskResults(host: TeamBuilder) {
@@ -1875,11 +1911,14 @@ export function renderResults(
   if (!results) return empty ?? renderChecklist(host);
   const catalog = host.catalog!;
   const stale = host.stale;
-  const { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups, hadCandidates, findingReference } = resultSelection(host, results);
+  const { multi, hasMultipleDifficulties, visibleCharts, tab, shown, groups, hadCandidates, provisional } = resultSelection(host, results);
+  const { confirmed, details, separate } = sectionReferences(shown);
+  const leadingLabel = host.t("arena.sections.leadingReference", "Current leading reference team");
+  const confirmedLabel = host.t("arena.sections.confirmedReference", "Confirmed reference team");
   const saveInFooter = host.tab === "challenge" && mobileResultCount(host, results, shown) === 1;
   const proven = groups.length > 0 && groups.every((result) => result.proven);
   const sampled = proven && groups.some(group => group.hits.some(hit => sampledLuck(host, hit)));
-  const gap = proven ? null : improvementPercent(groups);
+  const gap = proven || provisional.length ? null : improvementPercent(groups);
   const goal = resultRequest(host)?.goal;
   const fixed = goal?.kind === "gekiso" && !!host.liveFixedTeam;
   const unranked = fixed && goal.songs.length === 1;
@@ -1888,12 +1927,12 @@ export function renderResults(
     ? renderHit(host, results.cpChallenge, -1, { rank: icon("swords", 18),
         subtitle: host.t("pt.challengeBest", "Challenge team"), stale })
     : nothing);
-  const preparing = host.running && findingReference && !hadCandidates;
-  const status = preparing ? host.t("arena.sections.findingReference", "Calculating the score reference")
+  const preparing = host.running && provisional.length > 0 && !hadCandidates;
+  const status = preparing ? host.t("arena.sections.findingReference", "Checking other lineups and positions")
     : fixed && proven && hadCandidates ? [
       host.t("liveFormation.result", "Fixed lineup score"),
       ...(sampled ? [host.t("luckSimulation", "Random simulations")] : []),
-    ].join(separator()) : scoreProof(host, proven, sampled, hadCandidates);
+    ].join(separator()) : scoreProof(host, proven, sampled, hadCandidates || provisional.length > 0);
   return html`
     <section class="tb-results stack stack--flex">
       <div class="row row--wrap row--between tb-results__summary">
@@ -2004,6 +2043,7 @@ export function renderResults(
           : nothing
       }
       ${farming ? nothing : followUp}
+      ${repeat(provisional, hitKey, hit => referenceCard(host, hit, leadingLabel, stale))}
       ${
         shown.length
           ? repeat(shown, hitKey, (hit, index) =>
@@ -2020,10 +2060,12 @@ export function renderResults(
                           : host.t("routeLive", "Normal live"),
                     }
                   : { stale, saveInFooter, farming, unranked,
+                      subtitle: confirmed.has(hitKey(hit)) ? confirmedLabel : undefined,
+                      showSectionReference: tab === "overall" && details.has(hitKey(hit)),
                       action: hitAction?.(hit) },
               ),
             )
-          : preparing ? nothing : html`
+          : provisional.length ? nothing : html`
               <div class="state">
                 <p class="state__title">
                   ${host.analysis.emptyRewards(hadCandidates, proven, host.running)}
@@ -2031,6 +2073,7 @@ export function renderResults(
               </div>
             `
       }
+      ${tab === "overall" ? nothing : repeat(separate, hitKey, hit => referenceCard(host, hit, confirmedLabel, stale))}
       ${farming ? followUp : nothing}
       ${shown.length && resultSettings(host).goal !== "plan" && resultSettings(host).scope !== "theoretical" && !stale ? renderGrowthPriorities(host, shown[0]!) : nothing}
     </section>
