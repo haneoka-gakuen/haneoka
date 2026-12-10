@@ -3530,6 +3530,8 @@
         "policy": "所持済みのカード"
       },
       "screenshotImport": {
+        "songResultsMissing": "楽曲成績・未提供",
+        "recruitHistoryMissing": "ガチャ履歴・未提供",
         "title": "スクリーンショットを取り込む",
         "chooseImages": "スクリーンショットを選択",
         "uploading": "アップロード中",

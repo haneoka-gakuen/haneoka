@@ -22,7 +22,7 @@ import type { BoxValue } from "../../lib/team-builder/sync/box-doc";
 import { inventoryChanges } from "../../lib/team-builder/sync/legacy";
 import type { BoxView } from "../../lib/team-builder/sync/box-view";
 import { renderBoxImportDialog, type BoxImportDialogState } from "../shared/team-box-import";
-import { openGameLogImport } from "../shared/game-log-entry";
+import { openGameLogImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "../shared/game-log-entry";
 import { renderScreenshotImportDialog, type ScreenshotImportDialogState } from "../shared/team-screenshot-import";
 import { readLocalSource } from "../../lib/team-builder/save-sources/client";
 import { icon } from "../ui/icon";
@@ -172,6 +172,34 @@ export class ImportController {
     if (!this.captureBase()) return;
     void this.parse({ text });
   }
+  private quickEntry() {
+    return {
+      label: this.host.t("quickEntry", "Quick add"),
+      run: () => {
+        this.dispose();
+        this.host.openRoster(true);
+      },
+    };
+  }
+
+  openGameLog() {
+    this.dispose();
+    const host = this.host;
+    const account = host.gameAccount?.id;
+    const store = host.store;
+    const alternatives = [this.quickEntry()];
+    if (SHOW_LOCAL_GAME_SAVE_IMPORT) alternatives.unshift({
+      label: this.text("screenshots", "Screenshots or screen recording"),
+      run: () => this.openScreenshots(),
+    });
+    openGameLogImport(host.locale, alternatives.map(action => ({
+      ...action,
+      run: () => {
+        if (host.isConnected && host.store === store && host.gameAccount?.id === account) action.run();
+      },
+    })));
+  }
+
   openBox() {
     this.dispose();
     this.boxText = null;
@@ -840,21 +868,25 @@ export class ImportController {
 
   render(): TemplateResult | typeof nothing {
     const host = this.host;
+    const serverLabel = (server: string) => this.text(`servers.${server}`, server);
+    const targetLabel = (server: string) => {
+      const account = host.gameAccount;
+      return [serverLabel(server), account?.name || (account?.uid ? `UID …${account.uid.slice(-4)}` : "")]
+        .filter(Boolean).join(separator());
+    };
     if (this.box) {
       const state = this.box;
       const sourceServer = state.candidates.find((candidate) => candidate.id === state.selectedCandidateId)?.declaredIdentity?.server;
-      const serverLabel = (server: string) => this.text(`servers.${server}`, server);
-      const account = this.host.gameAccount;
       return renderBoxImportDialog(
         {
           ...state,
-          serverLabel: [serverLabel(state.server!), account?.name || (account?.uid ? `UID …${account.uid.slice(-4)}` : "")].filter(Boolean).join(separator()),
+          serverLabel: targetLabel(state.server!),
           sourceServerLabel: sourceServer && sourceServer !== state.server ? serverLabel(sourceServer) : undefined,
           error: state.error ? this.boxError(state.error) : null,
         },
         {
           locale: host.locale,
-          gameLog: () => { this.closeBox(); openGameLogImport(host.locale); },
+          gameLog: () => this.openGameLog(),
           onOpenHistory: () => {
             this.closeBox();
             location.assign(`/${host.locale}/gacha-history/`);
@@ -928,6 +960,7 @@ export class ImportController {
           },
           files: (files) => void this.files(files),
           screenshots: () => this.openScreenshots(),
+          quickEntry: this.quickEntry(),
           android: inApp() ? undefined : () => void this.android(),
           channel: (value) => {
             if (
@@ -1000,6 +1033,8 @@ export class ImportController {
         });
       }
       return renderScreenshotImportDialog(this.screenshot, {
+        targetLabel: targetLabel(host.data!.identity.server),
+        quickEntry: this.quickEntry(),
         text: (key, fallback) =>
           key.startsWith("existing") || key === "close" || key === "cancel"
             ? this.text(key, fallback)

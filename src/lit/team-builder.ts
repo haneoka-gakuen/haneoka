@@ -119,7 +119,7 @@ import "./team-builder/online-room";
 import type { EventRoomDraft } from "../lib/team-builder/cooperative-room";
 import { ArenaController, renderArenaTab } from "./team-builder/arena-tab";
 import { ChallengeController, renderChallengeTab } from "./team-builder/challenge-tab";
-import { gameLogImportLabel, openGameLogImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/game-log-entry";
+import { gameLogImportLabel, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/game-log-entry";
 import { stopParking } from "./team-builder/parking-view";
 import { availableOnServer, readFormation, type ComparisonSettings, type Formation } from "../lib/team-builder/song-comparison";
 import { activeSongRules, ORIGINAL_SONG_RULES } from "../lib/team-builder/arena";
@@ -1745,9 +1745,11 @@ export class TeamBuilder extends LitElement {
   }
 
   openRoster(quick: boolean) {
-    const bands = this.tab === "arena" ? [this.arena.bandId] : [];
+    const origin = this.tab === "box" ? this.profileReturn : this.tab;
+    const kind = this.tab === "box" ? this.filters.kind : "members";
+    const bands = origin === "arena" ? [this.arena.bandId] : [];
     this.setTab("box");
-    this.filters = { kind: "members", query: "", show: "owned", bands, characters: [], attributes: [], rarities: [], facets: {} };
+    this.filters = { kind, query: "", show: "owned", bands, characters: [], attributes: [], rarities: [], facets: {} };
     this.filtersOpen = false;
     this.boxQuickEntry = quick;
     this.editing = null;
@@ -1772,7 +1774,7 @@ export class TeamBuilder extends LitElement {
         <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openBox(); }}>
           ${icon("inventory_2", 18)}${this.t("importBox", "Import")}
         </button>
-        <button class="button button--outlined" type="button" @click=${() => { close(); openGameLogImport(this.locale); }}>
+        <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openGameLog(); }}>
           ${icon("login", 18)}${gameLogImportLabel(this.locale)}
         </button>
         ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openScreenshots(); }}>
@@ -3255,7 +3257,7 @@ export class TeamBuilder extends LitElement {
         this,
         "team-builder-quick-entry",
         html`
-          ${this.boxQuickEntry && this.profileReturn === "build" && !this.classicLayout ? nothing : html`<button
+          ${this.boxQuickEntry && this.profileReturn ? nothing : html`<button
             class="button button--tonal"
             type="button"
             aria-pressed=${this.boxQuickEntry}

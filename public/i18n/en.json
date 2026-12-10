@@ -3530,6 +3530,8 @@
         "policy": "Existing cards"
       },
       "screenshotImport": {
+        "songResultsMissing": "Song results · Not provided",
+        "recruitHistoryMissing": "Recruitment history · Not provided",
         "title": "Import screenshots",
         "chooseImages": "Choose screenshots",
         "uploading": "Uploading screenshots",

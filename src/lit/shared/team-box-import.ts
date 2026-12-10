@@ -55,6 +55,7 @@ export interface BoxImportDialogActions {
   backup?: TemplateResult;
   sourceStatus?: string;
   screenshots?: () => void;
+  quickEntry?: { label: string; run: () => void };
   android?: () => void;
   /** In the Haneoka App: the game accounts the app reads natively. */
   appAccount?: () => void;
@@ -89,7 +90,23 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
       <ul class="list" role="list">${rows}</ul>
     </section>
   `;
+  const cardSources = actions.quickEntry || (SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots)
+    ? group(t("groupScreen", "From the game screen"), t("tagCards", "Cards and levels"), html`
+        ${SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots ? importSourceRow({
+          glyph: "screenshot_monitor",
+          title: t("screenshots", "Screenshots or screen recording"),
+          hint: t("screenshotsHint", "Recognized on this device"),
+          onClick: actions.screenshots,
+        }) : nothing}
+        ${actions.quickEntry ? importSourceRow({
+          glyph: "add",
+          title: actions.quickEntry.label,
+          onClick: actions.quickEntry.run,
+        }) : nothing}
+      `)
+    : nothing;
   return html`
+    ${state.error ? cardSources : nothing}
     ${group(t("groupSave", "Game save"), t("tagAll", "All progress"), html`
       ${actions.gameLog ? importSourceRow({ glyph: "login", title: gameLogImportLabel(actions.locale ?? "en"),
         onClick: actions.gameLog }) : nothing}
@@ -159,14 +176,7 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
         : nothing}
       ` : nothing}
     `)}
-    ${SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots
-      ? group(t("groupScreen", "From the game screen"), t("tagCards", "Cards and levels"), importSourceRow({
-          glyph: "screenshot_monitor",
-          title: t("screenshots", "Screenshots or screen recording"),
-          hint: t("screenshotsHint", "Recognized on this device"),
-          onClick: actions.screenshots,
-        }))
-      : nothing}
+    ${state.error ? nothing : cardSources}
     ${group(t("groupText", "Text"), t("tagList", "What the text lists"), importSourceRow({
       glyph: "content_paste",
       title: t("paste", "Paste Box text"),
@@ -292,7 +302,7 @@ export function renderBoxImportDialog(state: BoxImportDialogState, actions: BoxI
           : nothing
       }
         ${
-        state.phase === "select"
+        state.phase === "select" || (state.phase === "choose" && state.error)
           ? html`
               ${renderSources(state, actions, channels)}
             `

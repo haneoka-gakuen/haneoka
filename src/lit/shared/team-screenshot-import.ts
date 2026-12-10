@@ -26,6 +26,8 @@ export interface ScreenshotImportDialogState {
   canConfirm: boolean;
 }
 export interface ScreenshotImportDialogActions {
+  targetLabel: string;
+  quickEntry: { label: string; run: () => void };
   upload?: () => void;
   crop?: (image: number, side: keyof ScreenshotCrop, value: number) => void;
   text: (key: string, fallback: string) => string;
@@ -71,11 +73,17 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
       <button class="button button--outlined" @click=${() => actions.correct(image, index)}>${t("chooseCard", "Choose card")}</button>
     </div>`;
   };
+  const canChooseFiles = state.phase === "select" || state.phase === "failed" ||
+    (state.phase === "review" && state.results?.length && state.results.every(result => result.status === "no-reliable-grid"));
+  const reviewed = new Set(state.preview?.cards.flatMap(card => card.observations.map(({ image, index }) => `${image}:${index}`)));
   return html`
     <dialog class="selection-pane team-builder__screenshot-review" aria-label=${t("title", "Import screenshots")}
       @cancel=${(event: Event) => { event.preventDefault(); actions.close(); }}>
       <header class="sheet__header">
-        <strong>${t("title", "Import screenshots")}</strong>
+        <div class="team-builder__import-heading">
+          <strong>${t("title", "Import screenshots")}</strong>
+          <span class="team-builder__import-server">${actions.targetLabel}</span>
+        </div>
         ${iconButton({ icon: "close", label: t("close", "Close"), onClick: actions.close })}
       </header>
       <div class="selection-pane__body">
@@ -86,8 +94,8 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
             <md-slider min="0" max="45" .value=${image.crop[side]} aria-label=${t(side, side)} labeled
               @change=${(event: Event) => actions.crop?.(index, side, Number((event.target as HTMLInputElement).value))}></md-slider></label>`)}
         </figure>`)}</div>` : nothing}
-        ${state.phase === "select" || state.phase === "failed" ||
-          (state.phase === "review" && state.results?.length && state.results.every(result => result.status === "no-reliable-grid")) ? html`
+        ${state.error ? html`<p class="team-builder__error" role="alert">${t(state.error.startsWith("image-") ? state.error : state.error === "recognition_reference_unavailable" ? "unavailable" : "failedMessage", "Screenshot recognition failed")}</p>` : nothing}
+        ${canChooseFiles ? html`
           <ul class="list" role="list">
             ${importSourceRow({ glyph: "image", title: t("chooseImages", "Choose screenshots"), hint: t("imagesHint", "Up to 8 images of the card list"),
               onClick: (event) => ((event.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement | null)?.click(),
@@ -101,8 +109,23 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
                   const file = input.files?.[0]; if (file) actions.video!(file); input.value = ""; }} />` }) : nothing}
           </ul>` : nothing}
         ${busy ? html`<p role="status">${t(state.phase, "Recognizing screenshots")}</p>` : nothing}
-        ${state.error ? html`<p class="team-builder__error" role="alert">${t(state.error.startsWith("image-") ? state.error : state.error === "recognition_reference_unavailable" ? "unavailable" : "failedMessage", "Screenshot recognition failed")}</p>` : nothing}
+        ${(state.results ?? []).map((result, image) => {
+          const unmatched = result.observations.flatMap((observation, index) =>
+            reviewed.has(`${image}:${index}`) ? [] : [html`
+              <div>
+                <span>${observation.cardId === null ? t("unrecognized", "Unrecognized card") : t("reviewCard", "Review card")}</span>
+                ${source(image, index, null)}
+              </div>`]);
+          return html`
+            ${result.status === "no-reliable-grid" ? html`<p role="status">${t("noGrid", "No reliable card grid found")}</p>` : nothing}
+            ${unmatched.length ? html`<div class="collection collection--member">${unmatched}</div>` : nothing}
+          `;
+        })}
         ${state.preview ? html`
+          <ul class="team-builder__import-scope">
+            <li>${t("songResultsMissing", "Song results · Not provided")}</li>
+            <li>${t("recruitHistoryMissing", "Recruitment history · Not provided")}</li>
+          </ul>
           ${segmented<"keep" | "overwrite" | "updates">({
             label: t("existingPolicy", "Existing cards"),
             value: state.existingValues ?? "keep",
@@ -159,18 +182,9 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
               </div>`;
             })}
           </div>` : nothing}
-        ${(state.results ?? []).map((result, image) => html`
-          ${result.status === "no-reliable-grid" ? html`<p role="status">${t("noGrid", "No reliable card grid found")}</p>` : nothing}
-          <div class="collection collection--member">
-            ${result.observations.map((observation, index) => !state.preview?.cards.some(card =>
-              card.observations.some(value => value.image === image && value.index === index)) ? html`
-              <div>
-                <span>${observation.cardId === null ? t("unrecognized", "Unrecognized card") : t("reviewCard", "Review card")}</span>
-                ${source(image, index, null)}
-              </div>` : nothing)}
-          </div>`)}
       </div>
       <footer class="selection-pane__footer team-builder__actions">
+        ${canChooseFiles ? html`<button class="button button--outlined" type="button" @click=${actions.quickEntry.run}>${actions.quickEntry.label}</button>` : nothing}
         ${state.phase === "preview" ? html`<button class="button" @click=${actions.upload}>${t("upload", "Recognize")}</button>` : nothing}
         ${busy ? html`<button class="button button--outlined" @click=${actions.cancel}>${t("cancel", "Cancel")}</button>` : nothing}
         ${state.phase === "review" ? html`<button class="button" ?disabled=${!state.canConfirm} @click=${actions.confirm}>${t("confirm", "Confirm import")}</button>` : nothing}

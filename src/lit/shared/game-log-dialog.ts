@@ -46,11 +46,17 @@ const errors: Record<string, [string, string]> = {
   device_permission: ["permission", "Allow access to the game's files on the phone."],
 };
 
-export function openGameLogImport(locale: string) {
+export interface GameLogFallbackAction {
+  label: string;
+  run: () => void;
+}
+
+export function openGameLogImport(locale: string, alternatives: readonly GameLogFallbackAction[] = []) {
   if (document.getElementById(id)) return;
   const dialog = new GameLogDialog();
   dialog.id = id;
   dialog.locale = locale;
+  dialog.alternatives = alternatives;
   document.body.append(dialog);
 }
 
@@ -60,6 +66,7 @@ class GameLogDialog extends LitElement {
     result: { state: true }, source: { state: true }, options: { state: true },
   };
   locale = "en";
+  alternatives: readonly GameLogFallbackAction[] = [];
   declare private busy: boolean;
   declare private ready: boolean;
   declare private error: string;
@@ -259,6 +266,12 @@ class GameLogDialog extends LitElement {
         </header>
         ${preview ? this.preview() : this.sourceStep()}
         <div class="dialog__actions">
+          ${!preview && this.error && !this.busy ? this.alternatives.map(action => html`
+            <button type="button" class="button button--outlined" @click=${() => {
+              this.close();
+              action.run();
+            }}>${action.label}</button>
+          `) : nothing}
           <button type="button" class="button button--text" ?disabled=${this.busy}
             @click=${preview ? () => { this.step = "source"; this.result = null; this.error = ""; } : this.close}>
             ${preview ? this.t("back", "Back") : clientText(this.locale, "common.actions.close", "Close")}

@@ -3530,6 +3530,8 @@
         "policy": "已有卡牌"
       },
       "screenshotImport": {
+        "songResultsMissing": "樂曲成績 · 本次未提供",
+        "recruitHistoryMissing": "招募紀錄 · 本次未提供",
         "title": "匯入截圖",
         "chooseImages": "選擇截圖",
         "uploading": "正在上傳截圖",

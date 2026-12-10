@@ -3530,6 +3530,8 @@
         "policy": "보유 카드"
       },
       "screenshotImport": {
+        "songResultsMissing": "악곡 기록 · 미제공",
+        "recruitHistoryMissing": "모집 기록 · 미제공",
         "title": "스크린샷 가져오기",
         "chooseImages": "스크린샷 선택",
         "uploading": "스크린샷 업로드 중",

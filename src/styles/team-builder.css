@@ -226,12 +226,12 @@
   .team-builder__box-review .button {
     min-height: 48px;
   }
-  .team-builder__box-review .team-builder__import-heading {
+  :is(.team-builder__box-review, .team-builder__screenshot-review) .team-builder__import-heading {
     display: grid;
     gap: var(--md-sys-spacing-1);
     min-width: 0;
   }
-  .team-builder__box-review .team-builder__import-server {
+  :is(.team-builder__box-review, .team-builder__screenshot-review) .team-builder__import-server {
     color: var(--md-sys-color-primary);
     font-size: var(--md-sys-typescale-label-large-size);
     overflow-wrap: anywhere;
@@ -290,6 +290,16 @@
     }
   }
   .team-builder__owned-card,
+  .team-builder__screenshot-review .team-builder__import-scope {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--md-sys-spacing-2) var(--md-sys-spacing-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
   .team-builder__screenshot-review .collection > div,
   .team-builder__screenshot-review .md-accordion__panel > div,
   .team-builder__practice-control {
