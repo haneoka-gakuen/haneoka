@@ -15,6 +15,12 @@ export interface SaveSnapshot {
   persist?: Record<string, unknown> | null;
   permanent?: Record<string, unknown> | null;
 }
+export function saveSections(player: SaveSnapshot["player"]) {
+  const present = (key: string) => Array.isArray(player[key]) && player[key].length > 0;
+  return { inventory: present("_memberCards") || present("_supportCards"),
+    charts: present("_liveMusicResults"), counters: present("_missionCounters") };
+}
+
 export async function gameSaveSlot(snapshot: SaveSnapshot) {
   const uid = String(snapshot.player._profileId ?? "");
   const region = profileRegion(uid);

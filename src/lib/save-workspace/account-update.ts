@@ -9,7 +9,7 @@ import { profileRegion } from "../game-records";
 import { gameToolOwner } from "../game-tool-account-store";
 import { loadCloudGameSave, storeImportedGameSave, uploadCloudGameSave } from "./cloud";
 import { olderSnapshot } from "./snapshot-merge";
-import { gameSaveSlot } from "./schema";
+import { gameSaveSlot, saveSections } from "./schema";
 import { saveRecords, type StoredSave } from "./snapshot";
 
 export type AccountUpdateSource = { kind: "files" | "folder" | "log" | "log-app" }
@@ -122,10 +122,7 @@ export async function updateAccountSave(input: Input, options: SaveImportOptions
     checkOwner(owner);
     const record = await storeImportedGameSave(input);
     checkOwner(owner);
-    const player = input.snapshot.player;
-    const inventory = [player._memberCards, player._supportCards].some(rows => Array.isArray(rows) && rows.length);
-    const charts = Array.isArray(player._liveMusicResults) && player._liveMusicResults.length > 0;
-    const counters = Array.isArray(player._missionCounters) && player._missionCounters.length > 0;
+    const { inventory, charts, counters } = saveSections(input.snapshot.player);
     const report: Receipt = {
       slot, updatedAt: record.importedAt, source, options, countsOnly: !charts && counters,
       parts: {

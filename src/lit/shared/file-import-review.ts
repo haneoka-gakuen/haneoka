@@ -5,7 +5,7 @@
 // Effects/Dependencies: Opens an abortable modal using existing site controls.
 import { html, nothing, render } from "lit";
 import { clientText } from "../../i18n/client";
-import { saveClearMarks } from "../../lib/song-progress-counts";
+import { saveSections } from "../../lib/save-workspace/schema";
 import { GAME_REGION_NAMES } from "../../lib/game-records";
 import type { FileImport } from "../../lib/save-workspace/file-import";
 import { modal } from "../ui/modal";
@@ -36,15 +36,14 @@ export function reviewFileImport(
       <dl class="spec-list">${status("box", box)}${status("songs", songs)}${status("history", history)}</dl>
     </li>`;
   const rows = input.kind === "save" ? input.records.map((record, index) => {
-    const player = record.snapshot.player;
+    const { inventory, charts } = saveSections(record.snapshot.player);
     const name = eligibleSaves ? html`<label class="row">
       <input type="radio" name="file-import-save" .checked=${index === saveIndex}
         ?disabled=${!eligibleSaves.includes(index)} @change=${() => { saveIndex = index; }} />
       ${record.label}
     </label>` : record.label;
     return summary(name, record.profile?.region || region(record.snapshot.server), record.profile?.uid ?? "",
-      Array.isArray(player._memberCards) || Array.isArray(player._supportCards),
-      saveClearMarks(player) !== null || Array.isArray(player._missionCounters), false);
+      inventory, charts, false);
   }) : input.kind === "box" ? input.box.candidates.map(candidate =>
     summary("", region(candidate.declaredIdentity?.server ?? ""), "", true, false, false))
     : input.histories.map(history => summary("", region(history.source.server), "", false, false, true));
