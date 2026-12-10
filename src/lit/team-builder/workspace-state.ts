@@ -190,6 +190,7 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
   if (settings.farming.fixedTeam) settings.farming.fixedTeam = readFormation(settings.farming.fixedTeam);
   settings.rewardPlan = restoreRewardPlan(settings.rewardPlan);
   settings.farming.rewardPlan = restoreRewardPlan(settings.farming.rewardPlan);
+  settings.farming.trialRewardPlan = restoreRewardPlan(settings.farming.trialRewardPlan) ?? undefined;
   if (settings.farming.weighted && !settings.farming.rewardPlan) settings.farming.rewardPlan = legacyRewardPlan(settings.farming);
   settings.rewardMode = mode === "plan" && !settings.manualEventEnabled ? "plan" : farmingSettings(settings).rewardMode;
   return settings;

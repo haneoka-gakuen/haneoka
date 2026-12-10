@@ -610,7 +610,8 @@ function renderSetup(host: TeamBuilder): TemplateResult {
           : ptField(
               host,
               "consumption",
-              boostControl(host, s.boosts, (boosts) => host.updateSettings({ boosts }), undefined, trial),
+              boostControl(host, s.boosts, (boosts) => trial ? set({ trialBoosts: boosts }) : host.updateSettings({ boosts }),
+                trial ? host.trialSettlementScope(s.eventId)?.boosts : undefined, trial),
             )
       }
       ${!host.classicLayout && f.play === "gekiso" && s.route === "live" && !s.manualEventEnabled && event && !plan.bonus

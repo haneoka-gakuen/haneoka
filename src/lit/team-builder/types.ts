@@ -135,6 +135,7 @@ export interface FarmingSettings extends Pick<BuildSettings,
   trialCharts?: { eventId: number; charts: SongRef[] };
   trialMinimumRank?: number;
   trialRewardPlan?: RewardPlan;
+  trialBoosts?: number;
   skipRecord: SkipRecord;
   requireGrowth: boolean;
   includeMemory: boolean;

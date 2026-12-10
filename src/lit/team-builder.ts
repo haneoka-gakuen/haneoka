@@ -2209,10 +2209,12 @@ export class TeamBuilder extends LitElement {
         settings.route === "challenge" && !this.farmingChallengeAvailable(settings.eventId))) {
       settings = { ...settings, route: "live", farming: { ...settings.farming, play: "solo" } };
     }
-    if (settings.route === "trial") settings = {
-      ...settings, ptCycle: false, weighted: false,
-      boosts: settings.boosts || 1,
-    };
+    if (settings.route === "trial") {
+      const costs = this.trialSettlementScope(settings.eventId)?.boosts ?? this.master!.boosts;
+      const savedCost = settings.farming.trialBoosts ?? settings.boosts;
+      settings = { ...settings, ptCycle: false, weighted: false, boosts: savedCost > 0 && liveBoostRow(costs, savedCost)
+        ? savedCost : costs.find(row => row.consumed > 0)?.consumed ?? 1 };
+    }
     const recordedSkip = this.tab === "pt" && goal === "event" && settings.route === "skip";
     if (recordedSkip) {
       const event = settings.eventId === null ? undefined : this.master?.events.get(settings.eventId);
