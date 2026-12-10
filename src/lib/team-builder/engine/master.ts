@@ -553,7 +553,9 @@ function compile(tables: Tables): EngineMaster {
       liveMusicId: num(row.liveMusicId),
       musicType: num(row.liveMusicType ?? row.musicType),
     })),
-    events: new Map(tables.events.map((event) => [event.id, event])),
+    events: new Map(tables.events.map(event => [
+      event.id, event.eventType === 2 ? { ...event, effects: trialRewardEffects(event.effects) } : event,
+    ])),
     liveChallengePoints: new Map(tables.liveChallengePoints.map((row) => [num(row.scoreRank), num(row.value)])),
     boosts: boostRows(tables.boosts, "consumedLiveBoostCount"),
     challengeBoosts: boostRows(tables.challengeBoosts, "consumedChallengePointCount"),

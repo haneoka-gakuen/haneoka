@@ -160,27 +160,22 @@ function workerData(data: TeamBuilderData): Uint8Array {
       tables: Object.fromEntries(eventTables.map(key => [key, tables[key]])),
     };
     if (row.eventType !== 2) return [[id, event]];
-    // The locked engine applies event power on its challenge route. A worker-only
-    // event pairs that scoring path with the trial's boost-based payout.
+    // The locked engine applies event power on its challenge route. The worker-only
+    // event uses that scoring path with LIVE BOOST costs and no payout tables.
     const trialId = -Number(id);
-    const effects = trialRewardEffects(dataRows(row.effects ?? tables.MasterEventEffect).map(nativeRow).map(eventEffect));
+    const effects = trialRewardEffects(dataRows(row.effects ?? tables.MasterEventEffect).map(nativeRow).map(eventEffect))
+      .map(({ bonusType, resourceType, perRank, ...effect }) => ({
+        ...effect, eventBonusType: bonusType, resourceTypeConstraint: resourceType,
+        perRank: perRank.map((value, index) => ({ rank: index + 1, value })),
+      }));
     const trialEvent = {
       ...event,
       id: trialId,
       plannerRules: { challengeBoosts: liveBoosts },
-      challengeLiveEventPointGroup: row.liveEventPointGroup,
-      groups: { challengeLiveEventPointGroup: objectRow(row.groups).liveEventPointGroup },
-      effects: effects.map(({ bonusType, resourceType, perRank, ...effect }) => ({
-        ...effect, eventBonusType: bonusType, resourceTypeConstraint: resourceType,
-        perRank: perRank.map((value, index) => ({ rank: index + 1, value })),
-      })),
-      tables: {
-        ...event.tables,
-        MasterChallengeLiveEventPoint: tables.MasterLiveEventPoint,
-        MasterChallengeLiveEventReward: tables.MasterLiveEventReward,
-      },
+      effects,
+      tables: {},
     };
-    return [[id, event], [String(trialId), trialEvent]];
+    return [[id, { ...event, effects }], [String(trialId), trialEvent]];
   }));
   const songs = Object.fromEntries(Object.entries(data.songs).map(([id, row]) => {
     const { musicTitle: _title, bandName: _band, jacketThumbUrl: _jacket, ...rules } = row;

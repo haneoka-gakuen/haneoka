@@ -270,8 +270,8 @@ export class PtController {
   }
   private rewardFingerprint(request: EngineRequest): string {
     const goal = request.goal;
-    return goal.kind === "event" && this.host.usesTrialSettlement(goal.eventId)
-      ? this.dataFingerprint + "/trial-no-cp-v1" : this.dataFingerprint;
+    return goal.kind === "event" && this.host.master?.events.get(goal.eventId)?.eventType === 2
+      ? this.dataFingerprint + "/trial-reward-rules-v2" : this.dataFingerprint;
   }
   get stale() {
     return (
@@ -557,7 +557,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
     <section class="surface stack">
       ${eventSectionHeading(host, { icon: "emoji_events", label: host.t("eventSetup", "Event") })}
       ${ptField(host, "event", eventSection(host, s, { manageInHeading: true }))}
-      ${host.classicLayout ? nothing : renderPrimaryReward(host, plan)}
+      ${host.classicLayout || trial ? nothing : renderPrimaryReward(host, plan)}
       <div
         class="cluster tb-goals"
         role="radiogroup"

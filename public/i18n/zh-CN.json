@@ -4048,6 +4048,7 @@
       "measurePoints": "活动点数",
       "measureItems": "商店道具",
       "rewardPlan": {
+        "trialRewardsUnavailable": "暂无试炼 PT 和徽章结算数据",
         "objective": "优化目标",
         "rewards": "奖励",
         "maximizeBonus": "最大加成",

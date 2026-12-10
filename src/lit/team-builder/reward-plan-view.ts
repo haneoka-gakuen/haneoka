@@ -26,6 +26,8 @@ import { choiceField } from "./catalog";
 import { separator } from "../../lib/natural-text";
 export const rewardLabel = (host: TeamBuilder, metric: RewardMetric): string =>
   metric === "points" ? "PT" : metric === "challenge-points" ? "CP" : host.t("rewardPlan.badges", "Badges");
+export const trialRewardsUnavailable = (host: TeamBuilder): string =>
+  host.t("rewardPlan.trialRewardsUnavailable", "Trial PT and badge data unavailable");
 export const bonusMetricLabel = (host: TeamBuilder, metric: RewardMetric): string =>
   metric === "items" ? host.t("itemsBonus", "Item bonus") : host.t("pointsBonus", "Point bonus");
 const rewardIcon = (host: TeamBuilder, metric: RewardMetric) => {
@@ -90,6 +92,14 @@ export function renderRewardPlan(host: TeamBuilder, plan: RewardPlan) {
   const set = (rewardPlan: RewardPlan) =>
     setRewardPlan(host, rewardPlan);
   const settings = host.searchSettings;
+  if (settings.route === "trial") {
+    return html`<section class="surface stack" id="tb-reward-plan" data-tb-field tabindex="-1">
+      ${sectionHeading({ icon: "emoji_events", label: host.t("rewardPlan.maximizeBonus", "Maximum bonus") })}
+      ${rankTargetControl(host, plan.minimumRank ?? 7, null,
+        rank => host.updateFarming({ trialMinimumRank: rank ?? 7 }), host.t("analysis.minimumRank", "Every order reaches"))}
+      <span class="tb-results__meta">${trialRewardsUnavailable(host)}</span>
+    </section>`;
+  }
   const canRank = settings.route !== "skip";
   const canEarnCp = host.farmingEarnsCp(settings);
   const bonus = canRank ? plan.bonus : undefined;

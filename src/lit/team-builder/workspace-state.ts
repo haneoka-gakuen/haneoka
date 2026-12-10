@@ -168,6 +168,7 @@ export function restoreBuildSettings(stored: Partial<BuildSettings> = {}, legacy
   const trial = settings.farming.trialChart;
   if (!Number.isSafeInteger(trial?.eventId) || !Number.isSafeInteger(trial?.chart?.songId) ||
       !Number.isSafeInteger(trial?.chart?.difficulty)) delete settings.farming.trialChart;
+  if (!isPlayerScoreRank(settings.farming.trialMinimumRank)) delete settings.farming.trialMinimumRank;
   const record = settings.farming.skipRecord;
   const chart = record?.chart;
   const selection = chart && Number.isSafeInteger(chart.songId) && Number.isSafeInteger(chart.difficulty)

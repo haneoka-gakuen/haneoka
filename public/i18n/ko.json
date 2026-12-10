@@ -4048,6 +4048,7 @@
       "measurePoints": "이벤트 포인트",
       "measureItems": "교환 아이템",
       "rewardPlan": {
+        "trialRewardsUnavailable": "트라이 이벤트 PT 및 배지 보상 데이터 없음",
         "objective": "최적화 목표",
         "rewards": "보상",
         "maximizeBonus": "보너스 최대화",

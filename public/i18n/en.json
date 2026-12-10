@@ -4048,6 +4048,7 @@
       "measurePoints": "Event points",
       "measureItems": "Shop items",
       "rewardPlan": {
+        "trialRewardsUnavailable": "Trial PT and badge data unavailable",
         "objective": "Optimization target",
         "rewards": "Rewards",
         "maximizeBonus": "Maximum bonus",

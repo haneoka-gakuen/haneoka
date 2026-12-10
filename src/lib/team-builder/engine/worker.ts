@@ -243,8 +243,8 @@ async function execute(call: EngineCall) {
         cooperativeRun = (sectionPauses.has(call.id) || call.cooperativeFloor === true) && !!promiseWasm.Suspending && !!promiseWasm.promising && !!engine?.haneoka_search_floor;
         nextYield = milliseconds() + 16;
         post({ type: "phase", id: call.id, phase: "computation" });
-        const nativeGoal = request.goal.kind === "event" && request.goal.route === "trial"
-          ? { ...request.goal, eventId: -request.goal.eventId, eventEffects: undefined, route: "challenge" } : request.goal;
+        const nativeGoal = goal.kind === "event" && goal.route === "trial"
+          ? { ...goal, eventId: -goal.eventId, eventEffects: undefined, route: "challenge" } : goal;
         const output = await invoke(requestWithCharts({
           op: "run", handle, request: { ...request, goal: nativeGoal, ...(call.deferScores ? { deferScores: true } : {}), ...(pendingReward ? { rewardIncumbent: pendingReward } : {}), cooperativeFloor: call.cooperativeFloor === true && cooperativeRun },
           scoredSeeds: call.scoredSeeds, reportRankChecks: call.reportRankChecks,

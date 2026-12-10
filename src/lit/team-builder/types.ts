@@ -129,6 +129,7 @@ export interface FarmingSettings extends Pick<BuildSettings,
   fixedTeam?: import("../../lib/team-builder/song-comparison").Formation | null;
   play: "solo" | "gekiso" | "challenge" | "trial" | "skip";
   trialChart?: { eventId: number; chart: SongRef };
+  trialMinimumRank?: number;
   skipRecord: SkipRecord;
   requireGrowth: boolean;
   includeMemory: boolean;

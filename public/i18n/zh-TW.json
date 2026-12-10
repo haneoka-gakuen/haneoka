@@ -4048,6 +4048,7 @@
       "measurePoints": "活動點數",
       "measureItems": "商店道具",
       "rewardPlan": {
+        "trialRewardsUnavailable": "暫無試煉 PT 和徽章結算資料",
         "objective": "最佳化目標",
         "rewards": "報酬",
         "maximizeBonus": "最大加成",

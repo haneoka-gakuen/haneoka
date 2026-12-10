@@ -51,7 +51,6 @@ import { fetchCrossServerTeamBuilderData, mergeTeamBuilderData } from "../lib/te
 import { visibleContentServers } from "../lib/content-sources";
 import type { TeamBuilderData } from "../lib/team-builder/data";
 import { compileFromTeamData, type EngineMaster } from "../lib/team-builder/engine/master";
-import { trialRewardEffects } from "../lib/team-builder/engine/master";
 import { maxAccountPlayer, maxMemberGrowth, maxSnapGrowth } from "../lib/team-builder/engine/box";
 import { clock, completeResponse, emptyResponse, singleSongRequest } from "../lib/team-builder/engine/execution";
 import { ENGINE_MODEL_VERSION, EngineClient, type ProofProgress } from "../lib/team-builder/engine/client";
@@ -2038,8 +2037,7 @@ export class TeamBuilder extends LitElement {
   trialFarmingTracks(eventId: number | null) {
     if (eventId === null || !this.challenge.isTrial(eventId)) return [];
     const event = this.master?.events.get(eventId);
-    if (!event?.startAt || event.startAt > Date.now() ||
-        !event.livePoints.size || !event.liveRewards.some(row => row.resourceId === event.itemId)) return [];
+    if (!event?.startAt || event.startAt > Date.now()) return [];
     if ((this.data?.crossServer?.owners.events?.[String(eventId)] ?? this.data?.identity.server) !== this.server) return [];
     return this.challenge.tracks(eventId);
   }
@@ -2168,7 +2166,7 @@ export class TeamBuilder extends LitElement {
       settings = { ...settings, route: "live", farming: { ...settings.farming, play: "solo" } };
     }
     if (settings.route === "trial") {
-      const plan = effectiveRewardPlan(settings.rewardPlan ?? legacyRewardPlan(settings), true);
+      const plan = { ...rewardPlan(), bonus: "points" as const, minimumRank: settings.farming.trialMinimumRank };
       settings = {
         ...settings, rewardPlan: plan, measure: plan.primary, ptCycle: false, weighted: false,
         aggregation: "individual", boosts: settings.boosts || 1,
@@ -2963,9 +2961,6 @@ export class TeamBuilder extends LitElement {
     if (!goal || !this.view || (this.tab === "pt" && s.rewardMode === "event" && !s.rewardPlan && s.ptCycle))
       return null;
     const cards = this.engineCards();
-    if (goal.kind === "event" && goal.route === "trial") {
-      goal = { ...goal, eventEffects: trialRewardEffects(this.master!.events.get(goal.eventId)!.effects) };
-    }
     if (goal.kind === "event" && s.manualEventEnabled) {
       const resolved = resolveManualEvent(this.master!, s.manualEvent);
       if (!resolved.effects || goal.route === "challenge" || s.ptCycle) return null;

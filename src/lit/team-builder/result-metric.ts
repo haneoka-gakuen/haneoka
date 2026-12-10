@@ -58,7 +58,8 @@ export function resultMetric(host: TeamBuilder, hit: EngineHit, s: BuildSettings
     const cpLabel = sampled ? host.t("averageCpPerPlay", "Average challenge points per play") : host.t("cpPerPlay", "Challenge points per play");
     if (event.rewardPlan) {
       const plan = event.rewardPlan, primary = plan.levels[0]![0]!.metric;
-      if (plan.maximizeBonus) return metric(`reward-plan:${JSON.stringify(plan)}`, bonusMetricLabel(host, primary), event.mean, 2, "%");
+      if (plan.maximizeBonus) return metric(`reward-plan:${JSON.stringify(plan)}`, s.route === "trial"
+        ? host.t("rewardPlan.maximizeBonus", "Maximum bonus") : bonusMetricLabel(host, primary), event.mean, 2, "%");
       const label = plan.criterion === "min" ? host.t("rewardPlan.min", "Minimum reward") : plan.criterion === "max" ? host.t("rewardPlan.max", "Highest reward") : plan.criterion === "restart" ? host.t("rewardPlan.restart", "Restart until a rank") : plan.levels[0]!.length > 1 ? host.t("rewardPlan.converted", "Converted rewards")
         : primary === "points" ? pointsLabel
         : primary === "items" ? (sampled ? itemsLabel : host.t("rewardPlan.itemsPerPlay", "Badges per play")) : cpLabel;
