@@ -90,7 +90,6 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
           `${host.t("farm.memory", "Character / song memory bonuses")}: ${s.goal === "plan" || (s.farming.includeMemory && s.rewardMode !== "recommendation") ? host.t("farm.included", "Included") : host.t("farm.excluded", "Excluded")}`,
         ]
       : []),
-    ...(s.route === "trial" ? [host.t("routeTrial", "Trial LIVE")] : []),
     ...(hit.event?.rewardPlan ? [
       `${host.t("rewardPlan.order", "Ranking")}: ${s.route === "trial"
         ? host.t("rewardPlan.maximizeBonus", "Maximum bonus") : rewardRankingLabel(host, hit.event.rewardPlan)}`,
@@ -147,11 +146,13 @@ function conditionLines(host: TeamBuilder, hit: EngineHit): string[] {
     ...((s.goal === "event" || s.goal === "plan") && s.eventId !== null
       ? [
           `${s.manualEventEnabled ? host.t("manualEvent.summary", "Manual / Rules") : host.t("event", "Event")}: ${host.catalog!.events().find((event) => event.id === s.eventId)?.name ?? s.eventId}`,
-          s.route === "challenge"
-            ? host.t("routeChallenge", "Challenge live")
-            : s.route === "skip"
-              ? [host.t("routeSkip", "Skip"), challenge ? host.t("routeChallenge", "Challenge live") : null].filter(Boolean).join(separator())
-              : host.t("routeLive", "Normal live"),
+          s.route === "trial"
+            ? host.t("routeTrial", "Trial LIVE")
+            : s.route === "challenge"
+              ? host.t("routeChallenge", "Challenge live")
+              : s.route === "skip"
+                ? [host.t("routeSkip", "Skip"), challenge ? host.t("routeChallenge", "Challenge live") : null].filter(Boolean).join(separator())
+                : host.t("routeLive", "Normal live"),
         ]
       : []),
     ...(s.goal === "event" && s.manualEventEnabled
