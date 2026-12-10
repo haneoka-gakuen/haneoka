@@ -15,6 +15,7 @@ import {
   hasCatalogEntityData,
   staticCatalogPageServers,
   ENTITY_PAYLOAD_RESOURCES,
+  ENTITY_PAYLOAD_SCHEMA,
   entityProjectionMetrics,
   releaseCapturedEntityGraphs,
 } from "../lib/entity-graph";
@@ -62,6 +63,7 @@ import { highScoreRatingPageData } from "./high-score-rating-page-data";
 import { growthPageData } from "./growth-page-data";
 import { entityComments } from "./entity-comments";
 import { captureStaticVisibility } from "./static-visibility";
+import { trialObjectivesForEntity } from "./event-trial-objectives";
 import { buildStaticPublications, prepareAll } from "./static-publications";
 
 /** Execute production data producers once before locale render workers start. */
@@ -105,6 +107,10 @@ export async function prepareStaticInputs(): Promise<void> {
         ...stories.filter(page => !hasCatalogEntityData(pin, "stories", page.storyId))
           .map(page => () => catalogEntityData(server, "stories", page.storyId)),
       ]);
+      await prepareAll(entityPages.filter(({ resource }) => resource === "events").map(({ resource, id }) => async () => {
+        const payload = await catalogEntityData(server, resource, id);
+        if (payload?.schema === ENTITY_PAYLOAD_SCHEMA) await trialObjectivesForEntity(pin, payload);
+      }));
       releaseCapturedEntityGraphs(server);
     }
     await prepareAll(

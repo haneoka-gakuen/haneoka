@@ -5,6 +5,7 @@
 // Effects/Dependencies: Reads verified staged or local release inputs; captures the compact projection for replay.
 import type { StaticCatalogRelease } from "../lib/static-catalog-source";
 import { fetchStaticReleaseEntry, fetchStaticReleaseJson, hasLocalStaticCatalog } from "../lib/static-catalog-source";
+import type { EntityPayload } from "../lib/entity-graph";
 import { TEXT_LOCALES } from "../lib/localized-text";
 import { hasStagedArenaInputs, stagedArenaMaster } from "./arena-master-inputs";
 import { staticBuildJson } from "./static-input-store";
@@ -74,6 +75,12 @@ async function readMaster<T>(pin: StaticCatalogRelease, table: string): Promise<
 }
 
 const index = <T extends Row>(rows: T[]) => new Map(rows.map(row => [row._id, row]));
+
+export function trialObjectivesForEntity(pin: StaticCatalogRelease, payload: EntityPayload) {
+  if (payload.resource !== "events" || payload.item.eventType !== 2 || (pin.server !== "jp" && pin.server !== "intl"))
+    return null;
+  return staticTrialObjectives(pin, Number(payload.id));
+}
 
 export function staticTrialObjectives(pin: StaticCatalogRelease, event: number): Promise<TrialObjectives | null> {
   return staticBuildJson(`event-trial-objectives-v1:${pin.server}:${pin.releaseId}:${pin.sourceId}:${event}`, "native-catalog", async () => {

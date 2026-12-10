@@ -6,6 +6,7 @@
 import { staticCatalogRelease, fetchStaticCatalog } from "../lib/static-catalog-source";
 import { catalogEntityData, type EntityPayload } from "../lib/entity-graph";
 import { chartRates } from "./chart-rates";
+import { trialObjectivesForEntity } from "./event-trial-objectives";
 import { loadStaticCrossServerEntry } from "../lib/cross-server/static";
 import { loadCrossServerDetail } from "../lib/cross-server/detail";
 import type { OfficialCatalogServer } from "../lib/cross-server/catalog";
@@ -34,11 +35,8 @@ export async function catalogPageData(
     payload.sourceId !== identity.sourceId
   )
     throw new Error(`Page projection identity differs: ${server}/${resource}/${id}`);
-  if (resource === "events" && payload.item.eventType === 2 && (server === "jp" || server === "intl")) {
-    const { staticTrialObjectives } = await import("./event-trial-objectives");
-    const trialObjectives = await staticTrialObjectives(identity, Number(id));
-    if (trialObjectives) payload.item = { ...payload.item, trialObjectives };
-  }
+  const trialObjectives = await trialObjectivesForEntity(identity, payload);
+  if (trialObjectives) payload.item = { ...payload.item, trialObjectives };
   if (resource === "gacha" && (server === "jp" || server === "intl")) {
     const { forecastOptions } = await import("./forecast-options");
     const catalog = await fetchStaticCatalog("gacha", server, identity);
