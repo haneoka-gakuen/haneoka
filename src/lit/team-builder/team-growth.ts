@@ -753,8 +753,11 @@ export class TeamGrowthComparison {
             }
             <section class="surface stack">
               <h3 class="detail-section-title">${t("searchBefore")}</h3>
-              <div class="row row--between">
-                <strong class="tabular">${value(hit("searchBefore"))} → ${value(hit("searchAfter"))}</strong>
+              <div class="row row--between row--wrap">
+                <strong class="tabular">
+                  <span class="tb-team-growth__score">${value(hit("searchBefore"))}</span>
+                  <span class="tb-team-growth__score">→ ${value(hit("searchAfter"))}</span>
+                </strong>
                 <span role="status">${status("searchBefore")}</span>
               </div>
               <dl class="spec-list">

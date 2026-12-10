@@ -235,7 +235,7 @@
     font: var(--md-sys-typescale-label-medium-weight) var(--md-sys-typescale-label-medium-size) /
       var(--md-sys-typescale-label-medium-line-height) var(--app-font);
   }
-  @media (max-width: 599px) {
+  @container gacha-sim (inline-size < 40rem) {
     .gacha-sim__controls {
       grid-template-columns: minmax(0, 1fr) auto;
     }
