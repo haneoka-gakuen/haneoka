@@ -2,7 +2,8 @@ import { html, nothing } from "lit";
 import type { MessageParams } from "@haneoka/i18n";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { communityMarkup, communityExcerpt } from "../../lib/community-markup";
-import { communityCommentName, communityCommentLocation } from "../../lib/community-comment-metadata";
+import { communityCommentName } from "../../lib/community-comment-metadata";
+import { publicIpLocationLabel } from "../../lib/ip-location";
 import { formatCommunityTime, isEdited } from "../../lib/community-time";
 import { communityComment } from "./community-comment";
 import { icon } from "../ui/icon";
@@ -71,7 +72,7 @@ export function commentAuthorName(record: CommentRecord, label: CommentLabel) {
     label("member", "Member"),
   );
 }
-export const commentIpLocation = communityCommentLocation;
+export const commentIpLocation = publicIpLocationLabel;
 function time(value: unknown, locale: string) {
   const result = formatCommunityTime(value, locale);
   return result
@@ -153,7 +154,7 @@ export function renderCommunityComment(view: CommentContentView) {
       ${
         floorLabel
           ? html`
-              <span class="community-comment__floor" aria-label=${floorLabel}>${floorLabel}</span>
+              <span class="community-comment__floor" aria-label=${floorLabel}>#${floor}</span>
             `
           : nothing
       }
