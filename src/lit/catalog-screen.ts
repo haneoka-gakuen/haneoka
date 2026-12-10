@@ -2028,6 +2028,8 @@ export class CatalogScreen extends LitElement {
   private disposeDifficultyDisplay?: () => void;
   private onLocale = () => {
     this.settings = { ...this.settings, locale: preferredLocale() };
+    this.facetCache = undefined;
+    this.resultCache = undefined;
     this.requestUpdate();
     queueMicrotask(() => {
       if (this.isConnected) this.syncEntityChrome();
@@ -3657,7 +3659,7 @@ export class CatalogScreen extends LitElement {
         html`
           <div class="filter-range filter-range--single">
             ${numberField({ label: text("deckPower", "Power"), value: this.deck.power, ...DECK_POWER_RANGE,
-              commitOnChange: true, rejectInvalid: true, onInput: (power) => this.setDeck({ power }) })}
+              commitOnChange: true, integerRange: true, onInput: (power) => this.setDeck({ power }) })}
           </div>
         `,
       )}

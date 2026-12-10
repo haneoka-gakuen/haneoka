@@ -1,5 +1,6 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { icon } from "./icon";
+import { clientText } from "../../i18n/client";
 import { snackbar } from "../../lib/snackbar";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { rarityIcon } from "../shared/rarity-icon";
@@ -82,18 +83,22 @@ type NumberFieldOptions = {
   invalid?: boolean;
 } & ({ value: number; nullable?: false; onInput(value: number): void } |
   { value: number | null; nullable: true; onInput(value: number | null): void })
-  & ({ rejectInvalid: true; commitOnChange: true; min: number; max: number; nullable?: false } |
-    { rejectInvalid?: false; commitOnChange?: boolean });
+  & ({ integerRange: true; commitOnChange: true; min: number; max: number; step?: 1; nullable?: false } |
+    { integerRange?: false; commitOnChange?: boolean });
 
 /** Material numeric input with a focus-local draft and optional empty value. */
 export function numberField(options: NumberFieldOptions): TemplateResult {
   const update = (event: Event, commit: boolean) => {
     const control = event.currentTarget as MdOutlinedTextField;
     if (!commit && options.commitOnChange) return;
-    if (commit && options.rejectInvalid && (!control.value.trim() || !control.validity.valid)) {
+    if (commit && options.integerRange && (!control.value.trim() || !control.validity.valid)) {
       control.value = String(options.value);
       const format = new Intl.NumberFormat(document.documentElement.lang || undefined);
-      snackbar(`${options.label} (${format.format(options.min)}–${format.format(options.max)})`, { error: true });
+      const message = clientText(document.documentElement.lang, "common.errors.integerRange",
+        "{label} must be a whole number between {min} and {max}.", {
+          label: options.label, min: format.format(options.min), max: format.format(options.max),
+        });
+      snackbar(message, { error: true });
       return;
     }
     if (!control.value.trim()) {

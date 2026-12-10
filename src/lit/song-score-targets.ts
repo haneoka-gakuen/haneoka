@@ -88,7 +88,7 @@ export class SongScoreTargets extends LitElement {
       <div class="detail-fold__body">
         <div class="filter-range">
           ${numberField({ label: this.text("deckPower", "Power"), value: deck.power, ...DECK_POWER_RANGE,
-            commitOnChange: true, rejectInvalid: true, onInput: (power) => this.set({ power }) })}
+            commitOnChange: true, integerRange: true, onInput: (power) => this.set({ power }) })}
           ${this.number(deck.great, this.text("deckGreat", "Great (%)"), 100, "1", (value) => this.set({ great: Math.round(value) }))}
         </div>
         <h4 class="song-detail-subheading">${this.text("deckSkills", "Score skills (%)")}</h4>

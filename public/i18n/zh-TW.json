@@ -140,6 +140,7 @@
       "compact": "緊湊"
     },
     "errors": {
+      "integerRange": "{label}須為 {min} 至 {max} 之間的整數",
       "page": {
         "notFoundTitle": "找不到頁面",
         "unexpectedTitle": "發生錯誤",

@@ -140,6 +140,7 @@
       "compact": "コンパクト"
     },
     "errors": {
+      "integerRange": "{label}には {min}～{max} の整数を入力してください。",
       "page": {
         "notFoundTitle": "ページが見つかりません",
         "unexpectedTitle": "エラーが発生しました",

@@ -1,4 +1,4 @@
-/** Plots eligible charts in screen coordinates, with a chooser for nearby touch targets. */
+/** Plots eligible charts with a chooser for overlapping marks and nearby touch targets. */
 import { LitElement, html, nothing, svg } from "lit";
 import { modal } from "../ui/modal";
 import "../../styles/components/meta-scatter.css";
@@ -85,16 +85,23 @@ class SongMetaScatter extends LitElement {
     const y = (value: number) => bottom - ((value - yMin) / (yMax - yMin)) * (bottom - top);
     const choose = (event: PointerEvent) => {
       if (!event.detail || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      if (width >= 600 && event.pointerType !== "touch") return;
       const chart = event.currentTarget as SVGSVGElement;
-      const bounds = chart.getBoundingClientRect();
-      const px = event.clientX - bounds.left, py = event.clientY - bounds.top;
-      const near = points.map(point => ({ point, distance: Math.hypot(x(point.x) - px, y(point.y) - py) }))
-        .filter(hit => hit.distance <= 24).sort((a, b) => a.distance - b.distance);
-      if (near.length) {
-        event.preventDefault();
-        this.choices = near.map(hit => hit.point);
+      let choices: ScatterPoint[];
+      if (event.pointerType === "touch" || (!event.pointerType && width < 600)) {
+        const bounds = chart.getBoundingClientRect();
+        const px = event.clientX - bounds.left, py = event.clientY - bounds.top;
+        choices = points.map(point => ({ point, distance: Math.hypot(x(point.x) - px, y(point.y) - py) }))
+          .filter(hit => hit.distance <= 24).sort((a, b) => a.distance - b.distance)
+          .map(hit => hit.point);
+        if (!choices.length) return;
+      } else {
+        choices = chart.ownerDocument.elementsFromPoint(event.clientX, event.clientY)
+          .filter((el): el is SVGCircleElement => el instanceof SVGCircleElement && el.ownerSVGElement === chart)
+          .map(dot => points[Number(dot.dataset.point)]);
+        if (choices.length < 2) return;
       }
+      event.preventDefault();
+      this.choices = choices;
     };
     const close = () => { this.choices = []; };
     return html`
@@ -107,8 +114,8 @@ class SongMetaScatter extends LitElement {
           <text class="meta-scatter__tick" x=${x(value)} y=${bottom + 18} text-anchor="middle">${xFormat(value)}</text>`)}
         <text class="meta-scatter__axis" x=${width - right} y=${height - 4} text-anchor="end">${options.xLabel}</text>
         <text class="meta-scatter__axis" x=${left} y="15">${options.yLabel}</text>
-        ${points.map(point => {
-          const dot = svg`<circle class="meta-scatter__dot" cx=${x(point.x)} cy=${y(point.y)} r=${width < 600 ? 4 : 6}
+        ${points.map((point, index) => {
+          const dot = svg`<circle class="meta-scatter__dot" data-point=${index} cx=${x(point.x)} cy=${y(point.y)} r=${width < 600 ? 4 : 6}
             style=${`--dot:var(--md-extended-color-difficulty-${point.difficulty === "special" ? "master" : point.difficulty})`}><title>${point.label}</title></circle>`;
           return point.href ? svg`<a href=${point.href} aria-label=${point.label}>${dot}</a>` : dot;
         })}

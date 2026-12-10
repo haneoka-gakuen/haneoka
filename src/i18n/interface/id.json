@@ -111,6 +111,7 @@
       "compact": "Kompak"
     },
     "errors": {
+      "integerRange": "Nilai {label} harus berupa bilangan bulat antara {min} dan {max}.",
       "page": {
         "notFoundTitle": "Halaman tidak ditemukan",
         "unexpectedTitle": "Ada yang tidak beres",
@@ -498,7 +499,7 @@
       "fields": {
         "live": "Hidup",
         "musicType": "Jenis musik",
-        "genre": "Gender",
+        "genre": "Genre",
         "difficulty": "Kesulitan",
         "composer": "Komposer",
         "lyrics": "Lirik",
@@ -522,6 +523,7 @@
         "jpop": "J-POP",
         "anime": "Anime",
         "game": "Game",
+        "other": "Lainnya",
         "normal": "Normal",
         "tie_up": "Tie-up"
       },

@@ -111,6 +111,7 @@
       "compact": "Compatto"
     },
     "errors": {
+      "integerRange": "Il valore di {label} deve essere un numero intero compreso tra {min} e {max}.",
       "page": {
         "notFoundTitle": "Pagina non trovata",
         "unexpectedTitle": "Qualcosa è andato storto",
@@ -522,6 +523,7 @@
         "jpop": "J-POP",
         "anime": "Anime",
         "game": "Game",
+        "other": "Altro",
         "normal": "Normal",
         "tie_up": "Tie-up"
       },

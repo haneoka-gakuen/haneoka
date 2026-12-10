@@ -111,6 +111,7 @@
       "compact": "กะทัดรัด"
     },
     "errors": {
+      "integerRange": "ค่าของ {label} ต้องเป็นจำนวนเต็มตั้งแต่ {min} ถึง {max}",
       "page": {
         "notFoundTitle": "ไม่พบหน้า",
         "unexpectedTitle": "มีบางอย่างผิดพลาด",
@@ -522,6 +523,7 @@
         "jpop": "J-POP",
         "anime": "Anime",
         "game": "Game",
+        "other": "อื่น ๆ",
         "normal": "Normal",
         "tie_up": "Tie-up"
       },

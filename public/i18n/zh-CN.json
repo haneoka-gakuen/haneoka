@@ -140,6 +140,7 @@
       "compact": "紧凑"
     },
     "errors": {
+      "integerRange": "{label}须为 {min} 至 {max} 之间的整数",
       "page": {
         "notFoundTitle": "找不到页面",
         "unexpectedTitle": "出现错误",

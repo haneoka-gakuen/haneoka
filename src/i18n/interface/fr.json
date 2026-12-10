@@ -111,6 +111,7 @@
       "compact": "Compact"
     },
     "errors": {
+      "integerRange": "La valeur de {label} doit être un entier compris entre {min} et {max}.",
       "page": {
         "notFoundTitle": "Page introuvable",
         "unexpectedTitle": "Quelque chose s'est mal passé",
@@ -498,7 +499,7 @@
       "fields": {
         "live": "En direct",
         "musicType": "Type de musique",
-        "genre": "Général",
+        "genre": "Genre",
         "difficulty": "Difficulté",
         "composer": "Compositeur",
         "lyrics": "Paroles",
@@ -522,6 +523,7 @@
         "jpop": "J-POP",
         "anime": "Anime",
         "game": "Game",
+        "other": "Autre",
         "normal": "Normal",
         "tie_up": "Tie-up"
       },
