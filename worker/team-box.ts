@@ -183,9 +183,11 @@ export const handleTeamBoxRequest = async (request: Request, env: Env): Promise<
   if (committed === "too_many") return error(request, 413, "box_too_large", "Too many entries");
   if (committed === "too_large") return error(request, 413, "box_too_large", "Box exceeds 1 MiB");
   if (committed === "busy") return error(request, 503, "busy", "Try again");
+  const entries = changesSince(committed.entries, since > committed.revision ? 0 : since);
+  for (const { k } of ops) if (Object.hasOwn(committed.entries, k)) entries[k] = committed.entries[k]!;
   return json(request, {
     revision: committed.revision,
     serverTime: now,
-    entries: changesSince(committed.entries, since > committed.revision ? 0 : since),
+    entries,
   });
 };

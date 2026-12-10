@@ -476,6 +476,7 @@ class GachaHistoryWorkspace extends HTMLElement {
     try {
       if (files.length > 128 || files.reduce((sum, file) => sum + (file instanceof File ? file.size : 0), 0) > HISTORY_BYTES * 4)
         throw new Error("history_import_invalid");
+      const imported: StoredHistory[] = [];
       for (const file of files) {
         if (owner !== gameToolOwner() || !this.isConnected) return;
         if (file instanceof File && (!file.size || file.size > HISTORY_BYTES * 2)) throw new Error("history_import_invalid");
@@ -492,8 +493,12 @@ class GachaHistoryWorkspace extends HTMLElement {
             throw new Error("history_merge_identity");
           await associateGameToolHistory(account, record.key, owner);
         }
+        imported.push(record);
         if (account?.id === this.toolAccount?.id && owner === gameToolOwner()) this.selected = record.key;
       }
+      if (owner !== gameToolOwner() || !this.isConnected) return;
+      if (owner && account?.uid && imported.length)
+        await this.cloud.syncImported(imported, owner, true);
       await this.reload();
       void this.cloud.sync();
     } catch (error) {

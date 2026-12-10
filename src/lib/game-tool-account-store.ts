@@ -26,10 +26,12 @@ const API = "/api/v1/account/tool-accounts";
 export const GAME_TOOL_ACCOUNTS_CHANGED = "haneoka:game-tool-accounts";
 let owner: string | null | undefined;
 let refreshedAt = 0;
-let fetching: Promise<void> | undefined;
+let fetching: Promise<boolean> | undefined;
 let sessionVersion = 0;
 let sessionInvalidated = false;
 let listening = false;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = 4000;
 type Directory = {
   accounts: GameToolAccount[];
   pending: string[];
@@ -207,6 +209,7 @@ async function push(scope: string, account: GameToolAccount) {
     cache: "no-store",
     headers: { "content-type": "application/json", "x-haneoka-expected-user": scope },
     body: JSON.stringify({ account }),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     if (response.status === 409) {
@@ -215,6 +218,7 @@ async function push(scope: string, account: GameToolAccount) {
     }
     return;
   }
+  if (gameToolOwner() !== scope) return;
   const { account: saved } = (await response.json()) as { account?: unknown };
   if (!isGameToolAccount(saved) || saved.id !== account.id) return;
   const value = directory(scope);
@@ -231,6 +235,7 @@ async function pushSettings(scope: string) {
   const current = directory(scope);
   const settings = current.accounts
     .filter((account) => current.pendingSettings.includes(account.id) && account.settings)
+    .slice(0, 80)
     .map((account) => ({ id: account.id, value: account.settings }));
   if (!settings.length) return;
   const response = await fetch(API, {
@@ -239,8 +244,9 @@ async function pushSettings(scope: string) {
     cache: "no-store",
     headers: { "content-type": "application/json", "x-haneoka-expected-user": scope },
     body: JSON.stringify({ settings }),
+    signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) return;
+  if (!response.ok || gameToolOwner() !== scope) return;
   const body = (await response.json()) as { settings?: { id: string; value: unknown }[] };
   if (!Array.isArray(body.settings)) return;
   const accepted = new Map(
@@ -259,11 +265,31 @@ async function pushSettings(scope: string) {
   changed(scope, { ...value, accounts, pendingSettings: value.pendingSettings.filter((id) => !finished.has(id)) });
 }
 
-export function refreshGameToolAccounts(force = false): Promise<void> {
+function retryDirectory(scope: string) {
+  if (gameToolOwner() !== scope) return;
+  const { pending, pendingSettings, pendingPurge } = directory(scope);
+  if (!pending.length && !pendingSettings.length && !pendingPurge.length) {
+    if (retryTimer !== undefined) clearTimeout(retryTimer);
+    retryTimer = undefined;
+    retryDelay = 4000;
+    return;
+  }
+  if (retryTimer !== undefined || !navigator.onLine || document.hidden) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    if (gameToolOwner() === scope && navigator.onLine && !document.hidden) void refreshGameToolAccounts(true);
+  }, retryDelay);
+  retryDelay = Math.min(60_000, retryDelay * 2);
+}
+
+export function refreshGameToolAccounts(force = false): Promise<boolean> {
   if (!listening) {
     listening = true;
     window.addEventListener("haneoka:session-changed", () => {
       ++sessionVersion;
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+      retryDelay = 4000;
       sessionInvalidated = true;
       owner = null;
       refreshedAt = 0;
@@ -271,6 +297,9 @@ export function refreshGameToolAccounts(force = false): Promise<void> {
       void refreshGameToolAccounts(true);
     });
     window.addEventListener("online", () => void refreshGameToolAccounts(true));
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) void refreshGameToolAccounts();
+    });
     window.addEventListener("storage", (event) => {
       if (event.storageArea !== localStorage) return;
       if (event.key === PREFIX + "owner" && localStorage.getItem(event.key) !== JSON.stringify(owner))
@@ -280,51 +309,52 @@ export function refreshGameToolAccounts(force = false): Promise<void> {
     });
   }
   if (fetching && !force) return fetching;
-  if (!force && Date.now() - refreshedAt < 15_000) return Promise.resolve();
+  if (!force && Date.now() - refreshedAt < 15_000) return Promise.resolve(!sessionInvalidated);
   const version = ++sessionVersion;
   const task = (async () => {
-    const session = await fetch("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" });
-    if (!session.ok && session.status !== 401) return;
+    const session = await fetch("/api/auth/get-session", {
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15_000),
+    });
+    if (!session.ok && session.status !== 401) return false;
     const body = session.ok ? ((await session.json()) as { user?: { id?: string } } | null) : null;
-    if (sessionVersion !== version) return;
+    if (sessionVersion !== version) return false;
     sessionInvalidated = false;
     owner = typeof body?.user?.id === "string" ? body.user.id : null;
-    refreshedAt = Date.now();
     const scope = owner;
     write("owner", scope);
     if (appSupports("saveAutomationV2")) await appCall("saveImportOwner", { owner: scope }).catch(() => {});
-    if (sessionVersion !== version) return;
+    if (sessionVersion !== version) return false;
     window.dispatchEvent(new Event(GAME_TOOL_ACCOUNTS_CHANGED));
-    if (!scope) return;
-    const requested = directory(scope);
-    const pending = new Set(requested.pending);
-    const known = new Set(requested.accounts.filter(account => !pending.has(account.id)).map(account => account.id));
+    if (!scope) {
+      refreshedAt = Date.now();
+      return true;
+    }
     const response = await fetch(API, {
       credentials: "same-origin",
       cache: "no-store",
       headers: { "x-haneoka-expected-user": scope },
+      signal: AbortSignal.timeout(15_000),
     });
-    if (!response.ok || sessionVersion !== version) return;
+    if (!response.ok || sessionVersion !== version) return false;
     const { accounts, legacy } = (await response.json()) as { accounts?: unknown[]; legacy?: unknown[] };
-    if (!Array.isArray(accounts) || sessionVersion !== version) return;
+    if (!Array.isArray(accounts) || sessionVersion !== version) return false;
     const remote = new Map(accounts.filter(isGameToolAccount).map(account => [account.id, account]));
-    const previous = directory(scope);
-    const removed = previous.accounts.filter(account => known.has(account.id) &&
-      !previous.pending.includes(account.id) && !remote.has(account.id));
-    if (removed.length) discardProfiles(scope, removed, true);
     const value = directory(scope);
     const hidden = new Set([...value.pendingPurge, ...value.deleted]);
     const merged = new Map(value.accounts.map((account) => [account.id, account]));
     for (const account of remote.values())
       if (!hidden.has(account.id)) merged.set(account.id, merge(merged.get(account.id), account));
     for (const id of hidden) merged.delete(id);
+    const pending = new Set(value.pending);
+    for (const id of merged.keys()) if (!remote.has(id)) pending.add(id);
     changed(scope, {
       ...value,
+      pending: [...pending],
       accounts: [...merged.values()],
       legacy: Array.isArray(legacy) ? legacy.filter(isPublicReleaseServer) : value.legacy,
     });
     for (const id of value.pendingPurge) {
-      if (sessionVersion !== version) return;
+      if (sessionVersion !== version) return false;
       if (await purgeOnServer(scope, id)) {
         const latest = directory(scope);
         changed(scope, {
@@ -335,16 +365,25 @@ export function refreshGameToolAccounts(force = false): Promise<void> {
         });
       }
     }
-    for (const id of value.pending) {
-      if (sessionVersion !== version) return;
+    for (const id of pending) {
+      if (sessionVersion !== version) return false;
       const account = directory(scope).accounts.find((account) => account.id === id);
       if (account) await push(scope, account);
     }
-    if (sessionVersion === version) await pushSettings(scope);
-  })().catch(() => {});
+    if (sessionVersion !== version) return false;
+    await pushSettings(scope);
+    if (sessionVersion !== version) return false;
+    refreshedAt = Date.now();
+    void import("./save-workspace/account-update").then(({ resumeAccountUpdates }) => resumeAccountUpdates(scope)).catch(() => {});
+    return true;
+  })().catch(() => false);
   fetching = task;
   void task.finally(() => {
-    if (fetching === task) fetching = undefined;
+    if (fetching === task) {
+      fetching = undefined;
+      const scope = gameToolOwner();
+      if (scope) retryDirectory(scope);
+    }
   });
   return task;
 }
@@ -363,7 +402,10 @@ async function put(account: GameToolAccount, scope = gameToolOwner()) {
       accounts: [...value.accounts.filter((row) => row.id !== account.id), next],
       pending: scope ? [...new Set([...value.pending, next.id])] : value.pending,
     });
-  if (scope && (edited || value.pending.includes(next.id))) await push(scope, next).catch(() => {});
+  if (scope && (edited || value.pending.includes(next.id))) {
+    await push(scope, next).catch(() => {});
+    retryDirectory(scope);
+  }
   if (scope !== gameToolOwner()) throw new Error("game_tool_account_changed");
   const saved = directory(scope).accounts.find((row) => row.id === next.id);
   if (!saved) throw new Error("game_tool_account_deleted");
@@ -493,6 +535,7 @@ async function updateSettings(
       if (account) await push(scope, account).catch(() => {});
     }
     await pushSettings(scope).catch(() => {});
+    retryDirectory(scope);
   }
 }
 export const renameGameToolAccount = (account: GameToolAccount, alias: string) =>
@@ -505,6 +548,7 @@ async function purgeOnServer(scope: string, id: string) {
     cache: "no-store",
     headers: { "content-type": "application/json", "x-haneoka-expected-user": scope },
     body: JSON.stringify({ id }),
+    signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   return response !== null && response.ok;
 }

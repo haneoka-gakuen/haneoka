@@ -301,30 +301,42 @@ class HistoryStore extends EventTarget {
       .getAll(IDBKeyRange.bound([ownerId, ""], [ownerId, "\uffff"])));
   }
 
-  async saveCloud(document: HistoryCloudDocument): Promise<void> {
+  async saveCloud(document: HistoryCloudDocument): Promise<HistoryCloudDocument> {
     const db = await this.db();
-    await new Promise<void>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const tx = db.transaction("cloudAccounts", "readwrite"),
         store = tx.objectStore("cloudAccounts");
-      tx.oncomplete = () => resolve();
+      const previous = store.get([document.ownerId, document.accountKey]);
+      let saved = document;
+      tx.oncomplete = () => resolve(saved);
       tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("history_storage_failed"));
-      store.put(document);
-      for (const key of document.aliases ?? []) if (key !== document.accountKey) store.delete([document.ownerId, key]);
+      previous.onsuccess = () => {
+        const existing = previous.result as HistoryCloudDocument | undefined;
+        if (existing && (existing.revision > document.revision ||
+            (existing.revision === document.revision && existing.updatedAt > document.updatedAt))) {
+          saved = existing;
+          return;
+        }
+        store.put(document);
+        for (const key of document.aliases ?? []) if (key !== document.accountKey) store.delete([document.ownerId, key]);
+      };
     });
   }
-  async saveCloudLink(link: HistoryCloudLink, valid: () => boolean, updateOnly = false): Promise<void> {
+  async saveCloudLink(link: HistoryCloudLink, valid: () => boolean, updateOnly = false): Promise<boolean> {
     const db = await this.db();
-    await new Promise<void>((resolve, reject) => {
+    return new Promise<boolean>((resolve, reject) => {
       const tx = db.transaction("cloudLinks", "readwrite"),
         store = tx.objectStore("cloudLinks");
-      tx.oncomplete = () => resolve();
+      let written = false;
+      const save = () => { store.put(link); written = true; };
+      tx.oncomplete = () => resolve(written);
       tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("history_storage_failed"));
       if (updateOnly) {
         const previous = store.get([link.ownerId, link.accountKey]);
         previous.onsuccess = () => {
-          if (valid() && previous.result?.grantId === link.grantId && !previous.result.disabled) store.put(link);
+          if (valid() && previous.result?.grantId === link.grantId && !previous.result.disabled) save();
         };
-      } else if (valid()) store.put(link);
+      } else if (valid()) save();
     });
   }
   async ensureCloudLink(link: HistoryCloudLink, valid: () => boolean): Promise<HistoryCloudLink | undefined> {

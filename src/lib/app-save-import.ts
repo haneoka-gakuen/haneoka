@@ -3,7 +3,7 @@
 // Output: Account summaries for linked saves and background imports into Box, song progress and history.
 // Pos: [Map](L2-2.md); app save import handoff.
 // Effects/Dependencies: Uses the native bridge and existing import/storage adapters. Never navigates.
-import { appCall, DEFAULT_SAVE_IMPORT, type AppBoxImport, type AppSongProgress, type DeviceSave, type SaveImportAction, type SaveImportJob, type SaveImportOptions } from "./app-bridge";
+import { appCall, appSupports, DEFAULT_SAVE_IMPORT, type AppBoxImport, type AppSongProgress, type DeviceSave, type SaveImportAction, type SaveImportJob, type SaveImportOptions } from "./app-bridge";
 import { clientText } from "../i18n/client";
 import { preferredLocale } from "../lit/shared/catalog";
 import { snackbar } from "./snackbar";
@@ -21,14 +21,17 @@ let running = false;
 let rerun = false;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryCount = 0;
+const reported = new Map<string, string>();
 const importKey = (job: SaveImportJob, suffix: string) => `haneoka:app-save-import:${job.id}:${suffix}`;
 
-function jobBelongsTo(job: SaveImportJob, owner: string | null) {
+async function jobBelongsTo(job: SaveImportJob, owner: string | null) {
   if (!job.accountScoped) return true;
   if (job.owner) return job.owner === owner;
   const key = importKey(job, "owner");
   const captured = localStorage.getItem(key);
-  if (captured !== null) return captured === owner;
+  if (captured !== null && captured !== owner) return false;
+  if (owner && appSupports("saveAutomationV3") && !await appCall("claimSaveImport", { id: job.id, owner })) return false;
+  if (gameToolOwner() !== owner) return false;
   if (owner) localStorage.setItem(key, owner);
   return true;
 }
@@ -215,7 +218,7 @@ async function bindUnclaimedSave(job: SaveImportJob, save: DeviceSave, owner: st
     appCall("saveSnapshot", { key: save.key }), import("./save-workspace/snapshot"),
   ]);
   const snapshot = parseSnapshot(text);
-  if (snapshot.server !== job.server) throw new Error("save_import_server");
+  if (snapshot.server !== job.server || String(snapshot.player._profileId) !== save.profileId) throw new Error("save_import_server");
   return linkImportedSave(snapshot, save, owner, () => currentJob(job, "link"));
 }
 
@@ -233,7 +236,8 @@ export async function storeBrowserHistory(record: StoredSave, history: import("@
 
 export async function syncBrowserHistory(record: StoredSave, history: StoredHistory, owner: string | null, link: boolean) {
   const account = await captureGameToolSave(deviceIdentity(record), "history", owner);
-  if (!account || account.settings?.removed || gameToolOwner() !== owner) return "local-failed";
+  if (!account || gameToolOwner() !== owner) return "local-failed";
+  if (account.settings?.removed) return "off";
   await associateGameToolHistory(account, history.key, owner);
   if (gameToolOwner() !== owner) return "local-failed";
   selectImportedGameToolAccount(account);
@@ -299,7 +303,7 @@ async function repairImportedProfiles(devices: DeviceSave[], queued: SaveImportJ
               const progress = await appCall("songProgress", { server: account.server, key: save.key });
               if (progress) {
                 const result = await importSongs(progress, store, target);
-                repaired = Boolean(result.applied);
+                repaired = !result.countError && Boolean(result.applied);
               }
             }
           } finally { store.dispose(); }
@@ -316,10 +320,10 @@ async function repairImportedProfiles(devices: DeviceSave[], queued: SaveImportJ
 }
 
 async function apply(job: SaveImportJob, action: SaveImportAction, stores: Map<string, BoxStore>, owner: string | null, account?: GameToolAccount) {
-  if (action === "save" && !owner) return true;
+  if (action === "save" && !owner) return false;
   const args = { id: job.id, action };
   const result = await appCall("prepareSaveImport", args);
-  if (!result) return action !== "link" || !job.owner;
+  if (!result) return false;
   if (!await currentJob(job, action)) return true;
   if (gameToolOwner() !== owner) return false;
   if (action === "save" && owner) {
@@ -330,6 +334,7 @@ async function apply(job: SaveImportJob, action: SaveImportAction, stores: Map<s
       import("./save-workspace/snapshot"), import("./save-workspace/cloud"),
     ]);
     const snapshot = parseSnapshot(payload.text);
+    if (`${snapshot.server}-${snapshot.player._profileId}` !== job.key) throw new Error("save_import_payload");
     return uploadCloudGameSave({ snapshot, label: payload.name || "", profile: songProgressProfile({
       uid: snapshot.player._profileId, name: payload.name, rank: payload.rank, server: snapshot.server,
     }) }, owner);
@@ -359,7 +364,7 @@ async function apply(job: SaveImportJob, action: SaveImportAction, stores: Map<s
       async () => gameToolOwner() === owner && await currentJob(job, "team") && gameToolOwner() === owner, payload.tgwPoints);
     if (action === "songs" && "marks" in payload) {
       const { applied, countError } = await importSongs(payload, store, account);
-      if (applied && countError) throw new Error(countError);
+      if (applied === true && countError) throw new Error(`save_import_song_counts:${countError}`);
       return applied;
     }
     throw new Error("save_import_payload");
@@ -383,10 +388,17 @@ export async function runAppSaveImports() {
   const stores = new Map<string, BoxStore>();
   let retry = false;
   try {
-    await refreshGameToolAccounts();
+    if (!await refreshGameToolAccounts(true)) {
+      retry = true;
+      return;
+    }
     const queued = await appCall("saveImportJobs", { accountScoped: true });
     const owner = gameToolOwner();
-    const jobs = queued.filter(job => jobBelongsTo(job, owner));
+    const matching = await Promise.all(queued.map(job => jobBelongsTo(job, owner)));
+    if (gameToolOwner() !== owner) return;
+    const jobs = queued.filter((_, index) => matching[index]);
+    const liveActions = new Set(queued.flatMap(job => job.actions.map(action => `${job.id}:${action}`)));
+    for (const key of reported.keys()) if (!liveActions.has(key)) reported.delete(key);
     const canRecover = owner && (["team", "songs", "history"] as const).some(tool => gameToolAccounts(tool).some(account => account.uid));
     if (!jobs.length && !canRecover) return;
     const options = { ...DEFAULT_SAVE_IMPORT, ...await appCall("saveImportOptions", {}) };
@@ -431,7 +443,7 @@ export async function runAppSaveImports() {
       if (action === "link" && options.link && !await signedIn) return;
       try {
         const skipStale = stale.has(key) && (action === "team" || action === "songs");
-        const save = action === "link" && job.accountScoped && !job.owner && owner
+        const save = action === "link" && job.accountScoped && owner
           ? devices.find(device => device.key === job.key && device.server === job.server) : undefined;
         if (gameToolOwner() !== owner || options[action] && !skipStale && !(save && owner
           ? await bindUnclaimedSave(job, save, owner) : await apply(job, action, stores, owner, identities.get(key)))) {
@@ -449,16 +461,25 @@ export async function runAppSaveImports() {
         }
       } catch (error) {
         const code = error instanceof Error ? error.message : String(error);
-        if (error instanceof TypeError || /history_(?:network_error|service_unavailable)|temporarily_unavailable/u.test(code)) {
+        const needsSource = /no_session|history_session_expired|history_missing_session|game_log_empty|game_log_no_session/u.test(code);
+        if (!needsSource && (error instanceof TypeError ||
+            /history_(?:network_error|service_unavailable)|temporarily_unavailable|save_import_song_counts/u.test(code))) {
           retry = true;
           return;
         }
         if (!code.includes("save_import_obsolete")) {
-          if (/no_session|history_session_expired|history_missing_session/u.test(code)) expired = true;
-          else failed = true;
+          if (reported.get(key) !== code) {
+            reported.set(key, code);
+            if (needsSource) expired = true;
+            else failed = true;
+          }
+          return;
         }
       }
-      await appCall("completeSaveImport", { id: job.id, action });
+      if (gameToolOwner() === owner) {
+        await appCall("completeSaveImport", { id: job.id, action });
+        reported.delete(key);
+      }
     };
     const importActions = async (accept: (action: SaveImportAction) => boolean) => {
       for (const job of jobs) for (const action of job.actions) {

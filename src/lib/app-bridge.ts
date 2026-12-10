@@ -45,6 +45,7 @@ export interface AppMethods {
   saveImportOwner: { args: { owner: string | null }; result: null };
   saveImportJobs: { args: { accountScoped?: boolean }; result: SaveImportJob[] };
   prepareSaveImport: { args: { id: string; action: SaveImportAction }; result: unknown };
+  claimSaveImport: { args: { id: string; owner: string }; result: boolean };
   completeSaveImport: { args: { id: string; action: SaveImportAction }; result: null };
   /** Gacha history the app's save page read from the game server, taken once. */
   pendingGachaHistory: { args: Record<string, never>; result: { key?: string; files: { name: string; text: string }[] } | null };

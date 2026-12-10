@@ -3,7 +3,7 @@
 // Output: 当前 owner 的自动归并视图、原始备份导出及前台云同步。
 // Pos: [Map](L2-2.md)；抽卡历史账号同步边界。
 // Effects/Dependencies: 读写独立 IndexedDB 云区并发 HTTP；上传只取原本地快照，无后台轮询。
-import { fetchJson } from "../lit/shared/catalog";
+import { fetchJson, JsonResponseError } from "../lit/shared/catalog";
 import { historyStore, type HistoryCloudLink, type StoredHistory } from "./gacha-history-store";
 import {
   mergeAccountHistories,
@@ -47,6 +47,8 @@ export class HistoryCloudSync extends EventTarget {
   private lastSync = 0;
   private inflight?: { generation: number; promise: Promise<void> };
   private sessionRead?: Promise<void>;
+  private pollTimer?: ReturnType<typeof setTimeout>;
+  private watch = false;
   private syncAgain = false;
   private lifetime = new AbortController();
   private active = false;
@@ -199,18 +201,33 @@ export class HistoryCloudSync extends EventTarget {
     this.errorCode = "";
     this.sessionRead = undefined;
     this.lastSync = 0;
+    if (!this.watch) this.local = [];
     this.changed();
-    void this.foreground(true);
+    if (this.watch) void this.foreground(true);
   };
   start(initialSync = true) {
     if (this.active) return;
     this.active = true;
+    this.watch = initialSync;
     this.lifetime = new AbortController();
-    window.addEventListener("haneoka:session-changed", this.revoke, { signal: this.lifetime.signal });
-    if (initialSync) void this.foreground(true);
+    const events = { signal: this.lifetime.signal };
+    window.addEventListener("haneoka:session-changed", this.revoke, events);
+    if (!this.watch) return;
+    const foreground = () => { if (!document.hidden) void this.foreground(true); };
+    window.addEventListener("online", foreground, events);
+    window.addEventListener("pageshow", foreground, events);
+    document.addEventListener("visibilitychange", foreground, events);
+    void this.foreground(true);
+  }
+  private schedulePull() {
+    clearTimeout(this.pollTimer);
+    if (!this.active || !this.watch || !this.ownerId || document.hidden || !navigator.onLine) return;
+    this.pollTimer = setTimeout(() => {
+      if (!document.hidden && navigator.onLine) void this.foreground();
+    }, 90_000);
   }
   async syncImported(records: StoredHistory[], expectedOwner: string | null, autoLink = false): Promise<boolean> {
-    this.setLocal(records);
+    this.setLocal([...new Map([...this.local, ...records].map(record => [record.key, record])).values()]);
     try {
       await this.session();
       if (expectedOwner !== this.ownerId) return false;
@@ -248,6 +265,7 @@ export class HistoryCloudSync extends EventTarget {
     this.active = false;
     this.generation++;
     this.lifetime.abort();
+    clearTimeout(this.pollTimer);
     this.ownerId = null;
     this.documents.clear();
     this.matches.clear();
@@ -269,13 +287,8 @@ export class HistoryCloudSync extends EventTarget {
         });
       } catch (error) {
         if (!this.active || this.generation !== generation) throw new HistoryCloudError("account_changed", 409);
-        this.generation++;
-        this.ownerId = null;
-        this.documents.clear();
-        this.matches.clear();
-        this.links.clear();
-        this.changed();
-        throw error;
+        if (!(error instanceof JsonResponseError) || error.status !== 401) throw error;
+        value = null;
       }
       if (!this.active || this.generation !== generation) throw new HistoryCloudError("account_changed", 409);
       const owner = typeof value?.user?.id === "string" ? value.user.id : null;
@@ -326,6 +339,8 @@ export class HistoryCloudSync extends EventTarget {
       await this.syncCurrent(force);
     } catch (error) {
       this.fail(error);
+    } finally {
+      this.schedulePull();
     }
   }
   async sync(force = true) {
@@ -421,7 +436,7 @@ export class HistoryCloudSync extends EventTarget {
         })),
       };
     }
-    await historyStore.saveCloud(document);
+    document = await historyStore.saveCloud(document);
     this.guard(owner, generation);
     for (const key of document.aliases ?? []) this.documents.delete(key);
     this.documents.set(document.accountKey, document);
@@ -455,7 +470,7 @@ export class HistoryCloudSync extends EventTarget {
           this.guard(owner, generation);
           for (const summary of summaries) {
             const cached = this.documents.get(summary.accountKey);
-            if (cached && cached.revision >= summary.revision) {
+            if (cached && cached.revision === summary.revision && cached.updatedAt === summary.updatedAt) {
               if (JSON.stringify(cached.aliases) !== JSON.stringify(summary.aliases))
                 await this.accept({ ...cached, ...summary }, owner, generation);
               continue;
@@ -473,6 +488,9 @@ export class HistoryCloudSync extends EventTarget {
             }
             throw error;
           }
+          const links = await historyStore.localCloudLinks(owner);
+          this.guard(owner, generation);
+          this.links = new Map(links.map(link => [link.accountKey, link]));
           const uploads = new Map<string, StoredHistory[]>();
           for (const record of this.local) {
             const key = this.canonicalKey(record.key);
@@ -504,13 +522,13 @@ export class HistoryCloudSync extends EventTarget {
                 uploaded: { ...link.uploaded, [snapshot.historyKind]: digest },
               };
               const captured = link;
-              await historyStore.saveCloudLink(
+              const confirmed = await historyStore.saveCloudLink(
                 updated,
                 () => this.ownerId === owner && this.generation === generation && this.links.get(grantKey) === captured,
                 true,
               );
               this.guard(owner, generation);
-              if (this.links.get(grantKey) !== link) break;
+              if (!confirmed || this.links.get(grantKey) !== link) break;
               this.links.set(grantKey, updated);
               link = updated;
             }
