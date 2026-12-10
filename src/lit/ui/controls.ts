@@ -1,5 +1,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { icon } from "./icon";
+import { snackbar } from "../../lib/snackbar";
+import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { rarityIcon } from "../shared/rarity-icon";
 import { focusedValue } from "./focused-value";
 
@@ -77,16 +79,23 @@ type NumberFieldOptions = {
   step?: number | "any";
   suffix?: string;
   disabled?: boolean;
-  commitOnChange?: boolean;
   invalid?: boolean;
 } & ({ value: number; nullable?: false; onInput(value: number): void } |
-  { value: number | null; nullable: true; onInput(value: number | null): void });
+  { value: number | null; nullable: true; onInput(value: number | null): void })
+  & ({ rejectInvalid: true; commitOnChange: true; min: number; max: number; nullable?: false } |
+    { rejectInvalid?: false; commitOnChange?: boolean });
 
 /** Material numeric input with a focus-local draft and optional empty value. */
 export function numberField(options: NumberFieldOptions): TemplateResult {
   const update = (event: Event, commit: boolean) => {
-    const control = event.currentTarget as HTMLElement & { value: string };
+    const control = event.currentTarget as MdOutlinedTextField;
     if (!commit && options.commitOnChange) return;
+    if (commit && options.rejectInvalid && (!control.value.trim() || !control.validity.valid)) {
+      control.value = String(options.value);
+      const format = new Intl.NumberFormat(document.documentElement.lang || undefined);
+      snackbar(`${options.label} (${format.format(options.min)}–${format.format(options.max)})`, { error: true });
+      return;
+    }
     if (!control.value.trim()) {
       if (options.nullable) options.onInput(null);
       else if (commit) control.value = String(options.value);

@@ -262,6 +262,50 @@
     gap: 3px;
   }
   /* Static skill-role cells: original icon and complete localized title. */
+  catalog-screen .song-meta-reference {
+    min-inline-size: 0;
+    flex: none;
+  }
+  catalog-screen .song-meta-reference > span {
+    font: var(--md-sys-typescale-label-large-weight) var(--md-sys-typescale-label-large-size) /
+      var(--md-sys-typescale-label-large-line-height) var(--app-font);
+  }
+  catalog-screen .browse__results:has(> catalog-table-view [data-song-analysis-table]) {
+    display: flex;
+    flex-direction: column;
+    max-block-size: calc(var(--shell-stage-block) - var(--shell-progress-height));
+  }
+  catalog-screen catalog-table-view:has(> [data-song-analysis-table]) {
+    display: contents;
+  }
+  catalog-screen [data-song-analysis-table] {
+    overflow: auto;
+    min-block-size: min(10rem, 50dvh);
+  }
+  catalog-screen [data-song-analysis-table]::-webkit-scrollbar-thumb:horizontal {
+    background-color: var(--md-sys-color-outline);
+  }
+  @supports not selector(::-webkit-scrollbar-thumb) {
+    catalog-screen [data-song-analysis-table] {
+      scrollbar-color: var(--md-sys-color-outline) var(--md-sys-color-surface-container);
+    }
+  }
+  @media (max-width: 599px) {
+    catalog-screen [data-song-analysis-table] .is-sticky {
+      width: min(42vw, 9.25rem);
+      min-width: min(42vw, 9.25rem);
+      max-width: min(42vw, 9.25rem);
+      padding-inline: var(--md-sys-spacing-2);
+    }
+    catalog-screen [data-song-analysis-table] .is-sticky .table-entity {
+      gap: var(--md-sys-spacing-1);
+    }
+    catalog-screen [data-song-analysis-table] .is-sticky .table-entity__media {
+      width: 28px;
+      height: 28px;
+    }
+  }
+
   catalog-table-view .catalog-skill-cell {
     display: grid;
     min-inline-size: 0;

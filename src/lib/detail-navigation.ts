@@ -130,9 +130,9 @@ function installReturnNavigation(): void {
   document.addEventListener(
     "click",
     (event) => {
-      const link = (event.target as Element)?.closest<HTMLAnchorElement>("a[href]");
+      const link = (event.target as Element)?.closest("a[href]");
       if (!link || link.hasAttribute("download") || link.hasAttribute("data-entity-back")) return;
-      rememberArrival(new URL(link.href));
+      rememberArrival(new URL(link.getAttribute("href")!, link.baseURI));
     },
     { capture: true },
   );

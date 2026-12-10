@@ -579,6 +579,7 @@
         "jpop": "J-POP",
         "anime": "動畫",
         "game": "遊戲",
+        "other": "其他",
         "normal": "標準",
         "tie_up": "聯動"
       },
@@ -917,7 +918,7 @@
         "gekisouTimingNotes": "{count}鍵",
         "gekisouJustable": "可JUST",
         "metaEffCurrent": "現實檔效率",
-        "metaTier": "參考檔位",
+        "metaTier": "倍率參考編隊",
         "metaTierTheorySub": "理想卡組",
         "metaTierCurrentSub": "現有卡池",
         "metaOfficialLevel": "官方難度",

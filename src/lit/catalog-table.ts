@@ -10,24 +10,7 @@ import { gekisoTimingView } from "./shared/gekiso-timing";
 import { formatMoney, shopEfficiency, shopPaymentKind, shopPaymentPrices, shopStarsPer100, type ShopMetric, type ShopStarRewards } from "../lib/shop-currency";
 
 import { separator } from "../lib/natural-text";
-/**
- * Catalogue table view.
- *
- * Rebuilt as a real <table> inside a single horizontal scroll region.
- *
- * The previous implementation was a div tree with role="table" and a fixed
- * `grid-template-columns` of hard pixel widths — 2,372px for the song
- * presentation — inside a container declared `min-width: max-content;
- * overflow: hidden`. Below that width the right-hand columns were clipped
- * with no scrollbar: unreachable data, no indication it was there. That is
- * the out-of-bounds bug.
- *
- * Now: widths are content-driven with a per-column ceiling, the wrapper owns
- * the overflow and is keyboard-scrollable, the header row sticks vertically,
- * the identity column sticks horizontally, headers carry aria-sort and sort
- * the collection, and numeric columns are tabular and right-aligned so they
- * can actually be compared.
- */
+/** Sortable catalogue table. Song analysis scrolls on both axes and keeps the chart title and difficulty in its row header. */
 
 type Item = Record<string, unknown>;
 type Controller = Record<string, any>;
@@ -338,7 +321,7 @@ export class CatalogTable extends LitElement {
       ? c.label(`catalog.shop.${key}`, key)
       : /^rank(?:C|B|A|S|SS)$/u.test(key) ? rankLabel(key) : (c.profile.presentation === "song" || c.profile.perDifficulty) && metricLabels[key] ? c.label(...metricLabels[key]) : key === "nativeScore" ? c.label("metaNativeScore", "Score") : key === "score" ? c.label("metaScoreFactor", c.label("metaScore", "Factor")) : c.detailLabel(key);
     return html`
-      <div class="table-scroll" role="region" tabindex="0" aria-label=${c.label("table", "Table")} data-scroll-region>
+      <div class="table-scroll" ?data-song-analysis-table=${c.settings.resource === "song-meta"} role="region" tabindex="0" aria-label=${c.label("table", "Table")} data-scroll-region>
         <table class="data-table" ?data-shop-comparison=${Boolean(c.shopComparison)}>
           <thead>
             <tr>${visibleColumns.map((entry) => this.header(entry, label(entry.key)))}</tr>
@@ -470,6 +453,10 @@ export class CatalogTable extends LitElement {
       const candidates: string[] = c.localizedImageCandidates(image);
       const difficulty = Number(item.__difficultyIndex);
       const href = c.itemEntityLink(item, c.profile.perDifficulty && Number.isFinite(difficulty) && difficulty >= 0 ? difficulty : undefined);
+      const chart: Item | undefined = c.settings.resource === "song-meta" && Array.isArray(item.difficulty) ? item.difficulty[0] : undefined;
+      const subtitle = chart
+        ? `${difficultyKey(chart, difficulty).toUpperCase()} ${chart.displayLevel ?? chart.playLevel ?? chart.level ?? "—"}`
+        : c.settings.resource === "shop" ? "" : c.tileDescription(item);
       const body = html`
             ${
               image
@@ -489,9 +476,9 @@ export class CatalogTable extends LitElement {
             <span class="table-entity__copy">
               <span class="table-entity__name" lang=${c.itemTitleLanguage(item)}>${c.itemTitle(item)} ${c.itemExclusive(item)}</span>
               ${
-                c.settings.resource !== "shop" && c.tileDescription(item)
+                subtitle
                   ? html`
-                      <span class="table-entity__sub">${c.tileDescription(item)}</span>
+                      <span class="table-entity__sub">${subtitle}</span>
                     `
                   : nothing
               }

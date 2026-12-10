@@ -579,6 +579,7 @@
         "jpop": "J-POP",
         "anime": "애니메이션",
         "game": "게임",
+        "other": "기타",
         "normal": "일반",
         "tie_up": "타이업"
       },
@@ -917,7 +918,7 @@
         "gekisouTimingNotes": "{count}노트",
         "gekisouJustable": "JUST 가능",
         "metaEffCurrent": "현실 덱 효율",
-        "metaTier": "참조 덱",
+        "metaTier": "배율 기준 덱",
         "metaTierTheorySub": "이상적 덱",
         "metaTierCurrentSub": "보유 카드 풀",
         "metaOfficialLevel": "공식 난이도",

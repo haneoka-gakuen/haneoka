@@ -579,6 +579,7 @@
         "jpop": "J-POP",
         "anime": "アニメ",
         "game": "ゲーム",
+        "other": "その他",
         "normal": "通常",
         "tie_up": "タイアップ"
       },
@@ -917,7 +918,7 @@
         "gekisouTimingNotes": "{count}ノーツ",
         "gekisouJustable": "JUST可能",
         "metaEffCurrent": "現実デッキ効率",
-        "metaTier": "参照デッキ",
+        "metaTier": "倍率の参照デッキ",
         "metaTierTheorySub": "理想デッキ",
         "metaTierCurrentSub": "所持カードプール",
         "metaOfficialLevel": "公式難易度",

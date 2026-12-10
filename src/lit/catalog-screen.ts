@@ -33,6 +33,7 @@ import {
   skillFacetValues,
   skillTypeKey,
   skillTypeTitle,
+  songCategoryLabel,
   songMissions,
   matchesSongMissions,
 } from "../lib/catalog-filters";
@@ -182,7 +183,7 @@ import {
   type ChartRateTable,
   type DeckSlot,
 } from "../lib/chart-rates";
-import { DEFAULT_DECK, deckParams, parseDeck, rememberDeck, rememberedDeck, type Deck } from "../lib/deck-state";
+import { DECK_POWER_RANGE, DEFAULT_DECK, deckParams, parseDeck, rememberDeck, rememberedDeck, type Deck } from "../lib/deck-state";
 import { icon } from "./ui/icon";
 import { COMPACT, EXPANDED, matches, watchMedia } from "./ui/media";
 import { PaneFocus, renderPane } from "./ui/pane";
@@ -1037,9 +1038,9 @@ export class CatalogScreen extends LitElement {
   }
   private itemKey(item: Item): string {
     const entry = this.unionEntry(item);
-    return entry
-      ? `${entry.resource}:${entry.displayServer}:${entry.perServer[entry.displayServer]!.id}`
-      : this.itemId(item);
+    if (!entry) return this.itemId(item);
+    const key = `${entry.resource}:${entry.displayServer}:${entry.perServer[entry.displayServer]!.id}`;
+    return item.__difficultyIndex === undefined ? key : `${key}:${item.__difficultyIndex}`;
   }
   private itemCharacter(item: Item, id: number): Item | undefined {
     const server = this.itemSourceServer(item);
@@ -2182,12 +2183,7 @@ export class CatalogScreen extends LitElement {
     if (this.settings.entityContext) return;
     const target = event.target as Element | null;
     const holder = target?.closest?.("[data-open-item]");
-    if (!holder) return;
-    if (holder.tagName === "A") {
-      const mouse = event as MouseEvent;
-      if (mouse.button !== 0 || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey || mouse.altKey) return;
-      event.preventDefault();
-    }
+    if (!holder || holder instanceof HTMLAnchorElement) return;
     const id = holder.getAttribute("data-open-item");
     const rows = this.shopComparison ? this.comparisonCatalog().rows : this.items;
     const item = rows.find((it) => this.itemKey(it) === id);
@@ -2242,6 +2238,8 @@ export class CatalogScreen extends LitElement {
   }
   private captureDocumentState = (event: Event) => {
     if (!this.isConnected || this.phase !== "ready") return;
+    // Row actions saved the selected chart before starting this navigation.
+    if (this.settings.resource === "song-meta" && this.pendingNavigation) return;
     const from = (event as Event & { from?: URL }).from;
     if (!from || from.origin !== location.origin) return;
     // Astro's source URL can predate our own replaceState query changes.
@@ -2250,8 +2248,9 @@ export class CatalogScreen extends LitElement {
   private captureLocationState(url: string, focusItemId = "") {
     const main = this.closest<HTMLElement>("#main-content");
     if (!main) return;
+    const table = this.querySelector<HTMLElement>("[data-song-analysis-table]");
     const active = document.activeElement as HTMLElement | null;
-    const focusedItemId = active?.closest<HTMLElement>("[data-open-item]")?.dataset.openItem || focusItemId;
+    const focusedItemId = focusItemId || active?.closest<HTMLElement>("[data-open-item]")?.dataset.openItem || "";
     try {
       const stored = JSON.parse(sessionStorage.getItem("haneoka.catalog.locations.v1") || "[]");
       const previous = Array.isArray(stored) ? stored.filter((entry) => entry?.url !== url) : [];
@@ -2262,6 +2261,7 @@ export class CatalogScreen extends LitElement {
           {
             url,
             scrollTop: main.scrollTop,
+            tableScroll: table ? { left: table.scrollLeft, top: table.scrollTop } : undefined,
             focusedItemId,
             openDetails: [...this.querySelectorAll<HTMLDetailsElement>("details")].flatMap((node, index) =>
               node.open ? [index] : [],
@@ -2277,7 +2277,13 @@ export class CatalogScreen extends LitElement {
     const current = `${documentUrl.pathname}${documentUrl.search}`;
     if (`${location.pathname}${location.search}` !== current) return;
     if (this.restoredLocationState === current || this.restoringLocationState) return;
-    type LocationState = { url?: string; scrollTop?: number; focusedItemId?: string; openDetails?: number[] };
+    type LocationState = {
+      url?: string;
+      scrollTop?: number;
+      tableScroll?: { left?: number; top?: number };
+      focusedItemId?: string;
+      openDetails?: number[];
+    };
     let saved: LocationState | undefined;
     try {
       const positions = JSON.parse(sessionStorage.getItem("haneoka.catalog.locations.v1") || "[]");
@@ -2302,6 +2308,16 @@ export class CatalogScreen extends LitElement {
             node.open = snapshot.openDetails!.includes(index);
           });
         if (Number.isFinite(snapshot.scrollTop)) main.scrollTop = Number(snapshot.scrollTop);
+        const table = this.querySelector<HTMLElement>("[data-song-analysis-table]");
+        if (table) {
+          if (snapshot.tableScroll) {
+            if (Number.isFinite(snapshot.tableScroll.top)) table.scrollTop = Number(snapshot.tableScroll.top);
+            if (Number.isFinite(snapshot.tableScroll.left)) table.scrollLeft = Number(snapshot.tableScroll.left);
+          } else if (Number.isFinite(snapshot.scrollTop)) {
+            // Older analysis tables scrolled vertically in the page.
+            table.scrollTop = Number(snapshot.scrollTop) - main.scrollTop;
+          }
+        }
         if (snapshot.focusedItemId) {
           [...this.querySelectorAll<HTMLElement>("[data-open-item]")]
             .find((node) => node.dataset.openItem === snapshot.focusedItemId)
@@ -3640,7 +3656,8 @@ export class CatalogScreen extends LitElement {
         text("deck", "Deck"),
         html`
           <div class="filter-range filter-range--single">
-            ${number(this.deck.power, text("deckPower", "Power"), 99999999, "1", (value) => value >= 1 && this.setDeck({ power: Math.round(value) }))}
+            ${numberField({ label: text("deckPower", "Power"), value: this.deck.power, ...DECK_POWER_RANGE,
+              commitOnChange: true, rejectInvalid: true, onInput: (power) => this.setDeck({ power }) })}
           </div>
         `,
       )}
@@ -4685,14 +4702,8 @@ export class CatalogScreen extends LitElement {
       return this.localized(gameItem?.name) || "—";
     }
     if (key === "musicCategories") {
-      const names = ["", "original", "virtual", "jpop", "anime", "game"];
-      return this.formatList(
-        (Array.isArray(raw) ? raw : [])
-          .map(Number)
-          .map((id) => this.label(names[id] || "", names[id] || ""))
-          .filter(Boolean),
-        "unit",
-      );
+      return this.formatList((Array.isArray(raw) ? raw : []).map((id) =>
+        songCategoryLabel(id, (key, fallback) => this.label(key, fallback))), "unit");
     }
     if (key === "rarity") return cardRarityName(raw);
     if (key === "cardType" || key === "musicType") {
@@ -5362,7 +5373,6 @@ export class CatalogScreen extends LitElement {
             return bands;
           }, {}),
         );
-    const rows = Array.isArray(this.items) ? this.items : [];
     const select = (tier: "theory" | "current" | "band", band = 0) => {
       this.metaTier = tier;
       this.metaBand = tier === "band" ? band : 0;
@@ -5379,12 +5389,12 @@ export class CatalogScreen extends LitElement {
     }> = [
       {
         key: "theory",
-        label: this.label("all", "All"),
+        label: this.label("metaTierTheorySub", "Ideal deck"),
         image: "",
         tier: "theory",
         band: 0,
       },
-      { key: "current", label: this.label("current", "Current"), image: "", tier: "current", band: 0 },
+      { key: "current", label: this.label("metaTierCurrentSub", "Current card pool"), image: "", tier: "current", band: 0 },
       ...bands.map((band) => ({
         key: `band:${Number(band.bandId)}`,
         label: this.bandName(Number(band.bandId)) || String(band.bandId),
@@ -5395,26 +5405,29 @@ export class CatalogScreen extends LitElement {
     ];
     const current = this.metaTier === "band" ? `band:${this.metaBand}` : this.metaTier;
     return html`
-      <div class="character-pair__bands" role="group" aria-label=${this.label("metaTier", "Reference tier")}>
-        ${options.map(
-          (option) => html`
-            <button
-              type="button"
-              aria-pressed=${option.key === current}
-              aria-label=${option.label}
-              title=${`${option.label}${option.tier === "band" ? `${separator()}${rows.filter((row) => Number(row.bandId || 0) === option.band).length}` : ""}`}
-              @click=${() => select(option.tier, option.band)}
-            >
-              ${
-                option.image
-                  ? html`
-                      <img src=${option.image} alt=${option.label} />
-                    `
-                  : option.label
-              }
-            </button>
-          `,
-        )}
+      <div class="song-meta-reference">
+        <span id="song-meta-reference-label">${this.label("metaTier", "Reference deck")}</span>
+        <div class="character-pair__bands" role="group" aria-labelledby="song-meta-reference-label">
+          ${options.map(
+            (option) => html`
+              <button
+                type="button"
+                aria-pressed=${option.key === current}
+                aria-label=${option.label}
+                title=${option.label}
+                @click=${() => select(option.tier, option.band)}
+              >
+                ${
+                  option.image
+                    ? html`
+                        <img src=${option.image} alt=${option.label} />
+                      `
+                    : option.label
+                }
+              </button>
+            `,
+          )}
+        </div>
       </div>
     `;
   }
@@ -5744,6 +5757,7 @@ export class CatalogScreen extends LitElement {
     const value = (item: Item, key: string) =>
       key === "nativeScore" ? Number(this.nativeSongScore(item) ?? Number.NaN) : this.songMetaValue(item, key);
     return metaScatter({
+      closeLabel: this.label("close", "Close"),
       label: `${uiText(this.settings.locale, "catalog.analysis.fields.scatter")}${separator()}${option?.label ?? metric}`,
       xLabel: axis === "level" ? this.label("level", "Level") : (options.find((entry) => entry.value === axis)?.label ?? axis),
       yLabel: option?.label ?? metric,
