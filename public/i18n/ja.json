@@ -1337,7 +1337,9 @@
     "recruitments": {
       "forecast": {
         "sealPreset": "SPシール試算・PU優先、以降SSRメンバー",
-        "sealNotice": "交換のお知らせ",
+        "sealNotice": "SPシール交換所",
+        "sealStart": "累計SPシール枚数",
+        "repeatSeals": "繰り返し間隔（枚）",
         "assumeExchange": "期間不一致・{cost} Pt × {limit} と仮定",
         "paidPart": "有償スター",
         "anyPart": "スター",

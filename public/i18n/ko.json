@@ -1337,7 +1337,9 @@
     "recruitments": {
       "forecast": {
         "sealPreset": "SP 씰 가정 · 픽업 후 SSR 멤버",
-        "sealNotice": "일본 교환 공지",
+        "sealNotice": "SP 씰 교환소",
+        "sealStart": "누적 SP 씰 수",
+        "repeatSeals": "반복 간격(장)",
         "assumeExchange": "기간 불일치 · {cost} Pt × {limit} 가정",
         "paidPart": "유료 스타",
         "anyPart": "스타",

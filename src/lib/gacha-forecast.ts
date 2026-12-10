@@ -1,8 +1,8 @@
 // L3 — GEB
-// Input: Pool and game-data source identity, repeated product, desired/owned card counts and remaining exchange prices.
+// Input: Pool and game-data source identity, draw products, card targets, exchange stock and optional rewards.
 // Output: Unconditional mean and first 95% stopping point at product boundaries, in draws and product currency.
 // Pos: [Map](L2-2.md); recruitment target forecasts.
-// Effects/Dependencies: Pure calculation over the simulator's ordinary and guaranteed lot tables.
+// Effects/Dependencies: Pure calculation over the simulator's lot tables and the pool's SP sticker earning products.
 import { shopPaymentKind } from "./shop-currency";
 import { budgetGameDay } from "./budget-gacha-goal";
 import { cardRarityAtLeast, cardRarityName } from "./card-rarity";
@@ -17,10 +17,26 @@ export interface ForecastSource {
   sourceId?: string;
 }
 
+export interface ForecastSealScenario {
+  first: number;
+  repeat: number;
+  href: string;
+  pickupTicket: string;
+  memberTicket: string;
+  products: string[];
+}
+
 export interface ForecastSettings {
   points?: number;
   prefix?: { product: string; uses: number }[];
-  rewards?: { draw: number; every?: number; target: string; amount: number; weights?: Record<string, number> }[];
+  rewards?: {
+    draw: number;
+    every?: number;
+    target: string;
+    amount: number;
+    weights?: Record<string, number>;
+    counter?: "seals";
+  }[];
   manualExchange?: Record<string, { cost: number; limit: number }>;
 }
 export interface ForecastCharge {
@@ -237,6 +253,7 @@ export function forecastGacha(
   settings: ForecastSettings = {},
 ): ForecastResult {
   let draws = 0,
+    seals = 0,
     points = settings.points ?? 0,
     survival = 1,
     completed = 0;
@@ -311,6 +328,8 @@ export function forecastGacha(
     [option, ...runs.map((r) => r.option)].some((o) => !o || !["stars", "paidStars"].includes(shopPaymentKind(o)))
   )
     return result("unsupported");
+  const forecastOptions = item.forecastOptions as { seals?: ForecastSealScenario } | undefined;
+  const sealProducts = new Set(forecastOptions?.seals?.products);
   const laws = new Map<string, ReturnType<typeof distribution>>();
   let live = new Float64Array(states),
     next = new Float64Array(states),
@@ -376,7 +395,9 @@ export function forecastGacha(
     return true;
   };
   const pending = (r: (typeof rewards)[number]) => {
-    if (draws >= r.draw && !r.every) return false;
+    // The exact tail runs only after the fixed purchase sequence has ended.
+    if (r.counter === "seals" && !sealProducts.has(String(option.id))) return false;
+    if ((r.counter === "seals" ? seals : draws) >= r.draw && !r.every) return false;
     if (r.target.startsWith("lot:")) return true;
     if (r.target === "points") return points < maxPoints;
     const i = active.findIndex((t) => t.key === r.target);
@@ -454,12 +475,16 @@ export function forecastGacha(
         [live, next] = [next, live];
       }
     points += perUse;
+    const earned = sealProducts.has(id) ? count : 0;
     for (const r of rewards) {
-      const amount = (occurrences(r, draws + count) - occurrences(r, draws)) * r.amount;
+      const before = r.counter === "seals" ? seals : draws;
+      const advance = r.counter === "seals" ? earned : count;
+      const amount = (occurrences(r, before + advance) - occurrences(r, before)) * r.amount;
       if (!amount) continue;
       if (!bonus(r, amount)) return result("bounded");
     }
     draws += count;
+    seals += earned;
     survival = 0;
     for (let s = 0; s < states; s++) {
       if (required[s] <= points) {
