@@ -207,9 +207,10 @@ export class SkipRecordPlan {
     const number = new Intl.NumberFormat(host.locale, { maximumFractionDigits: 2 });
     const percent = new Intl.NumberFormat(host.locale, { style: "percent", maximumFractionDigits: 1 });
     const challenge = challengeEventForGoal(source.goal) !== null;
+    const cpAvailable = !challenge && !host.usesTrialSettlement(source.goal.eventId);
     const primary = source.goal.measure;
     const metrics: RewardMetric[] = [primary, ...(["points", "items", "challenge-points"] as const)
-      .filter(metric => metric !== primary && (!challenge || metric !== "challenge-points"))];
+      .filter(metric => metric !== primary && (cpAvailable || metric !== "challenge-points"))];
     const delta = new Intl.NumberFormat(host.locale, { maximumFractionDigits: 2, signDisplay: "exceptZero" });
     const rewards = (upgraded: EngineHit, rankAfter: number, metric: RewardMetric) => {
       const before = directReward(source.hit.event!, primary, metric);

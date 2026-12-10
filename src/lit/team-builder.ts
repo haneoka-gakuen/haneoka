@@ -2,7 +2,7 @@
 // Input: 页面资料、跨服选择、Box 状态与用户设置。
 // Output: 配队、成长、活动、导入和结果展示的 Lit 工作区；提供已加载的单服发行资料用于 SS 参考查询。
 // Pos: [Map](L2-2.md)；当前配队界面状态所有者，连接子视图与控制器。
-// Effects/Dependencies: 创建 BoxStore／EngineClient，加载资料、按命名空间恢复配队默认选项，复用固定谱面缓存按 JUST 覆盖条件更新上限、预取已选谱面、同步账户数据并管理 Worker 与 DOM 生命周期；仅为当前挑战演出投影活动属性；本次配队的卡牌参与状态按任务覆盖，临时卡仅覆盖工作视图，离页或切换账号／区服清除；连接期间更新标题栏，按任务隔离结果并恢复滚动。
+// Effects/Dependencies: 创建 BoxStore／EngineClient，加载资料、按命名空间恢复配队默认选项，复用固定谱面缓存按 JUST 覆盖条件更新上限、预取已选谱面、同步账户数据并管理 Worker 与 DOM 生命周期；按活动类型投影刷取目标和 CP 条件，仅为当前挑战演出投影活动属性；本次配队的卡牌参与状态按任务覆盖，临时卡仅覆盖工作视图，离页或切换账号／区服清除；连接期间更新标题栏，按任务隔离结果并恢复滚动。
 // 资料页保留来源任务及其参选视图；激奏编辑草稿在资料往返和版式切换中保留，应用后才成为固定阵容。
 import { observeDetailLocation, openDetailLocation } from "../lib/detail-navigation";
 import { scrollableTabBar } from "./ui/scrollable-tabs";
@@ -16,7 +16,7 @@ import { projectPlannerData, plannerMetadata, plannerMaster, PLANNER_ID_START } 
 import { renderSkillRoleEditor, type SkillRoleEdit } from "./team-builder/skill-role-controls";
 import { ResultAnalysis } from "./team-builder/result-analysis";
 import { hasSkillRoleLimits } from "../lib/team-builder/skill-roles";
-import { compileRewardPlan, effectiveRewardPlan, legacyRewardPlan } from "../lib/team-builder/reward-plan";
+import { compileRewardPlan, effectiveRewardPlan, legacyRewardPlan, rewardPlan } from "../lib/team-builder/reward-plan";
 import { resolveManualEvent } from "../lib/team-builder/manual-event";
 import {
   MAX_GEKISO_COUNT,
@@ -2014,6 +2014,10 @@ export class TeamBuilder extends LitElement {
     // so its charts are not narrowed to the event's challenge songs either.
     return this.compatibleSettings(this.tab === "build" && !this.classicLayout && settings.challengeRules ? { ...settings, challengeRules: false } : settings);
   }
+  usesTrialSettlement(eventId: number | null) {
+    const event = eventId === null ? undefined : this.data?.events[String(eventId)];
+    return event?.eventType === 2 && !event.plannerRules;
+  }
   get settlementMaster() {
     const s = this.searchSettings;
     return this.master ? plannerMaster(this.master, s.eventId, farmingChallenge(s)) : null;
@@ -2115,6 +2119,19 @@ export class TeamBuilder extends LitElement {
         : this.tab === "teams" || (this.tab === "build" && this.buildMode === "manual")
           ? settings.manualScoreMode
           : settings.goal);
+    const settlementEvent = settings.manualEventEnabled ? settings.manualEvent.templateId : settings.eventId;
+    if ((goal === "event" || goal === "recommendation") && this.usesTrialSettlement(settlementEvent)) {
+      const plan = settings.rewardPlan;
+      settings = {
+        ...settings,
+        measure: settings.measure === "challenge-points" ? "points" : settings.measure,
+        ptCycle: false,
+        weightPoints: settings.weighted && settings.weightCp > 0 && !settings.weightPoints && !settings.weightItems ? 1 : settings.weightPoints,
+        weightCp: 0,
+        rewardPlan: plan?.primary === "challenge-points" ? { ...plan, ...rewardPlan("points") }
+          : plan && effectiveRewardPlan(plan, true),
+      };
+    }
     const challengeIds = new Set(this.catalog.challengeSongs(settings.eventId).map((row) => row.liveMusicId));
     const recordedSkip = this.tab === "pt" && goal === "event" && settings.route === "skip";
     if (recordedSkip) {

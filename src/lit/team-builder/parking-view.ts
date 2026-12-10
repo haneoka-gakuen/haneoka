@@ -56,7 +56,7 @@ class ParkingDraft {
   result: ParkingResult | null = null;
   rows: TeamRow[] = [];
   rowsSignature = "";
-  resultInput: { current: number; target: number; songId: number; difficulty: number; challenge: boolean } | null = null;
+  resultInput: { current: number; target: number; songId: number; difficulty: number; challenge: boolean; showCp: boolean } | null = null;
   resultSignature = "";
 }
 const drafts = new WeakMap<TeamBuilder, ParkingDraft>();
@@ -193,9 +193,11 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     if (!await host.ensureCurrentRelease() || previous !== host.engine) return;
     d.submitted = true; d.error = "";
     if (errors.length) { host.requestUpdate(); return; }
+    const resultInput = { current: d.current!, target: d.target!, songId: d.songId, difficulty: d.difficulty,
+      challenge: d.challenge, showCp: !host.usesTrialSettlement(eventId) };
     if (already) {
       d.result = parkingPlan(0, []); d.rows = []; d.resultSignature = signature;
-      d.resultInput = { current: d.current!, target: d.target!, songId: d.songId, difficulty: d.difficulty, challenge: d.challenge };
+      d.resultInput = resultInput;
       host.closeConditions(); host.requestUpdate(); return;
     }
     if (!host.engine) return;
@@ -229,7 +231,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
       d.rows = rows;
       d.rowsSignature = inputKey(host, d, false);
       d.result = options.length ? parkingPlan(d.target! - d.current!, options) : null;
-      d.resultInput = { current: d.current!, target: d.target!, songId: d.songId, difficulty: d.difficulty, challenge: d.challenge };
+      d.resultInput = resultInput;
       d.resultSignature = signature;
       if (!options.length) d.error = t("noStableTeams", "No selected team has stable PT per play");
       host.closeConditions();
@@ -253,7 +255,10 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         { label: t("song", "Song"), value: html`${host.catalog!.songTitleContent(input.songId)}${separator()}${host.catalog!.difficultyLabel(input.songId, input.difficulty)}` },
         { label: t("route", "Live type"), value: input.challenge ? host.t("routeChallenge", "Challenge live") : t("solo", "Normal live (solo)") },
         { label: t("plays", "Plays"), value: format(plan.plays) }, { label: t("boostsTotal", "LIVE BOOST required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.boosts, 0)) },
-        { label: t("cpCost", "CP required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.cpCost, 0)) }, { label: t("cpGain", "CP gained"), value: gainMin === gainMax ? format(gainMin) : `${format(gainMin)} – ${format(gainMax)}` },
+        ...(input.showCp ? [
+          { label: t("cpCost", "CP required"), value: format(plan.steps.reduce((sum, row) => sum + row.count * row.play.cpCost, 0)) },
+          { label: t("cpGain", "CP gained"), value: gainMin === gainMax ? format(gainMin) : `${format(gainMin)} – ${format(gainMax)}` },
+        ] : []),
       ], { numeric: true })}
       ${plan.steps.length ? html`<ol class="list stack" role="list" aria-label=${title}>${plan.steps.map((step, index) => {
         total += step.count * step.play.points;

@@ -4705,6 +4705,7 @@
         "filteredEmpty": "No teams match the filters",
         "title": "Farming recommendations",
         "plan": "Resource planning",
+        "planChallengeOnly": "Select a challenge event to plan resources. For this trial event, use farming recommendations or the parking calculator.",
         "task": "Event task",
         "reward": "Prioritize reward",
         "run": "Recommend songs and teams",
