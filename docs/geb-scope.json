@@ -382,6 +382,7 @@
     "src/lib/public-static-browser.ts",
     "src/lib/gacha-history-statistics.ts",
     "src/lib/gacha-history-luck.ts",
+    "src/lib/gacha-draw-weights.ts",
     "src/lib/gacha-history-help.ts",
     "src/lib/gacha-history-merge.ts",
     "src/lib/gacha-history-reconcile.ts",

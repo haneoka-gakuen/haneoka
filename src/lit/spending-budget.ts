@@ -387,7 +387,7 @@ class SpendingBudget extends LitElement {
     return (
       !!pool &&
       goal.server === this.server &&
-      (goal.rules ? goal.rules === pool.rules : goal.release === this.catalog?.releaseId)
+      !!goal.rules && goal.rules === pool.rules
     );
   }
   private reserves(habits: Habit[], a: typeof this.assumptions) {

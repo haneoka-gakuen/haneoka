@@ -4,6 +4,7 @@
 // Pos: [Map](L2-2.md); point exchanges for the recruitment forecast.
 // Effects/Dependencies: Assumes a fresh point balance and unused stock.
 import type { GachaTargetProgress } from "@haneoka/game-data-exporter/gacha-history-points";
+import { GACHA_DRAW_MODEL_VERSION } from "./gacha-draw-weights";
 
 export type ForecastExchanges = Record<string, { cost: number; limit: number; through?: number }[]>;
 
@@ -78,6 +79,7 @@ export function forecastExchangeCosts(exchanges: ForecastExchanges, key: string,
 export function forecastRulesKey(pool: Record<string, unknown>, exchanges?: ForecastExchanges) {
   const rows = (value: unknown) => (Array.isArray(value) ? value : []);
   const rules = JSON.stringify([
+    GACHA_DRAW_MODEL_VERSION,
     pool.startAt,
     pool.endAt,
     pool.guaranteeRule,

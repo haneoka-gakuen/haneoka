@@ -4,6 +4,7 @@
 // Pos: [Map](L2-2.md); gacha history probability model shared by builds and its browser worker.
 // Effects/Dependencies: Pure calculations; polynomial products use bounded-error floating-point FFT for large histories.
 import { cardRarityAtLeast, cardRarityName } from "./card-rarity";
+import { drawPrizeWeightScales, isStandardSrGachaSlot } from "./gacha-draw-weights";
 import type { GachaHistoryBatch } from "./gacha-history-view";
 
 type Row = Record<string, unknown>;
@@ -109,17 +110,13 @@ export function compileGachaLuckLaw(pool: Row, option: Row): GachaLuckLaw | null
     const weight = Number(group.rate), prizes = rows(group.prizes), inner = prizes.reduce((v, p) => v + Number(p.rate), 0);
     if (!Number.isFinite(weight) || weight < 0 || weight > 0 && !(inner > 0)) return null;
     if (!weight) continue;
-    // Older projections round down regular prizes. UP rates are absolute game odds.
     const fixedPickupMass = prizes.reduce((v, p) => v + (p.pickup === true ? Number(p.rate) : 0), 0);
-    const regularMass = inner - fixedPickupMass;
-    const keepPickupMass = regularMass > 0 && inner <= weight + 1e-12;
+    const scales = drawPrizeWeightScales(weight, inner, fixedPickupMass);
     for (const prize of prizes) {
       const resource = Number(prize.resourceType), r = Number(prize.rarity ?? group.rarity ?? 0), rate = Number(prize.rate);
       if (!Number.isFinite(rate) || rate < 0 || !Number.isSafeInteger(resource) || resource < 1 || !Number.isFinite(r) ||
         typeof prize.pickup !== "boolean" || resource !== 1 && ![2, 3, 4, 10, 20].includes(r)) return null;
-      const mass = keepPickupMass
-        ? prize.pickup ? rate : (weight - fixedPickupMass) * rate / regularMass
-        : weight * rate / inner;
+      const mass = rate * (prize.pickup ? scales.pickup : scales.regular);
       const card = resource === 2 || resource === 3;
       const high = card && HIGH.has(r), category = high ? prize.pickup ? 2 : 1 : 0;
       if (!high && prize.pickup && mass > 0) lowerPickup = true;
@@ -138,8 +135,7 @@ export function compileGachaLuckLaw(pool: Row, option: Row): GachaLuckLaw | null
   const guaranteed = count > 0 && (rarity > 0 || type !== 1);
   if (guaranteed && (!(ensured > 0) || !["slot", "redraw"].includes(String(pool.guaranteeRule)))) return null;
   // The standard SR slot assigns the R probability to SR and keeps all higher rarities.
-  const standardSrSlot = pool.guaranteeRule === "slot" && n === 10 && count === 1 && rarity === 3 &&
-    (type === 1 || type === 4) && cardMass === total && !lowerPickup && ordinaryRates.SR > 0;
+  const standardSrSlot = isStandardSrGachaSlot(pool, option) && cardMass === total && !lowerPickup && ordinaryRates.SR > 0;
   const p = normalized(ordinary) as Categories;
   const a = ensured > 0 && !standardSrSlot ? normalized(eligible) as Categories : p;
   const rejected = total - ensured;

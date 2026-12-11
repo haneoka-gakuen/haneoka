@@ -1,13 +1,13 @@
 import { cardRarityAtLeast, cardRarityRank } from "./card-rarity";
+import { drawPrizeWeightScales, isStandardSrGachaSlot } from "./gacha-draw-weights";
 /**
  * Recruitment simulation over the published lot table.
  *
  * Each pull picks a lot (rarity × card type) by its weight, then a prize
  * inside it. A product with a guarantee draws its last `guaranteedCount`
  * pulls from the guaranteed pool ("slot"), or redraws them there only when
- * the pulls fell short ("redraw"); the gacha's notice states which. The
- * guaranteed pool is the normal table restricted to the guaranteed rarity
- * and card type, keeping the normal relative weights.
+ * the pulls fell short ("redraw"); the gacha's notice states which.
+ * The standard SR slot transfers R odds to SR of the same card type.
  */
 
 type Row = Record<string, unknown>;
@@ -69,6 +69,10 @@ function lots(item: Row): Lot[] {
       });
     const weight = Number(group.rate);
     if (!(weight > 0) || !prizes.length) return [];
+    const inner = prizes.reduce((total, entry) => total + entry.weight, 0);
+    const pickup = prizes.reduce((total, entry) => total + (entry.prize.pickup ? entry.weight : 0), 0);
+    const scales = drawPrizeWeightScales(weight, inner, pickup);
+    for (const entry of prizes) entry.weight *= entry.prize.pickup ? scales.pickup : scales.regular;
     const kind =
       group.resourceType === "SupportCard"
         ? "support"
@@ -94,10 +98,28 @@ function guaranteedLots(table: Lot[], option: Row): Lot[] {
     });
 }
 
+function standardSrLots(table: Lot[]): Lot[] | undefined {
+  const r = { member: 0, support: 0 };
+  const sr = { member: 0, support: 0 };
+  for (const lot of table) {
+    if (lot.kind === "item" || lot.prizes.some(({ prize }) =>
+      prize.kind !== lot.kind || prize.rarity !== lot.rarity || prize.rarity <= 3 && prize.pickup)) return;
+    if (lot.rarity === 2) r[lot.kind] += lot.weight;
+    if (lot.rarity === 3) sr[lot.kind] += lot.weight;
+  }
+  if (r.member && !sr.member || r.support && !sr.support) return;
+  return table.flatMap(lot => {
+    if (lot.kind === "item" || lot.rarity === 2) return [];
+    if (lot.rarity !== 3) return [lot];
+    return [{ ...lot, weight: lot.weight * (sr[lot.kind] + r[lot.kind]) / sr[lot.kind] }];
+  });
+}
+
 export function gachaDrawTables(item: Row, option: Row) {
   const ordinary = lots(item);
   const guarantee = gachaGuarantee(option);
-  return { ordinary, guarantee, ensured: guarantee ? guaranteedLots(ordinary, option) : [] };
+  const standard = guarantee && isStandardSrGachaSlot(item, option) ? standardSrLots(ordinary) : undefined;
+  return { ordinary, guarantee, ensured: standard ?? (guarantee ? guaranteedLots(ordinary, option) : []) };
 }
 
 export function gachaUsePrice(option: Row, previousUses: number) {
@@ -125,8 +147,8 @@ export function gachaGuarantee(option: Row) {
 }
 
 export function canSimulate(item: Row, option: Row): boolean {
-  const table = lots(item);
-  return table.length > 0 && (!gachaGuarantee(option) || guaranteedLots(table, option).length > 0);
+  const { ordinary, guarantee, ensured } = gachaDrawTables(item, option);
+  return ordinary.length > 0 && (!guarantee || ensured.length > 0);
 }
 
 /** Highest use count the product allows; 0 means unlimited. */
