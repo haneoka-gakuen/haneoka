@@ -1805,9 +1805,9 @@ export class TeamBuilder extends LitElement {
         <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openBox(); }}>
           ${icon("inventory_2", 18)}${this.t("importBox", "Import")}
         </button>
-        <button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openGameLog(); }}>
+        ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openGameLog(); }}>
           ${icon("login", 18)}${gameLogImportLabel(this.locale)}
-        </button>
+        </button>` : nothing}
         ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--outlined" type="button" @click=${() => { close(); this.imports.openScreenshots(); }}>
           ${icon("image", 18)}${this.t("boxImport.screenshots", "Screenshots or screen recording")}
         </button>` : nothing}

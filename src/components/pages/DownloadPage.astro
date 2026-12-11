@@ -7,6 +7,8 @@ import { t } from "../../i18n/messages";
 import { APP_LATEST_DOWNLOADS } from "../../lib/app-downloads";
 import "../../styles/download.css";
 const { locale } = Astro.props as { locale: Locale };
+// const appDownloadsEnabled = true;
+const appDownloadsEnabled = false;
 const text = (key: string) => t(locale, `download.${key}`);
 const download = (suffix: string, label: string) => ({ name: `haneoka${suffix}`, label });
 const platforms = [
@@ -54,7 +56,7 @@ const platforms = [
   },
 ];
 ---
-<article class="downloads" aria-labelledby="download-heading">
+{appDownloadsEnabled ? <article class="downloads" aria-labelledby="download-heading">
   <header class="download-hero">
     <h2 id="download-heading"><I18nText keyName="download.packages" locale={locale} /> <span class="download-version" hidden></span></h2>
     <p><I18nText keyName="download.intro" locale={locale} /></p>
@@ -95,7 +97,7 @@ const platforms = [
     <span class="download-platform-icon"><Icon name="save" size={32} /></span>
     <div><h2 id="download-save-heading"><I18nText keyName="download.saveTitle" locale={locale} /></h2><dl class="spec-list spec-list--split download-save__methods">{[["Android", "download.saveAndroid"], ["download.saveDesktopLabel", "download.saveDesktop"], ["iOS", "download.saveIos"]].map(([label, value]) => <div><dt>{label.startsWith("download.") ? <I18nText keyName={label} locale={locale} /> : label}</dt><dd><I18nText keyName={value} locale={locale} /></dd></div>)}</dl>{/* <a href="https://github.com/haneoka-gakuen/haneoka-app#getting-the-save" target="_blank" rel="noreferrer"><I18nText keyName="download.saveGuide" locale={locale} /><Icon name="arrow_outward" size={18} /></a> */}</div>
   </section>
-</article>
+</article> : <p role="status">{t(locale, "common.states.unavailable")}</p>}
 
 <script>
   import { APP_LATEST_DOWNLOADS, appReleaseAsset, type AppDownloadRelease } from "../../lib/app-downloads";

@@ -4,7 +4,7 @@ import { scrollableTabBar } from "./ui/scrollable-tabs";
 import { clientText } from "../i18n/client";
 import { rememberedReturn } from "../lib/document-url";
 import { GAME_REGION_NAMES, gameAccountRegion } from "./shared/game-records";
-import { gameLogImportLabel, openGameLogImport } from "./shared/game-log-entry";
+import { gameLogImportLabel, openGameLogImport, SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/game-log-entry";
 import { GAME_IMPORT_PREFERENCES_CHANGED, onlineImportPreferences } from "../lib/save-workspace/import-preferences";
 import { LitElement, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
@@ -1389,9 +1389,9 @@ export class AccountWorkspace extends LitElement {
       <section id="device-game-saves" class="surface account-block">
         ${this.heading(icon("save", 18), this.label("deviceSaves", "Saves on this device"), this.deviceSaves.length)}
         <web-game-save-reader native .deviceSaves=${this.deviceSaves}></web-game-save-reader>
-        <button class="button button--tonal" type="button" @click=${() => openGameLogImport(locale)}>
+        ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--tonal" type="button" @click=${() => openGameLogImport(locale)}>
           ${icon("login", 18)}${gameLogImportLabel(locale)}
-        </button>
+        </button>` : nothing}
         ${/* <button class="button button--tonal" type="button" @click=${() => void appCall("addGameAccount", { fromAccount: true })}>
           ${icon("add", 18)}${this.label("addGameSave", "Read game save")}
         </button> */ nothing}

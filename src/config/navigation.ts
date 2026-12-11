@@ -166,7 +166,7 @@ const sections: NavSection[] = [
       { route: "/announcements", icon: "newspaper", label: "navigation.siteAnnouncements" },
       { route: "/feedback", icon: "bug_report", label: "legal.feedback.title" },
       { route: "/sponsor", icon: "favorite", label: "legal.sponsor.title" },
-      { route: "/download", icon: "download", label: "download.title" },
+      // { route: "/download", icon: "download", label: "download.title" },
       { route: "/about", icon: "info", label: "navigation.about", children: INFORMATION_DESTINATIONS.map((page) => ({ ...page })) },
     ],
   },

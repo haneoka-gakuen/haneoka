@@ -191,6 +191,7 @@ export class WebGameSaveReader extends LitElement {
     else await sendFileImport(locale, value, fileImportServer(value, readReleaseServer() === "jp" ? "jp" : "intl"), signal);
   }
   private files = (event: Event) => {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const input = event.currentTarget as HTMLInputElement;
     const files = [...input.files ?? []], target = this.target;
     this.target = undefined;
@@ -223,6 +224,7 @@ export class WebGameSaveReader extends LitElement {
     this.requestUpdate();
   }
   private readUsb(channel: typeof ANDROID_CHANNELS[number], target?: UpdateTarget) {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const owner = target ? target.owner : gameToolOwner();
     const reader = this.usb?.createUsbReader();
     if (!reader) return;
@@ -254,6 +256,7 @@ export class WebGameSaveReader extends LitElement {
       snackbar(this.t("updateSave.older", "Save is older. Current data kept."));
   }
   private updateSave(slot: string, server: "jp" | "intl", historyOnly = false) {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const target = { slot, server, owner: this.loadedOwner, historyOnly };
     if (target.owner !== gameToolOwner()) return;
     const report = this.reports.get(slot);
@@ -397,7 +400,7 @@ export class WebGameSaveReader extends LitElement {
         const uid = device?.profileId || profile?.uid || String(local?.snapshot.player._profileId ?? "");
         const region = profileRegion(uid);
         const rank = openDevice ? device.rank : profile?.rank;
-        const canUpdate = (!device || this.deviceSlots.get(device.key) === id) && region && ((region === "jp") === (server === "jp"));
+        const canUpdate = SHOW_LOCAL_GAME_SAVE_IMPORT && (!device || this.deviceSlots.get(device.key) === id) && region && ((region === "jp") === (server === "jp"));
         return html`<li class="stack stack--tight" data-save-slot=${id}><div class="row row--wrap">
           <button class="detail-object" type="button" data-open-save=${openDevice ? "native" : "web"} ?disabled=${this.busy} @click=${() => open(openDevice)}>
             <span class="account-avatar">${icon(openDevice ? "sports_esports" : cloud ? "cloud_done" : "save", 20)}</span>
@@ -426,9 +429,9 @@ export class WebGameSaveReader extends LitElement {
             }) }) : nothing}
         </div>${report ? this.renderResults(report, server) : nothing}</li>`;
       })}</ul>` : nothing;
-    const inputs = html`<input hidden type="file" data-source="log" accept=".log,text/plain" @change=${this.files} />
+    const inputs = SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<input hidden type="file" data-source="log" accept=".log,text/plain" @change=${this.files} />
       <input hidden type="file" data-source="files" multiple @change=${this.files} />
-      <input hidden type="file" data-source="folder" webkitdirectory multiple @change=${this.files} />`;
+      <input hidden type="file" data-source="folder" webkitdirectory multiple @change=${this.files} />` : nothing;
     if (this.native) {
       const cloudOnly = this.cloud.filter(record => !devices.has(record.id)).map(record => record.id);
       return html`<div id="browser-game-saves" class="stack" aria-busy=${String(this.busy)}>
@@ -440,8 +443,8 @@ export class WebGameSaveReader extends LitElement {
     return html`<section id="browser-game-saves" class="surface stack account-block" aria-busy=${String(this.busy)}>
       <div class="row row--between row--wrap">
         <h2 class="detail-section-title">${icon("save", 22)}${title}</h2>
-        <button class="button button--tonal" type="button" ?disabled=${this.busy}
-          @click=${() => openGameLogImport(locale)}>${icon("login", 18)}${gameLogImportLabel(locale)}</button>
+        ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--tonal" type="button" ?disabled=${this.busy}
+          @click=${() => openGameLogImport(locale)}>${icon("login", 18)}${gameLogImportLabel(locale)}</button>` : nothing}
         ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`
           <div class="row row--wrap">
             <a class="button button--filled" href=${`#${APP_IMPORT_GUIDE_ID}`}>

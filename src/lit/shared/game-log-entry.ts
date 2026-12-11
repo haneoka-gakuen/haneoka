@@ -4,9 +4,11 @@
 // Pos: [Map](../L2-2.md); shared device-log import entry.
 // Effects/Dependencies: Loads the dialog module only when opened.
 import { clientText } from "../../i18n/client";
+import { inApp } from "../../lib/app-bridge";
 
-/** The local readers stay visible beside the log reader. */
-export const SHOW_LOCAL_GAME_SAVE_IMPORT = true;
+// export const SHOW_LOCAL_GAME_SAVE_IMPORT = true;
+export const SHOW_LOCAL_GAME_SAVE_IMPORT = inApp() &&
+  typeof (window as Window & { haneokaApp?: { call?: unknown } }).haneokaApp?.call === "function";
 
 export const gameLogImportLabel = (locale: string) =>
   clientText(locale, "account.page.toolAccounts.gameLog.title", "Read game account");
@@ -14,4 +16,6 @@ export const gameLogImportLabel = (locale: string) =>
 export const openGameLogImport = (
   locale: string,
   alternatives?: readonly import("./game-log-dialog").GameLogFallbackAction[],
-) => void import("./game-log-dialog").then(module => module.openGameLogImport(locale, alternatives));
+) => {
+  if (SHOW_LOCAL_GAME_SAVE_IMPORT) void import("./game-log-dialog").then(module => module.openGameLogImport(locale, alternatives));
+};

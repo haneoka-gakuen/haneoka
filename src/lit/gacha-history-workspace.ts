@@ -400,6 +400,7 @@ class GachaHistoryWorkspace extends HTMLElement {
     }
   }
   private source(source: GachaHistoryImportSource) {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT && source !== "saved") return;
     if (source === "gameLog") {
       openGameLogImport(this.view.locale);
       return;
@@ -430,6 +431,7 @@ class GachaHistoryWorkspace extends HTMLElement {
     input.click();
   }
   private async reviewLocalFiles(input: File[] | FileImport) {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     if (this.busy) return;
     const owner = gameToolOwner();
     const account = this.toolAccount;
@@ -686,17 +688,17 @@ class GachaHistoryWorkspace extends HTMLElement {
     view.historyLoaded = !!snapshot;
     view.busy = this.busy;
     view.error = this.error;
-    view.canImport = true;
+    view.canImport = SHOW_LOCAL_GAME_SAVE_IMPORT || this.records.length > 0;
     view.canExport = !!snapshot;
     view.canRefresh = inApp() && !!snapshot;
     view.importSources = [
-      "gameLog",
+      ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? ["gameLog" as const] : []),
       ...(SHOW_LOCAL_GAME_SAVE_IMPORT && inApp() ? ["game" as const] : []),
       ...(this.records.length ? ["saved" as const] : []),
       ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? ["files" as const] : []),
       ...(SHOW_LOCAL_GAME_SAVE_IMPORT && this.usb?.usbAvailable() ? ["adb" as const] : []),
     ];
-    view.showAppLink = !inApp();
+    view.showAppLink = SHOW_LOCAL_GAME_SAVE_IMPORT && !inApp();
     view.catalogLoading = this.catalogRequests.has(server);
     view.catalogError =
       this.catalogErrors.get(server) || (snapshot?.batches.length && !catalog ? this.t("errorCatalogUnavailable") : "");

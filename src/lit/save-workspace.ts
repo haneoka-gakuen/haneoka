@@ -303,6 +303,7 @@ export class SaveWorkspace extends LitElement {
     }
   }
   private file = (event: Event) => {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const input = event.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = "";
@@ -427,6 +428,7 @@ export class SaveWorkspace extends LitElement {
     }, true);
   }
   private source(source: SaveSource) {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     if (source === "files") this.read(() => appCall("readFiles", {}));
     else if (source === "folder") this.read(() => appCall("readFiles", { folder: true }));
     else if (source === "shizuku")
@@ -1092,7 +1094,7 @@ export class SaveWorkspace extends LitElement {
       this,
       "save-workspace",
       html`
-        <button class="icon-button" type="button" aria-label=${this.t("readHelp")} @click=${() => { this.historyHelpOpen = true; }}>${icon("help")}</button>
+        ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="icon-button" type="button" aria-label=${this.t("readHelp")} @click=${() => { this.historyHelpOpen = true; }}>${icon("help")}</button>` : nothing}
         ${
           record && this.section === "collection"
             ? viewSwitch(this.locale, this.view, (view) => {
@@ -1110,13 +1112,13 @@ export class SaveWorkspace extends LitElement {
           ${iconButton({ icon: "groups", label: this.t("team"), disabled: this.busy, onClick: () => this.team(record) })}
           ${iconButton({ icon: "download", label: this.t("export"), disabled: this.busy, onClick: () => this.export(record) })}
           ${iconButton({ icon: "delete", label: this.t("delete"), onClick: () => this.removeSave(record) })}
-        ` : html`<button
+        ` : SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button
           class="button button--tonal"
           ?disabled=${this.busy}
           @click=${() => openGameLogImport(this.locale)}
         >
           ${icon("login", 18)}${gameLogImportLabel(this.locale)}
-        </button>`}
+        </button>` : nothing}
       `,
     );
   }
@@ -1124,7 +1126,7 @@ export class SaveWorkspace extends LitElement {
     const record = this.record;
     return html`
       ${this.historyHelpOpen ? gameHistoryHelp(key => this.t(key), () => { this.historyHelpOpen = false; }, this.locale) : nothing}
-      <input type="file" multiple hidden @click=${this.beginImport} @change=${this.file} />
+      ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<input type="file" multiple hidden @click=${this.beginImport} @change=${this.file} />` : nothing}
       <div class="save-workspace stack" aria-busy=${this.busy}>
         ${
           record ? this.renderRecord(record) : html`

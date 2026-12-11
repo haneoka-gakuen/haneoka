@@ -6,8 +6,8 @@ export async function renderGachaHistory(locale: Locale) {
   useStaticLocale(locale, "/gacha-history");
   const view = new GachaHistory();
   view.locale = locale;
-  view.canImport = true;
-  view.showAppLink = true;
-  view.importSources = ["saved", "files"];
+  // view.canImport = true;
+  // view.showAppLink = true;
+  // view.importSources = ["saved", "files"];
   return renderWorkspacePage(view, locale, "/gacha-history");
 }

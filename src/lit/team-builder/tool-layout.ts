@@ -135,8 +135,8 @@ export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) 
     ? host.t("emptyBox", "No cards yet")
     : cardIssue?.message ?? host.t("eligibleCharacters", "{count}/5 eligible characters", { count: 5 });
   if (cardIssue?.rosterFix === "add" && !host.classicLayout) cardActions.push(
-    { label: gameLogImportLabel(host.locale), run: () => host.imports.openGameLog() },
     ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? [
+      { label: gameLogImportLabel(host.locale), run: () => host.imports.openGameLog() },
       { label: host.t("boxImport.groupSave", "Game save"), run: () => host.imports.openBox() },
       { label: host.t("boxImport.screenshots", "Screenshots or screen recording"), run: () => host.imports.openScreenshots() },
     ] : []),

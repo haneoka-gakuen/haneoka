@@ -62,7 +62,7 @@ export class ProgressCounts {
   format(count: bigint | null) { return count === null ? "—" : new Intl.NumberFormat(this.options.locale()).format(count); }
   chart(song: number, difficulty: number) { return difficulty >= 0 && difficulty <= 4 ? this.value(108, song, difficulty + 1) : null; }
   song(song: number) { return songPlayCount(this.entries, song, this.options.difficulties(song)); }
-  openFiles() { if (!this.busy) this.host.querySelector<HTMLInputElement>("#progress-counts-file")?.click(); }
+  openFiles() { if (SHOW_LOCAL_GAME_SAVE_IMPORT && !this.busy) this.host.querySelector<HTMLInputElement>("#progress-counts-file")?.click(); }
   supportsApp() { return inApp() && appSupports("saveSnapshotV1"); }
   async readAppSave(options: { key?: string; fallback?: boolean } = {}): Promise<boolean> {
     if (this.busy) return false;
@@ -149,6 +149,7 @@ export class ProgressCounts {
       }}></md-outlined-text-field>`;
   }
   private file = async (event: Event) => {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const input = event.target as HTMLInputElement, files = [...input.files ?? []]; input.value = "";
     if (!files.length || this.busy) return;
     const context = this.context, controller = this.controller;
@@ -175,9 +176,9 @@ export class ProgressCounts {
   renderImportMenu() {
     return actionMenu({ id: "song-progress-import", label: html`${icon("folder_open", 24)}<span>${uiText(this.options.locale(), "common.actions.import")}</span>`,
       items: [
+        ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? [
         { label: gameLogImportLabel(this.options.locale()), leading: icon("login", 20),
           run: () => openGameLogImport(this.options.locale()) },
-        ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? [
         inApp() ? {
           label: clientText(this.options.locale(), "account.page.openSaveImport", "Import a save in Account"),
           leading: icon("sports_esports", 20),
@@ -204,7 +205,7 @@ export class ProgressCounts {
   }
   renderImportState() {
     return html`
-      <input id="progress-counts-file" type="file" multiple hidden accept=".json,.zip,.gz,.dat,.bin" @change=${this.file} />
+      ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<input id="progress-counts-file" type="file" multiple hidden accept=".json,.zip,.gz,.dat,.bin" @change=${this.file} />` : nothing}
       <small class="song-progress__rating-status" role="status">${this.busy ? uiText(this.options.locale(), "common.states.loading") : this.error}</small>
     `;
   }

@@ -185,6 +185,7 @@ export class ImportController {
   }
 
   openGameLog() {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     this.dispose();
     const host = this.host;
     const account = host.gameAccount?.id;
@@ -289,6 +290,7 @@ export class ImportController {
     this.host.requestUpdate();
   }
   private async files(files: File[]) {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     this.fileController?.abort();
     const server = this.box?.server;
     if (!files.length || (server !== "jp" && server !== "intl")) return;
@@ -478,6 +480,7 @@ export class ImportController {
     );
   }
   private async chooseFolder(event: Event, kind: "folder" | "backup") {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const generation = this.generation;
     const button = event.currentTarget as HTMLElement;
     const passwordField = button.closest(".tb-save-sources")?.querySelector<MdOutlinedTextField>('md-outlined-text-field[type="password"]');
@@ -691,6 +694,7 @@ export class ImportController {
   }
 
   openScreenshots() {
+    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const context = this.context();
     const view = this.host.persistentView;
     if (!context || !view || !this.host.data) return;

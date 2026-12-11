@@ -6,6 +6,7 @@
 import { LitElement, html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import "@material/web/switch/switch.js";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./game-log-entry";
 import { appCall, appSupports, DEFAULT_SAVE_IMPORT, type SaveImportAction, type SaveImportOptions } from "../../lib/app-bridge";
 import { GAME_REGION_NAMES } from "../../lib/game-records";
 import { gameToolOwner, refreshGameToolAccounts } from "../../lib/game-tool-account-store";
@@ -55,6 +56,7 @@ export interface GameLogFallbackAction {
 }
 
 export function openGameLogImport(locale: string, alternatives: readonly GameLogFallbackAction[] = []) {
+  if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
   if (document.getElementById(id)) return;
   const dialog = new GameLogDialog();
   dialog.id = id;

@@ -5,12 +5,12 @@
 // Effects/Dependencies: 读取 R2、主服务的可见范围与边缘缓存；完整公开的归档保留长期许可。
 
 import { rejectedResourceClient } from "./resource-clients";
-import { appReleaseAsset, type AppDownloadRelease } from "../src/lib/app-downloads";
+// import { appReleaseAsset, type AppDownloadRelease } from "../src/lib/app-downloads";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const CURRENT = "public, max-age=60, must-revalidate";
-const APP_LATEST_CACHE_CONTROL = "no-store";
-const APP_LATEST_KEY = "app/latest.json";
+// const APP_LATEST_CACHE_CONTROL = "no-store";
+// const APP_LATEST_KEY = "app/latest.json";
 const DIGEST = /^[a-f0-9]{64}$/u;
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -142,6 +142,7 @@ async function batchResponse(request: Request, env: DownloadEnv, prefix: string)
 
 async function serve(request: Request, env: DownloadEnv): Promise<Response> {
   const url = new URL(request.url);
+  /* App package downloads are disabled.
   const app = /^\/downloads\/app\/(latest\.json|latest\/([^/]+)|(v\d+\.\d+\.\d+)\/([^/]+))$/u.exec(url.pathname);
   if (app) {
     if (app[1] === "latest.json") return objectResponse(request, env.APP_RELEASES, APP_LATEST_KEY, APP_LATEST_CACHE_CONTROL);
@@ -155,6 +156,7 @@ async function serve(request: Request, env: DownloadEnv): Promise<Response> {
     }
     return objectResponse(request, env.APP_RELEASES, `app/${app[3]}/${app[4]}`, IMMUTABLE, app[4]);
   }
+  */
   const player = /^\/downloads\/story-player\/(v1\/latest\.json|([a-f0-9]{64})\.zip)$/u.exec(url.pathname);
   if (player) {
     return objectResponse(request, env.APP_RELEASES, `story-player/${player[1]}`, player[2] ? IMMUTABLE : CURRENT);
@@ -222,6 +224,9 @@ function downloadResponse(response: Response, access: "public" | "private"): Res
 
 export default {
   async fetch(request: Request, env: DownloadEnv, ctx: ExecutionContext): Promise<Response> {
+    if (/^\/downloads\/app(?:\/|$)/u.test(new URL(request.url).pathname)) {
+      return new Response(null, { status: 410, headers: { ...cors, "Cache-Control": "no-store" } });
+    }
     if (rejectedResourceClient(request)) return new Response("Forbidden", { status: 403, headers: { "Cache-Control": "no-store", Vary: "User-Agent" } });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { ...cors, Allow: "GET, HEAD, OPTIONS" } });

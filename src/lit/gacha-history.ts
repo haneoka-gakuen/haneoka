@@ -12,6 +12,7 @@ import { cardRarityName, cardRarityRank } from "../lib/card-rarity";
 import type { GachaTargetProgress } from "@haneoka/game-data-exporter/gacha-history-points";
 import { modal } from "./ui/modal";
 import { gameHistoryHelp } from "./ui/game-history-help";
+import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "./shared/game-log-entry";
 import "./ui/image-gallery";
 import {
   analyzeGachaHistory,
@@ -135,7 +136,7 @@ export class GachaHistory extends LitElement {
     mergeKeys: { state: true },
   };
   declare readHelpOpen: boolean;
-  openReadHelp() { this.readHelpOpen = true; }
+  openReadHelp() { if (SHOW_LOCAL_GAME_SAVE_IMPORT) this.readHelpOpen = true; }
   declare cloudSignedIn: boolean;
   declare cloudBusy: boolean;
   declare cloudLinked: boolean;
@@ -671,7 +672,7 @@ export class GachaHistory extends LitElement {
           kind: "gacha-history",
           count: { value: filtered.length, label: "" },
           controls: html`
-            ${iconButton({ label: this.t("readHelp"), icon: "help", onClick: () => this.openReadHelp() })}
+            ${SHOW_LOCAL_GAME_SAVE_IMPORT ? iconButton({ label: this.t("readHelp"), icon: "help", onClick: () => this.openReadHelp() }) : nothing}
             ${iconButton({ label: this.t("exportImage"), icon: "image", disabled: !report || this.exportingImage, onClick: () => report && void this.exportImage(report) })}
             ${this.canExport ? iconButton({ label: this.t("export"), icon: "file_download", disabled: !filtered.length, onClick: () => this.emit("gacha-export", { accountKey: this.selectedAccountKey, historyKind: this.selectedHistoryKind, batches: filtered }) }) : nothing}
             ${

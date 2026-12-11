@@ -108,7 +108,7 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
     : nothing;
   return html`
     ${state.error ? cardSources : nothing}
-    ${group(t("groupSave", "Game save"), t("tagAll", "All progress"), html`
+    ${SHOW_LOCAL_GAME_SAVE_IMPORT ? group(t("groupSave", "Game save"), t("tagAll", "All progress"), html`
       ${actions.gameLog ? importSourceRow({ glyph: "login", title: gameLogImportLabel(actions.locale ?? "en"),
         onClick: actions.gameLog }) : nothing}
       ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`
@@ -176,7 +176,7 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
           })
         : nothing}
       ` : nothing}
-    `)}
+    `) : nothing}
     ${state.error ? nothing : cardSources}
     ${group(t("groupText", "Text"), t("tagList", "What the text lists"), importSourceRow({
       glyph: "content_paste",
