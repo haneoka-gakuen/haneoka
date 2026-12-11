@@ -1136,28 +1136,21 @@ type HaneokaAuth = ReturnType<typeof buildAuth>;
 
 interface AuthCacheEntry {
   auth: HaneokaAuth;
-  key: string;
+  env: Env;
 }
 
-const authCache = new WeakMap<D1Database, AuthCacheEntry>();
+// Better Auth retains its asynchronous context for the lifetime of the instance.
+const authCache = new WeakMap<Request, AuthCacheEntry>();
 
 export const createAuth = (request: Request, env: Env): HaneokaAuth => {
+  const cached = authCache.get(request);
+  if (cached?.env === env) return cached.auth;
+
   assertAuthConfiguration(env);
   const config = authConfiguration(env);
   const baseURL = authBaseURL(request, env);
   const locale = emailLocaleFor(request);
   const providers = configuredProviders(env);
-  const cacheKey = JSON.stringify({
-    baseURL,
-    emailSignUp: config.emailSignUpEnabled,
-    emailDelivery: config.emailDeliveryEnabled,
-    emailFrom: env.AUTH_EMAIL_FROM,
-    locale,
-    providers: config.providers,
-    turnstile: turnstileEnabled(env),
-  });
-  const cached = authCache.get(env.DB);
-  if (cached?.key === cacheKey) return cached.auth;
 
   // The app signs requests with its own session token (see app-account.ts).
   const plugins: BetterAuthPlugin[] = [bearer({ requireSignature: false })];
@@ -1179,7 +1172,7 @@ export const createAuth = (request: Request, env: Env): HaneokaAuth => {
 
   const auth = buildAuth(env, baseURL, config, providers, plugins, locale);
 
-  authCache.set(env.DB, { key: cacheKey, auth });
+  authCache.set(request, { env, auth });
   return auth;
 };
 

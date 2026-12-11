@@ -20,8 +20,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * so a replica can only answer once it has caught up with the browser's own
  * writes. Without replication enabled, sessions simply run on the primary.
  *
- * The binding handed to handlers is one stable proxy per database (so caches
- * keyed by the binding, like the Better Auth instance, keep hitting); each call
+ * The binding handed to handlers is one stable proxy per database; each call
  * resolves the current request's session through async-local storage.
  */
 
