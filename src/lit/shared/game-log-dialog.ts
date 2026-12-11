@@ -285,9 +285,9 @@ class GameLogDialog extends LitElement {
     const preview = this.step === "preview" && this.result;
     return html`<dialog class="dialog" aria-labelledby="game-log-title" ${modal(this.close)}
       @cancel=${(event: Event) => { if (this.busy) event.preventDefault(); }}>
-      <form @submit=${this.submit}>
+      <form class="dialog__surface" @submit=${this.submit}>
         <header class="dialog__header">
-          <h2 id="game-log-title">${icon("login", 22)}${this.t("title", "Read game account")}</h2>
+          <h2 id="game-log-title" class="row">${icon("login", 22)}${this.t("title", "Read game account")}</h2>
         </header>
         ${preview ? this.preview() : this.sourceStep()}
         <div class="dialog__actions">

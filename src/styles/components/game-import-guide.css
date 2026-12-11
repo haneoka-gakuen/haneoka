@@ -2,6 +2,9 @@
   .game-import-guide {
     min-inline-size: 0;
   }
+  .md-accordion__panel > .game-import-guide {
+    padding-block-start: 8px;
+  }
   .game-import-guide :where(h3, p, ol) {
     margin: 0;
   }
