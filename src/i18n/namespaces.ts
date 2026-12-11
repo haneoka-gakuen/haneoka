@@ -7,6 +7,7 @@ import {
   type NavItem,
 } from "../config/navigation";
 import { LABEL_ENTRIES } from "../config/catalog-labels";
+import { HISTORY_HELP_KEYS } from "../lib/gacha-history-help";
 import { localeFromPath } from "./locales";
 import { releaseServerFromPath } from "../lib/resource-route";
 
@@ -66,6 +67,7 @@ const namespaceRootKeys: Readonly<Record<MainI18nNamespace, readonly string[]>> 
   common: [
     "common", "navigation", "settings", "app.offline", "media.audio", "tools.teamBuilder.favoriteSong", "tools.teamBuilder.favoriteSongs", "media.images", "media.capture", "catalog.bands.names", "community.page.forums", "account.page.openSaveImport", "account.page.saveImportGuide", "account.page.toolAccounts",
     "account.page.appImportGuide.open", "account.page.appImportGuide.brief",
+    ...HISTORY_HELP_KEYS.map(key => `catalog.gachaHistory.${key}`),
     ...["addToPlaylist", "addedToPlaylist", "alreadyInPlaylist", "cancel", "loading", "noResults", "notFound", "playlistFull", "signInRequired", "songCount", "unavailable"]
       .map(key => `community.page.playlistPage.${key}`),
   ],

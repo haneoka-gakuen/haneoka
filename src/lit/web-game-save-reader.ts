@@ -14,6 +14,7 @@ import { snackbar } from "../lib/snackbar";
 import { icon } from "./ui/icon";
 import { iconButton } from "./ui/controls";
 import { accordion } from "./ui/accordion";
+import { gameHistoryGuide } from "./ui/game-history-help";
 import { modal } from "./ui/modal";
 import { inspectFileImport, type FileImport } from "../lib/save-workspace/file-import";
 import { sendFileImport, takeFileImport } from "../lib/save-workspace/file-import-transfer";
@@ -347,12 +348,10 @@ export class WebGameSaveReader extends LitElement {
     return html`
       <section id=${APP_IMPORT_GUIDE_ID} class="stack" aria-labelledby="game-save-import-title">
         <h3 id="game-save-import-title" class="detail-section-title">${icon("install_mobile", 22)}${t("title")}</h3>
-        <p class="md-body-medium">${t("intro")}</p>
         <div class="row row--wrap">
           <a class="button button--filled" href=${`/${locale}/download/`}>${icon("download", 18)}${t("download")}</a>
         </div>
-        <h4 class="md-title-medium">${t("startTitle")}</h4>
-        ${steps(["start1", "start2"])}
+        ${gameHistoryGuide(key => clientText(locale, `catalog.gachaHistory.${key}`, ""))}
         ${details("android", "phone_android", [
           "android1", "developer1", "developer2", "android2", "android3", "android4", "android5", "android6", "android7", "android8",
         ], html`
@@ -371,7 +370,6 @@ export class WebGameSaveReader extends LitElement {
         `)}
         ${details("files", "folder_open", ["files1", "files2"])}
         ${details("after", "check_circle", ["after1", "after2", "after3"])}
-        ${details("history", "history", ["history1", "history2"])}
       </section>
     `;
   }

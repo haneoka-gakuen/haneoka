@@ -19,6 +19,7 @@ import { clientText } from "../../i18n/client";
 import { preferredLocale } from "./catalog";
 import { icon } from "../ui/icon";
 import { modal } from "../ui/modal";
+import { accordion } from "../ui/accordion";
 import { gameHistoryGuide } from "../ui/game-history-help";
 
 const id = "game-log-dialog";
@@ -64,11 +65,12 @@ export function openGameLogImport(locale: string, alternatives: readonly GameLog
 
 class GameLogDialog extends LitElement {
   static properties = {
-    busy: { state: true }, ready: { state: true }, error: { state: true }, step: { state: true },
+    guideExpanded: { state: true }, busy: { state: true }, ready: { state: true }, error: { state: true }, step: { state: true },
     result: { state: true }, source: { state: true }, options: { state: true },
   };
   locale = "en";
   alternatives: readonly GameLogFallbackAction[] = [];
+  declare private guideExpanded: boolean;
   declare private busy: boolean;
   declare private ready: boolean;
   declare private error: string;
@@ -83,6 +85,7 @@ class GameLogDialog extends LitElement {
 
   constructor() {
     super();
+    this.guideExpanded = false;
     this.busy = false;
     this.ready = false;
     this.error = "";
@@ -266,13 +269,15 @@ class GameLogDialog extends LitElement {
           </button></li>
         </ul>
         <input type="file" accept=".log,text/plain" multiple hidden @change=${this.readFile}>
-        <details class="fold" ?open=${Boolean(this.error)}>
-          <summary>${clientText(this.locale, "catalog.gachaHistory.readHelp", "Reading help")}</summary>
-          <div class="fold__body stack">
-            ${gameHistoryGuide(key => clientText(this.locale, `catalog.gachaHistory.${key}`, ""))}
-          </div>
-        </details>
         <span class="md-body-small" role="status">${this.error ? this.t(...(errors[this.error] ?? ["unavailable", "Import unavailable"])) : "\u00a0"}</span>
+        ${accordion({
+          id: "game-log-reading-help",
+          label: clientText(this.locale, "catalog.gachaHistory.readHelp", "Reading help"),
+          leading: icon("help", 20),
+          expanded: this.guideExpanded,
+          onExpandedChange: expanded => { this.guideExpanded = expanded; },
+          content: gameHistoryGuide(key => clientText(this.locale, `catalog.gachaHistory.${key}`, "")),
+        })}
       </div>`;
   }
 

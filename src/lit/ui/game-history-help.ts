@@ -4,19 +4,44 @@ import { clientText } from "../../i18n/client";
 import { appImportGuideHref, inApp } from "../../lib/app-bridge";
 import { modal } from "./modal";
 import { iconButton } from "./controls";
+import "../../styles/components/game-import-guide.css";
 import type { HistoryHelpKey } from "../../lib/gacha-history-help";
 export function gameHistoryGuide(t: (key: HistoryHelpKey) => string) {
   return html`
-    <ol class="stack stack--tight md-body-medium">
-      <li>${t("readHelpStep1")}</li>
-      <li>${t("readHelpStep2")}</li>
-      <li>${t("readHelpStep3")}</li>
-    </ol>
-    <p class="md-body-medium">${t("readHelpAndroid")}</p>
-    <code>Android/data/com.bilibili.sirius.official/files/DeviceLogs</code>
-    <p class="md-body-medium">${t("readHelpApple")}</p>
-    <p class="md-body-medium">${t("readHelpCredentials")}</p>
-    <p class="md-body-small">${t("readHelpCredit")}</p>
+    <div class="game-import-guide stack">
+      <p class="md-body-medium">${t("readHelpSummary")}</p>
+      <section class="stack stack--tight">
+        <h3 class="md-title-medium">${t("readHelpPrepareTitle")}</h3>
+        <ol class="stack stack--tight md-body-medium">
+          <li>${t("readHelpStep1")}</li>
+          <li>${t("readHelpStep2")}</li>
+          <li>${t("readHelpStep3")}</li>
+        </ol>
+      </section>
+      <section class="stack stack--tight">
+        <h3 class="md-title-medium">${t("readHelpAndroidTitle")}</h3>
+        <p class="md-body-medium">${t("readHelpAndroid")}</p>
+        <ol class="stack stack--tight md-body-medium">
+          <li>
+            ${t("readHelpCopyStep1")}
+            <code dir="ltr">Android/data/com.bilibili.sirius.official/files/DeviceLogs</code>
+          </li>
+          <li>${t("readHelpCopyStep2")}</li>
+          <li>${t("readHelpCopyStep3")}</li>
+        </ol>
+      </section>
+      <section class="stack stack--tight">
+        <h3 class="md-title-medium">${t("readHelpAppleTitle")}</h3>
+        <p class="md-body-medium">${t("readHelpApple")}</p>
+      </section>
+      <section class="stack stack--tight">
+        <h3 class="md-title-medium">${t("readHelpRetryTitle")}</h3>
+        <p class="md-body-medium">${t("readHelpCredentials")}</p>
+        <p class="md-body-medium">${t("readHelpOther")}</p>
+      </section>
+      <p class="md-body-small">${t("readHelpPrivacy")}</p>
+      <p class="md-body-small">${t("readHelpCredit")}</p>
+    </div>
   `;
 }
 
@@ -31,10 +56,7 @@ export function gameHistoryHelp(t: (key: HistoryHelpKey) => string, close: () =>
           </div>
         </header>
         <div class="dialog__body stack">
-          <p class="md-body-medium">${t("readHelpSummary")}</p>
           ${gameHistoryGuide(t)}
-          <p class="md-body-medium">${t("readHelpPrivacy")}</p>
-          <p class="md-body-medium">${t("readHelpOther")}</p>
         </div>
         <footer class="dialog__actions">
           ${inApp() ? nothing : html`
