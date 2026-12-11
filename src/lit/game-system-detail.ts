@@ -1735,19 +1735,19 @@ function renderTrialObjectives(c: Controller, item: Item, objectives: TrialObjec
     return html`<div class="trial-goals__levels">
       ${rows.map(level => {
         const display = eventNumber(c, ex ? level.level - exBase : level.level);
-        const restricted = level.goals.some(goal => goal.mode === "trial");
+        const restricted = level.goals.every(goal => goal.mode === "trial");
         return fold(c, `trial-level-${level.level}`, `${ex ? "EX " : ""}Lv.${display}`, html`
           <ul class="trial-goals__list">
             ${level.goals.map(goal => {
               const requirements = goal.restrictions.map(text => c.localized(text)).filter(Boolean);
               return html`<li class="trial-goal" data-mode=${goal.mode}>
                 <div class="trial-goal__body">
-                <header class="trial-goal__header">
-                  <h4 lang=${c.localizedLanguage(goal.title) || nothing}>${c.localized(goal.title)}</h4>
-                  <span class="trial-goal__mode">${modes[goal.mode]}</span>
-                </header>
-                <p class="trial-goal__condition" lang=${c.localizedLanguage(goal.condition) || nothing}>${c.plainGameText(goal.condition)}</p>
-                ${requirements.length ? html`<ul class="trial-goal__requirements">${requirements.map(text => html`<li>${text}</li>`)}</ul>` : nothing}
+                  <header class="trial-goal__header">
+                    <h4 lang=${c.localizedLanguage(goal.title) || nothing}>${c.localized(goal.title)}</h4>
+                    <span class="trial-goal__mode">${modes[goal.mode]}</span>
+                  </header>
+                  <p class="trial-goal__condition" lang=${c.localizedLanguage(goal.condition) || nothing}>${c.plainGameText(goal.condition)}</p>
+                  ${requirements.length ? html`<ul class="trial-goal__requirements">${requirements.map(text => html`<li>${text}</li>`)}</ul>` : nothing}
                 </div>
                 ${goal.points || goal.rewards.length ? html`<div class="trial-goal__rewards">
                   ${goal.points ? html`<strong class="trial-goal__points">${eventPoints(c, goal.points)}</strong>` : nothing}
