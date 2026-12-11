@@ -4,7 +4,7 @@ import { rangeRankControl } from "./gekiso-rank";
 import { html, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { cache } from "lit/directives/cache.js";
-import type { EngineHit } from "../../lib/team-builder/engine/api";
+import type { EngineHit, SongRef } from "../../lib/team-builder/engine/api";
 import { cardIdOf, engineInputs, type SavedTeam } from "../../lib/team-builder/sync/box-view";
 import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
@@ -630,7 +630,13 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
       { validate: false, plainMobile: true },
     );
   }
-  if (mode === "manual")
+  if (mode === "manual") {
+    const setSongs = (songs: SongRef[]) => host.updateSettings({ songs });
+    const manualSongs = songList(host, host.settings.songs, setSongs, false, challengeSongIds, "tb-songs", undefined, {
+      compact: !host.classicLayout,
+      challengeEventId: challengeSongIds ? eventId ?? undefined : undefined,
+      poolAction: useChallengeSongsButton(host, challengeSongIds ?? [], setSongs),
+    });
     return html`
       <div class="tb-teams stack stack--loose">
         ${toolLayout(
@@ -650,16 +656,7 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
             </section>
             <section class="surface stack">
               ${sectionHeading({ icon: "library_music", label: host.t("songs", "Songs"), count: host.manualGoal().songs.length || undefined })}
-              ${songList(
-              host,
-              host.settings.songs,
-              (songs) => host.updateSettings({ songs }),
-              false,
-              challengeSongIds,
-              "tb-songs",
-              undefined,
-              { challengeEventId: challengeSongIds ? eventId ?? undefined : undefined, poolAction: useChallengeSongsButton(host, challengeSongIds ?? [], (songs) => host.updateSettings({ songs })) },
-            )}
+              ${host.classicLayout ? manualSongs : nothing}
               ${songRulesControl(host)}
               ${showSkipScore && !manualChallengeRules && songs.length > 0 ? renderOpponentPower(host, manualReady(host)) : nothing}
             </section>
@@ -801,11 +798,13 @@ function renderTeamWorkspace(host: TeamBuilder, mode: "teams" | "manual" | "comp
               </section>
             </div>
           `,
-          { mobileAction: !swap && firstResult && !stale && manualReady(host) ? mobileSaveAction(host, 1) : null },
+          { primaryInputs: host.classicLayout ? undefined : manualSongs,
+            mobileAction: !swap && firstResult && !stale && manualReady(host) ? mobileSaveAction(host, 1) : null },
         )}
 
       </div>
     `;
+  }
   if (comparison)
     return html`
       <div class="tb-teams stack stack--loose">${renderSongComparison(host, editor)}</div>

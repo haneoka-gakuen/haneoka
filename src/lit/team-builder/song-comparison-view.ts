@@ -5,11 +5,11 @@
 // Effects/Dependencies: Lit light DOM；事件回调交由控制器处理。
 import { rangeRankControl } from "./gekiso-rank";
 import { songRulesControl } from "./song-rules";
+import { songList } from "./build-tab";
 import { mobileSaveAction, toolLayout } from "./tool-layout";
 import { html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
-import { icon } from "../ui/icon";
 import type { TeamBuilder } from "../team-builder";
 import { accordion } from "../ui/accordion";
 import { choiceField, sectionHeading } from "./catalog";
@@ -437,22 +437,19 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
   `;
   const done = rows.filter((row) => row.status === "complete").length;
   const origin = s.farmingEvent;
-  const charts = (compact = false) => html`
-    <button id="sc-songs" data-sc-field type="button"
-      class=${compact ? "tb-condition-summary__open" : "button button--tonal button--full"}
-      @click=${() => c.choose()}>
-      ${compact ? html`${icon("library_music", 20)}
-        <span class="tb-condition-summary__text">
-          <strong>${t("choose")}</strong>
-          <span>${host.t("chartCount", "{count} charts", { count: c.rows.length })}</span>
-        </span>${icon("chevron_right", 20)}` : html`${t("choose")}${separator()}${c.rows.length}`}
-    </button>`;
+  const allowedSongIds = [...host.master!.songs.keys()].filter(id => availableOnServer(host.data!, "songs", id));
+  const charts = html`<div id="sc-songs" data-sc-field>
+    ${songList(host, s.songs, songs => c.update({ songs }), false, allowedSongIds, "sc-song-picker", undefined, {
+      compact: !host.classicLayout, title: t("choose"), context: "comparison",
+      expandDifficulties: false, songRules: c.effectiveSettings.songRules ?? null, showMissions: true,
+    })}
+  </div>`;
   return toolLayout(
     host,
     html`
       <section class="surface stack">
         ${sectionHeading({ icon: "tune", label: t("conditions") })}
-        ${host.classicLayout || !host.compactConditions ? charts() : nothing}
+        ${host.classicLayout ? charts : nothing}
         ${songRulesControl(host, s.songRules, songRules => c.update({songRules}), true)}
         ${select(
           "sc-target",
@@ -724,7 +721,7 @@ export function renderSongComparison(host: TeamBuilder, editor?: unknown) {
         </section>
       </div>
     `,
-    { quickInputs: !host.classicLayout ? charts(true) : undefined,
+    { primaryInputs: host.classicLayout ? undefined : charts,
       mobileAction: !host.classicLayout && !host.running && rows.length && done === rows.length && !c.stale
       ? origin ? html`<button type="button" class="button button--full tb-run__button"
           @click=${() => openRewards(host, origin)}>${host.t("farm.teamRewards", "Check event rewards with this team")}</button>`

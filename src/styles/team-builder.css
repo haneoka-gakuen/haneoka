@@ -1138,6 +1138,13 @@
     width: 100%;
     min-height: 56px;
   }
+  .tb-quick-song-actions {
+    padding-inline-start: var(--md-sys-spacing-2);
+  }
+  .tb-free-inputs .tb-quick-song-actions .tb-songs__add {
+    width: auto;
+    flex: 1 1 12rem;
+  }
   .tb-free-inputs .tb-song__art {
     display: block;
     width: 40px;

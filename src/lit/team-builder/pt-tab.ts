@@ -93,8 +93,12 @@ export class PtController {
     if (field === "gekiso-input") host.expanded.add("farm-advanced");
     host.requestUpdate();
     await host.updateComplete;
-    await host.ensureConditionsVisible();
-    const target = host.querySelector<HTMLElement>(`[data-pt-field="${CSS.escape(field)}"]`);
+    const selector = `[data-pt-field="${CSS.escape(field)}"]`;
+    if (host.querySelector(selector)?.closest(".tb-condition-summary")) {
+      if (host.conditionsOpen) host.closeConditions();
+      await host.updateComplete;
+    } else await host.ensureConditionsVisible();
+    const target = host.querySelector<HTMLElement>(selector);
     if (!target) return;
     const disclosures: HTMLDetailsElement[] = [];
     for (let parent = target.parentElement; parent && parent !== host; parent = parent.parentElement)
@@ -509,7 +513,7 @@ function inputLabel(host: TeamBuilder, target: string): string {
   return target;
 }
 
-function renderSetup(host: TeamBuilder): TemplateResult {
+function renderSetup(host: TeamBuilder) {
   const s = host.searchSettings,
     f = farmingConditions(s.farming),
     catalog = host.catalog!;
@@ -530,6 +534,27 @@ function renderSetup(host: TeamBuilder): TemplateResult {
     : host.updateSettings({ songs });
   const skip = s.route === "skip";
   const record = f.skipRecord;
+  const quickSongs = !host.classicLayout && (skip ? record.mode === "live" : s.route === "live");
+  const normalSongs = () => catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId);
+  const songInput = skip
+    ? ptField(host, "selection", songList(host, record.chart ? [record.chart] : [], ([chart]) => {
+        if (chart && record.chart && chartKey(chart) === chartKey(record.chart)) return;
+        set({ skipRecord: { ...record, chart: chart ?? null, rank: null } });
+      }, true, record.mode === "trial" ? trialSongs : farmingChallenge(s) ? challengeSongs : normalSongs(),
+      "tb-skip-chart", undefined, {
+        compact: quickSongs,
+        context: `pt:skip:${record.mode}:${s.eventId ?? ""}`,
+        challengeEventId: record.mode === "live" ? undefined : record.eventId ?? undefined,
+        showMissions: false, showAttribute: record.mode === "trial", songRules: null,
+      }))
+    : ptField(host, "selection", songList(host, trial ? s.songs : host.settings.songs, setSongs, false,
+      trial ? trialSongs : s.route === "challenge" ? challengeSongs : normalSongs(), "tb-songs", undefined, {
+        compact: quickSongs,
+        ...(trial ? { context: "pt:trial", songRules: null, showAttribute: true } : {}),
+        challengeEventId: trial || s.route === "challenge" ? s.eventId ?? undefined : undefined,
+        poolAction: trial ? useTrialSongsButton(host, trialSongs, setSongs)
+          : s.route === "challenge" && !s.manualEventEnabled ? useChallengeSongsButton(host, challengeSongs, setSongs) : nothing,
+      }));
   const playModes = [
     { value: "solo", label: host.t("routeLive", "Normal live"), icon: icon("play_arrow", 20), available: normal },
     {
@@ -565,7 +590,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
     ))}
     ${ptField(host, "challenge-consumption", challengeCostControl(host, s.challengePoints, challengePoints => host.updateSettings({ challengePoints })))}
   ` : nothing;
-  return html`
+  const body = html`
     <section class="surface stack">
       ${eventSectionHeading(host, { icon: "emoji_events", label: host.t("eventSetup", "Event") })}
       ${ptField(host, "event", eventSection(host, s, { manageInHeading: true }))}
@@ -671,14 +696,10 @@ function renderSetup(host: TeamBuilder): TemplateResult {
       skip
         ? html`
             <section class="surface stack">
-              ${sectionHeading({ icon: "library_music", label: host.t("songs", "Songs") })}
-              ${songList(host, record.chart ? [record.chart] : [], ([chart]) => {
-                if (chart && record.chart && chartKey(chart) === chartKey(record.chart)) return;
-                set({ skipRecord: { ...record, chart: chart ?? null, rank: null } });
-              }, true,
-              record.mode === "trial" ? trialSongs : farmingChallenge(s) ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
-              "tb-skip-chart", undefined,
-              { context: `pt:skip:${record.mode}:${s.eventId ?? ""}`, challengeEventId: record.mode === "live" ? undefined : record.eventId ?? undefined, showMissions: false, showAttribute: record.mode === "trial", songRules: null })}
+              ${quickSongs ? nothing : html`
+                ${sectionHeading({ icon: "library_music", label: host.t("songs", "Songs") })}
+                ${songInput}
+              `}
               <div id="tb-skip-rank" data-tb-field tabindex="-1">
                 ${choiceField({
                   type: "select", label: host.t("farm.skipRecordRank", "Highest recorded score rank"), value: String(record.rank ?? 0),
@@ -698,27 +719,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
         : html`
             <section class="surface stack">
               ${sectionHeading({ icon: "library_music", label: host.t("songs", "Songs"), count: s.songs.length })}
-              ${ptField(
-                host,
-                "selection",
-                songList(
-                  host,
-                  trial ? s.songs : host.settings.songs,
-                  setSongs,
-                  false,
-                  trial ? trialSongs : s.route === "challenge" ? challengeSongs : catalog.normalEventSongIds(s.manualEventEnabled ? null : s.eventId),
-                  "tb-songs",
-                  undefined,
-                  {
-                    ...(trial ? { context: "pt:trial", songRules: null, showAttribute: true } : {}),
-                    challengeEventId: trial || s.route === "challenge" ? s.eventId ?? undefined : undefined,
-                    poolAction: trial ? useTrialSongsButton(host, trialSongs, setSongs)
-                      : s.route === "challenge" && !s.manualEventEnabled
-                        ? useChallengeSongsButton(host, challengeSongs, setSongs)
-                        : nothing,
-                  },
-                ),
-              )}
+              ${quickSongs ? nothing : songInput}
               ${multiSongControl(host)}
               ${trial ? nothing : songRulesControl(host)}
               ${autoCpSetup}
@@ -829,6 +830,7 @@ function renderSetup(host: TeamBuilder): TemplateResult {
       </span>
     </section>
   `;
+  return { body, primaryInputs: quickSongs ? songInput : undefined };
 }
 
 function renderIssues(host: TeamBuilder): TemplateResult {
@@ -1182,10 +1184,11 @@ export function renderPtTab(host: TeamBuilder): TemplateResult {
   const recommendation = usesPtResults(host);
   const job = host.pt.job;
   const selection = recommendation && job ? rankingSelection(host, job) : null;
+  const setup = renderSetup(host);
   return html`${toolLayout(
     host,
     html`
-      ${modes}${renderSetup(host)} ${host.pt.showIssues && host.pt.issues.length ? renderIssues(host) : nothing}
+      ${modes}${setup.body} ${host.pt.showIssues && host.pt.issues.length ? renderIssues(host) : nothing}
     `,
     mode === "recommendation" ? renderRun(host) : renderBuildRun(host, false),
     recommendation ? renderRanking(host, selection) : renderResults(host, {
@@ -1193,7 +1196,7 @@ export function renderPtTab(host: TeamBuilder): TemplateResult {
       resultAction: host.classicLayout && host.results?.overall[0] ? host.pt.skipRecordPlan.action(host.results.overall[0]) : nothing,
       hitAction: !host.classicLayout ? hit => host.pt.skipRecordPlan.action(hit) : undefined,
     }),
-    { mobileAction: recommendation
+    { primaryInputs: setup.primaryInputs, mobileAction: recommendation
       ? selection && job && ptComplete(job) && !host.pt.stale && mobileSaveAction(host, selection.shown.length + Number(!!selection.challenge))
       : searchMobileAction(host) },
   )}${host.pt.skipRecordPlan.render()}`;

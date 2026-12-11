@@ -297,6 +297,13 @@ export function renderArenaTab(host: TeamBuilder) {
     catalog = host.catalog!;
   const rule = arena.rule,
     period = arena.period;
+  const leagueSongs = songList(host, draft.build.songs, (songs) => arena.updateBuild({ songs }), false,
+    arena.allowedSongIds, "tb-songs", arena.allowedCharts, {
+      compact: !host.classicLayout,
+      poolAction: html`<button class="button button--text" type="button" @click=${() => arena.selectPool()}>
+        ${host.t("arena.usePool", "Use league songs")}
+      </button>`,
+    });
   return toolLayout(
     host,
     html`
@@ -377,17 +384,13 @@ export function renderArenaTab(host: TeamBuilder) {
           : html`${gekisoRequirements(host)}${skillRoleControls(host)}`}${gekisoSamplingAdvanced(host)}
       </section>
       ${renderCandidates(host)}
-      <section class="surface stack">
+      ${host.classicLayout ? html`<section class="surface stack">
         ${sectionHeading({ icon: "library_music", label: host.t("songs", "Songs"), count: settings.songs.length || undefined })}
-        ${songList(host, draft.build.songs, (songs) => arena.updateBuild({ songs }), false, arena.allowedSongIds, "tb-songs", arena.allowedCharts, {
-          poolAction: html`<button class="button button--text" type="button" @click=${() => arena.selectPool()}>
-            ${host.t("arena.usePool", "Use league songs")}
-          </button>`,
-        })}
-      </section>
+        ${leagueSongs}
+      </section>` : nothing}
     `,
     renderBuildRun(host),
     renderResults(host),
-    { mobileAction: searchMobileAction(host) },
+    { primaryInputs: host.classicLayout ? undefined : leagueSongs, mobileAction: searchMobileAction(host) },
   );
 }

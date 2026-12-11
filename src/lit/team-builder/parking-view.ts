@@ -182,6 +182,16 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
       snapGrowth: s ? host.catalog!.resolvedGrowth("snaps", s, row.inputs.unknownPolicy) : null }];
   }), row.team.leader, false);
 
+  const quickSong = !host.classicLayout && route === "live";
+  const chooseSong = html`<div class=${`${quickSong ? "" : "stack"}${d.submitted && errors.some(error => error.field === "song") ? " pt-field--invalid" : ""}`} id="parking-song">
+    ${songList(host, d.songId ? [{ songId: d.songId, difficulty: d.difficulty }] : [], chosen => set(() => {
+      d.songId = chosen[0]?.songId ?? 0;
+      if (chosen[0]) d.difficulty = chosen[0].difficulty;
+    }), true, songIds, "parking-chart-selection", undefined, {
+      compact: quickSong, context: `parking:${route}`, songRules: null, showMissions: false,
+      challengeEventId: route !== "live" ? eventId ?? undefined : undefined,
+    })}
+  </div>`;
   const body = html`${modes}
     <section class="surface stack">${sectionHeading({ icon: "emoji_events", label: host.t("event", "Event") })}
       <div class=${`stack${d.submitted && errors.some(error => error.field === "event") ? " pt-field--invalid" : ""}`} id="parking-event">${eventSection(host, host.settings, { rulesOnly: true })}</div></section>
@@ -193,13 +203,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
       ], onSelect: value => set(() => { d.route = value; }) })}
       ${challenge ? challengeCostControl(host, d.consumption, consumption => set(() => { d.consumption = consumption; }), master.challengeBoosts)
         : boostControl(host, d.consumption, consumption => set(() => { d.consumption = consumption; }), liveBoosts, trialLive)}
-      <div class=${`stack${d.submitted && errors.some(error => error.field === "song") ? " pt-field--invalid" : ""}`} id="parking-song">
-        ${songList(host, d.songId ? [{ songId: d.songId, difficulty: d.difficulty }] : [], chosen => set(() => {
-          d.songId = chosen[0]?.songId ?? 0;
-          if (chosen[0]) d.difficulty = chosen[0].difficulty;
-        }), true, songIds, "parking-chart-selection", undefined,
-          { context: `parking:${route}`, songRules: null, showMissions: false, ...(route !== "live" && eventId !== null ? { challengeEventId: eventId } : {}) })}
-      </div>
+      ${quickSong ? nothing : chooseSong}
       ${specList([{ label: host.t("playJudgements", "Play judgements"), value: host.t("playAp", "All Perfect") }])}
     </section>
     <section class=${`surface stack${teamInvalid ? " pt-field--invalid" : ""}`} aria-invalid=${String(teamInvalid)} id="parking-teams">${sectionHeading({ icon: "group", label: t("teams", "Available teams") })}
@@ -305,7 +309,16 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
       })}</ol>` : nothing}
     </section>`;
   };
-  const focus = async (field: string) => { host.openConditions(); await host.updateComplete; const target = host.querySelector(`#parking-${field}`); target?.scrollIntoView({ block: "center" }); const control = target?.querySelector<HTMLElement>("md-outlined-text-field, md-outlined-select, button"); if (control && "updateComplete" in control) await control.updateComplete; control?.focus(); };
+  const focus = async (field: string) => {
+    if (quickSong && field === "song") host.closeConditions();
+    else host.openConditions();
+    await host.updateComplete;
+    const target = host.querySelector(`#parking-${field}`);
+    target?.scrollIntoView({ block: "center" });
+    const control = target?.querySelector<HTMLElement>("md-outlined-text-field, md-outlined-select, button");
+    if (control && "updateComplete" in control) await control.updateComplete;
+    control?.focus();
+  };
   const rowsCurrent = d.rowsSignature === inputKey(host, d, false);
   const evaluations = d.rows.map(row => html`<section class="surface stack">${sectionHeading({ icon: "group", label: row.name })}${formation(row)}
     ${specList([
@@ -325,5 +338,5 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
         : !d.rows.length ? html`<section class="surface">${emptyState({ title: t("normalEmpty", "No parking plan"), icon: "emoji_events" })}</section>` : nothing}
       ${evaluations}`;
   return toolLayout(host, body, html`<button class="button button--filled" type="button" @click=${() => void run()}>${d.running ? host.common("common.actions.cancel", "Cancel") : t("calculate", "Calculate parking")}</button>`, output,
-    { summary: t("title", "Parking calculator"), validate: false });
+    { primaryInputs: quickSong ? chooseSong : undefined, summary: t("title", "Parking calculator"), validate: false });
 }

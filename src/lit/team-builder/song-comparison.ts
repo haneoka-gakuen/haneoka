@@ -169,26 +169,6 @@ export class SongComparison {
           this.issues.some((issue) => issue.field === element.id),
       );
   }
-  choose() {
-    this.host.songPicker = {
-      songs: this.settings.songs.map((song) => ({ ...song })),
-      single: false,
-      query: "",
-      filtersOpen: false,
-      bands: [],
-      attributes: [],
-      gekisouTypes: [],
-      difficulty: 2,
-      allowedSongIds: [...this.host.master!.songs.keys()].filter((id) =>
-        availableOnServer(this.host.data!, "songs", id),
-      ),
-      songRules: this.effectiveSettings.songRules,
-      context: "comparison",
-      title: this.host.t("sc.choose", "Playable charts"),
-      change: (songs) => this.update({ songs }),
-    };
-    this.host.requestUpdate();
-  }
   groups() {
     const groups = groupedSongs(this.resultRows, this.host.master!, this.resultSettings);
     return groups.sort((a, b) => this.order.indexOf(a.id) - this.order.indexOf(b.id));

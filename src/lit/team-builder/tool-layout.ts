@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Existing task form, action and result templates.
-// Output: Wide settings panel or narrow full-screen conditions sheet, and the first-run checklist.
+// Output: Wide settings panel or narrow full-screen conditions sheet, shared leading inputs, and the first-run checklist.
 // Pos: [Map](../L2-2.md); team workspace layout only.
 // Effects/Dependencies: Native modal lifecycle; calculation stays with controllers.
 import { html, nothing, type TemplateResult } from "lit";
@@ -197,6 +197,7 @@ export function mobileSaveAction(host: TeamBuilder, count: number, saveSingle?: 
 
 export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, results: unknown, options?: {
   summary?: string | TemplateResult; validate?: boolean; mobileAction?: unknown; quickInputs?: unknown; inlineConditions?: "before-results" | "after-results";
+  primaryInputs?: TemplateResult;
   plainMobile?: boolean;
 }) {
   const settings = () => typeof body === "function" ? body() : body;
@@ -207,6 +208,8 @@ export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, r
     ? host.inputIssues(host.tab === "pt" && host.searchSettings.rewardMode === "recommendation") : [];
   const mode = host.tab === "build" || host.classicLayout && host.tab === "live"
     ? html`<div class="tb-mode">${host.renderBuildMode()}</div>` : nothing;
+  const primaryInputs = options?.primaryInputs
+    ? html`<section class="tb-free-inputs">${options.primaryInputs}</section>` : nothing;
   const footer = (mobile = false) => html`
     <div class="tb-operation">${mobile && options?.mobileAction ? options.mobileAction : actions}${host.renderCompareTray()}</div>
   `;
@@ -219,6 +222,7 @@ export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, r
           ? html`
               <section class="tb-condition-summary">
                 ${mode}
+                ${primaryInputs}
                 ${options?.quickInputs ?? nothing}
                 <button id="tb-adjust" class="tb-condition-summary__open" type="button" @click=${() => host.openConditions()}>
                   ${icon("tune", 20)}
@@ -251,7 +255,7 @@ export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, r
             `
           : plainMobile ? nothing : html`
               <aside class="tb-config" aria-label=${host.t("conditionsTitle", "Conditions")}>
-                <div class="tb-config-body stack">${mode}${settings()}</div>
+                <div class="tb-config-body stack">${mode}${primaryInputs}${settings()}</div>
                 ${footer()}
               </aside>
             `

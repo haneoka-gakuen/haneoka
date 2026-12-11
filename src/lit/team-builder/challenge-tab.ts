@@ -8,7 +8,7 @@ import { join } from "lit/directives/join.js";
 import type { TeamBuilder } from "../team-builder";
 import type { BuildSettings } from "./types";
 import type { TrialMission } from "../../lib/team-builder/trial-mission";
-import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates } from "./build-tab";
+import { latestStartedEvent, playConditions, renderBuildRun, renderCandidates, songList } from "./build-tab";
 import { choiceField, sectionHeading } from "./catalog";
 import { renderResults, searchMobileAction } from "./results";
 import { renderScoreGoal, scoreGoal, scoreGoalLabel } from "./score-goal";
@@ -338,6 +338,7 @@ export function renderChallengeTab(host: TeamBuilder) {
   const track = challenge.selectedTrack(event?.id ?? null, song?.songId, tracks);
   const trial = challenge.isTrial(event?.id ?? null);
   const mission = challenge.mission(s.eventId);
+  const ordinaryGoal = event && mission && mission.mode !== "trial" ? mission : undefined;
   const missions = challenge.missions(s.eventId);
   const total = !mission && challenge.total.selected;
   const objectives = host.common("catalog.events.labels.trialObjectives", "Trial Goals");
@@ -351,7 +352,18 @@ export function renderChallengeTab(host: TeamBuilder) {
     host.common(`catalog.rankings.songs.${region.key}`, region.value),
   ].join(host.locale.startsWith("zh") ? "、" : separator(host.locale));
   const compact = host.compactConditions && !host.classicLayout;
+  const goalSongs = ordinaryGoal ? songList(host, s.songs, ([chart]) => {
+    challenge.select(ordinaryGoal.eventId, chart?.songId, chart?.difficulty);
+  }, true, undefined, "tb-songs", tracks.flatMap(({ liveMusicId }) =>
+    challenge.difficultyRows(liveMusicId, ordinaryGoal.eventId).map(row => ({
+      songId: liveMusicId, difficulty: Number(row.difficulty),
+    }))), {
+    compact: !host.classicLayout,
+    context: `trial-goal:${ordinaryGoal.eventId}:${ordinaryGoal.id}`,
+    songRules: null,
+  }) : undefined;
   const summaryParts = (total ? [event?.name, allLabel, challenge.total.modeLabel()] :
+    ordinaryGoal && !host.classicLayout ? [event?.name, goal] :
     [scope, event?.name, track && catalog!.songTitleContent(track.liveMusicId), song && catalog!.difficultyLabel(song.songId, song.difficulty), goal])
     .filter(Boolean);
   const summary = html`${join(summaryParts, separator())}`;
@@ -360,7 +372,7 @@ export function renderChallengeTab(host: TeamBuilder) {
     challenge.sourceIsTotal ? "challenge.backTotal" : challenge.region ? "challenge.backRanking" : "challenge.backEvent",
     challenge.region ? "Return to ranking" : "Return to event")}</a>` : nothing;
   const returnWithResults = challenge.fromSingleBoard && !total && !!host.results?.results.length && !host.stale;
-  const quickChart = compact && challenge.fromSingleBoard && !total && !!track;
+  const quickChart = compact && !ordinaryGoal && challenge.fromSingleBoard && !total && !!track;
   const difficulty = (type: "buttons" | "select") => track ? choiceField({
     type, label: host.t("difficulty", "Difficulty"), value: String(song?.difficulty ?? ""),
     options: challenge.difficultyRows(track.liveMusicId, event?.id ?? null).map(row => ({
@@ -383,7 +395,7 @@ export function renderChallengeTab(host: TeamBuilder) {
           ...events.map(row => ({ value: String(row.id), label: row.name }))],
         onSelect: value => challenge.select(Number(value)),
       })}</div>
-      <div id="tb-songs" class="stack" data-tb-field tabindex="-1">
+      <div id=${goalSongs ? nothing : "tb-songs"} class="stack" ?data-tb-field=${!goalSongs} tabindex=${goalSongs ? nothing : "-1"}>
         ${(missions.length || challenge.total.enabled(event?.id ?? null)) ? choiceField({
           type: "buttons", label: trial ? challenge.label(s.eventId) : host.t("challenge.board", "Ranking"),
           value: mission ? "mission" : total ? "all" : "single",
@@ -393,11 +405,7 @@ export function renderChallengeTab(host: TeamBuilder) {
             challenge.select(event!.id, undefined, undefined, value === "all", true),
         }) : nothing}
         ${mission ? missionControls(host, challenge, mission, missions) : nothing}
-        ${!total ? tracks.length ? mission && mission.mode !== "trial" ? choiceField({
-          type: "select", label: host.t("song", "Song"), value: String(track?.id ?? ""),
-          options: tracks.map(row => ({ value: String(row.id), label: catalog!.songTitle(row.liveMusicId) })),
-          onSelect: value => challenge.select(event!.id, Number(value)),
-        }) : coverRail({
+        ${goalSongs ? host.classicLayout ? goalSongs : nothing : !total ? tracks.length ? coverRail({
           locale: host.locale,
           label: trial ? title : host.t("planChallengeSongs", "Challenge songs"),
           idPrefix: "tb-challenge-song",
@@ -408,7 +416,7 @@ export function renderChallengeTab(host: TeamBuilder) {
             return { id: row.id, options: catalog!.songOptions(row.liveMusicId, undefined, row.musicType), band: band || undefined };
           }),
         }) : html`<span class="tb-results__meta">${unavailable}</span>` : nothing}
-        ${total ? totalControls(host) : track ? html`
+        ${total ? totalControls(host) : track && !goalSongs ? html`
           <div id=${quickChart && !host.conditionsOpen ? nothing : "tb-challenge-difficulty"} data-tb-field tabindex="-1">${difficulty("buttons")}</div>` : nothing}
       </div>
       ${trial ? nothing : html`<span class="tb-results__meta">${host.t("challengeRules", "Challenge live rules (event parameter bonus)")}${total ? html`${separator()}${goal}` : nothing}</span>`}
@@ -420,6 +428,7 @@ export function renderChallengeTab(host: TeamBuilder) {
         ${!trial && !challenge.sourceIsTotal ? html`<a class="button button--text" href=${`/${host.server}/${host.locale}/events/tracker/?event=${s.eventId}&region=${challenge.total.region}&board=total`}>${host.t("challenge.regional","Regional leaderboard")}</a>` : nothing}` :
         renderResults(host, { resultAction: returnWithResults ? returnLink : nothing })}`, {
     summary,
+    primaryInputs: host.classicLayout ? undefined : goalSongs,
     quickInputs: compact && (quickChart || (back && !returnWithResults)) ? html`
       <div class="row row--between row--wrap tb-challenge-quick">
         ${quickChart && !host.conditionsOpen ? html`<div id="tb-challenge-difficulty" data-tb-field tabindex="-1">${difficulty("select")}</div>` : nothing}
