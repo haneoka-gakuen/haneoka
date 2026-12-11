@@ -3,7 +3,6 @@
     --trial-row-gap: 2px;
     --trial-row-pad-block: 10px;
     --trial-row-pad-inline: 16px;
-    --trial-reward-min: 7.5rem;
   }
   .trial-goals :where(h4, p, ul, dl, dd) {
     margin: 0;
@@ -244,17 +243,96 @@
   }
 
   @container (width < 30rem) {
-    .trial-goals {
+    .trial-goals__levels :is(.trial-goal, .trial-goals__level-rewards) {
+      --trial-row-pad-block: 8px;
       --trial-row-pad-inline: 12px;
+      --trial-reward-max: min(42%, 9.5rem);
     }
     .trial-goals__levels .md-accordion__panel {
       padding-inline: 4px;
     }
-    .trial-goal {
-      gap: 6px 12px;
+    .trial-goals__levels .detail-fold__body {
+      gap: 6px;
     }
-    .trial-goal__body {
-      flex-basis: 11rem;
+    .trial-goals__levels .trial-goal {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(var(--trial-reward-max));
+      align-items: center;
+      gap: 6px 10px;
+    }
+    .trial-goals__levels .trial-goal__body:only-child {
+      grid-column: 1 / -1;
+    }
+    .trial-goals__levels .trial-goal__header {
+      gap: 2px 6px;
+    }
+    .trial-goals__levels .trial-goal__requirements > li {
+      padding-inline: 6px;
+    }
+    .trial-goals__levels .trial-goal__rewards {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: flex-end;
+      align-self: center;
+      gap: 4px;
+      min-width: 0;
+      max-width: none;
+    }
+    .trial-goals__levels .trial-goal__points {
+      max-width: 100%;
+      padding: 2px 10px;
+      white-space: normal;
+      text-align: end;
+    }
+    .trial-goals__levels .trial-goal__rewards > .detail-object-list {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: flex-end;
+      max-width: 100%;
+    }
+    .trial-goals__levels .trial-goal__rewards .detail-object {
+      max-width: 100%;
+      min-height: 36px;
+      padding-block: 2px;
+      padding-inline: 2px 8px;
+    }
+    .trial-goals__levels .trial-goal__rewards a.detail-object {
+      min-height: 48px;
+    }
+    .trial-goals__levels .trial-goal__rewards .detail-object > :is(img, .material-icon) {
+      width: 28px;
+      height: 28px;
+      flex-basis: 28px;
+    }
+    .trial-goals__levels .trial-goal__rewards .detail-object > strong {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      text-align: end;
+    }
+    .trial-goals__levels .trial-goals__level-rewards {
+      padding-block: 6px;
+    }
+  }
+
+  @container (width < 20rem) {
+    .trial-goals__levels .trial-goal {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .trial-goals__levels .trial-goal__body {
+      flex: 1 1 100%;
+    }
+    .trial-goals__levels .trial-goal__rewards {
+      flex: 1 1 100%;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    .trial-goals__levels .trial-goal__rewards > .detail-object-list {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
   }
 }
