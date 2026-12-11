@@ -303,8 +303,7 @@
       border-radius: var(--md-sys-shape-corner-small);
     }
   }
-  .team-builder__owned-card,
-  .team-builder__screenshot-review .team-builder__import-scope {
+  .team-builder__owned-card {
     display: flex;
     flex-wrap: wrap;
     gap: var(--md-sys-spacing-2) var(--md-sys-spacing-4);
@@ -362,6 +361,16 @@
   }
   .team-builder__screenshot-review .collection--member {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  }
+  .team-builder__screenshot-fields {
+    min-width: 0;
+  }
+  @media (max-width: 600px) {
+    .team-builder__screenshot-review .collection > .team-builder__screenshot-card {
+      grid-template-columns: minmax(76px, 0.55fr) minmax(0, 1fr);
+      align-items: start;
+      column-gap: var(--md-sys-spacing-3);
+    }
   }
   :is(.team-builder__box-review, .team-builder__screenshot-review) .selection-pane__body {
     grid-auto-rows: max-content;

@@ -286,6 +286,7 @@
     "src/lib/team-builder/screenshot-video.ts",
     "src/lib/team-builder/screenshot-recognition/client.ts",
     "src/lib/team-builder/screenshot-recognition/kernel.ts",
+    "src/lib/team-builder/screenshot-recognition/lattice.ts",
     "src/lib/team-builder/screenshot-recognition/worker.ts",
     "worker/index.ts",
     "worker/markdown-documents.ts",

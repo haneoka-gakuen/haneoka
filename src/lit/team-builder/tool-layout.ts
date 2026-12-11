@@ -138,8 +138,8 @@ export function renderChecklist(host: TeamBuilder, issues = host.inputIssues()) 
     ...(SHOW_LOCAL_GAME_SAVE_IMPORT ? [
       { label: gameLogImportLabel(host.locale), run: () => host.imports.openGameLog() },
       { label: host.t("boxImport.groupSave", "Game save"), run: () => host.imports.openBox() },
-      { label: host.t("boxImport.screenshots", "Screenshots or screen recording"), run: () => host.imports.openScreenshots() },
     ] : []),
+    { label: host.t("boxImport.screenshots", "Screenshots or screen recording"), run: () => host.imports.openScreenshots() },
   );
   return html`
     <section class="surface tb-results tb-checklist" role=${host.submitted && issues.length ? "alert" : nothing}>

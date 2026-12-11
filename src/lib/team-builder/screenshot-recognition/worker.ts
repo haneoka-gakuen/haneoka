@@ -51,19 +51,20 @@ function load(server: string) {
       const bytes = await response.arrayBuffer();
       const document = JSON.parse(new TextDecoder().decode(bytes)) as LocalDocument;
       if (document.schema !== "haneoka-card-recognition-local-v1") throw new Error("recognition_reference_unavailable");
-      const kinds = {} as LocalReference["kinds"];
-      for (const kind of ["members", "snapshots"] as const) {
+      const artEntry = document.kinds.members.art;
+      const loadSheet = async (kind: CardKind) => {
         const entry = document.kinds[kind];
         const sheet = await fetch(base + entry.sheet);
         if (!sheet.ok) throw new Error("recognition_reference_unavailable");
-        kinds[kind] = referenceKind(kind, await raster(await sheet.blob()), entry.tile, entry.columns, entry.cardIds);
-      }
+        return referenceKind(kind, await raster(await sheet.blob()), entry.tile, entry.columns, entry.cardIds);
+      };
+      const [members, snapshots, artSheet] = await Promise.all([
+        loadSheet("members"), loadSheet("snapshots"), artEntry ? fetch(base + artEntry.sheet) : null,
+      ]);
       const reader = document.levelReader;
-      const artEntry = document.kinds.members.art;
-      const artSheet = artEntry ? await fetch(base + artEntry.sheet) : null;
       return {
         reference: {
-          kinds,
+          kinds: { members, snapshots },
           art: artEntry && artSheet?.ok
             ? referenceKind("art", await raster(await artSheet.blob()), artEntry.tile, artEntry.columns, artEntry.cardIds)
             : null,

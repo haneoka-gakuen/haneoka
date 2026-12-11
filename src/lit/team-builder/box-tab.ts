@@ -28,7 +28,6 @@ import { renderResourceSort, sortedCards } from "./catalog-sort";
 import { chooserGroup } from "../ui/chooser-filters";
 import { actionMenu } from "../ui/action-menu";
 import { cardEditorPreview } from "./card-editor-preview";
-import { SHOW_LOCAL_GAME_SAVE_IMPORT } from "../shared/game-log-entry";
 import { selectionPane } from "../ui/selection-pane";
 import { resourcePath } from "../../lib/resource-route";
 import { isPublicReleaseServer } from "../../lib/temporary-public-routing";
@@ -354,7 +353,7 @@ export function renderBoxTab(host: TeamBuilder): TemplateResult {
             <p class="state__title">${emptyOwned ? host.t("emptyBox", "No cards yet") : host.t("noMatches", "No cards match")}</p>
             ${emptyOwned ? html`<div class="state__actions">
               <button class="button button--tonal" type="button" @click=${() => host.openRoster(true)}>${host.t("quickEntry", "Quick add")}</button>
-              ${SHOW_LOCAL_GAME_SAVE_IMPORT ? html`<button class="button button--outlined" type="button" @click=${() => host.imports.openScreenshots()}>${host.t("boxImport.screenshots", "Screenshots or screen recording")}</button>` : nothing}
+              <button class="button button--outlined" type="button" @click=${() => host.imports.openScreenshots()}>${host.t("boxImport.screenshots", "Screenshots or screen recording")}</button>
               <button class="button button--outlined" type="button" @click=${() => host.imports.openBox()}>${host.t("importBox", "Import")}</button>
             </div>` : nothing}
           </div>`}

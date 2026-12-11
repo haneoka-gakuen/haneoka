@@ -91,9 +91,9 @@ function renderSources(state: BoxImportDialogState, actions: BoxImportDialogActi
       <ul class="list" role="list">${rows}</ul>
     </section>
   `;
-  const cardSources = actions.quickEntry || (SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots)
+  const cardSources = actions.quickEntry || actions.screenshots
     ? group(t("groupScreen", "From the game screen"), t("tagCards", "Cards and levels"), html`
-        ${SHOW_LOCAL_GAME_SAVE_IMPORT && actions.screenshots ? importSourceRow({
+        ${actions.screenshots ? importSourceRow({
           glyph: "screenshot_monitor",
           title: t("screenshots", "Screenshots or screen recording"),
           hint: t("screenshotsHint", "Recognized on this device"),

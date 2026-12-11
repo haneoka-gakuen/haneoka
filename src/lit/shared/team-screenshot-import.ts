@@ -124,10 +124,6 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
           `;
         })}
         ${state.preview ? html`
-          <ul class="team-builder__import-scope">
-            <li>${t("songResultsMissing", "No song results provided")}</li>
-            <li>${t("recruitHistoryMissing", "No recruitment history provided")}</li>
-          </ul>
           ${segmented<"keep" | "overwrite" | "updates">({
             label: t("existingPolicy", "Existing cards"),
             value: state.existingValues ?? "keep",
@@ -149,38 +145,48 @@ export function renderScreenshotImportDialog(state: ScreenshotImportDialogState,
               const defaultLabel = defaultChoice.source === "saved" ? t("keepLevel", "Keep saved level") : conflict ? t("chooseLevel", "Choose level") :
                 defaultChoice.source === "observed" ? t("observedLevel", "Screenshot level") : t("unknown", "Unknown");
               const defaultText = defaultLevel === null ? defaultLabel : `${defaultLabel}: ${defaultLevel}`;
-              return html`<div role="group" aria-label=${options?.label ?? t("reviewCard", "Review card")}>
-                ${options ? tile({ ...options, href: undefined, onOpen: () => {
-                  const first = proposal.observations[0]!; actions.correct(first.image, first.index);
-                } }) : nothing}
-                <label class="team-builder__check">
-                  <md-checkbox .checked=${choice?.include ?? false}
-                    aria-label=${`${t("include", "Include card")}: ${options?.label ?? t("reviewCard", "Review card")}`}
-                    @change=${(event: Event) => actions.include(proposal.key, (event.target as HTMLInputElement).checked)}></md-checkbox>
-                  <span>${t("include", "Include card")}</span>
-                </label>
-                <div class="team-builder__practice-control">
-                  <p class="team-builder__hint">${defaultText}</p>
-                  ${(() => {
-                    const levels = [...new Set(actions.levels?.(proposal.kind, proposal.cardId) ?? [])].filter(Number.isSafeInteger).sort((a,b)=>a-b);
-                    const selectedLevel = choice?.level === "keep" ? proposal.existingLevel : choice?.level === undefined ? defaultLevel : choice.level;
-                    const value = selectedLevel !== null && levels.includes(selectedLevel) ? selectedLevel : null;
-                    const change = (level: number) => actions.level(proposal.key, level, proposal.observedLevels.includes(level) ? "observed" : "manual");
-                    return levels.length > 1 ? renderLevelSwitch(t("level", "Visible level"), levels, value, change, String,
-                      { unknownLabel: selectedLevel === null ? t("chooseLevel", "Choose level") : String(selectedLevel), commitOnChange: true })
-                      : levels.length === 1 ? html`<button class="button button--outlined" @click=${()=>change(levels[0])}>${t("level", "Visible level")}: ${levels[0]}</button>` : nothing;
-                  })()}
-                  ${existing && choice?.level !== "keep" ? html`<button type="button" class="button button--text" @click=${()=>actions.level(proposal.key, "keep", "manual")}>${t("keepLevel", "Keep saved level")}: ${proposal.existingLevel ?? t("levelUnknown", "Level not recognized")}</button>` : nothing}
-                  ${choice?.level !== undefined ? html`<button class="button button--text" @click=${()=>actions.level(proposal.key, undefined, "manual")}>${defaultText}</button>` : nothing}
+              const first = proposal.observations[0]!;
+              const crop = state.crops[`${first.image}:${first.index}`];
+              return html`<div class="team-builder__screenshot-card" role="group" aria-label=${options?.label ?? t("reviewCard", "Review card")}>
+                ${options ? tile({
+                  ...options,
+                  href: undefined,
+                  ...(crop ? {
+                    media: html`<img src=${crop} alt="" loading="lazy" decoding="async" />`, marks: [], mediaOverlay: undefined,
+                  } : {}),
+                  onOpen: () => actions.correct(first.image, first.index),
+                }) : nothing}
+                <div class="stack stack--tight team-builder__screenshot-fields">
+                  <label class="team-builder__check">
+                    <md-checkbox .checked=${choice?.include ?? false}
+                      aria-label=${`${t("include", "Include card")}: ${options?.label ?? t("reviewCard", "Review card")}`}
+                      @change=${(event: Event) => actions.include(proposal.key, (event.target as HTMLInputElement).checked)}></md-checkbox>
+                    <span>${t("include", "Include card")}</span>
+                  </label>
+                  <div class="team-builder__practice-control">
+                    <p class="team-builder__hint">${defaultText}</p>
+                    ${(() => {
+                      const levels = [...new Set(actions.levels?.(proposal.kind, proposal.cardId) ?? [])].filter(Number.isSafeInteger).sort((a,b)=>a-b);
+                      const selectedLevel = choice?.level === "keep" ? proposal.existingLevel : choice?.level === undefined ? defaultLevel : choice.level;
+                      const value = selectedLevel !== null && levels.includes(selectedLevel) ? selectedLevel : null;
+                      const change = (level: number) => actions.level(proposal.key, level, proposal.observedLevels.includes(level) ? "observed" : "manual");
+                      return levels.length > 1 ? renderLevelSwitch(t("level", "Visible level"), levels, value, change, String,
+                        { unknownLabel: selectedLevel === null ? t("chooseLevel", "Choose level") : String(selectedLevel), commitOnChange: true })
+                        : levels.length === 1 ? html`<button class="button button--outlined" @click=${()=>change(levels[0])}>${t("level", "Visible level")}: ${levels[0]}</button>` : nothing;
+                    })()}
+                  ${existing && choice?.level !== "keep" && (choice?.level !== undefined || defaultChoice.source !== "saved")
+                    ? html`<button type="button" class="button button--text" @click=${()=>actions.level(proposal.key, "keep", "manual")}>${t("keepLevel", "Keep saved level")}: ${proposal.existingLevel ?? t("levelUnknown", "Level not recognized")}</button>` : nothing}
+                    ${choice?.level !== undefined ? html`<button class="button button--text" @click=${()=>actions.level(proposal.key, undefined, "manual")}>${defaultText}</button>` : nothing}
+                  </div>
+                  ${!proposal.observedLevels.length ? html`<small>${t("levelUnknown", "Level not recognized")}</small>` : nothing}
+                  ${Object.keys(proposal.observedPractice).length ? html`<small>${Object.entries(proposal.observedPractice)
+                    .map(([field, value]) => `${t(`practice_${field}`, field)} ${value}`).join(separator())}</small>` : nothing}
+                  ${conflict && choice?.include && choice.level === undefined ? html`<small role="status">${t("chooseLevel", "Choose level")}</small>` : nothing}
+                  ${accordion({ id: `team-screenshot-${proposal.key}`, label: t("sourceImages", "Screenshots"),
+                    expanded: actions.expandedSource?.(proposal.key) ?? false,
+                    onExpandedChange: expanded => actions.expandSource?.(proposal.key, expanded),
+                    content: html`${proposal.observations.map(value => source(value.image, value.index, proposal.cardId))}` })}
                 </div>
-                ${!proposal.observedLevels.length ? html`<small>${t("levelUnknown", "Level not recognized")}</small>` : nothing}
-                ${Object.keys(proposal.observedPractice).length ? html`<small>${Object.entries(proposal.observedPractice)
-                  .map(([field, value]) => `${t(`practice_${field}`, field)} ${value}`).join(separator())}</small>` : nothing}
-                ${conflict && choice?.include && choice.level === undefined ? html`<small role="status">${t("chooseLevel", "Choose level")}</small>` : nothing}
-                ${accordion({ id: `team-screenshot-${proposal.key}`, label: t("sourceImages", "Screenshots"),
-                  expanded: actions.expandedSource?.(proposal.key) ?? false,
-                  onExpandedChange: expanded => actions.expandSource?.(proposal.key, expanded),
-                  content: html`${proposal.observations.map(value => source(value.image, value.index, proposal.cardId))}` })}
               </div>`;
             })}
           </div>` : nothing}

@@ -694,7 +694,6 @@ export class ImportController {
   }
 
   openScreenshots() {
-    if (!SHOW_LOCAL_GAME_SAVE_IMPORT) return;
     const context = this.context();
     const view = this.host.persistentView;
     if (!context || !view || !this.host.data) return;
@@ -791,7 +790,8 @@ export class ImportController {
     try {
       const files: Blob[] = [];
       for (const image of this.localImages)
-        files.push(await prepareScreenshot(image.blob, image.crop, controller.signal));
+        files.push(Object.values(image.crop).some(value => value !== 0)
+          ? await prepareScreenshot(image.blob, image.crop, controller.signal) : image.blob);
       controller.signal.throwIfAborted();
       if (this.session !== session) return;
       this.clearLocalImages();

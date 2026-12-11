@@ -8,6 +8,8 @@
  * reader. Pure functions over RGBA rasters so the worker, tests and the app
  * port share one behaviour.
  */
+import { latticeGrid } from "./lattice";
+
 export type CardKind = "members" | "snapshots";
 export interface Raster {
   width: number;
@@ -48,7 +50,7 @@ export interface Observation {
   detail?: DetailFields;
 }
 
-export const ALGORITHM = "card-tile-glyph-v1";
+export const ALGORITHM = "card-tile-glyph-v2";
 const WORKING_SIDE = 2048;
 const ACCEPT_SCORE = 0.6;
 const ACCEPT_MARGIN = 0.06;
@@ -156,6 +158,18 @@ const dot = (a: Float32Array, b: Float32Array) => {
   return sum;
 };
 
+function coarseSignatures(image: Raster, bbox: Observation["bbox"], reference: ReferenceKind) {
+  const [tw, th] = reference.tile;
+  const [x, y, w, h] = bbox;
+  const sample = (x: number, y: number, width: number) =>
+    tileVector(sampleRegion(image, x, y, width, h, tw, th), tw, th, reference.kind);
+  const measured = sample(x, y, w);
+  if (reference.kind === "art") return [measured];
+  // A contrasting inner line can sit a few pixels inside the card frame.
+  const pad = reference.kind === "members" ? w * 0.06 : 0;
+  return [measured, sample(x - pad, y + h * 0.025, w + pad * 2)];
+}
+
 export function matchIdentity(
   image: Raster,
   bbox: [number, number, number, number],
@@ -163,10 +177,20 @@ export function matchIdentity(
 ): Pick<Observation, "cardId" | "status" | "candidates"> {
   const [tw, th] = reference.tile;
   const [x, y, w, h] = bbox;
-  const base = tileVector(sampleRegion(image, x, y, w, h, tw, th), tw, th, reference.kind);
+  const bases = coarseSignatures(image, bbox, reference);
   const coarse = reference.vectors
-    .map((vector, index) => ({ index, score: dot(base, vector) }))
+    .map((vector, index) => ({ index, score: Math.max(...bases.map(base => dot(base, vector))) }))
     .sort((a, b) => b.score - a.score);
+  const first = coarse[0], runnerUp = coarse[1];
+  if (first && first.score >= 0.90 && (!runnerUp || first.score - runnerUp.score >= 0.15)) {
+    return {
+      cardId: reference.cardIds[first.index]!,
+      status: "recognized",
+      candidates: coarse.slice(0, 5).map(({ index, score }) => ({
+        cardId: reference.cardIds[index]!, variant: "thumbnail", score: Math.round(score * 1e6) / 1e6,
+      })),
+    };
+  }
   // Box proposals can sit a few pixels off the art; refine the leaders over small shifts and scales.
   const leaders = coarse.slice(0, 6);
   const shifted: Float32Array[] = [];
@@ -394,6 +418,24 @@ interface Proposal {
 
 // Cell width ÷ height, frame included, as the card lists draw them.
 const ASPECTS: Record<CardKind, [number, number]> = { members: [0.74, 0.86], snapshots: [1.68, 1.96] };
+
+function gridMatchesArt(image: Raster, boxes: readonly Proposal[], reference: LocalReference) {
+  if (boxes.length < 2) return false;
+  const samples = Math.min(8, boxes.length);
+  let matches = 0;
+  for (let i = 0; i < samples; i++) {
+    const { kind, bbox } = boxes[Math.round(i * (boxes.length - 1) / (samples - 1))]!;
+    const cardReference = reference.kinds[kind];
+    const bases = coarseSignatures(image, bbox, cardReference);
+    if (cardReference.vectors.some(vector => bases.some(base => dot(base, vector) > 0.70))) {
+      matches++;
+      continue;
+    }
+    const match = matchIdentity(image, bbox, cardReference);
+    if (match.cardId !== null && match.candidates[0]!.score >= 0.76) matches++;
+  }
+  return matches >= Math.ceil(samples * 0.65);
+}
 
 /** Card cell proposals. Columns come from width-consistent closed outlines;
  * rows are the textured runs inside those columns, since outlines merge rows
@@ -666,7 +708,7 @@ function readOne(image: Raster, font: Record<string, Mask>, allowed: Set<number>
     if (sl < 0.55) continue;
     for (const v of cs) {
       if (!(v.x >= l.x + l.w && v.x < l.x + l.w + l.h * 0.95 && v.h / l.h > 0.42 && v.h / l.h < 0.86)) continue;
-      if (Math.abs(v.y + v.h - (l.y + l.h)) > 2) continue;
+      if (Math.abs(v.y + v.h - (l.y + l.h)) > Math.max(2, Math.round(l.h * 0.12))) continue;
       const sv = similarity(v.mask, font.v!);
       if (sv > 0.4) anchors.push([sl + sv, l, v]);
     }
@@ -674,13 +716,14 @@ function readOne(image: Raster, font: Record<string, Mask>, allowed: Set<number>
   if (!anchors.length) return { value: null, reason: "Lv-prefix-not-found" };
   const [, l, v] = anchors.reduce((a, b) => (b[0] > a[0] ? b : a));
   const bottom = l.y + l.h;
+  const baselineTolerance = Math.max(2, Math.round(l.h * 0.12));
   const digits: { character: string; score: number; margin: number; x: number; y: number; w: number }[] = [];
   for (const c of cs) {
     if (
       c.x < v.x + v.w + 1 ||
       c.h < l.h * 0.8 ||
       c.h > l.h * 1.5 ||
-      Math.abs(c.y + c.h - bottom) > 2 ||
+      Math.abs(c.y + c.h - bottom) > baselineTolerance ||
       c.w > c.h * 1.1
     )
       continue;
@@ -688,7 +731,7 @@ function readOne(image: Raster, font: Record<string, Mask>, allowed: Set<number>
       return { value: null, reason: "digit-component-touches-roi-boundary" };
     if (digits.length && c.x - digits.at(-1)!.x - digits.at(-1)!.w > l.h * 0.75) break;
     // Digits of one number share their top as well as their baseline.
-    if (digits.length && Math.abs(c.y - digits.at(-1)!.y) > 2) break;
+    if (digits.length && Math.abs(c.y - digits.at(-1)!.y) > baselineTolerance) break;
     if (!digits.length && c.x - (v.x + v.w) > l.h * 1.35) continue;
     const ranked = "0123456789"
       .split("")
@@ -720,8 +763,9 @@ function readOne(image: Raster, font: Record<string, Mask>, allowed: Set<number>
   };
 }
 
-export function readLevel(image: Raster, font: Record<string, Mask>, allowed: Set<number>) {
-  const variants = [180, 190, 200, 210, 220].map((t) => readOne(image, font, allowed, t));
+export function readLevel(image: Raster, font: Record<string, Mask>, allowed: Set<number>, compressed = false) {
+  const thresholds = compressed ? [145, 155, 165, 175, 185, 195, 205, 215] : [180, 190, 200, 210, 220];
+  const variants = thresholds.map((t) => readOne(image, font, allowed, t));
   // Every read of an allowed level with digit-like evidence votes; one of
   // them must also be strong, and no other level may draw as many votes.
   const votes = new Map<number, LevelRead[]>();
@@ -948,26 +992,32 @@ export function recognize(input: Raster, reference: LocalReference, options: { k
   const detail = readDetail(working, reference);
   if (detail)
     return [{ ...detail, bbox: clampBox(...scaled(detail.bbox, scale), input.width, input.height) }];
-  let boxes = grid(working);
+  const gridInput = scale > 1 && scale <= 2 ? input : working;
+  const aligned = latticeGrid(gridInput, ASPECTS);
+  const useAligned = gridMatchesArt(gridInput, aligned, reference);
+  const image = useAligned ? gridInput : working;
+  const coordinateScale = image === input ? 1 : scale;
+  let boxes = useAligned ? aligned : grid(working);
   if (options.kind) {
     boxes = boxes.filter((b) => b.kind === options.kind);
-    if (!boxes.length) boxes = [{ kind: options.kind, bbox: [0, 0, working.width, working.height] }];
+    if (!boxes.length) boxes = [{ kind: options.kind, bbox: [0, 0, image.width, image.height] }];
   }
   return boxes.slice(0, 100).map(({ kind, bbox }) => {
-    const [x, y, w, h] = bbox;
-    const identity = matchIdentity(working, bbox, reference.kinds[kind]);
+    const original = clampBox(...scaled(bbox, coordinateScale), input.width, input.height);
+    const identity = matchIdentity(image, bbox, reference.kinds[kind]);
     let level: Observation["level"] = { value: null, status: "unknown", reason: "level_resources_unavailable" };
     if (reference.glyphs && reference.allowedLevels) {
-      let patch = crop(working, x, y, w, Math.min(working.height - y, h + Math.round(h * 0.08)));
+      const [x, y, w, h] = original;
+      let patch = crop(input, x, y, w, Math.min(input.height - y, h + Math.round(h * 0.08)));
       // Small cells leave the Lv digits only a few pixels tall; read them enlarged.
       const factor = Math.ceil(LEVEL_CELL_WIDTH[kind] / w);
       if (factor > 1) patch = upscale(patch, factor);
-      const read = readLevel(patch, reference.glyphs, reference.allowedLevels[kind]);
+      const read = readLevel(patch, reference.glyphs, reference.allowedLevels[kind], w < LEVEL_CELL_WIDTH[kind] * 0.55);
       level = { value: read.value, status: read.value !== null ? "recognized" : "unknown", reason: read.reason };
     }
     return {
       kind,
-      bbox: clampBox(x / scale, y / scale, w / scale, h / scale, input.width, input.height),
+      bbox: original,
       ...identity,
       level,
     };
