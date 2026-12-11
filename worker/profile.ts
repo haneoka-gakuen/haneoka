@@ -1,4 +1,5 @@
 import { getAuthSession } from "./auth";
+import { avatarUrlSelect } from "./avatar-url";
 import { effectiveUserRole, type MemberTier, type StoredUserRole } from "../src/lib/user-roles";
 import { inspectCommunityText, scheduleEntityModeration } from "./moderation";
 
@@ -82,7 +83,8 @@ const sameOrigin = (request: Request): boolean => {
 
 const readProfile = (env: Env, userId: string): Promise<AccountProfileRow | null> =>
   env.DB.prepare(
-    `SELECT profile.user_id AS userId, account.name AS accountName, account.image AS avatarUrl, account.emailVerified,
+    `SELECT profile.user_id AS userId, account.name AS accountName,
+            ${avatarUrlSelect("account")} AS avatarUrl, account.emailVerified,
             (SELECT json_object('id', attachment.id, 'status', attachment.status,
                                 'moderationStatus', attachment.moderation_status)
              FROM community_attachment AS attachment

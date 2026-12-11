@@ -1,11 +1,10 @@
 /**
  * Avatar URL derivation for serializers.
  *
- * `"user".image is never populated — the avatar pipeline links
- * community_profile_avatar to a moderated community_attachment row and only
- * clears the column on deletion. Every read that wants an avatar therefore
- * derives it from those tables; the served URL is the avatar route, whose
- * responses revalidate by ETag.
+ * The avatar pipeline links community_profile_avatar to the approved
+ * community_attachment. Derive a relative URL from that link so clients reach
+ * the same-origin avatar route, which revalidates by ETag. The copy stored in
+ * `"user".image` can point to a different Haneoka hostname.
  *
  * `alias` is the joined `"user"` table alias of the person being described.
  * It is interpolated by this module's callers only — never from user input.
