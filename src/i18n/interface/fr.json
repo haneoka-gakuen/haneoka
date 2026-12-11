@@ -4010,6 +4010,8 @@
       "setBaseline": "Définir comme baseline",
       "difference": "Différence",
       "relativeDifference": "Changement Relatif",
+      "comparisonScorePerPower": "Score moyen par point de puissance",
+      "comparisonBreakEvenMultiplier": "Variation du multiplicateur pour égaler le score",
       "percentagePoints": "Les points de pourcentage",
       "diffmembers": "Les remplacements de membres",
       "diffsnaps": "Snapshot remplacement",

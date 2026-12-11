@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Accepted result sessions with explicit task, scoring and growth sources.
-// Output: Three retained candidates with shared metric rows and a mobile baseline/candidate view.
+// Output: Candidate metrics, power and score multiplier trade-offs, and a mobile baseline/candidate view.
 // Pos: [Map](../L2-2.md); page-local comparison, never persisted in Box or PtJob.
 // Effects/Dependencies: Native dialog; opens shared placement and LUCK diagnostics from frozen entries.
 import { html, nothing } from "lit";
@@ -73,6 +73,15 @@ export function metricDelta(base: ComparisonEntry, candidate: ComparisonEntry) {
     relative: base.metric.value > 0 && candidate.metric.relative ? (absolute / base.metric.value) * 100 : null,
   };
 }
+const relativeChange = (value: number, before: number) => before > 0 ? (value - before) / before : null;
+
+function scorePerPower(item: ComparisonEntry) {
+  const { hit } = item;
+  if (!hit.song || hit.aggregate || hit.pendingScores || hit.power <= 0) return null;
+  const score = hit.score?.mean;
+  return score !== undefined && Number.isFinite(score) && score >= 0 ? score / hit.power : null;
+}
+
 function entryId(hit: EngineHit, source: string, input: EngineRequest, session: string, settings: BuildSettings, selectedOrder?: number) {
   const growth = [
     hit.members.map((key) => input.members.find((row) => row.key === key)),
@@ -325,6 +334,12 @@ export class ResultComparison {
       host.requestUpdate();
     };
     const signed = (v: number, digits = 0) => `${v > 0 ? "+" : ""}${format(v, digits)}`;
+    const percent = new Intl.NumberFormat(host.locale, { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 2 });
+    const compared = (item: ComparisonEntry) => item.id !== base.id && item.conditions === base.conditions;
+    const changeText = (value: number | null) =>
+      value === null ? nothing : html`<small class=${value ? "tb-difference" : "tb-equal"}>${percent.format(value)}</small>`;
+    const baseScorePerPower = scorePerPower(base);
+    const hasScorePerPower = this.items.some(item => scorePerPower(item) !== null);
     const score = ({ metric }: ComparisonEntry) =>
       `${format(metric.value, metric.digits)}${metric.unit ? ` ${metric.unit}` : ""}`;
     const wideValues = this.items.some((item) => score(item).length > 11);
@@ -470,7 +485,24 @@ export class ResultComparison {
                     `
                   : "—";
               })}
-              ${row(host.t("power", "Power"), (item) => format(item.hit.power))}
+              ${row(host.t("power", "Power"), (item) => {
+                const change = item.hit.power - base.hit.power;
+                const relative = relativeChange(item.hit.power, base.hit.power);
+                return html`<span>${format(item.hit.power)}</span>
+                  ${compared(item) ? html`<small class=${change ? "tb-difference" : "tb-equal"}>${signed(change)}
+                    ${relative === null ? nothing : html`(${percent.format(relative)})`}</small>` : nothing}`;
+              })}
+              ${hasScorePerPower ? row(host.t("comparisonScorePerPower", "Average score per BP"), (item) => {
+                const value = scorePerPower(item);
+                return value === null ? "—" : html`<span>×${format(value, 3)}</span>
+                  ${compared(item) && baseScorePerPower !== null ? changeText(relativeChange(value, baseScorePerPower)) : nothing}`;
+              }) : nothing}
+              ${baseScorePerPower !== null && baseScorePerPower > 0 &&
+                this.items.some(item => compared(item) && scorePerPower(item) !== null)
+                ? row(host.t("comparisonBreakEvenMultiplier", "Multiplier change to break even"), (item) => {
+                  if (!compared(item) || scorePerPower(item) === null) return "—";
+                  return percent.format(base.hit.power / item.hit.power - 1);
+                }) : nothing}
               ${this.items.some((item) => item.selectedOrder !== undefined) ? row(host.t("selectedOrderScore", "Selected-order score"), (item) => {
                 const value = item.selectedOrder === undefined ? undefined : item.hit.score?.orders[item.selectedOrder];
                 const before = base.selectedOrder === undefined ? undefined : base.hit.score?.orders[base.selectedOrder];
@@ -478,7 +510,11 @@ export class ResultComparison {
                   ${before !== undefined && item.conditions === base.conditions
                     ? html`<small class=${value === before ? "tb-equal" : "tb-difference"}>${signed(value - before)}</small>` : nothing}`;
               }) : nothing}
-              ${this.items.some((item) => item.hit.comboBonus != null) ? row(host.t("comboBonus", "Base COMBO BONUS"), (item) => (item.hit.comboBonus == null ? "—" : `×${format(item.hit.comboBonus, 2)}`)) : nothing}
+              ${this.items.some((item) => item.hit.comboBonus != null) ? row(host.t("comboBonus", "Base COMBO BONUS"), (item) => {
+                const value = item.hit.comboBonus, before = base.hit.comboBonus;
+                return value == null ? "—" : html`<span>×${format(value, 2)}</span>
+                  ${compared(item) && before != null ? changeText(relativeChange(value, before)) : nothing}`;
+              }) : nothing}
               ${(["members", "snaps", "bindings", "growth"] as const).map((key) =>
                 row(host.t(`diff${key}`, key), (item) => {
                   const value = formationDifference(base, item)[key];

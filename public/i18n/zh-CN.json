@@ -4869,6 +4869,8 @@
       "setBaseline": "设为基准",
       "difference": "差值",
       "relativeDifference": "相对变化",
+      "comparisonScorePerPower": "平均分 ÷ 综合能力",
+      "comparisonBreakEvenMultiplier": "分数持平所需倍率变化",
       "percentagePoints": "百分点",
       "diffmembers": "更换成员",
       "diffsnaps": "更换留影",

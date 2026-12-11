@@ -4869,6 +4869,8 @@
       "setBaseline": "基準にする",
       "difference": "差分",
       "relativeDifference": "変化率",
+      "comparisonScorePerPower": "総合力1あたりの平均スコア",
+      "comparisonBreakEvenMultiplier": "同スコアに必要な倍率変化",
       "percentagePoints": "ポイント",
       "diffmembers": "メンバー変更",
       "diffsnaps": "スナップ変更",

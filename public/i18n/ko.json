@@ -4869,6 +4869,8 @@
       "setBaseline": "기준으로 설정",
       "difference": "차이",
       "relativeDifference": "변화율",
+      "comparisonScorePerPower": "종합력 1당 평균 점수",
+      "comparisonBreakEvenMultiplier": "동일 점수에 필요한 배율 변화",
       "percentagePoints": "퍼센트포인트",
       "diffmembers": "멤버 교체",
       "diffsnaps": "스냅 교체",

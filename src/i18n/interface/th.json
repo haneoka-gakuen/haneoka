@@ -4010,6 +4010,8 @@
       "setBaseline": "ชุดฐานฐาน",
       "difference": "ความแตกต่าง",
       "relativeDifference": "การเปลี่ยนแปลงเชิงสัมพันธ์",
+      "comparisonScorePerPower": "คะแนนเฉลี่ยต่อพลังวง 1 หน่วย",
+      "comparisonBreakEvenMultiplier": "การเปลี่ยนแปลงตัวคูณเพื่อให้ได้คะแนนเท่ากัน",
       "percentagePoints": "จุดประชากร",
       "diffmembers": "หมายเลขรุ่น: หมายเลขรุ่น: หมายเลขรุ่น: หมายเลขรุ่น",
       "diffsnaps": "Snapshot การเปลี่ยน",

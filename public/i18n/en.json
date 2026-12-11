@@ -4869,6 +4869,8 @@
       "setBaseline": "Set as baseline",
       "difference": "Difference",
       "relativeDifference": "Relative change",
+      "comparisonScorePerPower": "Average score per BP",
+      "comparisonBreakEvenMultiplier": "Multiplier change to break even",
       "percentagePoints": "percentage points",
       "diffmembers": "Member replacements",
       "diffsnaps": "Snapshot replacements",

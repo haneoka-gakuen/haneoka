@@ -4010,6 +4010,8 @@
       "setBaseline": "Zestaw jako bazyna",
       "difference": "różnicą",
       "relativeDifference": "Relatywne zmiany",
+      "comparisonScorePerPower": "Średni wynik na punkt mocy",
+      "comparisonBreakEvenMultiplier": "Zmiana mnożnika potrzebna do wyrównania wyniku",
       "percentagePoints": "punkt procentowy",
       "diffmembers": "Zmiany członków",
       "diffsnaps": "Snapshot zastępowanie",

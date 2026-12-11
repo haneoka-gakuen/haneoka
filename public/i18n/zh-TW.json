@@ -4869,6 +4869,8 @@
       "setBaseline": "設為基準",
       "difference": "差值",
       "relativeDifference": "相對變化",
+      "comparisonScorePerPower": "平均分數 ÷ 綜合力",
+      "comparisonBreakEvenMultiplier": "分數持平所需倍率變化",
       "percentagePoints": "百分點",
       "diffmembers": "更換團員",
       "diffsnaps": "更換快照",

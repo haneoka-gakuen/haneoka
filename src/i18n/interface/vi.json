@@ -4010,6 +4010,8 @@
       "setBaseline": "Tạo như Baseline",
       "difference": "Sự khác biệt",
       "relativeDifference": "Thay đổi tương đối",
+      "comparisonScorePerPower": "Điểm trung bình trên mỗi BP",
+      "comparisonBreakEvenMultiplier": "Mức thay đổi hệ số để đạt điểm ngang nhau",
       "percentagePoints": "điểm tỷ lệ",
       "diffmembers": "Thay thế thành viên",
       "diffsnaps": "Snapshot thay thế",

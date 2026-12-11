@@ -4010,6 +4010,8 @@
       "setBaseline": "Set als Baseline",
       "difference": "Unterschied",
       "relativeDifference": "Relative Veränderung",
+      "comparisonScorePerPower": "Durchschnittspunktzahl pro BP",
+      "comparisonBreakEvenMultiplier": "Multiplikatoränderung für dieselbe Punktzahl",
       "percentagePoints": "Prozentsatzpunkte",
       "diffmembers": "Mitglied ersetzt",
       "diffsnaps": "Snapshot Ersatz",
