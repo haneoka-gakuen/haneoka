@@ -61,6 +61,7 @@
     min-width: 0;
     min-height: 0;
     overflow: auto hidden;
+    touch-action: pan-x;
     background: #0f131a;
     --scrollbar-thumb: #68707d;
     --scrollbar-track: #1a2029;
@@ -110,6 +111,89 @@
   }
   .chart-simple-overview__cursor [data-overview-combo] {
     left: calc(50% + var(--chart-cursor-stage-width) / 2 + 4px);
+  }
+  .chart-overview-controls {
+    position: absolute;
+    inset-inline-end: var(--md-sys-spacing-4);
+    inset-block-end: max(var(--md-sys-spacing-4), env(safe-area-inset-bottom));
+    z-index: 2;
+    pointer-events: none;
+  }
+  .chart-overview-controls__group {
+    display: flex;
+    align-items: center;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-highest);
+    box-shadow: var(--md-sys-elevation-level2);
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 160ms ease-out, transform 160ms ease-out;
+  }
+  .chart-overview-controls:is([data-visible], :has(:focus-visible)) .chart-overview-controls__group {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  @media (hover: hover) {
+    .chart-overview-controls:hover .chart-overview-controls__group {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chart-overview-controls__group { transition: none; }
+  }
+  .chart-overview-controls__reset {
+    min-width: 5em;
+    min-height: 48px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart-overview-settings {
+    width: min(28rem, calc(100% - 2rem));
+    max-height: min(44rem, calc(100dvh - 2rem));
+    margin: auto var(--md-sys-spacing-4) auto auto;
+    padding: 0;
+    overflow: hidden;
+  }
+  .chart-overview-settings[open] {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .chart-overview-settings__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--md-sys-spacing-3);
+    padding: var(--md-sys-spacing-2) var(--md-sys-spacing-2) var(--md-sys-spacing-2) var(--md-sys-spacing-5);
+  }
+  .chart-overview-settings__header h2 {
+    margin: 0;
+    font-size: var(--md-sys-typescale-title-large-size);
+  }
+  .chart-overview-settings__sections {
+    padding: var(--md-sys-spacing-1) var(--md-sys-spacing-5) var(--md-sys-spacing-3);
+  }
+  .chart-overview-settings__content {
+    display: grid;
+    align-content: start;
+    gap: var(--md-sys-spacing-3);
+    min-height: min(17rem, 45dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--md-sys-spacing-2) var(--md-sys-spacing-5) var(--md-sys-spacing-5);
+  }
+  @media (max-width: 600px) {
+    .chart-overview-settings {
+      width: 100%;
+      max-height: calc(100dvh - var(--md-sys-spacing-3));
+      margin: auto 0 0;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+    .chart-overview-settings__content {
+      padding-bottom: max(var(--md-sys-spacing-5), env(safe-area-inset-bottom));
+    }
   }
   .chart-runtime__canvas,
   .chart-runtime__hud {

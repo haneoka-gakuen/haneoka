@@ -2483,6 +2483,22 @@
       "titleOtherCompany": "บริษัท อื่น ๆ โทร",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "การตั้งค่าโน้ตเพลง",
+      "markers": "เครื่องหมาย",
+      "layout": "เค้าโครงและส่งออก",
+      "off": "ปิด",
+      "noteSize": "ขนาดโน้ต",
+      "colorAssist": "ตัวช่วยแยกสี",
+      "timeStep": "เครื่องหมายเวลา",
+      "beatDivision": "เส้นกริดจังหวะ",
+      "skillWindow": "เครื่องหมายเปิดใช้สกิล",
+      "allActivations": "ทุกจุดเปิดใช้",
+      "verticalScale": "สัดส่วนแนวตั้ง",
+      "imageScale": "คุณภาพภาพ",
+      "gekisouRanges": "ช่วง GEKISO",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "แผนที่ตําแหน่ง",
       "play": "เล่น",

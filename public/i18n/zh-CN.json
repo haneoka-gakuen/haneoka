@@ -2746,6 +2746,22 @@
       "titleOtherCompany": "其他公司报幕",
       "withDetails": "{0}（{1}）"
     },
+    "chartOverview": {
+      "title": "谱面设置",
+      "markers": "标记",
+      "layout": "版面与导出",
+      "off": "关闭",
+      "noteSize": "音符大小",
+      "colorAssist": "色觉辅助",
+      "timeStep": "时间刻度",
+      "beatDivision": "节拍网格",
+      "skillWindow": "技能发动标记",
+      "allActivations": "全部发动点",
+      "verticalScale": "纵向比例",
+      "imageScale": "图片品质",
+      "gekisouRanges": "激奏区间",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "谱面位置",
       "play": "播放",

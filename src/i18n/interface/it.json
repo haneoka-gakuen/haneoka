@@ -2483,6 +2483,22 @@
       "titleOtherCompany": "Altri appelli di società",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "Impostazioni della partitura",
+      "markers": "Indicatori",
+      "layout": "Layout ed esportazione",
+      "off": "Disattivato",
+      "noteSize": "Dimensione delle note",
+      "colorAssist": "Supporto per la visione dei colori",
+      "timeStep": "Indicatori temporali",
+      "beatDivision": "Griglia dei battiti",
+      "skillWindow": "Indicatori abilità",
+      "allActivations": "Tutte le attivazioni",
+      "verticalScale": "Scala verticale",
+      "imageScale": "Qualità dell'immagine",
+      "gekisouRanges": "Sezioni GEKISO",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "Posizione di carta",
       "play": "Giocare",

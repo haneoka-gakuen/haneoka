@@ -2483,6 +2483,22 @@
       "titleOtherCompany": "Другие компании призывают",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "Настройки партитуры",
+      "markers": "Метки",
+      "layout": "Разметка и экспорт",
+      "off": "Выкл.",
+      "noteSize": "Размер нот",
+      "colorAssist": "Помощь в различении цветов",
+      "timeStep": "Метки времени",
+      "beatDivision": "Сетка долей",
+      "skillWindow": "Метки навыков",
+      "allActivations": "Все активации",
+      "verticalScale": "Вертикальный масштаб",
+      "imageScale": "Качество изображения",
+      "gekisouRanges": "Участки GEKISO",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "Карта позиций",
       "play": "Играть",

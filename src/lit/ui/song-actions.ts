@@ -1,11 +1,11 @@
 // L3 — GEB
 // Input: 歌曲／社区谱面播放、谱面页、GBP 编辑器与 Sonolus 入口。
-// Output: 共用详情图标、编辑器导入和谱面页下载／视图切换控件。
+// Output: 共用详情图标、编辑器导入和谱面页设置／下载／视图切换控件。
 // Pos: [Map](L2-2.md)；歌曲媒体入口模板。
 // Effects/Dependencies: Lit 模板与已有共享样式；行为由调用者持有。
 import { html, nothing } from "lit";
 import { clientText } from "../../i18n/client";
-import { segmented } from "./controls";
+import { iconButton, segmented } from "./controls";
 import { icon } from "./icon";
 
 function editChartAction(locale: string, href?: string) {
@@ -67,12 +67,16 @@ export function chartPageActions(options: {
   locale: string;
   mode: "simple" | "watch";
   onMode: (mode: "simple" | "watch") => void;
+  onSettings?: () => void;
   onDownload: () => void;
   editor?: string;
 }) {
   const t = (key: string) => clientText(options.locale, key);
   return html`
     ${editChartAction(options.locale, options.editor)}
+    ${options.mode === "simple" && options.onSettings
+      ? iconButton({ label: t("media.chartOverview.title"), icon: "tune", onClick: options.onSettings })
+      : nothing}
     <button
       class="icon-button"
       @click=${options.onDownload}

@@ -2746,6 +2746,22 @@
       "titleOtherCompany": "その他の企業コール",
       "withDetails": "{0}（{1}）"
     },
+    "chartOverview": {
+      "title": "譜面設定",
+      "markers": "マーカー",
+      "layout": "レイアウトと書き出し",
+      "off": "オフ",
+      "noteSize": "ノーツサイズ",
+      "colorAssist": "色覚サポート",
+      "timeStep": "時間目盛り",
+      "beatDivision": "拍グリッド",
+      "skillWindow": "スキル発動マーカー",
+      "allActivations": "全発動ポイント",
+      "verticalScale": "縦方向の倍率",
+      "imageScale": "画像品質",
+      "gekisouRanges": "撃奏区間",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "譜面位置",
       "play": "再生",

@@ -2483,6 +2483,22 @@
       "titleOtherCompany": "Andere Unternehmen rufen",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "Notenbild-Einstellungen",
+      "markers": "Markierungen",
+      "layout": "Layout und Export",
+      "off": "Aus",
+      "noteSize": "Notengröße",
+      "colorAssist": "Farbseh-Hilfe",
+      "timeStep": "Zeitmarken",
+      "beatDivision": "Taktraster",
+      "skillWindow": "Skill-Markierungen",
+      "allActivations": "Alle Aktivierungen",
+      "verticalScale": "Vertikaler Maßstab",
+      "imageScale": "Bildqualität",
+      "gekisouRanges": "GEKISO-Abschnitte",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "Chart Position",
       "play": "Spielen",

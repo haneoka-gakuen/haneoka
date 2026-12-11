@@ -2746,6 +2746,22 @@
       "titleOtherCompany": "Other company calls",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "Chart settings",
+      "markers": "Markers",
+      "layout": "Layout and export",
+      "off": "Off",
+      "noteSize": "Note size",
+      "colorAssist": "Color vision aid",
+      "timeStep": "Time markers",
+      "beatDivision": "Beat grid",
+      "skillWindow": "Skill markers",
+      "allActivations": "All activations",
+      "verticalScale": "Vertical scale",
+      "imageScale": "Image quality",
+      "gekisouRanges": "GEKISO sections",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "Chart position",
       "play": "Play",

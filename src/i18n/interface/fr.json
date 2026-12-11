@@ -2483,6 +2483,22 @@
       "titleOtherCompany": "Autres entreprises appellent",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "Paramètres de la partition",
+      "markers": "Repères",
+      "layout": "Mise en page et export",
+      "off": "Désactivé",
+      "noteSize": "Taille des notes",
+      "colorAssist": "Aide à la perception des couleurs",
+      "timeStep": "Repères temporels",
+      "beatDivision": "Grille des temps",
+      "skillWindow": "Repères de compétence",
+      "allActivations": "Toutes les activations",
+      "verticalScale": "Échelle verticale",
+      "imageScale": "Qualité de l’image",
+      "gekisouRanges": "Sections GEKISO",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "Position du Charte",
       "play": "Jouer",

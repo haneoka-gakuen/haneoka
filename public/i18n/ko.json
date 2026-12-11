@@ -2746,6 +2746,22 @@
       "titleOtherCompany": "기타 회사 콜",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "채보 설정",
+      "markers": "표시",
+      "layout": "레이아웃 및 내보내기",
+      "off": "끔",
+      "noteSize": "노트 크기",
+      "colorAssist": "색각 보조",
+      "timeStep": "시간 눈금",
+      "beatDivision": "박자 격자",
+      "skillWindow": "스킬 발동 표시",
+      "allActivations": "모든 발동 지점",
+      "verticalScale": "세로 배율",
+      "imageScale": "이미지 품질",
+      "gekisouRanges": "격주 구간",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "채보 위치",
       "play": "재생",

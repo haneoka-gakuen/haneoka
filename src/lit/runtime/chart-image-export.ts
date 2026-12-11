@@ -6,7 +6,9 @@
 import type { ChartDocument } from "@haneoka/cassiopeia";
 import type { ChartCanvasSkin } from "@haneoka/cassiopeia-ui-vue/overview";
 import { drawLongPng } from "../../lib/long-png";
-import { chartCanvasFontFamily, chartOverviewLayout, countNoteKinds, drawDetailedChartOverview } from "./chart-overview-renderer";
+import { chartCanvasFontFamily, chartOverviewLayout, chartOverviewSections, countNoteKinds, drawDetailedChartOverview,
+  type ChartOverviewSection } from "./chart-overview-renderer";
+import { DEFAULT_CHART_OVERVIEW, type ChartOverviewSettings } from "./chart-overview-settings";
 const DIFFICULTY_COLORS: Record<string, string> = {
   easy: "#48cadc",
   normal: "#56ce79",
@@ -229,6 +231,7 @@ export async function composeChartOverviewImage(
   canvas: HTMLCanvasElement,
   meta: ChartOverviewExportMeta,
   more: readonly HTMLCanvasElement[] = [],
+  scale = 2,
 ): Promise<Blob | undefined> {
   const fontStack = chartCanvasFontFamily(meta.locale);
   const cssWidth = Number.parseFloat(canvas.style.width || "") || canvas.width;
@@ -242,7 +245,6 @@ export async function composeChartOverviewImage(
     loadImage("/favicon.svg", Math.round(26 * 2)),
     ensureFonts(meta).then(() => undefined),
   ]);
-  const scale = Math.max(2, Math.min(3, devicePixelRatio || 1, 4096 / Math.max(cssWidth, cssHeight)));
   const chartWidth = Math.round(cssWidth * scale);
   const chartHeight = Math.round(cssHeight * scale);
   const padding = Math.round(40 * scale);
@@ -443,18 +445,21 @@ export async function renderChartOverviewPng(
   viewportHeight: number,
   meta: ChartOverviewExportMeta,
   fontFamily = chartCanvasFontFamily(meta.locale),
+  settings: ChartOverviewSettings = DEFAULT_CHART_OVERVIEW,
+  sections: readonly ChartOverviewSection[] = chartOverviewSections(chart, meta.locale),
 ) {
-  const layout = chartOverviewLayout(chart.durationMs, viewportHeight);
-  const maxWidth = Math.min(5200, 10_000_000 / (layout.height * 2.25));
+  const layout = chartOverviewLayout(chart.durationMs, Math.max(360, viewportHeight), 1, settings.verticalScale);
+  const maxWidth = Math.min(5200, 10_000_000 / (layout.height * settings.imageScale ** 2));
   const columns = Math.max(1, Math.floor(maxWidth / layout.panelWidth));
   const rows: HTMLCanvasElement[] = [];
   try {
     for (let first = 0; first < layout.panelCount; first += columns) {
       const row = document.createElement("canvas");
-      drawDetailedChartOverview(row, chart, skin, layout.height, undefined, { first, count: columns }, fontFamily);
+      drawDetailedChartOverview(row, chart, skin, layout.height, undefined, { first, count: columns },
+        fontFamily, 1, settings, settings.imageScale, sections);
       rows.push(row);
     }
-    return await composeChartOverviewImage(rows[0]!, meta, rows.slice(1));
+    return await composeChartOverviewImage(rows[0]!, meta, rows.slice(1), settings.imageScale);
   } finally {
     for (const row of rows) row.width = row.height = 0;
   }

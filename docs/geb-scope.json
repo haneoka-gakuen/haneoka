@@ -511,6 +511,8 @@
     "src/lib/cubism-runtime.ts",
     "src/lit/runtime/chart-image-export.ts",
     "src/lit/runtime/chart-overview-renderer.ts",
+    "src/lit/runtime/chart-overview-settings.ts",
+    "src/lit/runtime/chart-overview-settings-panel.ts",
     "src/lit/runtime/timing-chart-preview.ts",
     "worker/chart-assets.ts",
     "worker/chart-image.ts",

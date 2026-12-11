@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: 正式 SS／SUS、社区 playback 或编辑器内存投影、音频及 release 身份。
-// Output: 分块 2D 概览（网页字体、指针／键盘位置查询与按帧合并滚动更新）、按需 3D 观看和完整 PNG／分页 PNG ZIP。
+// Output: 可缩放的分块 2D 概览、指针／键盘位置查询、按需 3D 观看和整谱 PNG 导出。
 // Pos: [Map](L2-2.md)；歌曲、社区谱面和编辑器观看预览的共用宿主。
 // Effects/Dependencies: 公开舞台／按需乐队开场清单、Cassiopeia、媒体、WebGL 和音频；缓冲／定位时停绘并随媒体恢复，背景采用当前图集纯白 Sprite 近似，切源与离开取消装载并释放运行资源。
 import { PreparedResource } from "@haneoka/cassiopeia-host-web";
@@ -18,6 +18,7 @@ import { NoColorSpace, TextureLoader, type Texture } from "three";
 import { fetchJson, uiText } from "../shared/catalog";
 import type { CommunityChartPlayback } from "../../lib/chart-creation/community-types";
 import { loadingState } from "../ui/state";
+import { iconButton } from "../ui/controls";
 import { icon } from "../ui/icon";
 import { type ChartDocument, type WatchVisualReplayContract, type SessionOptions } from "@haneoka/cassiopeia";
 import { BESTDORI_CATALOG_VERSION } from "@haneoka/bestdori/resources";
@@ -89,10 +90,15 @@ import {
   chartCanvasFontFamily,
   chartOverviewLayout,
   chartOverviewPoint,
+  chartOverviewPosition,
+  chartOverviewSections,
   drawDetailedChartOverview,
   loadChartCanvasFonts,
   loadDetailedOverviewSkin,
+  type ChartOverviewSection,
 } from "./chart-overview-renderer";
+import { readChartOverviewSettings, writeChartOverviewSettings, type ChartOverviewSettings } from "./chart-overview-settings";
+import { chartOverviewSettingsPanel, type OverviewSettingsSection } from "./chart-overview-settings-panel";
 import { PlaybackControlsController } from "../ui/playback-controls";
 import { ViewportFullscreenController } from "./viewport-fullscreen";
 import type { ChartPerformance, ChartPerformanceLayer } from "./chart-live-stage";
@@ -115,6 +121,11 @@ import {
 import "../ui/render-quality-settings";
 
 import { separator } from "../../lib/natural-text";
+const OVERVIEW_ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 2, 2.5] as const;
+const OVERVIEW_MIN_ZOOM = OVERVIEW_ZOOM_STEPS[0];
+const OVERVIEW_MAX_ZOOM = OVERVIEW_ZOOM_STEPS[OVERVIEW_ZOOM_STEPS.length - 1]!;
+const OVERVIEW_CONTROLS_DELAY = 1800;
+
 /** Message paths for this view's finite control/metadata identifiers. */
 const uiLabelPaths: Readonly<Record<string, string>> = {
   bpm: "catalog.analysis.fields.bpm",
@@ -267,6 +278,11 @@ export class ChartSimulator extends LitElement {
     locale: { type: String },
     phase: { state: true },
     overviewPhase: { state: true },
+    overviewZoom: { state: true },
+    overviewControlsVisible: { state: true },
+    overviewSettings: { state: true },
+    overviewSettingsOpen: { state: true },
+    overviewSettingsSection: { state: true },
     playing: { state: true },
     mode: { state: true },
     duration: { state: true },
@@ -324,6 +340,11 @@ export class ChartSimulator extends LitElement {
   /** 3D stage state; the 2D overview has its own `overviewPhase`. */
   declare phase: "loading" | "ready" | "error";
   declare overviewPhase: "loading" | "ready" | "error";
+  declare overviewZoom: number;
+  declare overviewControlsVisible: boolean;
+  declare overviewSettings: ChartOverviewSettings;
+  declare overviewSettingsOpen: boolean;
+  declare overviewSettingsSection: OverviewSettingsSection;
   declare playing: boolean;
   declare mode: "simple" | "watch";
   declare currentTime: number;
@@ -369,6 +390,9 @@ export class ChartSimulator extends LitElement {
     chart: ChartDocument;
     skin: NonNullable<ChartSimulator["overviewSkin"]>;
     height: number;
+    zoom: number;
+    settings: ChartOverviewSettings;
+    sections: readonly ChartOverviewSection[];
     dpr: number;
     fontFamily: string;
     first: number;
@@ -378,6 +402,8 @@ export class ChartSimulator extends LitElement {
   private overviewFrame = 0;
   private overviewScrollPending = false;
   private overviewCursor?: ReturnType<typeof chartOverviewPoint>;
+  private overviewPinch?: { distance: number; zoom: number; timeMs: number };
+  private overviewControlsTimer?: ReturnType<typeof setTimeout>;
   private assets?: OurNotesAssetManifest;
   private renderer?: OurNotesRenderer;
   private stageLoading?: Promise<void>;
@@ -430,6 +456,9 @@ export class ChartSimulator extends LitElement {
   private noteSounds?: NoteSoundPlayer;
   private noteSoundSwap?: NoteSoundSwap;
   private overviewSkin?: Awaited<ReturnType<typeof loadDetailedOverviewSkin>>;
+  private overviewSkinId?: OurNotesNoteSkin;
+  private overviewSkinRequest?: Promise<void>;
+  private overviewSections: readonly ChartOverviewSection[] = [];
   private resizeObserver?: ResizeObserver;
   private animationFrame = 0;
   private loadedKey = "";
@@ -478,6 +507,11 @@ export class ChartSimulator extends LitElement {
     this.locale = "ja";
     this.phase = "loading";
     this.overviewPhase = "loading";
+    this.overviewZoom = 1;
+    this.overviewControlsVisible = false;
+    this.overviewSettings = readChartOverviewSettings();
+    this.overviewSettingsOpen = false;
+    this.overviewSettingsSection = "notes";
     this.playing = false;
     this.mode = "simple";
     this.liveMode = "normal";
@@ -573,12 +607,20 @@ export class ChartSimulator extends LitElement {
     }
     this.syncTransportTime();
     if (changed.has("locale")) void loadChartCanvasFonts(this.locale).then(this.overviewFontsChanged);
+    if (this.chart && this.overviewPhase === "ready" && (changed.has("locale") || changed.has("gekisouMissionTypes"))) {
+      this.overviewSections = this.chartSections(this.chart);
+      this.drawOverview();
+    }
     if (changed.has("mode")) {
       if (this.mode === "simple") {
         cancelAnimationFrame(this.animationFrame);
         this.pause();
       } else if (this.overviewPhase === "ready" && this.phase !== "ready" && this.loadAbort) {
         void this.loadStage(this.loadAbort.signal);
+      }
+      if (this.mode !== "simple") {
+        this.hideOverviewControls();
+        this.overviewSettingsOpen = false;
       }
       this.hideOverviewCursor();
       this.resize();
@@ -1005,13 +1047,30 @@ export class ChartSimulator extends LitElement {
               ? this.communityChart(JSON.parse(source) as CommunityChartPlayback)
               : this.runtime().require(OUR_NOTES_RULES).parse(source);
       this.assets = assets;
-      const [skin] = await Promise.all([loadDetailedOverviewSkin(assets), loadChartCanvasFonts(this.locale)]);
+      const desiredSkin = this.overviewSettings.noteSkin;
+      let loadedSkin = desiredSkin;
+      const [skin] = await Promise.all([
+        loadDetailedOverviewSkin(assets, desiredSkin).catch(error => {
+          if (signal.aborted || desiredSkin === assets.source.noteSkin) throw error;
+          loadedSkin = assets.source.noteSkin;
+          return loadDetailedOverviewSkin(assets);
+        }),
+        loadChartCanvasFonts(this.locale),
+      ]);
       if (signal.aborted) {
         skin.dispose();
         return;
       }
       this.overviewSkin = skin;
+      this.overviewSkinId = loadedSkin;
+      this.overviewSections = this.chartSections(this.chart);
       this.overviewPhase = "ready";
+      if (this.overviewSettings.noteSkin !== desiredSkin) {
+        this.changeOverviewSkin();
+      } else if (loadedSkin !== desiredSkin) {
+        this.overviewSettings = { ...this.overviewSettings, noteSkin: loadedSkin };
+        writeChartOverviewSettings(this.overviewSettings);
+      }
       await this.updateComplete;
       signal.throwIfAborted();
       this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -2120,7 +2179,13 @@ export class ChartSimulator extends LitElement {
     }
     this.drawOverview();
   }
-  private drawOverview() {
+  private overviewLayout(chart: ChartDocument, viewportHeight: number) {
+    return chartOverviewLayout(chart.durationMs, viewportHeight || 720, this.overviewZoom, this.overviewSettings.verticalScale);
+  }
+  private chartSections(chart: ChartDocument) {
+    return chartOverviewSections(chart, this.locale, this.chartFormat === "" ? this.gekisouMissionTypes : undefined);
+  }
+  private drawOverview(focus?: { timeMs: number; x: number }) {
     const host = this.querySelector<HTMLElement>(".chart-simple-overview");
     const strip = host?.querySelector<HTMLElement>(".chart-simple-overview__strip");
     const chart = this.chart,
@@ -2128,10 +2193,14 @@ export class ChartSimulator extends LitElement {
     if (!host || !strip || !chart || !skin || this.mode !== "simple") return;
     const { clientWidth, clientHeight, scrollLeft } = host;
     if (!clientWidth) return;
-    const layout = chartOverviewLayout(chart.durationMs, clientHeight || 720);
+    const zoom = this.overviewZoom;
+    const settings = this.overviewSettings;
+    const sections = this.overviewSections;
+    const layout = this.overviewLayout(chart, clientHeight);
     const panelsPerCanvas = 2,
       chunkWidth = layout.panelWidth * panelsPerCanvas;
-    const left = clamp(scrollLeft, 0, Math.max(0, layout.width - clientWidth));
+    const anchor = focus ? chartOverviewPosition(layout, focus.timeMs).x + layout.panelWidth / 2 - focus.x : scrollLeft;
+    const left = clamp(anchor, 0, Math.max(0, layout.width - clientWidth));
     const first = Math.floor(left / chunkWidth);
     const last = Math.min(
       Math.ceil(layout.panelCount / panelsPerCanvas),
@@ -2144,6 +2213,9 @@ export class ChartSimulator extends LitElement {
       previous?.strip === strip && previous.chart === chart &&
       previous.skin === skin &&
       previous.height === layout.height &&
+      previous.zoom === zoom &&
+      previous.settings === settings &&
+      previous.sections === sections &&
       previous.dpr === dpr &&
       previous.fontFamily === fontFamily &&
       previous.first === first &&
@@ -2153,10 +2225,14 @@ export class ChartSimulator extends LitElement {
     const width = `${layout.width}px`, height = `${layout.height}px`;
     if (strip.style.width !== width) strip.style.width = width;
     if (strip.style.height !== height) strip.style.height = height;
+    if (focus) host.scrollLeft = left;
     const reusable =
       previous?.strip === strip && previous.chart === chart &&
       previous.skin === skin &&
       previous.height === layout.height &&
+      previous.zoom === zoom &&
+      previous.settings === settings &&
+      previous.sections === sections &&
       previous.dpr === dpr &&
       previous.fontFamily === fontFamily;
     const old = [...strip.querySelectorAll<HTMLCanvasElement>("canvas")];
@@ -2180,10 +2256,14 @@ export class ChartSimulator extends LitElement {
         undefined,
         { first: chunk * panelsPerCanvas, count: panelsPerCanvas },
         fontFamily,
+        zoom,
+        settings,
+        undefined,
+        sections,
       );
       strip.append(canvas);
     }
-    this.overviewRender = { strip, chart, skin, height: layout.height, dpr, fontFamily, first, last };
+    this.overviewRender = { strip, chart, skin, height: layout.height, zoom, settings, sections, dpr, fontFamily, first, last };
     this.refreshOverviewCursor();
     return true;
   }
@@ -2192,12 +2272,132 @@ export class ChartSimulator extends LitElement {
     this.drawOverview();
   };
   private overviewScrolled = () => {
+    this.showOverviewControls();
     this.overviewScrollPending = true;
     this.scheduleOverviewFrame();
   };
+  private showOverviewControls = () => {
+    if (this.mode !== "simple" || this.overviewPhase !== "ready") return;
+    this.overviewControlsVisible = true;
+    clearTimeout(this.overviewControlsTimer);
+    this.overviewControlsTimer = setTimeout(() => this.hideOverviewControls(), OVERVIEW_CONTROLS_DELAY);
+  };
+  private hideOverviewControls() {
+    clearTimeout(this.overviewControlsTimer);
+    this.overviewControlsTimer = undefined;
+    this.overviewControlsVisible = false;
+  }
+  openOverviewSettings() {
+    if (this.mode === "simple") this.overviewSettingsOpen = true;
+  }
+  private setOverviewSettings(settings: ChartOverviewSettings) {
+    const chart = this.chart;
+    const host = this.querySelector<HTMLElement>(".chart-simple-overview");
+    let focus: { timeMs: number; x: number } | undefined;
+    if (settings.verticalScale !== this.overviewSettings.verticalScale && chart && host?.scrollLeft) {
+      const layout = this.overviewLayout(chart, host.clientHeight);
+      const x = host.clientWidth / 2;
+      focus = { x, timeMs: chartOverviewPoint(chart, layout, host.scrollLeft + x, layout.height / 2).timeMs };
+    }
+    const changeSkin = settings.noteSkin !== this.overviewSettings.noteSkin;
+    this.overviewSettings = settings;
+    writeChartOverviewSettings(settings);
+    if (changeSkin && this.overviewPhase === "ready") this.changeOverviewSkin();
+    this.drawOverview(focus);
+  }
+  private changeOverviewSkin() {
+    const assets = this.assets;
+    const noteSkin = this.overviewSettings.noteSkin;
+    if (!assets || noteSkin === this.overviewSkinId) {
+      this.overviewSkinRequest = undefined;
+      return;
+    }
+    const request = loadDetailedOverviewSkin(assets, noteSkin).then(skin => {
+      if (this.overviewSkinRequest !== request) {
+        skin.dispose();
+        return;
+      }
+      this.overviewSkin?.dispose();
+      this.overviewSkin = skin;
+      this.overviewSkinId = noteSkin;
+      this.drawOverview();
+    }).catch(() => {
+      if (this.overviewSkinRequest !== request || !this.overviewSkinId) return;
+      this.overviewSettings = { ...this.overviewSettings, noteSkin: this.overviewSkinId };
+      writeChartOverviewSettings(this.overviewSettings);
+      snackbar(uiText(this.locale, "common.states.unavailable"), {
+        error: true, container: this.querySelector<HTMLElement>("dialog[open]") ?? undefined,
+      });
+    }).finally(() => {
+      if (this.overviewSkinRequest === request) this.overviewSkinRequest = undefined;
+    });
+    this.overviewSkinRequest = request;
+  }
   private moveOverviewPointer = (event: PointerEvent) => {
+    if (this.overviewPinch) return;
     this.overviewPointer = { clientX: event.clientX, clientY: event.clientY };
     this.scheduleOverviewFrame();
+  };
+  private setOverviewZoom(
+    value: number, anchor?: { x: number; y: number; timeMs?: number },
+  ) {
+    const chart = this.chart;
+    const host = this.querySelector<HTMLElement>(".chart-simple-overview");
+    if (!chart || !host?.clientWidth || this.mode !== "simple" || !Number.isFinite(value)) return;
+    const zoom = clamp(Math.round(value * 100) / 100, OVERVIEW_MIN_ZOOM, OVERVIEW_MAX_ZOOM);
+    if (zoom === this.overviewZoom) return;
+    const layout = this.overviewLayout(chart, host.clientHeight);
+    const x = clamp(anchor?.x ?? host.clientWidth / 2, 0, host.clientWidth);
+    const cursorTime = !anchor ? this.overviewCursor?.timeMs : undefined;
+    const timeMs = anchor?.timeMs ?? cursorTime
+      ?? chartOverviewPoint(chart, layout, host.scrollLeft + x, anchor?.y ?? layout.height / 2).timeMs;
+    this.overviewPointer = undefined;
+    this.overviewZoom = zoom;
+    this.showOverviewControls();
+    this.drawOverview(anchor || host.scrollLeft || cursorTime !== undefined ? { timeMs, x } : undefined);
+  }
+  private stepOverviewZoom(direction: -1 | 1) {
+    const steps = direction > 0 ? OVERVIEW_ZOOM_STEPS : [...OVERVIEW_ZOOM_STEPS].reverse();
+    const next = steps.find(zoom => direction * (zoom - this.overviewZoom) > 0);
+    if (next !== undefined) this.setOverviewZoom(next);
+  }
+  private overviewWheel = (event: WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const host = event.currentTarget as HTMLElement;
+    const rect = host.getBoundingClientRect();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1);
+    this.setOverviewZoom(this.overviewZoom * Math.exp(-delta * 0.004), {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    });
+  };
+  private overviewTouch = (event: TouchEvent) => {
+    const chart = this.chart;
+    if (event.touches.length !== 2 || !chart) {
+      this.overviewPinch = undefined;
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    const [a, b] = Array.from(event.touches);
+    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (distance < 8) return;
+    const host = event.currentTarget as HTMLElement;
+    const rect = host.getBoundingClientRect();
+    const x = (a.clientX + b.clientX) / 2 - rect.left;
+    const y = (a.clientY + b.clientY) / 2 - rect.top;
+    if (!this.overviewPinch) {
+      const layout = this.overviewLayout(chart, host.clientHeight);
+      this.overviewPinch = {
+        distance,
+        zoom: this.overviewZoom,
+        timeMs: chartOverviewPoint(chart, layout, host.scrollLeft + x, y).timeMs,
+      };
+      this.hideOverviewCursor();
+      return;
+    }
+    const { distance: initialDistance, zoom, timeMs } = this.overviewPinch;
+    this.setOverviewZoom(zoom * distance / initialDistance, { x, y, timeMs });
   };
   private scheduleOverviewFrame() {
     if (this.overviewFrame) return;
@@ -2221,26 +2421,28 @@ export class ChartSimulator extends LitElement {
     const host = this.querySelector<HTMLElement>(".chart-simple-overview"),
       chart = this.chart;
     if (!host || !chart || this.mode !== "simple") return;
-    const layout = chartOverviewLayout(chart.durationMs, host.clientHeight || 720);
+    const layout = this.overviewLayout(chart, host.clientHeight);
     if (this.overviewPointer) {
       const rect = host.getBoundingClientRect();
+      const x = this.overviewPointer.clientX - rect.left;
+      const y = this.overviewPointer.clientY - rect.top;
+      if (x >= rect.width - 176 && y >= rect.height - 72) this.showOverviewControls();
       this.overviewCursor = chartOverviewPoint(
         chart,
-        layout.height,
-        this.overviewPointer.clientX - rect.left + host.scrollLeft,
-        this.overviewPointer.clientY - rect.top,
+        layout,
+        x + host.scrollLeft,
+        y,
       );
     }
     const point = this.overviewCursor,
       cursor = host.querySelector<HTMLElement>("[data-overview-cursor]");
     if (!point || !cursor) return;
-    const panel = Math.min(layout.panelCount - 1, Math.floor(point.timeMs / layout.panelDuration));
-    const y = layout.height - ((point.timeMs - panel * layout.panelDuration) / layout.panelDuration) * layout.height;
+    const { panel, x, y } = chartOverviewPosition(layout, point.timeMs);
     const timeMs = Math.floor(point.timeMs),
       minutes = Math.floor(timeMs / 60_000);
     const text = `${minutes ? `${minutes}:` : ""}${String(Math.floor(timeMs / 1000) % 60).padStart(2, "0")}.${String(timeMs % 1000).padStart(3, "0")}`;
     cursor.hidden = false;
-    cursor.style.transform = `translate(${panel * layout.panelWidth}px, ${y}px)`;
+    cursor.style.transform = `translate(${x}px, ${y}px)`;
     cursor.style.width = `${layout.panelWidth}px`;
     cursor.toggleAttribute("data-first-panel", panel === 0);
     cursor.style.setProperty("--chart-cursor-stage-width", `${layout.stageWidth}px`);
@@ -2254,7 +2456,13 @@ export class ChartSimulator extends LitElement {
     const host = event.currentTarget as HTMLElement,
       chart = this.chart;
     if (!chart) return;
-    const layout = chartOverviewLayout(chart.durationMs, host.clientHeight || 720);
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && ["+", "=", "-", "0"].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === "0") this.setOverviewZoom(1);
+      else this.stepOverviewZoom(event.key === "-" ? -1 : 1);
+      return;
+    }
+    const layout = this.overviewLayout(chart, host.clientHeight);
     const current = this.overviewCursor?.timeMs ?? 0;
     const next =
       event.key === "Home"
@@ -2279,14 +2487,8 @@ export class ChartSimulator extends LitElement {
     event.preventDefault();
     this.overviewPointer = undefined;
     const timeMs = Math.max(0, Math.min(chart.durationMs, next));
-    const panel = Math.min(layout.panelCount - 1, Math.floor(timeMs / layout.panelDuration));
-    this.overviewCursor = chartOverviewPoint(
-      chart,
-      layout.height,
-      panel * layout.panelWidth,
-      layout.height - ((timeMs - panel * layout.panelDuration) / layout.panelDuration) * layout.height,
-    );
-    const left = this.overviewCursor.panel * layout.panelWidth;
+    const { x: left, y } = chartOverviewPosition(layout, timeMs);
+    this.overviewCursor = chartOverviewPoint(chart, layout, left, y);
     if (left < host.scrollLeft || left + layout.panelWidth > host.scrollLeft + host.clientWidth)
       host.scrollTo({ left });
     this.refreshOverviewCursor();
@@ -2294,12 +2496,15 @@ export class ChartSimulator extends LitElement {
   /** Downloads all overview panels in a single PNG. */
   async downloadOverview(meta: Omit<ChartOverviewExportMeta, "locale">) {
     const host = this.querySelector<HTMLElement>(".chart-simple-overview");
-    const chart = this.chart,
-      skin = this.overviewSkin;
-    if (!host || this.overviewPhase !== "ready" || !chart || !skin) return;
+    const chart = this.chart;
+    if (!host || this.overviewPhase !== "ready" || !chart) return;
     await loadChartCanvasFonts(this.locale);
+    while (this.overviewSkinRequest) await this.overviewSkinRequest;
+    const skin = this.overviewSkin;
+    if (!skin || this.chart !== chart || this.overviewPhase !== "ready") return;
     const payload = completeChartOverviewMeta({ ...meta, locale: this.locale }, chart, (key) => this.ui(key));
-    const blob = await renderChartOverviewPng(chart, skin, host.clientHeight || 720, payload);
+    const blob = await renderChartOverviewPng(chart, skin, host.clientHeight || 720, payload,
+      chartCanvasFontFamily(this.locale), this.overviewSettings, this.overviewSections);
     if (blob) downloadChartOverviewImage(blob, chartImageFileName(payload));
   }
   private draw() {
@@ -2756,10 +2961,15 @@ export class ChartSimulator extends LitElement {
     this.loadAbort = undefined;
     this.overviewSkin?.dispose();
     this.overviewSkin = undefined;
+    this.overviewSkinId = undefined;
+    this.overviewSkinRequest = undefined;
+    this.overviewSections = [];
     this.overviewRender = undefined;
     cancelAnimationFrame(this.overviewFrame);
     this.overviewFrame = 0;
     this.overviewScrollPending = false;
+    this.overviewPinch = undefined;
+    this.hideOverviewControls();
     this.hideOverviewCursor();
     const strip = this.querySelector(".chart-simple-overview__strip");
     for (const canvas of strip?.querySelectorAll("canvas") ?? []) canvas.width = canvas.height = 0;
@@ -3132,6 +3342,8 @@ export class ChartSimulator extends LitElement {
   }
   render() {
     const phase = this.mode === "simple" ? this.overviewPhase : this.phase;
+    const zoomLabel = uiText(this.locale, "media.models.labels.zoom");
+    const percent = this.overviewZoom.toLocaleString(this.locale, { style: "percent" });
     return html`
       <section class="chart-runtime">
         ${
@@ -3158,6 +3370,11 @@ export class ChartSimulator extends LitElement {
           @pointermove=${this.moveOverviewPointer}
           @pointerdown=${this.moveOverviewPointer}
           @pointerleave=${this.leaveOverviewPointer}
+          @wheel=${this.overviewWheel}
+          @touchstart=${this.overviewTouch}
+          @touchmove=${this.overviewTouch}
+          @touchend=${this.overviewTouch}
+          @touchcancel=${this.overviewTouch}
           @keydown=${this.overviewKeydown}
           @blur=${this.hideOverviewCursor}
         >
@@ -3186,6 +3403,40 @@ export class ChartSimulator extends LitElement {
             @click=${this.pauseFromStage}
           ></button>
         </div>
+        ${this.overviewPhase === "ready" && this.mode === "simple" ? html`
+          <footer class="chart-overview-controls"
+            ?data-visible=${this.overviewControlsVisible}
+            @pointerenter=${this.showOverviewControls}>
+            <div class="chart-overview-controls__group" role="group" aria-label=${zoomLabel}>
+              ${iconButton({
+                label: uiText(this.locale, "media.models.studio.zoomOut"),
+                icon: "zoom_out", disabled: this.overviewZoom <= OVERVIEW_MIN_ZOOM,
+                shortcut: "−", onClick: () => this.stepOverviewZoom(-1),
+              })}
+              <button
+                class="button button--text chart-overview-controls__reset"
+                type="button"
+                aria-label=${`${zoomLabel}${separator()}${percent}${separator()}${uiText(this.locale, "common.actions.reset")}`}
+                title=${`${uiText(this.locale, "common.actions.reset")} (0)`}
+                @click=${() => this.setOverviewZoom(1)}
+              >${percent}</button>
+              ${iconButton({
+                label: uiText(this.locale, "media.models.studio.zoomIn"),
+                icon: "zoom_in", disabled: this.overviewZoom >= OVERVIEW_MAX_ZOOM,
+                shortcut: "+", onClick: () => this.stepOverviewZoom(1),
+              })}
+            </div>
+          </footer>` : nothing}
+        ${this.overviewSettingsOpen && this.mode === "simple" ? chartOverviewSettingsPanel({
+          locale: this.locale, settings: this.overviewSettings, section: this.overviewSettingsSection,
+          hasFever: Boolean(this.chart?.timeline.fever.length),
+          hasGekisou: this.overviewSections.some(section => section.kind !== "fever"),
+          skinReady: this.overviewPhase === "ready",
+          hasSkills: Boolean(this.chart?.timeline.skills.length),
+          onSection: section => { this.overviewSettingsSection = section; },
+          onChange: settings => this.setOverviewSettings(settings),
+          close: () => { this.overviewSettingsOpen = false; },
+        }) : nothing}
         ${
           this.phase === "ready" && this.mode === "watch"
             ? html`

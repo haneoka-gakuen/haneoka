@@ -6532,10 +6532,13 @@ export class CatalogScreen extends LitElement {
       locale: this.settings.locale,
       mode: this.chartMode,
       onMode: mode => { this.chartMode = mode; },
+      onSettings: this.openChartOverviewSettings,
       onDownload: () => void this.downloadChartImage(item),
       editor: this.chartEditorHref(item),
     });
   }
+  private openChartOverviewSettings = () =>
+    this.querySelector<HTMLElement & { openOverviewSettings?: () => void }>("chart-simulator")?.openOverviewSettings?.();
   private chartEditorHref(item: Item): string | undefined {
     if (this.settings.origin !== "bestdori" || !this.chartRow(item).file) return;
     const query = new URLSearchParams({
@@ -7607,6 +7610,7 @@ export class CatalogScreen extends LitElement {
                     locale: this.settings.locale,
                     mode: this.chartMode,
                     onMode: (mode) => (this.chartMode = mode),
+                    onSettings: this.openChartOverviewSettings,
                     onDownload: () => void this.downloadChartImage(item),
                   }),
                 })}

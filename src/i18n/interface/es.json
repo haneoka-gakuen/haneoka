@@ -2483,6 +2483,22 @@
       "titleOtherCompany": "Otras compañías llaman",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "Ajustes de la partitura",
+      "markers": "Marcas",
+      "layout": "Diseño y exportación",
+      "off": "Desactivado",
+      "noteSize": "Tamaño de las notas",
+      "colorAssist": "Ayuda para la visión del color",
+      "timeStep": "Marcas de tiempo",
+      "beatDivision": "Cuadrícula de pulsos",
+      "skillWindow": "Marcas de habilidad",
+      "allActivations": "Todas las activaciones",
+      "verticalScale": "Escala vertical",
+      "imageScale": "Calidad de imagen",
+      "gekisouRanges": "Secciones de GEKISO",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "Posición de la carta",
       "play": "Jugar",

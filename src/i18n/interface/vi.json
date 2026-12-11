@@ -2483,6 +2483,22 @@
       "titleOtherCompany": "Các công ty khác gọi",
       "withDetails": "{0} ({1})"
     },
+    "chartOverview": {
+      "title": "Cài đặt bản nhạc",
+      "markers": "Dấu mốc",
+      "layout": "Bố cục và xuất ảnh",
+      "off": "Tắt",
+      "noteSize": "Kích thước nốt",
+      "colorAssist": "Hỗ trợ phân biệt màu",
+      "timeStep": "Dấu mốc thời gian",
+      "beatDivision": "Lưới phách",
+      "skillWindow": "Dấu kích hoạt kỹ năng",
+      "allActivations": "Tất cả lần kích hoạt",
+      "verticalScale": "Tỉ lệ dọc",
+      "imageScale": "Chất lượng ảnh",
+      "gekisouRanges": "Đoạn GEKISO",
+      "fever": "FEVER"
+    },
     "chartPlayer": {
       "overviewPosition": "Chart vị trí",
       "play": "Chơi",

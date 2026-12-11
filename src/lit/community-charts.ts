@@ -328,6 +328,7 @@ export class CommunityCharts extends LitElement {
             onMode: (mode) => {
               this.chartMode = mode;
             },
+            onSettings: () => this.querySelector<ChartSimulator>("chart-simulator")?.openOverviewSettings(),
             onDownload: () => void this.downloadChart(row),
           }),
         })}
