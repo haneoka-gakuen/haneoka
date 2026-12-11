@@ -16,6 +16,9 @@ type GachaRates = ReturnType<typeof emptyGachaRates>;
 export type GachaRateKey = keyof GachaRates;
 export const GACHA_RATE_KEYS = Object.keys(emptyGachaRates()) as GachaRateKey[];
 type RateRarity = Exclude<GachaRateKey, "high" | "memberHigh" | "supportHigh" | "pickup">;
+const emptyLawRates = () => ({ ...emptyGachaRates(), memberSsr: 0, supportSsr: 0 });
+type GachaLawRates = ReturnType<typeof emptyLawRates>;
+export const GACHA_LAW_RATE_KEYS = Object.keys(emptyLawRates()) as (keyof GachaLawRates)[];
 
 export interface GachaLuckLaw {
   key: string;
@@ -25,7 +28,7 @@ export interface GachaLuckLaw {
   combined: number[];
   high: number[];
   pickup: number[];
-  rates?: GachaRates;
+  rates?: GachaLawRates;
 }
 export type GachaLuckRules = Record<string, Record<string, GachaLuckLaw | null>>;
 export interface GachaLuckInput {
@@ -82,10 +85,11 @@ function project(values: Categories, target: LuckTarget): number[] {
   return target === "combined" ? values : target === "high" ? [values[0], values[1] + values[2]] : [values[0] + values[1], values[2]];
 }
 
-function addRateMass(rates: GachaRates, resource: number, rarity: number, pickup: boolean, mass: number) {
+function addRateMass(rates: GachaLawRates, resource: number, rarity: number, pickup: boolean, mass: number) {
   if (pickup) rates.pickup += mass;
   if (resource !== 2 && resource !== 3) return;
   rates[cardRarityName(rarity) as RateRarity] += mass;
+  if (rarity === 4) rates[resource === 2 ? "memberSsr" : "supportSsr"] += mass;
   if (HIGH.has(rarity)) {
     rates.high += mass;
     rates[resource === 2 ? "memberHigh" : "supportHigh"] += mass;
@@ -99,18 +103,26 @@ export function compileGachaLuckLaw(pool: Row, option: Row): GachaLuckLaw | null
     !Number.isSafeInteger(rarity) || rarity < 0 || ![1, 2, 3, 4].includes(type) || option.guaranteedNew !== false ||
     Number(pool.pickUpSelectCount ?? 0) > 0 || !Array.isArray(pool.rates)) return null;
   const ordinary: Categories = [0, 0, 0], eligible: Categories = [0, 0, 0], ineligible: Categories = [0, 0, 0];
-  const ordinaryRates = emptyGachaRates(), eligibleRates = emptyGachaRates();
-  let total = 0, ensured = 0, cardMass = 0;
+  const ordinaryRates = emptyLawRates(), eligibleRates = emptyLawRates();
+  let total = 0, ensured = 0, cardMass = 0, lowerPickup = false;
   for (const group of rows(pool.rates)) {
     const weight = Number(group.rate), prizes = rows(group.prizes), inner = prizes.reduce((v, p) => v + Number(p.rate), 0);
     if (!Number.isFinite(weight) || weight < 0 || weight > 0 && !(inner > 0)) return null;
     if (!weight) continue;
+    // Older projections round down regular prizes. UP rates are absolute game odds.
+    const fixedPickupMass = prizes.reduce((v, p) => v + (p.pickup === true ? Number(p.rate) : 0), 0);
+    const regularMass = inner - fixedPickupMass;
+    const keepPickupMass = regularMass > 0 && inner <= weight + 1e-12;
     for (const prize of prizes) {
       const resource = Number(prize.resourceType), r = Number(prize.rarity ?? group.rarity ?? 0), rate = Number(prize.rate);
       if (!Number.isFinite(rate) || rate < 0 || !Number.isSafeInteger(resource) || resource < 1 || !Number.isFinite(r) ||
         typeof prize.pickup !== "boolean" || resource !== 1 && ![2, 3, 4, 10, 20].includes(r)) return null;
-      const mass = weight * rate / inner, card = resource === 2 || resource === 3;
+      const mass = keepPickupMass
+        ? prize.pickup ? rate : (weight - fixedPickupMass) * rate / regularMass
+        : weight * rate / inner;
+      const card = resource === 2 || resource === 3;
       const high = card && HIGH.has(r), category = high ? prize.pickup ? 2 : 1 : 0;
+      if (!high && prize.pickup && mass > 0) lowerPickup = true;
       const qualifies = cardRarityAtLeast(r, rarity) && (type === 1 || type === 4 && card || type === resource);
       total += mass; ordinary[category] += mass;
       addRateMass(ordinaryRates, resource, r, prize.pickup, mass);
@@ -125,8 +137,11 @@ export function compileGachaLuckLaw(pool: Row, option: Row): GachaLuckLaw | null
   if (!(total > 0)) return null;
   const guaranteed = count > 0 && (rarity > 0 || type !== 1);
   if (guaranteed && (!(ensured > 0) || !["slot", "redraw"].includes(String(pool.guaranteeRule)))) return null;
+  // The standard SR slot assigns the R probability to SR and keeps all higher rarities.
+  const standardSrSlot = pool.guaranteeRule === "slot" && n === 10 && count === 1 && rarity === 3 &&
+    (type === 1 || type === 4) && cardMass === total && !lowerPickup && ordinaryRates.SR > 0;
   const p = normalized(ordinary) as Categories;
-  const a = ensured > 0 ? normalized(eligible) as Categories : p;
+  const a = ensured > 0 && !standardSrSlot ? normalized(eligible) as Categories : p;
   const rejected = total - ensured;
   const b = rejected > 1e-14 * total ? normalized(ineligible) as Categories : p;
   const q = Math.min(1, ensured / total), perDraw = !guaranteed;
@@ -135,11 +150,15 @@ export function compileGachaLuckLaw(pool: Row, option: Row): GachaLuckLaw | null
   const replacementShare = !guaranteed ? 0 : (qualifiers
     ? qualifiers.reduce((total, probability, qualified) => total + probability * Math.max(0, count - qualified), 0)
     : count) / n;
-  const rates = emptyGachaRates();
-  for (const key of GACHA_RATE_KEYS) {
+  const rates = emptyLawRates();
+  for (const key of GACHA_LAW_RATE_KEYS) {
     const ordinaryRate = ordinaryRates[key] / total;
     if (replacementShare === 0) {
       rates[key] = ordinaryRate;
+      continue;
+    }
+    if (standardSrSlot) {
+      rates[key] = ordinaryRate + (key === "SR" ? 1 : key === "R" ? -1 : 0) * replacementShare * ordinaryRates.R / total;
       continue;
     }
     const removedRate = qualifiers && rejected > 1e-14 * total
@@ -163,7 +182,7 @@ export function compileGachaLuckLaw(pool: Row, option: Row): GachaLuckLaw | null
     }
     law[target] = normalized(law[target]);
   }
-  law.key = JSON.stringify([1, law.kind, law.count, perDraw, p, guaranteed ? [pool.guaranteeRule, count, q, a, b] : null]);
+  law.key = JSON.stringify([2, law.kind, law.count, perDraw, p, guaranteed ? [pool.guaranteeRule, count, q, a, b] : null]);
   return law;
 }
 

@@ -18,7 +18,7 @@ import { gachaHistoryExpectation, gachaPoolRates } from "@haneoka/game-data-expo
 import type { GachaTargetProgress } from "@haneoka/game-data-exporter/gacha-history-points";
 import { poolExchangeTargets } from "./gacha-exchange-targets";
 import { cardRarityName } from "./card-rarity";
-import { compileGachaLuckRules, GACHA_RATE_KEYS, type GachaLuckRules, type GachaLuckLaw } from "./gacha-history-luck";
+import { compileGachaLuckRules, GACHA_LAW_RATE_KEYS, type GachaLuckRules, type GachaLuckLaw } from "./gacha-history-luck";
 
 export * from "@haneoka/game-data-exporter/gacha-history";
 export { mergeHistoryCollection } from "./gacha-history-merge";
@@ -210,63 +210,66 @@ export function historyBatchViews(
     const path = catalog?.marks?.[name];
     return typeof path === "string" && path ? `/runtime/${server}/${path.replace(/^runtime\//u, "")}` : undefined;
   };
-  return snapshot.batches.map((batch, index) => ({
-    id: `${snapshot.queriedAt}:${index}`,
-    accountKey,
-    poolId: batch.poolId ?? "",
-    productId: batch.productId,
-    pulledAt: batch.executedAt === null ? null : new Date(batch.executedAt * 1000).toISOString(),
-    drawCount: batch.prizes.length,
-    expected: historyBatchExpectation(catalog, batch.poolId, batch.productId, batch.prizes.length),
-    luckLaw: historyBatchLuckLaw(catalog, batch.poolId, batch.productId, batch.prizes.length),
-    cost: {
-      freeGems: batch.freeGems ?? undefined,
-      paidGems: batch.paidGems ?? undefined,
-      tickets: batch.tickets ?? undefined,
-    },
-    ticketItem: batch.tickets ? historyItemArt(catalog, historyObject(poolMap[batch.poolId ?? ""]).ticketItemId, locale) : undefined,
-    source: snapshot.source.server,
-    prizes: batch.prizes.map((prize): GachaHistoryPrize => {
-      const row = historyObject(prizeMap[prize.prizeId]),
-        type = row.resourceType,
-        id = String(row.resourceId ?? "");
-      const kind = type === 2 ? "member" : type === 3 ? "support" : type === 1 ? "item" : "unknown";
-      const card = historyObject(
-        (type === 2 ? catalog?.cards : type === 3 ? catalog?.supports : type === 1 ? catalog?.items : undefined)?.[id],
-      );
-      const image = historyObject(card.images).thumbnail ?? card.image;
-      const pool = historyObject(poolMap[batch.poolId ?? ""]),
-        groups = pool.prizeGroupIds;
-      const rarity = typeof card.rarity === "number" || typeof card.rarity === "string" ? card.rarity : "";
-      const rarityLabel = type === 1 ? "" : cardRarityName(rarity) || unknown;
-      const attribute = ["", "Red", "Blue", "Green", "Yellow", "Purple"][Number(card.cardType)];
-      return {
-        id: id || `prize:${prize.prizeId}`,
-        kind,
-        name: Object.keys(card).length
-          ? localizedText(card.prefix ?? card.cardName ?? card.name, locale)
-          : `${unknown} #${prize.prizeId}`,
-        rarity,
-        rarityLabel,
-        converted: prize.converted,
-        attributeImageUrl: kind === "member" || kind === "support" ? mark(`CardType-${attribute}.png`) : undefined,
-        rarityImageUrl:
-          kind === "member" || kind === "support" ? mark(`RarityIconCenter_${rarityLabel}.png`) : undefined,
-        quantity: typeof row.count === "number" && Number.isSafeInteger(row.count) && row.count > 0 ? row.count : 1,
-        imageUrl: typeof image === "string" && image ? image : undefined,
-        href:
-          type === 2 || type === 3
-            ? resourcePath({
-                server,
-                locale: locale as Parameters<typeof resourcePath>[0]["locale"],
-                kind: type === 2 ? "member-cards" : "support-cards",
-                id,
-              })
-            : undefined,
-        pickup: Array.isArray(groups) && groups.includes(row.groupId) ? row.pickupType === 2 : null,
-      };
-    }),
-  }));
+  return snapshot.batches.map((batch, index) => {
+    const luckLaw = historyBatchLuckLaw(catalog, batch.poolId, batch.productId, batch.prizes.length);
+    return {
+      id: `${snapshot.queriedAt}:${index}`,
+      accountKey,
+      poolId: batch.poolId ?? "",
+      productId: batch.productId,
+      pulledAt: batch.executedAt === null ? null : new Date(batch.executedAt * 1000).toISOString(),
+      drawCount: batch.prizes.length,
+      expected: historyBatchExpectation(catalog, batch.poolId, batch.productId, batch.prizes.length, luckLaw),
+      luckLaw,
+      cost: {
+        freeGems: batch.freeGems ?? undefined,
+        paidGems: batch.paidGems ?? undefined,
+        tickets: batch.tickets ?? undefined,
+      },
+      ticketItem: batch.tickets ? historyItemArt(catalog, historyObject(poolMap[batch.poolId ?? ""]).ticketItemId, locale) : undefined,
+      source: snapshot.source.server,
+      prizes: batch.prizes.map((prize): GachaHistoryPrize => {
+        const row = historyObject(prizeMap[prize.prizeId]),
+          type = row.resourceType,
+          id = String(row.resourceId ?? "");
+        const kind = type === 2 ? "member" : type === 3 ? "support" : type === 1 ? "item" : "unknown";
+        const card = historyObject(
+          (type === 2 ? catalog?.cards : type === 3 ? catalog?.supports : type === 1 ? catalog?.items : undefined)?.[id],
+        );
+        const image = historyObject(card.images).thumbnail ?? card.image;
+        const pool = historyObject(poolMap[batch.poolId ?? ""]),
+          groups = pool.prizeGroupIds;
+        const rarity = typeof card.rarity === "number" || typeof card.rarity === "string" ? card.rarity : "";
+        const rarityLabel = type === 1 ? "" : cardRarityName(rarity) || unknown;
+        const attribute = ["", "Red", "Blue", "Green", "Yellow", "Purple"][Number(card.cardType)];
+        return {
+          id: id || `prize:${prize.prizeId}`,
+          kind,
+          name: Object.keys(card).length
+            ? localizedText(card.prefix ?? card.cardName ?? card.name, locale)
+            : `${unknown} #${prize.prizeId}`,
+          rarity,
+          rarityLabel,
+          converted: prize.converted,
+          attributeImageUrl: kind === "member" || kind === "support" ? mark(`CardType-${attribute}.png`) : undefined,
+          rarityImageUrl:
+            kind === "member" || kind === "support" ? mark(`RarityIconCenter_${rarityLabel}.png`) : undefined,
+          quantity: typeof row.count === "number" && Number.isSafeInteger(row.count) && row.count > 0 ? row.count : 1,
+          imageUrl: typeof image === "string" && image ? image : undefined,
+          href:
+            type === 2 || type === 3
+              ? resourcePath({
+                  server,
+                  locale: locale as Parameters<typeof resourcePath>[0]["locale"],
+                  kind: type === 2 ? "member-cards" : "support-cards",
+                  id,
+                })
+              : undefined,
+          pickup: Array.isArray(groups) && groups.includes(row.groupId) ? row.pickupType === 2 : null,
+        };
+      }),
+    };
+  });
 }
 
 const luckRules = new WeakMap<HistoryCatalogData, GachaLuckRules>();
@@ -280,7 +283,7 @@ export function historyBatchLuckLaw(
   let compiled = luckRules.get(catalog);
   if (!compiled) {
     const supplied = catalog.luckRules;
-    compiled = supplied && Object.values(supplied).every(pool => Object.values(pool).every(law => !law || law.rates))
+    compiled = supplied && Object.values(supplied).every(pool => Object.values(pool).every(law => !law || law.rates?.memberSsr !== undefined))
       ? supplied
       : compileGachaLuckRules(catalog.metadata);
     luckRules.set(catalog, compiled);
@@ -297,7 +300,7 @@ export function historyBatchLuckLaw(
     .map(([, law]) => law);
   const first = candidates[0];
   if (!first || !candidates.every((law) => law?.key === first.key)) return;
-  if (candidates.every((law) => GACHA_RATE_KEYS.every((key) => law?.rates?.[key] === first.rates?.[key])))
+  if (candidates.every((law) => GACHA_LAW_RATE_KEYS.every((key) => law?.rates?.[key] === first.rates?.[key])))
     return first;
   return { ...first, rates: undefined };
 }
@@ -307,7 +310,12 @@ function historyBatchExpectation(
   poolId: string | null,
   productId: string | null,
   drawCount: number,
+  law?: GachaLuckLaw,
 ) {
+  if (law?.rates && (law.perDraw || law.count === drawCount)) {
+    const { high, memberSsr, supportSsr, pickup } = law.rates;
+    return { high: high * drawCount, memberSsr: memberSsr * drawCount, supportSsr: supportSsr * drawCount, pickup: pickup * drawCount };
+  }
   const pool = historyRulePool(catalog, poolId ?? "");
   const product = historyObject(historyObject(catalog?.metadata.products)[productId ?? ""]);
   const options = Array.isArray(pool.drawOptions) ? pool.drawOptions.map(historyObject) : [];

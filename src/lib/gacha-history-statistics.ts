@@ -131,6 +131,8 @@ export function gachaRateComparisons(
   for (const batch of batches) {
     const published = pools.get(batch.poolId)?.rates;
     if (!published || isItemOnlyGacha(published)) continue;
+    const rates = comparableGachaLaw(batch)?.rates;
+    if (!rates) continue;
     let comparison = byPool.get(batch.poolId);
     if (!comparison) {
       comparison = emptyComparison();
@@ -153,25 +155,15 @@ export function gachaRateComparisons(
         if (prize.kind === "support") hits.supportHigh++;
       }
     }
-    const rates = comparableGachaLaw(batch)?.rates;
     for (const key of GACHA_RATE_KEYS) {
       const sampleDraws = key === "pickup" ? pickupDraws : draws;
-      comparison[key].draws += sampleDraws;
-      comparison[key].hits += hits[key];
-      if (!rates || sampleDraws !== batch.prizes.length) continue;
-      const row = overall[key];
-      row.draws += sampleDraws;
-      row.hits += hits[key];
-      row.expected += sampleDraws * rates[key];
-    }
-  }
-
-  for (const [poolId, comparison] of byPool) {
-    const { rarities, ...base } = pools.get(poolId)!.rates!;
-    const published = { ...rarities, ...base };
-    for (const key of GACHA_RATE_KEYS) {
-      const row = comparison[key];
-      row.expected = row.draws * published[key];
+      if (sampleDraws !== batch.prizes.length) continue;
+      const expected = sampleDraws * rates[key];
+      for (const row of [comparison[key], overall[key]]) {
+        row.draws += sampleDraws;
+        row.hits += hits[key];
+        row.expected += expected;
+      }
     }
   }
   return { overall, byPool };
