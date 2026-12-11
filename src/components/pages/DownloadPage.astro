@@ -4,16 +4,11 @@ import Icon from "../Icon.astro";
 import I18nText from "../I18nText.astro";
 import type { Locale } from "../../i18n/locales";
 import { t } from "../../i18n/messages";
-import { appRelease } from "../../server/app-release";
+import { APP_LATEST_DOWNLOADS } from "../../lib/app-downloads";
 import "../../styles/download.css";
 const { locale } = Astro.props as { locale: Locale };
-const release = await appRelease();
 const text = (key: string) => t(locale, `download.${key}`);
-const version = release.tag_name.replace(/^v/u, "");
-const assetFor = (suffix: string) =>
-  release.assets.find((asset) => asset.name === `haneoka-${version}${suffix}`)
-  ?? release.assets.find((asset) => asset.name === `haneoka${suffix}`);
-const download = (suffix: string, label: string) => ({ asset: assetFor(suffix), label });
+const download = (suffix: string, label: string) => ({ name: `haneoka${suffix}`, label });
 const platforms = [
   {
     id: "android", name: "Android", system: "Android 7+",
@@ -57,19 +52,11 @@ const platforms = [
       download(`-linux-${arch}.rpm`, "RPM"),
     ] })),
   },
-].map((platform) => ({
-  ...platform,
-  groups: platform.groups.map((group) => ({
-    ...group,
-    packages: group.packages.flatMap(({ asset, label }) => asset ? [{ ...asset, label }] : []),
-  })).filter((group) => group.packages.length),
-})).filter((platform) => platform.groups.length);
-const size = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-const checksums = release.assets.find((asset) => asset.name === "SHA256SUMS");
+];
 ---
 <article class="downloads" aria-labelledby="download-heading">
   <header class="download-hero">
-    <h2 id="download-heading"><I18nText keyName="download.packages" locale={locale} /> <span class="download-version">{release.tag_name}</span></h2>
+    <h2 id="download-heading"><I18nText keyName="download.packages" locale={locale} /> <span class="download-version" hidden></span></h2>
     <p><I18nText keyName="download.intro" locale={locale} /></p>
   </header>
   <nav class="download-platform-nav" aria-label={text("all")}>
@@ -86,9 +73,10 @@ const checksums = release.assets.find((asset) => asset.name === "SHA256SUMS");
                 {label && <h4>{label}</h4>}
                 <div class="download-package-buttons">
                   {packages.map((asset, index) => (
-                    <a class:list={["button", index === 0 ? "button--tonal" : "button--outlined", "download-package"]} href={asset.browser_download_url} title={asset.name}>
+                    <a class:list={["button", index === 0 ? "button--tonal" : "button--outlined", "download-package"]}
+                      href={`${APP_LATEST_DOWNLOADS}/${asset.name}`} data-download-asset={asset.name} data-astro-reload>
                       <Icon name="download" size={18} />
-                      <span>{asset.label}<small>{size(asset.size)}</small></span>
+                      <span>{asset.label}<small hidden></small></span>
                     </a>
                   ))}
                 </div>
@@ -100,9 +88,56 @@ const checksums = release.assets.find((asset) => asset.name === "SHA256SUMS");
       ))}
     </div>
   </section>
-  {checksums && <a class="button button--text download-checksums" href={checksums.browser_download_url}><Icon name="verified_user" size={20} /><I18nText keyName="download.checksums" locale={locale} /></a>}
+  <a class="button button--text download-checksums" href={`${APP_LATEST_DOWNLOADS}/SHA256SUMS`} data-download-asset="SHA256SUMS" data-astro-reload>
+    <Icon name="verified_user" size={20} /><I18nText keyName="download.checksums" locale={locale} />
+  </a>
   <section class="download-save" aria-labelledby="download-save-heading">
     <span class="download-platform-icon"><Icon name="save" size={32} /></span>
     <div><h2 id="download-save-heading"><I18nText keyName="download.saveTitle" locale={locale} /></h2><dl class="spec-list spec-list--split download-save__methods">{[["Android", "download.saveAndroid"], ["download.saveDesktopLabel", "download.saveDesktop"], ["iOS", "download.saveIos"]].map(([label, value]) => <div><dt>{label.startsWith("download.") ? <I18nText keyName={label} locale={locale} /> : label}</dt><dd><I18nText keyName={value} locale={locale} /></dd></div>)}</dl>{/* <a href="https://github.com/haneoka-gakuen/haneoka-app#getting-the-save" target="_blank" rel="noreferrer"><I18nText keyName="download.saveGuide" locale={locale} /><Icon name="arrow_outward" size={18} /></a> */}</div>
   </section>
 </article>
+
+<script>
+  import { APP_LATEST_DOWNLOADS, appReleaseAsset, type AppDownloadRelease } from "../../lib/app-downloads";
+
+  const checked = new WeakSet<HTMLElement>();
+  async function showLatestRelease() {
+    const page = document.querySelector<HTMLElement>(".downloads");
+    if (!page || checked.has(page)) return;
+    checked.add(page);
+    try {
+      const response = await fetch(`${APP_LATEST_DOWNLOADS}.json`, { cache: "no-store" });
+      if (!response.ok) return;
+      const release = await response.json() as AppDownloadRelease;
+      if (!/^v\d+\.\d+\.\d+$/u.test(release.tag_name) || !Array.isArray(release.assets)) return;
+      const version = page.querySelector<HTMLElement>(".download-version");
+      if (version) {
+        version.textContent = release.tag_name;
+        version.hidden = false;
+      }
+      for (const link of page.querySelectorAll<HTMLAnchorElement>("[data-download-asset]")) {
+        const asset = appReleaseAsset(release, link.dataset.downloadAsset!);
+        link.hidden = !asset;
+        if (!asset) continue;
+        link.title = asset.name;
+        const size = link.querySelector("small");
+        if (size) {
+          size.textContent = `${(asset.size / 1024 / 1024).toFixed(1)} MB`;
+          size.hidden = false;
+        }
+      }
+      for (const group of page.querySelectorAll<HTMLElement>(".download-architecture")) {
+        group.hidden = !group.querySelector(".download-package:not([hidden])");
+      }
+      for (const card of page.querySelectorAll<HTMLElement>(".download-card")) {
+        card.hidden = !card.querySelector(".download-architecture:not([hidden])");
+        const jump = page.querySelector<HTMLAnchorElement>(`.download-platform-nav a[href="#${card.id}"]`);
+        if (jump) jump.hidden = card.hidden;
+      }
+    } catch {
+      // The download links still resolve against the current mirror.
+    }
+  }
+  document.addEventListener("astro:page-load", () => void showLatestRelease());
+  void showLatestRelease();
+</script>

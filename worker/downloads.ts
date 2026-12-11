@@ -5,9 +5,12 @@
 // Effects/Dependencies: 读取 R2、主服务的可见范围与边缘缓存；完整公开的归档保留长期许可。
 
 import { rejectedResourceClient } from "./resource-clients";
+import { appReleaseAsset, type AppDownloadRelease } from "../src/lib/app-downloads";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const CURRENT = "public, max-age=60, must-revalidate";
+const APP_LATEST_CACHE_CONTROL = "no-store";
+const APP_LATEST_KEY = "app/latest.json";
 const DIGEST = /^[a-f0-9]{64}$/u;
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -17,15 +20,19 @@ const cors = {
   "X-Content-Type-Options": "nosniff",
 };
 
+async function readDocument<T>(bucket: R2Bucket, key: string): Promise<T | null> {
+  const object = await bucket.get(key);
+  if (!object) return null;
+  if (object.size > 16 * 1024 * 1024) throw new Error(`Download descriptor exceeds limit: ${key}`);
+  return object.json<T>();
+}
+
 async function document(bucket: R2Bucket, key: string): Promise<Record<string, unknown> | null> {
   const cacheKey = new Request(`https://download-documents.haneoka.internal/${encodeURIComponent(key)}`);
   const cached = await caches.default.match(cacheKey);
   if (cached) return cached.json<Record<string, unknown>>();
-  const object = await bucket.get(key);
-  if (!object) return null;
-  if (object.size > 16 * 1024 * 1024) throw new Error(`Download descriptor exceeds limit: ${key}`);
-  const value = await object.json<Record<string, unknown>>();
-  await caches.default.put(cacheKey, Response.json(value, { headers: { "Cache-Control": CURRENT } }));
+  const value = await readDocument<Record<string, unknown>>(bucket, key);
+  if (value) await caches.default.put(cacheKey, Response.json(value, { headers: { "Cache-Control": CURRENT } }));
   return value;
 }
 
@@ -34,7 +41,7 @@ function matches(value: string | null, etag: string): boolean {
 }
 
 async function objectResponse(
-  request: Request, bucket: R2Bucket, key: string, immutable: boolean, filename?: string,
+  request: Request, bucket: R2Bucket, key: string, cacheControl: string, filename?: string,
 ): Promise<Response> {
   let range = request.method === "GET" ? request.headers.get("Range") : null;
   const head = range || request.method === "HEAD" || request.headers.has("If-None-Match")
@@ -43,7 +50,7 @@ async function objectResponse(
   const headersFor = (object: R2Object) => {
     const headers = new Headers(cors);
     object.writeHttpMetadata(headers);
-    headers.set("Cache-Control", immutable ? IMMUTABLE : CURRENT);
+    headers.set("Cache-Control", cacheControl);
     headers.set("ETag", object.httpEtag);
     headers.set("Accept-Ranges", "bytes");
     headers.set("Content-Length", String(object.size));
@@ -137,26 +144,26 @@ async function serve(request: Request, env: DownloadEnv): Promise<Response> {
   const url = new URL(request.url);
   const app = /^\/downloads\/app\/(latest\.json|latest\/([^/]+)|(v\d+\.\d+\.\d+)\/([^/]+))$/u.exec(url.pathname);
   if (app) {
-    if (app[1] === "latest.json") return objectResponse(request, env.APP_RELEASES, "app/latest.json", false);
+    if (app[1] === "latest.json") return objectResponse(request, env.APP_RELEASES, APP_LATEST_KEY, APP_LATEST_CACHE_CONTROL);
     if (app[2]) {
-      const latest = await document(env.APP_RELEASES, "app/latest.json");
-      const asset = (latest?.assets as Array<Record<string, unknown>> | undefined)?.find((row) => row.name === app[2]);
-      if (!asset || typeof asset.browser_download_url !== "string") return missing();
-      // Stay on the site the reader reached: haneoka.com must not send them to haneoka.org.
-      const location = new URL(new URL(asset.browser_download_url).pathname, url.origin);
-      return new Response(null, { status: 302, headers: { ...cors, "Cache-Control": CURRENT, Location: location.href } });
+      const latest = await readDocument<AppDownloadRelease>(env.APP_RELEASES, APP_LATEST_KEY);
+      if (!latest || !/^v\d+\.\d+\.\d+$/u.test(latest.tag_name)) return missing();
+      const asset = appReleaseAsset(latest, app[2]);
+      if (!asset) return missing();
+      const location = new URL(`/downloads/app/${latest.tag_name}/${encodeURIComponent(asset.name)}`, url.origin);
+      return new Response(null, { status: 302, headers: { ...cors, "Cache-Control": APP_LATEST_CACHE_CONTROL, Location: location.href } });
     }
-    return objectResponse(request, env.APP_RELEASES, `app/${app[3]}/${app[4]}`, true, app[4]);
+    return objectResponse(request, env.APP_RELEASES, `app/${app[3]}/${app[4]}`, IMMUTABLE, app[4]);
   }
   const player = /^\/downloads\/story-player\/(v1\/latest\.json|([a-f0-9]{64})\.zip)$/u.exec(url.pathname);
   if (player) {
-    return objectResponse(request, env.APP_RELEASES, `story-player/${player[1]}`, Boolean(player[2]));
+    return objectResponse(request, env.APP_RELEASES, `story-player/${player[1]}`, player[2] ? IMMUTABLE : CURRENT);
   }
   const story = /^\/downloads\/stories\/(jp|intl)\/(latest\.json|(r-[a-f0-9]{20})\/(manifest\.json|manifests\/([a-f0-9]{64})\.json|objects\/([a-f0-9]{64})|batches\/v1))$/u.exec(url.pathname);
   if (!story) return missing();
   const server = story[1]!;
   if (story[2] === "latest.json") {
-    return objectResponse(request, env.ASSET_BUCKET, `servers/${server}/offline/current.json`, false);
+    return objectResponse(request, env.ASSET_BUCKET, `servers/${server}/offline/current.json`, CURRENT);
   }
   const release = story[3]!;
   const prefix = `servers/${server}/releases/${release}/offline/`;
@@ -170,13 +177,13 @@ async function serve(request: Request, env: DownloadEnv): Promise<Response> {
           Location: `/downloads/stories/${server}/${release}/manifests/${pointer.sha256}.json${query.size ? `?${query}` : ""}` } })
       : missing();
   }
-  if (story[5]) return objectResponse(request, env.ASSET_BUCKET, `${prefix}manifests/${story[5]}.json`, true);
+  if (story[5]) return objectResponse(request, env.ASSET_BUCKET, `${prefix}manifests/${story[5]}.json`, IMMUTABLE);
   const digest = story[6]!;
   if (!DIGEST.test(digest)) return missing();
   const index = await document(env.ASSET_BUCKET, `${prefix}objects/${digest.slice(0, 2)}.json`);
   const entry = index?.[digest] as { bytes: number; mediaType: string } | undefined;
   if (!entry) return missing();
-  const response = await objectResponse(request, env.ASSET_BUCKET, `cas/v1/sha256/${digest.slice(0, 2)}/${digest}`, true);
+  const response = await objectResponse(request, env.ASSET_BUCKET, `cas/v1/sha256/${digest.slice(0, 2)}/${digest}`, IMMUTABLE);
   const headers = new Headers(response.headers);
   headers.set("Content-Type", entry.mediaType);
   return new Response(response.body, { status: response.status, headers });

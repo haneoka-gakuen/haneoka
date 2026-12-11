@@ -31,7 +31,6 @@ import {
   staticCatalogBlobMetrics,
   staticCatalogJsonMetrics,
 } from "../lib/static-catalog-source";
-import { appRelease } from "./app-release";
 import { sponsorList } from "./sponsors";
 import { publicForumDirectory } from "./public-forum-directory";
 import { themeCharacters } from "./theme-characters";
@@ -151,7 +150,6 @@ export async function prepareStaticInputs(): Promise<void> {
     }));
   }
   await prepareAll([
-    appRelease,
     sponsorList,
     publicForumDirectory,
     entityComments,
