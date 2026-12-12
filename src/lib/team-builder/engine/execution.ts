@@ -40,10 +40,10 @@ export const pendingSong = (song: SongRef | null): SongResult => ({
   stats: { leaders: 0, memberNodes: 0, snapNodes: 0, candidates: 0, exact: 0, elapsedMs: 0 },
 });
 export const emptyResponse = (request: EngineRequest): EngineResponse => ({
-  results: requestSongs(request).map(song => request.completed?.find(result => result.song?.songId === song?.songId && result.song?.difficulty === song?.difficulty) ?? pendingSong(song)), overall: [], unknownCards: [], elapsedMs: 0,
+  results: requestSongs(request).map(song => (requiresPhysicalPositions(request) ? undefined : request.completed)?.find(result => result.song?.songId === song?.songId && result.song?.difficulty === song?.difficulty) ?? pendingSong(song)), overall: [], unknownCards: [], elapsedMs: 0,
 });
 export const completeResponse = (response: EngineResponse) => response.plan?.trialAlternatives?.proven !== false &&
-  response.results.length > 0 && response.results.every(result => result.proven || result.exclusion !== undefined || result.excludedBelow !== undefined);
+  response.results.length > 0 && response.results.every(result => result.proven || result.canonicalComplete === true || result.exclusion !== undefined || result.excludedBelow !== undefined);
 
 export interface RewardCutoff {
   key: number;
@@ -65,4 +65,28 @@ export function improvementPercent(results: readonly SongResult[]): number | nul
     upper = Math.max(upper, bound);
   }
   return Math.ceil(Math.max(0, (upper / best - 1) * 1000)) / 10;
+}
+
+
+function requiresPhysicalPositions(request: EngineRequest): boolean {
+  return request.goal.kind === "gekiso" || request.goal.kind === "event" && !!request.goal.gekiso;
+}
+
+export function hasProvenMaximum(result: Pick<SongResult, "proven" | "allPositionsProven">, request?: EngineRequest | null): boolean {
+  return result.proven && (request && requiresPhysicalPositions(request)
+    ? result.allPositionsProven === true : result.allPositionsProven !== false);
+}
+
+export function publicPositionResult(row: SongResult, request: EngineRequest): SongResult {
+  const goal = request.goal;
+  if (!requiresPhysicalPositions(request)) return row;
+  if (goal.kind === "gekiso" && row.positionDomain === "physical") return { ...row, allPositionsProven: row.proven };
+  return { ...row, positionDomain: "canonical", canonicalComplete: !!(row.proven || row.canonicalComplete),
+    allPositionsProven: false, proven: false };
+}
+
+/** Keep representative-layout search completion separate from a full physical-layout proof. */
+export function publicPositions(response: EngineResponse, request: EngineRequest): EngineResponse {
+  if (!requiresPhysicalPositions(request)) return response;
+  return { ...response, results: response.results.map(row => publicPositionResult(row, request)) };
 }

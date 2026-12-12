@@ -15,7 +15,7 @@ import { resultMetric, sampledLuck } from "./result-metric";
 import { renderGrowthPriorities } from "./growth-priorities";
 import { repeat } from "lit/directives/repeat.js";
 import { actionMenu } from "../ui/action-menu";
-import { improvementPercent } from "../../lib/team-builder/engine/execution";
+import { hasProvenMaximum, improvementPercent } from "../../lib/team-builder/engine/execution";
 import { compareHits } from "../../lib/team-builder/engine/merge";
 /** Search results: ranked team cards, per-song rankings, plan summary, comparison. */
 import { html, nothing, render, type TemplateResult } from "lit";
@@ -1947,7 +1947,7 @@ export function searchMobileAction(host: TeamBuilder) {
 
 function mobileResultCount(host: TeamBuilder, results: EngineResponse, shown: readonly EngineHit[]) {
   return host.compactConditions && !host.classicLayout && !host.running && !host.stale &&
-    results.results.length && results.results.every(row => row.proven)
+    results.results.length && results.results.every(row => row.proven || row.canonicalComplete)
     ? shown.length + Number(!!results.cpChallenge) : 0;
 }
 
@@ -1970,7 +1970,7 @@ export function renderResults(
   const confirmedLabel = host.t("arena.sections.confirmedReference", "Confirmed reference team");
   const saveInFooter = host.tab === "challenge" && mobileResultCount(host, results, shown) === 1;
   const alternatives = results.plan?.trialAlternatives;
-  const proven = groups.length > 0 && groups.every((result) => result.proven) && (alternatives?.proven ?? true);
+  const proven = groups.length > 0 && groups.every(result => hasProvenMaximum(result, resultInputs(host))) && (alternatives?.proven ?? true);
   const sampled = proven && groups.some(group => group.hits.some(hit => sampledLuck(host, hit)));
   const gap = proven || provisional.length || alternatives ? null : improvementPercent(groups);
   const goal = resultRequest(host)?.goal;
@@ -1995,7 +1995,7 @@ export function renderResults(
       <div class="row row--wrap row--between tb-results__summary">
         ${resultSettings(host).goal === "event" && resultSettings(host).route !== "skip" ? host.analysis.filters() : nothing}
         <span class=${`tb-proof${proven && !stale ? " is-proven" : ""}`} role="status">
-          ${stale ? host.t("recomputeNeeded", "Recalculation needed") : html`${icon(proven ? "verified" : "hourglass_bottom", 18)}${status}`}
+          ${stale ? host.t("recomputeNeeded", "Recalculation needed") : html`${icon(proven ? "verified" : groups.every(row => row.canonicalComplete) ? "group" : "hourglass_bottom", 18)}${status}`}
         </span>
         ${resultAction ?? nothing}
         ${goal?.kind === "score" && (host.tab !== "challenge" || goal.songs.length !== 1) ? html`

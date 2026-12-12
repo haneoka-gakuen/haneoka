@@ -18,6 +18,7 @@ import { manualResultHit } from "./manual-results";
 import { resultMetric, sampledLuck, type ResultMetric } from "./result-metric";
 import { cardScopeLabel } from "./card-input-controls";
 
+import { hasProvenMaximum } from "../../lib/team-builder/engine/execution";
 import { separator } from "../../lib/natural-text";
 export interface ComparisonEntry {
   id: string;
@@ -93,7 +94,7 @@ function entry(
   host: TeamBuilder,
   hit: EngineHit,
   source: string,
-  result: Pick<SongResult, "proven" | "placements">,
+  result: Pick<SongResult, "proven" | "allPositionsProven" | "placements">,
   input: EngineRequest,
   session: string,
   settings = resultSettings(host, hit),
@@ -122,7 +123,7 @@ function entry(
     ]),
     metric: resultMetric(host, hit, settings),
     listed: true,
-    proven: result.proven,
+    proven: hasProvenMaximum(result, input),
     sampled: sampledLuck(host, hit),
     placements: result.placements?.slice(),
     selectedOrder,
@@ -227,7 +228,7 @@ export class ResultComparison {
   }
   private source(host: TeamBuilder, hit: EngineHit): {
     input: EngineRequest; settings: BuildSettings; source: string; session?: string;
-    result: Pick<SongResult, "proven" | "placements">;
+    result: Pick<SongResult, "proven" | "allPositionsProven" | "placements">;
   } | null {
     const manual = manualResultSource(hit);
     if (manual) return host.manualResultsFor === host.manualContext() && host.manualResults?.some((row) => manualResultHit(row) === hit)

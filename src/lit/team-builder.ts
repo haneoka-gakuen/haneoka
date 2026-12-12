@@ -2553,7 +2553,7 @@ export class TeamBuilder extends LitElement {
                   ? this.t("farm.primaryRanking", "Primary reward ranking")
                   : f.k !== 1
                     ? `${this.t("resultCount", "Results")}: 1`
-                    : this.t("noLimit", "Until proven");
+                    : this.common("common.states.unlimited", "Unlimited");
       issues.push({
         field: "tb-reward-scope",
         message: this.t("farm.conversionConflict", "CP conversion requires {condition}", { condition }),

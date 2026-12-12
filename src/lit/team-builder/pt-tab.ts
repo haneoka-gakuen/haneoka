@@ -16,6 +16,9 @@ import {
   digest,
   ptComplete,
   ptAllComplete,
+  ptProven,
+  ptSettledCount,
+  restorePtTasks,
   ptChallengeBest,
   ptChallengeCharts,
   ptFollowUpTotals,
@@ -27,7 +30,7 @@ import {
   type PtMeasure,
   type PtScope,
 } from "../../lib/team-builder/pt-recommendation";
-import { clock, completeResponse, improvementPercent, pendingSong } from "../../lib/team-builder/engine/execution";
+import { clock, completeResponse, improvementPercent, pendingSong, publicPositions } from "../../lib/team-builder/engine/execution";
 import { PtCheckpoint } from "../../lib/team-builder/pt-checkpoint";
 import { teamFormation, renderHit, renderResults, searchMobileAction } from "./results";
 import {
@@ -269,9 +272,10 @@ export class PtController {
     }
   }
   get noFeasibleTeams(): boolean {
-    if (!this.job || this.stale) return false;
-    const tasks = this.job.tasks.filter(task => task.route === "live");
-    return tasks.length > 0 && tasks.every(task => task.status === "empty" && task.result?.proven && !task.result.hits.length);
+    const job = this.job;
+    if (!job || this.stale) return false;
+    const tasks = job.tasks.filter(task => task.route === "live");
+    return tasks.length > 0 && ptProven(job) && tasks.every(task => !task.result?.hits.length);
   }
   private rewardFingerprint(request: EngineRequest): string {
     const goal = request.goal;
@@ -308,12 +312,12 @@ export class PtController {
         this.store.latestResult<BuildSettings>(data.identity.server, owner),
       ]);
       if (generation !== this.generation) return;
-      for (const task of job?.tasks ?? []) if (task.status === "running") task.status = "queued";
+      if (job) restorePtTasks(job);
       this.dataFingerprint = hash;
       this.job = job && job.dataFingerprint === this.rewardFingerprint(job.request) ? job : null;
       if (!this.host.farmResultMode) {
         if (saved && saved.dataFingerprint === this.rewardFingerprint(saved.request) && saved.owner === owner && saved.updatedAt >= (this.job?.updatedAt ?? 0)) {
-          this.host.restoreFarmingResult(saved.response, saved.settings, saved.request, saved.contextKey, saved.session);
+          this.host.restoreFarmingResult(publicPositions(saved.response, saved.request), saved.settings, saved.request, saved.contextKey, saved.session);
           this.host.farmResultMode = "event";
         } else if (this.job) this.host.farmResultMode = "recommendation";
       }
@@ -818,7 +822,7 @@ function renderSetup(host: TeamBuilder) {
               type: "select",
               label: host.t("timeLimit", "Time limit"), value: String(f.timeLimit ?? 0),
               options: [0,3,5,15,60].map(limit => ({value: String(limit), label: limit
-                ? host.t("secondsShort", "{count} s", {count: limit}) : host.t("noLimit", "Until proven")})),
+                ? host.t("secondsShort", "{count} s", {count: limit}) : host.common("common.states.unlimited", "Unlimited")})),
               onSelect: value => set({timeLimit: Number(value) || null}),
             })}
           </div>
@@ -1014,7 +1018,9 @@ function renderRanking(host: TeamBuilder, selection: ReturnType<typeof rankingSe
   if (!job || !selection) return renderChecklist(host, host.inputIssues(true));
   const { measure, ranking, challenge, filtered, shown } = selection;
   const complete = ptComplete(job);
-  const gap = complete || pt.stale
+  const canonical = job.request.goal.kind === "event" && !!job.request.goal.gekiso &&
+    job.tasks.some(task => task.route === "live" && task.result?.positionDomain !== "physical");
+  const gap = complete || pt.stale || canonical
     ? null
     : improvementPercent(
         job.tasks
@@ -1023,12 +1029,12 @@ function renderRanking(host: TeamBuilder, selection: ReturnType<typeof rankingSe
       );
   const followUpCharts = job.cycle ? ptChallengeCharts(job, measure) : [];
   const number = (n: number) => new Intl.NumberFormat(host.locale, { maximumFractionDigits: 1 }).format(n);
-  const settled = job.tasks.filter(
-    (task) => task.status === "complete" || task.status === "empty" || task.status === "pruned",
-  ).length;
+  const settled = ptSettledCount(job);
   const status = () => {
     if (pt.stale) return host.t("recomputeNeeded", "Recalculation needed");
     if (complete) {
+      if (!ptProven(job)) return ranking.length
+        ? host.t("search.candidate", "Candidate found") : host.t("noCandidate", "No recommendation yet");
       if (!ranking.length) return host.t("challenge.empty", "No eligible team");
       const goal = job.request.goal;
       const sampled = ranking.some(hit => sampledLuck(host, hit)) ||

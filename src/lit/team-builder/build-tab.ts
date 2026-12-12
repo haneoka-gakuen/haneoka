@@ -1337,7 +1337,7 @@ export function renderBuildRun(host: TeamBuilder, showTimeLimit = true, next?: {
                 type: "select",
                 label: host.t("timeLimit", "Time limit"), value: String(s.timeLimit ?? 0),
                 options: [3,5,15,60,0].map(limit => ({value: String(limit), label: limit
-                  ? host.t("secondsShort", "{count} s", {count: limit}) : host.t("noLimit", "Until proven")})),
+                  ? host.t("secondsShort", "{count} s", {count: limit}) : host.common("common.states.unlimited", "Unlimited")})),
                 onSelect: value => host.updateSettings({timeLimit: Number(value) || null}),
               })}
             `

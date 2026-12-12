@@ -338,6 +338,11 @@ export interface EngineHit {
   potential: { value: number; area: number } | null;
 }
 export interface SongResult {
+  positionDomain?: "physical" | "canonical";
+  allPositionsProven?: boolean;
+  canonicalComplete?: boolean;
+  /** Identifies a native Gekiso layout proof for a particular request and chart. */
+  physicalProof?: { version: 1; scope: string; shard: { index: number; count: number } | null };
   /** Internal stage proof, consumed by the Worker coordinator. */
   rewardPhase?: "primary" | "other" | "score";
   song: SongRef | null;

@@ -13,7 +13,7 @@ import type { EngineHit, EngineRequest, EngineResponse, GrowthResult, SongRef, T
 import type { EncodedEngineChart, EngineCall, EngineChart, EngineChartSources, EngineReply, EvaluateRequest, ExplainRequest, EngineSnapshot, StopReason } from "./protocol";
 import type { EventTeamGrowthRequest, EventTeamSearchPage, EventTeamSearchResult } from "../../event-team-analysis";
 import { RequestScope, throwIfAborted } from "../../request-scope";
-import { clock, deadlineOf, remaining, emptyResponse, completeResponse, requestSongs, requestChartSongs, singleSongRequest } from "./execution";
+import { publicPositions, clock, deadlineOf, remaining, emptyResponse, completeResponse, pendingSong, requestSongs, requestChartSongs, singleSongRequest } from "./execution";
 import { aspirationHeld, compareHits, memberSetKey, mergeLockedGekiso, mergeShardResponses, settleNormalResourcePlan, trialResourceAllocations } from "./merge";
 import { canPartitionEvent, partitionEvent, type PartitionBatch } from "./event-partitions";
 import { canUseSharedEventRosters } from "./shared-event-rosters";
@@ -70,11 +70,11 @@ function engineModule() {
     }).finally(() => { clearTimeout(timer); request.cancel(); });
 }
 
-export const ENGINE_MODEL_VERSION = "native-trial-goals-v3";
+export const ENGINE_MODEL_VERSION = "native-gekiso-physical-positions-v4";
 
 export type ProofProgress = { unit: "charts" | "shards" | "joint"; checkedTeams?: number };
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void;
-  init: boolean; timer: ReturnType<typeof setTimeout>;
+  init: boolean; search: boolean; timer: ReturnType<typeof setTimeout>;
   replyWindow?: { deadline: number; expire: () => void };
   progress?: (done: number, total: number, proof?: ProofProgress) => void; snapshot?: (value: EngineSnapshot) => void;
   eventGrowth?: (value: EventTeamSearchPage) => void; checkedTeams?: (song: SongRef | null, count: number) => void };
@@ -317,6 +317,12 @@ class EngineWorker {
             const result: EventTeamSearchPage = { ...(reply.result as EventTeamSearchResult), id: reply.id };
             pending.eventGrowth?.(result);
             pending.resolve(result);
+          } else if (reply.type === "result" && pending.search) {
+            // Shard scheduling works in the local domain. Public responses retain
+            // the distinction between finishing that domain and proving all positions.
+            const result = reply.result as EngineResponse;
+            for (const row of result.results) if (row.canonicalComplete) row.proven = true;
+            pending.resolve(result);
           } else pending.resolve(reply.type === "result" ? reply.result : undefined);
         }
       } else fail(new Error("engine-invalid-reply"));
@@ -358,7 +364,7 @@ class EngineWorker {
       const timer = setTimeout(() => {
         if (this.worker === worker) this.reset(new Error(init ? "engine-init-timeout" : "engine-start-timeout"));
       }, WORKER_ACK_TIMEOUT_MS);
-      this.pending.set(id, { resolve, reject, init, timer, progress, snapshot, eventGrowth, checkedTeams, replyWindow });
+      this.pending.set(id, { resolve, reject, init, search: message.type === "run", timer, progress, snapshot, eventGrowth, checkedTeams, replyWindow });
       this.post({ ...message, id, ...(message.type === "run" ? { cooperativeFloor, reportRankChecks: !!checkedTeams } : {}),
         ...(message.type === "eventGrowth" || message.type === "eventGrowthPage" ? { paused: this.eventGrowthPaused } : {}) });
     });
@@ -613,8 +619,14 @@ function phasedReward(data: TeamBuilderData, request: EngineRequest): boolean {
   return requestMissions(data, request, goal.songs[0]!).every(mission => mission === 1);
 }
 
-function submittedRequest(request: EngineRequest): EngineRequest {
-  return singleSongRequest(structuredClone(request));
+function submittedRequest(input: EngineRequest): EngineRequest {
+  let request = singleSongRequest(structuredClone(input));
+  if (request.goal.kind === "gekiso" && request.completed?.some(row => row.physicalProof?.version !== 1)) {
+    const legacy = request.completed.filter(row => row.physicalProof?.version !== 1);
+    request = { ...request, completed: request.completed.filter(row => row.physicalProof?.version === 1),
+      seeds: [...(request.seeds ?? []), ...legacy.flatMap(row => row.hits)] };
+  }
+  return request;
 }
 
 /** Main-thread handle on the engine Workers. A search is split by leader over a pool of Workers and merged; cancelling
@@ -703,13 +715,21 @@ export class EngineClient {
       return this.run(
         normal,
         progress,
-        snapshot && (value => snapshot({ ...value, response: settle(value.response) })),
-        onFinalResult && (value => onFinalResult({ ...value, response: settle(value.response) })),
+        snapshot && (value => snapshot?.({ ...value, response: settle(value.response) })),
+        onFinalResult && (value => onFinalResult?.({ ...value, response: settle(value.response) })),
       ).then(settle);
     }
     const started = clock();
     const deadline = deadlineOf(request);
     request = submittedRequest(request);
+    if (snapshot) {
+      const publish = snapshot;
+      snapshot = value => publish({ ...value, response: publicPositions(value.response, request) });
+    }
+    if (onFinalResult) {
+      const publishFinal = onFinalResult;
+      onFinalResult = value => publishFinal({ ...value, response: publicPositions(value.response, request) });
+    }
     const generation = this.generation;
     const task = { ...request, timeLimitMs: null, deadline, requestId: request.requestId ?? crypto.randomUUID(), contextKey: request.contextKey ?? JSON.stringify([this.dataIdentity, request]) };
     let stoppedBeforeStart: EngineResponse | undefined;
@@ -749,7 +769,7 @@ export class EngineClient {
       }
       return this.execute(task, started, progress, snapshot, onFinalResult, key);
     });
-    return Promise.race([queued, waiting]);
+    return Promise.race([queued, waiting]).then(response => publicPositions(response, request));
   }
 
   private async compareBoostPlans(
@@ -874,8 +894,9 @@ export class EngineClient {
             const index = next++;
             const task = tasks[index]!;
             const request = options?.prepare?.(index, task) ?? task;
-            const snapshot = options?.snapshot ? (value: EngineSnapshot) => options.snapshot!(index, value) : undefined;
-            const response = await this.execute(request, started, undefined, snapshot, undefined, null, [worker]);
+            const snapshot = options?.snapshot ? (value: EngineSnapshot) =>
+              options.snapshot!(index, { ...value, response: publicPositions(value.response, request) }) : undefined;
+            const response = publicPositions(await this.execute(request, started, undefined, snapshot, undefined, null, [worker]), request);
             responses[index] = response;
             onResult?.(index, response);
             if (generation !== this.generation) throw new DOMException("Cancelled", "AbortError");
@@ -1018,6 +1039,8 @@ export class EngineClient {
         const plan = request.goal.rewardPlan;
         const auto = plan.autoCp!;
         const count = request.songRules ? 1 : Math.min(pool.length, 3, auto.songs.length);
+        const emptyCalibration = (part: EngineResponse) => part.stopReason === "complete"
+          && part.results.length > 0 && part.results.every(row => (row.proven || row.canonicalComplete) && !row.hits.length);
         const calibrate = async () => {
           if (count <= 1) return idlest().send<EngineResponse>({ type: "run", id: 0, request: calibration });
           const goal = request.goal as Extract<EngineRequest["goal"], { kind: "event" }>;
@@ -1028,7 +1051,7 @@ export class EngineClient {
               } } },
             } }),
           ));
-          const incomplete = parts.find(part => !part.resolvedRewardPlan && part.stopReason !== "complete");
+          const incomplete = parts.find(part => !part.resolvedRewardPlan && !emptyCalibration(part));
           if (incomplete) return incomplete;
           const proven = parts.filter(part => part.cpChallenge);
           proven.sort((a, b) => compareHits(a.cpChallenge!, b.cpChallenge!));
@@ -1039,7 +1062,11 @@ export class EngineClient {
         };
         const resolved = cached ? structuredClone(cached) : await calibrate();
         if (stopped) return latest;
-        if (!resolved.resolvedRewardPlan) return { ...latest, stopReason: resolved.stopReason ?? "budget" };
+        if (!resolved.resolvedRewardPlan) {
+          if (emptyCalibration(resolved)) return { ...resolved, overall: [],
+            results: requestSongs(request).map(song => ({ ...pendingSong(song), proven: true, bound: null })), stopReason: "complete" };
+          return { ...latest, stopReason: resolved.stopReason ?? "budget" };
+        }
         cpChallenge = resolved.cpChallenge;
         if (!cached && cpChallenge) this.cpCalibration = { key, response: structuredClone(resolved) };
         if (cpChallenge) publish({ ...latest, cpChallenge, cpChallengeAlternatives: resolved.cpChallengeAlternatives }, true);

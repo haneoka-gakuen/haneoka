@@ -108,7 +108,15 @@ export function mergeShardResponses(
           (part.excludedBelow === undefined || (hits.length >= k && hits[k - 1]!.key >= part.excludedBelow)),
       );
     const phase = parts[0]!.rewardPhase;
+    const proof = parts[0]!.physicalProof;
+    const layoutProof = proven && proof?.version === 1 && parts.every(part => part.physicalProof?.scope === proof.scope)
+      && (parts.length === 1 || parts.every((part, index) => part.physicalProof?.shard?.index === index && part.physicalProof.shard.count === parts.length))
+      ? { ...proof, shard: parts.length > 1 ? null : proof.shard } : undefined;
     return {
+      ...(parts.some(part => part.positionDomain) ? {
+        positionDomain: parts.every(part => part.positionDomain === "physical") ? "physical" as const : "canonical" as const,
+      } : {}),
+      ...(layoutProof ? { physicalProof: layoutProof } : {}),
       ...(phase && parts.every((part) => part.rewardPhase === phase) ? { rewardPhase: phase } : {}),
       ...(exclusion ? { exclusion } : {}),
       ...(floors.length ? { floor: Math.max(...floors) } : {}),

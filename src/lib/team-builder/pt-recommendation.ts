@@ -1,6 +1,6 @@
 /** Local reward jobs. A completed or certified-excluded chart is the smallest resumable unit. */
 import type { EngineHit, EngineRequest, EngineResponse, SongRef, SongResult } from "./engine/api";
-import { clock, remaining, type RewardCutoff } from "./engine/execution";
+import { clock, hasProvenMaximum, publicPositionResult, remaining, type RewardCutoff } from "./engine/execution";
 import type { EngineSnapshot } from "./engine/protocol";
 import type { EngineClient } from "./engine/client";
 import { cpExchange } from "./engine/pt-value";
@@ -138,7 +138,7 @@ export function ptChallengeBest(job: PtJob, measure: PtMeasure): EngineHit | nul
   const tasks = job.tasks.filter((task) => task.route === "challenge" && task.measure === measure);
   if (
     !tasks.length ||
-    !tasks.every((task) => (task.status === "complete" || task.status === "empty") && task.result?.proven)
+    !tasks.every((task) => chartComplete(task) && ptChartProven(job, task))
   )
     return null;
   return ptSongRanking(job, measure, "challenge")[0] ?? null;
@@ -215,18 +215,48 @@ export function chartExcluded(job: PtJob, task: PtTask): boolean {
   return task.status === "pruned" && hasValidExclusion(task, ptTaskCutoff(job, task));
 }
 const chartComplete = (task: PtTask) =>
-  (task.status === "complete" || task.status === "empty") && task.result?.proven === true;
-function proofStatus(job: PtJob): (task: PtTask) => boolean {
+  (task.status === "complete" || task.status === "empty") && !!(task.result?.proven || task.result?.canonicalComplete);
+export function ptChartProven(job: PtJob, task: PtTask): boolean {
+  // CP calibration always uses the ordinary challenge route, even in a Gekiso farming job.
+  return !!task.result && hasProvenMaximum(task.result, task.route === "live" ? job.request : undefined);
+}
+function isGekisoTask(job: PtJob, task: PtTask): boolean {
+  return task.route === "live" && job.request.goal.kind === "event" && !!job.request.goal.gekiso;
+}
+export function restorePtTasks(job: PtJob) {
+  for (const task of job.tasks) {
+    if (task.result && isGekisoTask(job, task)) {
+      task.result = publicPositionResult(task.result, job.request);
+      if (task.result.canonicalComplete && !task.result.exclusion) {
+        task.status = task.result.hits.length ? "complete" : "empty";
+      }
+    }
+    if (task.status === "running") task.status = "queued";
+  }
+}
+function settledTask(job: PtJob, { exclusions = true, global = false } = {}): (task: PtTask) => boolean {
   const cutoffs = new Map<PtMeasure, RewardCutoff | undefined>();
+  const unavailable = new Set<PtMeasure>();
+  if (job.cycle) {
+    for (const measure of ["points", "items"] as const) {
+      const challenge = job.tasks.filter(task => task.route === "challenge" && task.measure === measure);
+      if (challenge.length && challenge.every(task => task.status === "empty" && ptChartProven(job, task) && !task.result?.hits.length))
+        unavailable.add(measure);
+    }
+  }
   return task => {
-    if (chartComplete(task)) return true;
-    if (task.status !== "pruned" || task.route !== "live") return false;
+    if (task.route === "live" && unavailable.has(task.measure)) return true;
+    if (chartComplete(task)) return !global || ptChartProven(job, task);
+    if (!exclusions || task.status !== "pruned" || task.route !== "live") return false;
+    if (global && isGekisoTask(job, task) && task.result?.positionDomain !== "physical") return false;
     if (!cutoffs.has(task.measure)) cutoffs.set(task.measure, rewardCutoff(job, task.measure));
     return hasValidExclusion(task, cutoffs.get(task.measure));
   };
 }
-export const ptAllComplete = (job: PtJob) => job.tasks.length > 0 && job.tasks.every(chartComplete);
-export const ptComplete = (job: PtJob) => job.tasks.length > 0 && job.tasks.every(proofStatus(job));
+export const ptSettledCount = (job: PtJob) => job.tasks.filter(settledTask(job)).length;
+export const ptAllComplete = (job: PtJob) => job.tasks.length > 0 && job.tasks.every(settledTask(job, { exclusions: false }));
+export const ptComplete = (job: PtJob) => job.tasks.length > 0 && job.tasks.every(settledTask(job));
+export const ptProven = (job: PtJob) => job.tasks.length > 0 && job.tasks.every(settledTask(job, { global: true }));
 
 export interface PtEngine {
   run(request: EngineRequest, progress?: (done: number, total: number) => void, snapshot?: (value: EngineSnapshot) => void): Promise<EngineResponse>;
@@ -288,7 +318,7 @@ export class PtRunner {
       void publish(true);
     };
     try {
-      const initiallyComplete = proofStatus(job);
+      const initiallyComplete = settledTask(job);
       for (const task of job.tasks)
         if (!initiallyComplete(task)) {
           task.status = "queued";
@@ -322,21 +352,24 @@ export class PtRunner {
       const accept = (task: PtTask, response: EngineResponse) => {
         if (!active()) return;
         if (response.stopReason === "budget") budgetReached = true;
-        const result = response.results.find(r => r.song && chartKey(r.song) === chartKey(task.song));
-        if (!result) return;
+        const row = response.results.find(r => r.song && chartKey(r.song) === chartKey(task.song));
+        if (!row) return;
+        let result = isGekisoTask(job, task) ? publicPositionResult(row, job.request) : row;
+        if (chartComplete(task) && !result.proven && !result.canonicalComplete && !result.exclusion) return;
         const previous = task.result?.hits[0];
-        if (previous && !result.proven && (!result.hits.length || compareHit(previous, result.hits[0]!) < 0))
-          result.hits = [previous];
+        if (previous && !result.proven && !result.canonicalComplete && (!result.hits.length || compareHit(previous, result.hits[0]!) < 0))
+          result = { ...result, hits: [previous] };
         if (result.exclusion && result.hits.length && result.hits[0]!.key >= result.exclusion.key) {
-          result.proven = true;
-          result.bound = null;
-          delete result.exclusion;
+          const { exclusion: _exclusion, ...settled } = result;
+          result = { ...settled, proven: true, bound: null };
+          if (isGekisoTask(job, task)) result = publicPositionResult(result, job.request);
         }
         task.result = result;
         if (response.stopReason === "error") {
           task.status = "failed"; task.error = response.error ?? "engine-error"; return;
         }
-        task.status = result.exclusion ? "pruned" : result.proven ? (result.hits.length ? "complete" : "empty") : "partial";
+        task.status = result.exclusion ? "pruned" : result.proven || result.canonicalComplete
+          ? (result.hits.length ? "complete" : "empty") : "partial";
       };
       const snapshot = (task: PtTask, value: EngineSnapshot) => {
         if (!active() || value.contextKey !== job.fingerprint) return;
@@ -381,7 +414,7 @@ export class PtRunner {
         // workers with the latest catalog cutoff when each chart starts.
         if (!runBatch || deadline !== Infinity || task.route !== "live"
             || job.request.goal.kind !== "event" || job.request.goal.gekiso || this.stopped) continue;
-        const complete = proofStatus(job);
+        const complete = settledTask(job);
         const pending = tasks.slice(index + 1).filter(next => !complete(next) && (!job.cycle || challengeFor(next)));
         if (pending.length < 2) continue;
         try {
