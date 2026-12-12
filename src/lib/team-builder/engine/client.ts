@@ -70,7 +70,7 @@ function engineModule() {
     }).finally(() => { clearTimeout(timer); request.cancel(); });
 }
 
-export const ENGINE_MODEL_VERSION = "native-gekiso-physical-positions-v4";
+export const ENGINE_MODEL_VERSION = "native-gekiso-physical-positions-v5";
 
 export type ProofProgress = { unit: "charts" | "shards" | "joint"; checkedTeams?: number };
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void;
