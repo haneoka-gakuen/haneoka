@@ -342,6 +342,9 @@
   font: var(--md-sys-typescale-body-medium-weight) var(--md-sys-typescale-body-medium-size) /
     var(--md-sys-typescale-body-medium-line-height) var(--app-font);
 }
+.dialog__body.stack {
+  grid-auto-rows: max-content;
+}
 .dialog__actions {
   display: flex;
   flex-wrap: wrap;
