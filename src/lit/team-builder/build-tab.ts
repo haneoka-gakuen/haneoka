@@ -1051,10 +1051,7 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
   const next = prerequisite && (prerequisite.rosterFix === "add"
     ? { label: host.t("addCards", "Add cards"), run: () => { host.rosterEntryOpen = true; host.requestUpdate(); } }
     : fixAction(host, prerequisite));
-  const quickSongs = () => songList(host, streamlined || s.goal === "power" ? s.songs : host.settings.songs, songs => {
-    set({ songs });
-    if (host.compactConditions && host.conditionsOpen) host.closeConditions();
-  }, s.goal === "power", allowedSongIds, "tb-songs", undefined, { compact: true });
+  const quickSongs = () => songList(host, streamlined || s.goal === "power" ? s.songs : host.settings.songs, songs => set({ songs }), s.goal === "power", allowedSongIds, "tb-songs", undefined, { compact: true });
   const primarySongs = !host.classicLayout && !challenge && needsSongs && !streamlined;
   const quickInputs = () => html`
     ${needsSongs ? quickSongs() : nothing}
@@ -1129,7 +1126,6 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
     host,
     () => html`
       ${leading ?? nothing}
-      ${streamlined && host.compactConditions && !showQuick ? html`<section class="tb-free-inputs">${quickInputs()}</section>` : nothing}
       ${
         host.tab === "build" || host.tab === "live"
           ? html`
@@ -1305,7 +1301,8 @@ export function renderBuildTab(host: TeamBuilder, leading?: TemplateResult): Tem
       <p class="state__title">${host.running ? host.t("searching", "Searching teams") : host.t("noTeamsYet", "No teams yet")}</p>
     </div>` : undefined }),
     { mobileAction: streamlined ? undefined : searchMobileAction(host),
-      primaryInputs: streamlined && (!host.compactConditions || showQuick) ? quickInputs() : primarySongs ? quickSongs() : undefined },
+      primaryInputs: streamlined ? quickInputs() : primarySongs ? quickSongs() : undefined,
+      showPrimaryShortcut: !streamlined || showQuick },
   );
 }
 

@@ -310,8 +310,7 @@ export function renderParking(host: TeamBuilder, modes: TemplateResult) {
     </section>`;
   };
   const focus = async (field: string) => {
-    if (quickSong && field === "song") host.closeConditions();
-    else host.openConditions();
+    if (!(quickSong && field === "song") && !host.conditionsOpen) await host.ensureConditionsVisible();
     await host.updateComplete;
     const target = host.querySelector(`#parking-${field}`);
     target?.scrollIntoView({ block: "center" });

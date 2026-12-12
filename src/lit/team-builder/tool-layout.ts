@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: Existing task form, action and result templates.
-// Output: Wide settings panel or narrow full-screen conditions sheet, shared leading inputs, and the first-run checklist.
+// Output: Wide settings panel or narrow full-screen conditions sheet with the same song controls as the desktop panel, optional song shortcuts, and the first-run checklist.
 // Pos: [Map](../L2-2.md); team workspace layout only.
 // Effects/Dependencies: Native modal lifecycle; calculation stays with controllers.
 import { html, nothing, type TemplateResult } from "lit";
@@ -198,6 +198,7 @@ export function mobileSaveAction(host: TeamBuilder, count: number, saveSingle?: 
 export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, results: unknown, options?: {
   summary?: string | TemplateResult; validate?: boolean; mobileAction?: unknown; quickInputs?: unknown; inlineConditions?: "before-results" | "after-results";
   primaryInputs?: TemplateResult;
+  showPrimaryShortcut?: boolean;
   plainMobile?: boolean;
 }) {
   const settings = () => typeof body === "function" ? body() : body;
@@ -222,7 +223,7 @@ export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, r
           ? html`
               <section class="tb-condition-summary">
                 ${mode}
-                ${primaryInputs}
+                ${!host.conditionsOpen && options?.showPrimaryShortcut !== false ? primaryInputs : nothing}
                 ${options?.quickInputs ?? nothing}
                 <button id="tb-adjust" class="tb-condition-summary__open" type="button" @click=${() => host.openConditions()}>
                   ${icon("tune", 20)}
@@ -246,7 +247,7 @@ export function toolLayout(host: TeamBuilder, body: unknown, actions: unknown, r
                           ${iconButton({ icon: "close", label: host.common("common.actions.close", "Close"), onClick: () => host.closeConditions() })}
                           <h2 id="tb-conditions-title">${host.t("conditionsTitle", "Conditions")}</h2>
                         </header>
-                        <div class="tb-config-body stack">${settings()}</div>
+                        <div class="tb-config-body stack">${primaryInputs}${settings()}</div>
                         ${footer()}
                       </dialog>
                     `
