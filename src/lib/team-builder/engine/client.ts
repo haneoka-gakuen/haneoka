@@ -1176,21 +1176,51 @@ export class EngineClient {
         }
       }
       if (request.goal.kind === "gekiso" && request.goal.arena?.objective === "sections") {
-        const worker = pool[0]!;
-        const loadedCharts = await worker.preload(request.goal.songs);
-        if (stopped) return latest;
-        while (!stopped && remaining(deadline) > 0) {
-          const time = remaining(deadline);
-          const budget = Number.isFinite(time) ? Math.max(1, time - Math.min(100, time / 10)) : Infinity;
-          const slice = worker.supportsFloor ? budget : Math.min(budget, 2500);
-          const result = await worker.send<EngineResponse>({ type: "run", id: 0, loadedCharts, request }, undefined, accept, slice);
-          if (stopped) return latest;
-          if (slice === budget || result.stopReason !== "budget" || completeResponse(result)) {
-            publish(result, true);
-            return result;
+        const goal = request.goal;
+        const runSections = async (worker: EngineWorker, songs: SongRef[], update: (response: EngineResponse, final: boolean) => void) => {
+          const part = { ...request, goal: { ...goal, songs } };
+          const loadedCharts = await worker.preload(songs);
+          while (!stopped && remaining(deadline) > 0) {
+            const time = remaining(deadline);
+            const budget = Number.isFinite(time) ? Math.max(1, time - Math.min(100, time / 10)) : Infinity;
+            const slice = worker.supportsFloor ? budget : Math.min(budget, 2500);
+            const result = await worker.send<EngineResponse>({ type: "run", id: 0, loadedCharts, request: part }, undefined, value => {
+              if (!stopped && value.requestId === request.requestId && value.contextKey === request.contextKey) update(value.response, false);
+            }, slice);
+            if (stopped) return;
+            const final = slice === budget || result.stopReason !== "budget" || completeResponse(result);
+            update(final ? result : { ...result, stopReason: undefined }, final);
+            if (final) return;
           }
-          publish({ ...result, stopReason: undefined });
+        };
+        if (goal.arena?.mode === "individual" && request.aggregation !== "mean"
+          && goal.songs.length > 1 && pool.length > 1 && !onFinalResult) {
+          // Keep the chart-to-worker mapping stable across budget slices so each
+          // worker can resume its current chart and reuse its finished proofs.
+          const songsByKey = new Map(goal.songs.map(song => [chartKey(song), song]));
+          const uniqueSongs = [...songsByKey.values()];
+          const count = Math.min(pool.length, uniqueSongs.length);
+          const parts = new Map(latest.results.map(part => [chartKey(part.song!), part]));
+          const unknown = new Set(latest.unknownCards);
+          const update = (response: EngineResponse) => {
+            if (stopped) return;
+            for (const part of response.results) {
+              if (!part.song) continue;
+              const key = chartKey(part.song);
+              if (!parts.get(key)?.proven) parts.set(key, part);
+            }
+            for (const key of response.unknownCards) unknown.add(key);
+            const results = goal.songs.map(song => parts.get(chartKey(song))!);
+            publish({ ...latest, results, unknownCards: [...unknown] });
+            progress?.(results.filter(part => part.proven).length, results.length);
+          };
+          await Promise.all(pool.slice(0, count).map(async (worker, index) => {
+            const songs = uniqueSongs.filter((_, position) => position % count === index);
+            await runSections(worker, songs, update);
+          }));
+          return latest;
         }
+        await runSections(pool[0]!, goal.songs, publish);
         return latest;
       }
       if ((request.aggregation === "mean" && (request.goal.kind === "score" || request.goal.kind === "event" || request.goal.kind === "gekiso")) || (request.goal.kind === "gekiso" && request.goal.arena?.mode === "shared")) {
