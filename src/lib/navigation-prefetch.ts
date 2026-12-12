@@ -2,7 +2,7 @@
 // Input: Pointer, touch and keyboard intent on same-origin page links, links resting on screen, entity previous/next links; Astro client-router preparation events.
 // Output: Page documents fetched before the click, kept for revisits, and handed to the router's loader.
 // Pos: [Map](L2-2.md); page navigation latency for the shell's client router.
-// Effects/Dependencies: Fetches HTML documents early (at most four on-screen links per page, on fast connections only) and keeps up to sixteen in memory for five minutes, refreshing copies older than 30 s after use; falls back to the router's own loader when no document arrives.
+// Effects/Dependencies: Prefetches up to four visible links on fast connections, retaining sixteen documents for five minutes. Releases the old page to the router if preparation fails or times out.
 import "../styles/components/async-region.css";
 import type { TransitionBeforePreparationEvent } from "astro:transitions/client";
 import { externalPageText } from "./page-data";
@@ -55,7 +55,9 @@ function load(url: URL, force = false): Promise<Prefetched | null> {
   const key = cacheKey(url);
   const existing = pages.get(key);
   if (existing && !force && Date.now() - existing.at < FRESH) return existing.page;
-  const page = fetch(url.href, { credentials: "same-origin" })
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 15_000);
+  const page = fetch(url.href, { credentials: "same-origin", signal: controller.signal })
     .then(async (response): Promise<Prefetched | null> => {
       const mediaType = (response.headers.get("content-type") ?? "").split(";", 1)[0]!.trim();
       if (!response.ok || (mediaType !== "text/html" && mediaType !== "application/xhtml+xml")) {
@@ -69,7 +71,8 @@ function load(url: URL, force = false): Promise<Prefetched | null> {
         shared: !/\b(?:private|no-store)\b/iu.test(response.headers.get("cache-control") ?? ""),
       };
     })
-    .catch(() => null);
+    .catch(() => null)
+    .finally(() => clearTimeout(deadline));
   const at = Date.now();
   void page.then((result) => {
     if (result) return;
@@ -302,7 +305,10 @@ export function installNavigationPrefetch(): void {
         else page = await load(preparation.to, true);
       }
       if (preparation.signal.aborted) return;
-      if (!page) return fallback();
+      if (!page) {
+        preparation.preventDefault();
+        return;
+      }
       if (page.redirected) {
         const redirected = new URL(page.redirected);
         if (redirected.origin !== preparation.to.origin) return fallback();

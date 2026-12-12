@@ -215,9 +215,11 @@ const cacheResponse = (event, request, response, cache, cacheName, limit) => {
 
 const cacheFirst = async (event, request, cacheName, limit) => {
   const { cache, cached } = await readCache(request, cacheName);
-  if (cached) return cached;
+  // A gateway's HTML response cannot stand in for a versioned module or data file.
+  const usable = (response) => !response.headers.get("content-type")?.includes("text/html");
+  if (cached && usable(cached) && request.cache !== "reload") return cached;
   const response = await fetch(request);
-  cacheResponse(event, request, response, cache, cacheName, limit);
+  if (usable(response)) cacheResponse(event, request, response, cache, cacheName, limit);
   return response;
 };
 

@@ -124,6 +124,7 @@
       "captureFailed": "画像を保存できませんでした。もう一度お試しください。",
       "captureCopyFailed": "画像をコピーできませんでした。ダウンロードをご利用ください。",
       "metadataUnavailable": "モデル情報の一部を読み込めませんでした。",
+      "pageLoadFailed": "ページを読み込めませんでした",
       "requestTimedOut": "通信がタイムアウトしました。もう一度お試しください。",
       "updateAvailable": "新しいバージョンがあります",
       "appUpdateAvailable": "アプリの新しいバージョンがあります",

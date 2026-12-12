@@ -2,7 +2,7 @@
 // Input: Public static descriptors, display preferences and authenticated view grants.
 // Output: Authorized seeds before initialization, cached navigation views and explicit display changes.
 // Pos: [Map](L2-2.md); browser-side adoption of build-produced public and complete page variants.
-// Effects/Dependencies: Opens granted payloads on navigation or explicit display changes and preserves page state.
+// Effects/Dependencies: Bounds initial grant preparation, opens authorized payloads on navigation or explicit display changes and preserves page state.
 import { maySeeUnpublishedType } from "./content-view";
 import { navigate } from "astro:transitions/client";
 import type { TransitionBeforePreparationEvent, TransitionBeforeSwapEvent } from "astro:transitions/client";
@@ -336,6 +336,11 @@ function startHold(): Hold {
     idle: [],
   };
   hold = current;
+  // A failed swap can miss astro:page-load, which normally releases the capture listeners.
+  const timeout = window.setTimeout(() => {
+    if (hold === current) release(true);
+  }, HOLD_LIMIT + HYDRATION_LIMIT + 5000);
+  current.stop.signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
   const options = { capture: true, signal: current.stop.signal };
   addEventListener(
     "click",
@@ -701,20 +706,25 @@ export function preparePageData(): Promise<boolean> {
     !INDEXER.test(navigator.userAgent) &&
     !document.documentElement.hasAttribute(PUBLIC_STATIC_VIEW_ATTRIBUTE);
   const current = { body, promise: Promise.resolve(false), settled: !eligible };
-  if (eligible)
-    current.promise = prepare(descriptor, body)
+  if (eligible) {
+    controller?.abort();
+    const request = (controller = new AbortController());
+    const timeout = window.setTimeout(() => request.abort(), 5_000);
+    current.promise = prepare(descriptor, body, request)
       .catch(() => false)
-      .finally(() => (current.settled = true));
+      .finally(() => {
+        window.clearTimeout(timeout);
+        current.settled = true;
+      });
+  }
   preparation = current;
   return current.promise;
 }
-async function prepare(descriptor: Descriptor, body: HTMLElement): Promise<boolean> {
-  controller?.abort();
-  const current = (controller = new AbortController());
+async function prepare(descriptor: Descriptor, body: HTMLElement, current: AbortController): Promise<boolean> {
   const cached = views.get(descriptor.path);
   if (cached?.local === localKey() && cached.until > Date.now()) {
     const next = cached.grant ? await grantDocument(cached.grant, current.signal) : cached.html ? parse(cached.html, descriptor.path) : undefined;
-    if (current === controller && document.body === body && next && installPageData(next)) {
+    if (!current.signal.aborted && current === controller && document.body === body && next && installPageData(next)) {
       checkedBodies.add(body);
       document.documentElement.setAttribute(PUBLIC_STATIC_VIEW_ATTRIBUTE, descriptor.path);
       return true;
@@ -753,7 +763,7 @@ async function prepare(descriptor: Descriptor, body: HTMLElement): Promise<boole
     if (!current.signal.aborted) grantFailed = true;
     return false;
   }
-  if (current !== controller || document.body !== body) return false;
+  if (current.signal.aborted || current !== controller || document.body !== body) return false;
   remember({ descriptor, local: localKey(), etag, html: "", payload: payloadOf(grant), grant, until });
   if (installPageData(next)) {
     document.documentElement.setAttribute(PUBLIC_STATIC_VIEW_ATTRIBUTE, descriptor.path);

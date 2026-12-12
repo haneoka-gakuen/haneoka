@@ -190,6 +190,51 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
       @layer tokens, reset, base, layout, components, shell, patterns, motion, pages, utilities, accessibility;
     </style>
     <meta charset="utf-8" />
+    <script is:inline>
+      // Keep recovery independent of the module graph that failed to load.
+      (() => {
+        if (window.__haneokaWorkspaceRecovery) return;
+        window.__haneokaWorkspaceRecovery = true;
+        let edited = false;
+        let timer;
+        const pending = () => document.querySelector(
+          "main#main-content > [data-prerendered]:not(:defined), main#main-content [data-page-data][data-prerendered]:not(:defined)"
+        );
+        const recover = (owner, retry) => {
+          if (!owner?.isConnected || customElements.get(owner.localName) || document.querySelector("[data-workspace-retry]")) return;
+          if (retry && !edited && navigator.onLine) {
+            try {
+              const key = "haneoka.workspace-reload";
+              if (Date.now() - Number(sessionStorage.getItem(key)) > 60000) {
+                sessionStorage.setItem(key, String(Date.now()));
+                location.reload();
+                return;
+              }
+            } catch {}
+          }
+          const message = document.getElementById("workspace-recovery")?.content.firstElementChild.cloneNode(true);
+          if (!message) return;
+          message.querySelector("button").addEventListener("click", () => location.reload());
+          document.body.append(message);
+          customElements.whenDefined(owner.localName).then(() => message.remove());
+        };
+        const watch = () => {
+          clearTimeout(timer);
+          const owner = pending();
+          if (owner) timer = setTimeout(() => recover(owner, false), 15000);
+        };
+        document.addEventListener("input", () => { edited = true; }, true);
+        document.addEventListener("haneoka:workspace-error", (event) => recover(event.target, true));
+        window.addEventListener("error", (event) => {
+          const script = event.target;
+          if (!(script instanceof HTMLScriptElement) || !script.isConnected || script.type !== "module") return;
+          const owner = pending();
+          if (owner) setTimeout(() => recover(owner, true), 500);
+        }, true);
+        document.addEventListener("readystatechange", watch, { once: true });
+        document.addEventListener("astro:after-swap", () => { edited = false; watch(); });
+      })();
+    </script>
     {Astro.props.publication && <meta name="haneoka-content-publication" content={JSON.stringify(publicationFields(Astro.props.publication))} />}
     <script>
       import "@lit-labs/ssr-client/lit-element-hydrate-support.js";
@@ -370,6 +415,12 @@ const birthdays = (await themeCharacters(locale)).flatMap((character) =>
   <body>
     <script type="application/json" id="haneoka-birthdays" set:html={JSON.stringify(birthdays)} />
     <Fragment set:html={body} />
+    <template id="workspace-recovery">
+      <div class="snackbar" data-workspace-retry role="alert" data-pagefind-ignore="all" data-nosnippet>
+        <span>{t(locale, "common.states.pageLoadFailed")}</span>
+        <button class="button button--text" type="button">{t(locale, "common.actions.reload")}</button>
+      </div>
+    </template>
     {siteAnnouncementPrompt && <SiteAnnouncementPrompt locale={locale} {...siteAnnouncementPrompt} />}
     <audio-dock transition:persist="haneoka-audio"></audio-dock>
     <script>

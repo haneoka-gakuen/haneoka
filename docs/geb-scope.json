@@ -380,6 +380,7 @@
     "src/lib/app-bar-overflow.ts",
     "src/lib/table-head.ts",
     "src/lib/page-data.ts",
+    "src/lib/page-workspaces.ts",
     "src/lib/public-static-browser.ts",
     "src/lib/gacha-history-statistics.ts",
     "src/lib/gacha-history-luck.ts",

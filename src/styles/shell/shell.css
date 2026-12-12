@@ -450,7 +450,7 @@
   animation: none;
   mix-blend-mode: normal;
 }
-.app-shell__main {
+main.app-shell__main {
   view-transition-name: page;
 }
 ::view-transition-group(page),

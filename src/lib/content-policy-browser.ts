@@ -61,6 +61,9 @@ function refreshVisibility(): Promise<void> {
   if (activeRefresh && !activeRefresh.aborted && refreshPromise) return refreshPromise;
   const signal = requests.begin();
   activeRefresh = signal;
+  const timeout = setTimeout(() => {
+    if (requests.current(signal)) requests.cancel();
+  }, 5_000);
   refreshPromise = fetch("/api/v1/content-visibility", { credentials: "same-origin", cache: "no-store", signal })
     .then(async (response) => {
       if (response.ok) {
@@ -69,7 +72,10 @@ function refreshVisibility(): Promise<void> {
       }
     })
     .catch(() => undefined)
-    .finally(() => { if (activeRefresh === signal) activeRefresh = undefined; });
+    .finally(() => {
+      clearTimeout(timeout);
+      if (activeRefresh === signal) activeRefresh = undefined;
+    });
   return refreshPromise;
 }
 export const ensureContentVisibility = (fresh = false): Promise<void> =>

@@ -124,6 +124,7 @@
       "captureFailed": "無法擷取圖片，請重試。",
       "captureCopyFailed": "無法複製圖片，請使用下載。",
       "metadataUnavailable": "部分模型資料無法載入。",
+      "pageLoadFailed": "頁面載入失敗",
       "requestTimedOut": "請求逾時，請重試。",
       "updateAvailable": "有新版本可用",
       "appUpdateAvailable": "應用程式有新版本",

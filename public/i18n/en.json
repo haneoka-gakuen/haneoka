@@ -124,6 +124,7 @@
       "captureFailed": "The image could not be captured. Try again.",
       "captureCopyFailed": "The image could not be copied. Download it instead.",
       "metadataUnavailable": "Some model information could not be loaded.",
+      "pageLoadFailed": "Page failed to load",
       "requestTimedOut": "The request timed out. Please try again.",
       "updateAvailable": "A new version is available",
       "appUpdateAvailable": "A new app version is available",

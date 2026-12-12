@@ -2,7 +2,7 @@
 // Input: Static page seeds, display attributes and the initial authorized view.
 // Output: One-pass owner initialization, cached data reads and in-place seed adoption.
 // Pos: [Map](L2-2.md); shared transport for embedded and immutable external page data.
-// Effects/Dependencies: Reads DOM and cacheable JSON; coordinates authorization before owners consume their seed.
+// Effects/Dependencies: Shares bounded external reads; keeps SSR links active while the visibility and data requests settle.
 import { currentContentGroup, preparePublicStaticData, visibilityPolicyKey } from "./content-policy-browser";
 import { showUnreleasedContent } from "./content-release";
 import { spoilerContentEnabled } from "./spoiler-content";
@@ -13,13 +13,34 @@ const parsedPages = new WeakMap<Element, Map<string, { scope: string; value: unk
 const externalReads = new Map<string, Promise<string | undefined>>();
 const externalOwners = new WeakSet<Element>();
 const preparedOwners = new WeakSet<Element>();
+
+async function loadExternalPage(source: string): Promise<string | undefined> {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 12_000);
+  try {
+    for (const cache of ["force-cache", "reload"] as const) {
+      try {
+        const response = await fetch(source, { cache, signal: controller.signal });
+        if (response.ok && !response.headers.get("content-type")?.includes("text/html")) {
+          const text = await response.text();
+          if (text) return text;
+        } else {
+          void response.body?.cancel();
+          if (response.status === 403 || response.status === 429) return;
+        }
+      } catch {
+        if (controller.signal.aborted || !navigator.onLine) return;
+      }
+    }
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
 export function externalPageText(source: string): Promise<string | undefined> {
   let pending = externalReads.get(source);
   if (!pending) {
-    pending = fetch(source, { cache: "force-cache" })
-      .then((response) => response.ok ? response.text() : undefined)
-      .catch(() => undefined)
-      .finally(() => externalReads.delete(source));
+    pending = loadExternalPage(source).finally(() => externalReads.delete(source));
     externalReads.set(source, pending);
   }
   return pending;
@@ -51,8 +72,10 @@ export function waitForPageData(owner: HTMLElement, connect: () => void): boolea
   if (!source && (!privatePage || preparedOwners.has(owner))) return false;
   if (externalOwners.has(owner)) return true;
   externalOwners.add(owner);
-  owner.inert = true;
+  const previousBusy = owner.getAttribute("aria-busy");
+  owner.setAttribute("aria-busy", "true");
   void privatePreparation(document).then(async () => {
+    if (!owner.isConnected) return;
     const seed = document.getElementById(id);
     const source = seed?.getAttribute("data-src");
     if (seed && source) {
@@ -63,10 +86,13 @@ export function waitForPageData(owner: HTMLElement, connect: () => void): boolea
         seed.removeAttribute("data-src");
       }
     }
+  }).finally(() => {
     externalOwners.delete(owner);
+    if (previousBusy === null) owner.removeAttribute("aria-busy");
+    else owner.setAttribute("aria-busy", previousBusy);
+    if (!owner.isConnected) return;
     preparedOwners.add(owner);
-    owner.inert = false;
-    if (owner.isConnected) connect();
+    connect();
   });
   return true;
 }

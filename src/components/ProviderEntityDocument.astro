@@ -59,10 +59,5 @@ const config = song ? catalogConfig({ resource: "songs", locale, origin: provide
   </AppShell>
 </Base>
 <script>
-  import "../lit/story-workspace";
-  const loadSong = () => {
-    if (document.querySelector('catalog-screen[data-page-data="provider-entity"]')) void import("../lit/catalog-screen");
-  };
-  loadSong();
-  document.addEventListener("astro:page-load", loadSong);
+  import "../lib/page-workspaces";
 </script>
