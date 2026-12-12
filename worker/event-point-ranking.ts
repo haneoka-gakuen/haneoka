@@ -53,7 +53,7 @@ async function ranking(env: ArenaRankingBindings, ctx: ExecutionContext, region:
     throw new PendingWindows([start]);
   }
   const rows = source.players.map((player, index) => arenaRankingRow(player, start + index, region));
-  await attachProfileCards(env, ctx, region, rows);
+  await attachProfileCards(env, region, rows);
   const stale = now - source.observedAtMs > STALE_MS;
   if (stale) ctx.waitUntil(Promise.resolve(collectorFor(env, region)?.requestEventWindows(region, eventId, [start])).catch(() => undefined));
   return { ...base, snapshotId: source.snapshotId, observedAtMs: source.observedAtMs, fetchedAtMs: source.observedAtMs, stale, rows: markTies(rows) };

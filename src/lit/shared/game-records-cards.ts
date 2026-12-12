@@ -15,7 +15,6 @@ import type {
 import { loadingIndicator } from "../ui/loading-indicator";
 import { cardGrowth } from "./card-growth";
 import { cardGrowthIcons } from "../../lib/ui-marks";
-import { defaultProfileCardUrl } from "../../lib/profile-card-default";
 import { separator } from "../../lib/natural-text";
 type RankingEntry = SongRankingRowDto;
 let deckObserver: IntersectionObserver | undefined;
@@ -257,21 +256,26 @@ export abstract class GameRecordsCardsElement extends LitElement {
     });
   }
 
+  private rankingNamecard(name: string, profileCard: RankingRowView["profileCard"]) {
+    const image = profileCard?.thumbnailUrls[0];
+    if (!image)
+      return html`<span class="song-ranking__namecard" aria-hidden="true"></span>`;
+    const title = [
+      profileCard?.name,
+      profileCard?.slot != null ? this.label("profileCardSlot", "Slot {slot}").replace("{slot}", String(profileCard.slot)) : "",
+    ].filter(Boolean).join(separator());
+    return html`
+      <a class="song-ranking__namecard" href=${image} target="_blank" rel="noopener"
+        title=${title} aria-label=${title || this.label("profileCard", "Profile card")}>
+        ${this.profileMedia(name, image, false)}
+      </a>
+    `;
+  }
+
   /** One leaderboard row: every ranking draws this same template on the same grid. */
   protected renderRankingRow(row: RankingRowView) {
     const name = row.name || this.label("privatePlayer", "Unknown player");
     const favorite = this.cardArtwork(row.favoriteMemberCardId, false);
-    const profileCard = row.profileCard;
-    const image = profileCard?.thumbnailUrls[0] || "";
-    const defaultImage = this.cardCatalogs.intl?.defaultProfileCardImages?.[this.locale as Locale]
-      || this.sourceCatalog()?.defaultProfileCardImages?.[this.locale as Locale]
-      || defaultProfileCardUrl(this.locale as Locale);
-    const cardTitle = [
-      profileCard?.name,
-      profileCard?.slot != null ? this.label("profileCardSlot", "Slot {slot}").replace("{slot}", String(profileCard.slot)) : "",
-    ]
-      .filter(Boolean)
-      .join(separator());
     const identity = html`
       <strong>${name}</strong>
       <small class="song-ranking__player-stats">
@@ -283,21 +287,7 @@ export abstract class GameRecordsCardsElement extends LitElement {
       <li class="song-ranking__entry" data-rank=${row.rank} data-profile=${row.profileId ?? nothing} data-target=${row.target ? "true" : nothing}>
         <div class=${`song-ranking__row${row.cards ? "" : " song-ranking__row--points"}${row.bare ? " song-ranking__row--bare" : ""}`}>
           <span class="song-ranking__rank" aria-label=${`${this.label("rank", "Rank")} ${row.rank}`}>${rankingPosition(row.rank)}</span>
-          ${
-            row.bare
-              ? nothing
-              : image
-                ? html`
-                    <a class="song-ranking__namecard" href=${image} target="_blank" rel="noopener" title=${cardTitle} aria-label=${cardTitle || this.label("profileCard", "Profile card")}>
-                      ${this.profileMedia(name, image, false)}
-                    </a>
-                  `
-                : html`
-                    <span class="song-ranking__namecard" aria-label=${this.label("noProfileCard", "No profile card")}>
-                      ${this.profileMedia(name, defaultImage, false)}
-                    </span>
-                  `
-          }
+          ${row.bare ? nothing : this.rankingNamecard(name, row.profileCard)}
           <span class="song-ranking__avatar">
             ${favorite?.avatar ? this.profileMedia(name, favorite.avatar) : html`<span class="song-ranking__initial" aria-hidden="true">${this.initials(name)}</span>`}
           </span>

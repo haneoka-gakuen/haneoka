@@ -9,12 +9,13 @@ from subprocess import DEVNULL, SubprocessError, run
 from tempfile import TemporaryDirectory
 import time
 from pathlib import Path
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 from google.protobuf import json_format
 
 from transport import pool_from_file
-from lifecycle import authentication_failed
+from lifecycle import authentication_failed, egress_proxy, normalize_proxy
+from official_catalog import NoRedirect
 
 # Only the JP descriptor set carries these services; the messages they share with intl are identical.
 DESCRIPTORS = Path(__file__).parent / 'total-descriptors.pb'
@@ -126,13 +127,13 @@ class Demand:
             return None
         return 'Basic ' + base64.b64encode((username + ':' + password).encode()).decode()
 
-    def card(self, file, authorization, stop):
+    def card(self, file, authorization, stop, opener):
         match = CARD_FILE.fullmatch(file)
         if not match:
             return
         self.attempted['card'].append(file)
         url = '%s/operation/profilecard/%s/%s' % (CARD_ORIGIN, match.group(1), file)
-        with urlopen(Request(url, headers={'Authorization': authorization}), timeout=CARD_SECONDS * 3) as response:
+        with opener.open(Request(url, headers={'Authorization': authorization}), timeout=CARD_SECONDS * 3) as response:
             body = response.read(CARD_BYTES + 1)
         if len(body) > CARD_BYTES or not body.startswith(PNG):
             raise ValueError('invalid card image')
@@ -152,12 +153,14 @@ class Demand:
         if not authorization:
             self.attempted['card'].extend(files)
             return
+        proxy = normalize_proxy(self.sampler.args.proxy) or egress_proxy()
+        opener = build_opener(ProxyHandler({'https': proxy} if proxy else {}), NoRedirect())
         stop = min(time.time() + CARD_BUDGET_SECONDS, self.budget)
         for file in files:
             if time.time() + CARD_SECONDS >= stop:
                 return
             try:
-                self.card(file, authorization, stop)
+                self.card(file, authorization, stop, opener)
             except OSError:
                 continue
 

@@ -15,7 +15,7 @@ import type { GameRecordsRegion } from "../src/lib/game-records";
 import { OFFICIAL_ARENA_FINAL_GRACE_MS, OFFICIAL_ARENA_PROFILE_REFRESH_CANDIDATES, OFFICIAL_EVENT_QUERY_GRACE_MS, OFFICIAL_RANKING_DEPTH_SCALE, OFFICIAL_RANKING_HEAD_PAGES as RANKING_HEAD_PAGES, OFFICIAL_RANKING_HEAD_LAST_START as RANKING_HEAD_LAST_START, officialEventQueryOpen, OFFICIAL_API_ORIGINS as REGION_ORIGINS, newerOfficialClientVersion, normalizeOfficialPlayerId, parseOfficialCollectorConfiguration, selectOfficialCollectorAccount,
   type OfficialCollectorAccount, type OfficialCollectorAccountHealth, type OfficialCollectorPool,
   type OfficialArenaObservation, type OfficialArenaPopulationObservation, type OfficialArenaProfileRefresh, type OfficialArenaProgress, type OfficialCatalog, type OfficialEventWindow, type OfficialCollectorFailure, type OfficialCollectorJob, type OfficialCollectorUpdate, type OfficialObservation } from "../src/lib/official-ranking";
-import { readOfficialQueryableEvent, queueOfficialFinalEventWindows, readOfficialEventWindows, flushOfficialPayloads, pruneOfficialObservations, readOfficialCatalog, takeOfficialFinalTarget, saveOfficialFinalArenaProgress, saveOfficialEventWindow, harvestOfficialPlayers, saveOfficialCardImage, saveOfficialPlayers, saveOfficialSongRanking, officialDigest, readOfficialArenaMetadata, readOfficialArenaPopulation, readOfficialPlayers, saveOfficialArenaObservation, saveOfficialArenaPopulation, saveOfficialCatalog, saveOfficialObservation, recordOfficialEventRank } from "./official-ranking-store";
+import { readOfficialQueryableEvent, queueOfficialFinalEventWindows, readOfficialEventWindows, flushOfficialPayloads, pruneOfficialObservations, readOfficialCatalog, takeOfficialFinalTarget, saveOfficialFinalArenaProgress, saveOfficialEventWindow, harvestOfficialPlayers, saveOfficialCardImage, saveOfficialPlayers, saveOfficialSongRanking, officialDigest, officialCardUrl, readLocalPlayerChecks, officialCardAvailable, readOfficialArenaMetadata, readOfficialArenaPopulation, readOfficialPlayers, saveOfficialArenaObservation, saveOfficialArenaPopulation, saveOfficialCatalog, saveOfficialObservation, recordOfficialEventRank, type OfficialRankingStoreBindings } from "./official-ranking-store";
 
 export const OFFICIAL_RANKING_REGIONS = ["jp", "tw", "en", "kr"] as const;
 export type OfficialCollectorConfigurationBindings = Partial<Pick<Env,
@@ -47,6 +47,9 @@ const PROFILE_REFRESH_LIMIT = 8;
 const HISTORICAL_PROFILE_REFRESH_LIMIT = 2;
 const PROFILE_REFRESH_RETRY_MS = 15 * 60_000;
 const LOOKUP_PLAYERS = 8;
+const ARENA_PROFILE_BATCH_MS = 60_000;
+const ARENA_PROFILE_QUEUE_LIMIT = 64;
+const ARENA_PROFILE_RECHECK_MS = 6 * 3_600_000;
 const CARD_FILE = /^[1-9][0-9]{0,18}_[A-Za-z0-9_.-]{1,200}$/u;
 type EventInterest = NonNullable<OfficialCollectorJob["eventWindows"]>[number] & { requestedAtMs: number; queryUntilMs?: number };
 type ArenaInterest = NonNullable<OfficialCollectorJob["arenaWindows"]>[number] & { requestedAtMs: number };
@@ -94,12 +97,14 @@ interface CollectorRun {
   /** Admitted requests; progress narrows these to the subset actually attempted. */
   attempted?: { player: string[]; song: string[]; card: string[] };
   songOnly?: boolean;
+  arenaProfiles?: Record<string, { rank: number; historical: boolean }>;
 }
 interface DemandInterest {
   id: string;
   requestedAtMs: number;
   observedAtMs?: number;
   historical?: true;
+  arena?: { rank: number; untilMs: number };
 }
 interface ArenaCoverage {
   seasonId: string;
@@ -156,6 +161,7 @@ interface CollectorState {
   historicalArenaInterests?: Array<ArenaInterest & { queryUntilMs: number }>;
   playerInterests?: DemandInterest[];
   profileRefreshAdmissions?: DemandInterest[];
+  arenaProfileNextAtMs?: number;
   songInterests?: DemandInterest[];
   cardInterests?: DemandInterest[];
   arenaPopulationAt?: Record<string, number>;
@@ -532,6 +538,7 @@ export class OfficialRankingCollector extends Container<Env> {
     return newerOfficialClientVersion(configured, env.OFFICIAL_RANKING_CLIENT_VERSIONS?.[region]);
   }
   private mutations: Promise<void> = Promise.resolve();
+  private readonly profileCardChecks = new Set<string>();
 
   constructor(ctx: ConstructorParameters<typeof Container<Env>>[0], env: Env) {
     super(ctx, env);
@@ -540,6 +547,7 @@ export class OfficialRankingCollector extends Container<Env> {
       observation_json TEXT, retained INTEGER NOT NULL DEFAULT 0)`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS collector_window_replies (
       snapshot_id TEXT PRIMARY KEY, expires_at_ms INTEGER NOT NULL, update_hash TEXT NOT NULL, body_json TEXT NOT NULL)`);
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS collector_cached_profile_cards (file TEXT PRIMARY KEY)");
     ctx.blockConcurrencyWhile(async () => {
       let token = await ctx.storage.get<string>("containerToken");
       if (!token) {
@@ -1692,6 +1700,48 @@ export class OfficialRankingCollector extends Container<Env> {
     });
   }
 
+  /** Use the profile version carried by each retained Arena window on the collector host. */
+  private async trackArenaProfiles(state: CollectorState, observation: OfficialArenaObservation, rankingEndAtMs: number) {
+    const now = Date.now(), untilMs = rankingEndAtMs + OFFICIAL_ARENA_FINAL_GRACE_MS;
+    if (!(this.env as OfficialRankingStoreBindings).OFFICIAL_ARENA_HISTORY
+      || now >= untilMs || observation.error || !observation.players?.length) return;
+    const historical = now >= rankingEndAtMs;
+    const queue = (state.playerInterests ?? []).filter((item) => now - item.requestedAtMs < DEMAND_TTL_MS
+      && (!item.arena || now < item.arena.untilMs));
+    const queued = new Map(queue.map((entry) => [entry.id, entry]));
+    const seen = new Set<string>();
+    const candidates = observation.players.flatMap((player, index) => {
+      const profile = object(player.profile), id = profile.profile_id;
+      if (typeof id !== "string" || !decimal(id) || seen.has(id)) return [];
+      seen.add(id);
+      const previous = queued.get(id), rank = observation.startRank + index;
+      if (previous && (!previous.arena || historical || (!previous.historical && rank >= previous.arena.rank))) return [];
+      const seconds = Number(profile.last_updated_at);
+      const revision = Number.isSafeInteger(seconds) && seconds > 0 && seconds <= now / 1000 + 60 ? seconds * 1000 : 0;
+      return [{ id, rank, revision, requestedAtMs: previous?.requestedAtMs ?? now }];
+    });
+    if (!candidates.length) return;
+    const checked = await readLocalPlayerChecks(this.env, state.region, candidates.map(({ id }) => id)).catch((error: unknown) => {
+      console.error(JSON.stringify({ event: "arena_profile_checks_failed", region: state.region, error: error instanceof Error ? error.name : "unknown" }));
+      return null;
+    });
+    if (!checked) return;
+    const pending = candidates.flatMap(({ id, rank, revision, requestedAtMs }) => {
+      const observedAtMs = checked.get(id) ?? 0;
+      return revision > observedAtMs || now - observedAtMs >= ARENA_PROFILE_RECHECK_MS
+        ? [{ id, observedAtMs, requestedAtMs, arena: { rank, untilMs }, ...(historical ? { historical: true as const } : {}) }]
+        : [];
+    });
+    if (!pending.length) return;
+    const priority = (entry: DemandInterest) => Math.log1p(entry.arena!.rank / 25) - (now - entry.requestedAtMs) / 60_000;
+    const updating = new Set(pending.map(({ id }) => id));
+    const scheduled = [...queue.filter((entry) => entry.arena && !updating.has(entry.id)), ...pending]
+      .sort((a, b) => Number(Boolean(a.historical)) - Number(Boolean(b.historical)) || priority(a) - priority(b));
+    state.playerInterests = [...queue.filter((entry) => !entry.arena), ...scheduled.slice(0, ARENA_PROFILE_QUEUE_LIMIT)];
+    if (!queue.length)
+      await this.queueLookup(state.region, Math.max(now + 1_000, state.arenaProfileNextAtMs ?? 0));
+  }
+
   private async queueLookup(region: GameRecordsRegion, atMs: number): Promise<void> {
     this.deleteSchedules("runLookup");
     await this.schedule(new Date(Math.ceil(atMs / 1000) * 1000), "runLookup", region);
@@ -1724,8 +1774,10 @@ export class OfficialRankingCollector extends Container<Env> {
       const playerLookups = live(state.playerInterests?.filter((entry) => entry.observedAtMs === undefined), LOOKUP_PLAYERS);
       const cardImages = live(state.cardInterests, 32);
       const songRankings = !playerLookups.length && !cardImages.length ? live(state.songInterests, 1) : [];
+      state.playerInterests = (state.playerInterests ?? []).filter((entry) => !entry.arena || now < entry.arena.untilMs);
+      const arenaReady = now >= (state.arenaProfileNextAtMs ?? 0);
       const rechecks = !cardImages.length && !songRankings.length
-        ? (state.playerInterests ?? []).filter((entry) => entry.observedAtMs !== undefined)
+        ? (state.playerInterests ?? []).filter((entry) => entry.observedAtMs !== undefined && (!entry.arena || arenaReady))
           .sort((left, right) => Number(Boolean(left.historical)) - Number(Boolean(right.historical)))
           .slice(0, LOOKUP_PLAYERS - playerLookups.length)
         : [];
@@ -1735,7 +1787,9 @@ export class OfficialRankingCollector extends Container<Env> {
         return null;
       }
       if (!playerLookups.length && !songRankings.length && !cardImages.length && !rechecks.length) {
-        this.deleteSchedules("runLookup");
+        if (!arenaReady && state.playerInterests?.some((entry) => entry.arena))
+          await this.queueLookup(region, state.arenaProfileNextAtMs!);
+        else this.deleteSchedules("runLookup");
         if (hadRequests) await this.ctx.storage.put("collectorState", state);
         return null;
       }
@@ -1779,11 +1833,16 @@ export class OfficialRankingCollector extends Container<Env> {
         state.playerInterests = (state.playerInterests ?? []).filter(({ id }) => !refreshed.has(id));
         playerLookups.push(...profileOnlyLookups);
         if (!playerLookups.length) {
-          this.deleteSchedules("runLookup");
+          if (state.playerInterests?.length) await this.queueLookup(region, now + 1_000);
+          else this.deleteSchedules("runLookup");
           await this.ctx.storage.put("collectorState", state);
           return null;
         }
       }
+      const arenaProfiles = Object.fromEntries(rechecks.flatMap(({ id, arena, historical }) =>
+        arena && profileOnlyLookups.includes(id) ? [[id, { rank: arena.rank, historical: Boolean(historical) }]] : []));
+      const syncArena = Object.keys(arenaProfiles).length > 0;
+      if (syncArena) state.arenaProfileNextAtMs = now + ARENA_PROFILE_BATCH_MS;
       const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
       const runId = crypto.randomUUID().replaceAll("-", "");
       const duration = songRankings.length ? 30_000 : LOOKUP_MS;
@@ -1791,7 +1850,8 @@ export class OfficialRankingCollector extends Container<Env> {
       state.lookup = { id: runId, token, generation: config.generation, accountIdentity: config.identity,
         authGeneration: config.authGeneration, apiOrigin: String(config.credentials.origin), startedAtMs: now, deadlineMs: now + duration,
         pendingAttempt: null, resolvedAttempt: false, complete: false, catalog: null, checkpoints: {},
-        attempted: { player: playerLookups, song: songRankings, card: cardImages }, songOnly: Boolean(songRankings.length) };
+        attempted: { player: playerLookups, song: songRankings, card: cardImages }, songOnly: Boolean(songRankings.length),
+        ...(syncArena ? { arenaProfiles } : {}) };
       const health = state.accounts?.[config.identity];
       if (health) { health.lastUsedAtMs = now; health.leaseUntilMs = now + duration + 15_000; }
       let serviceToken = await this.ctx.storage.get<string>("containerToken");
@@ -1864,16 +1924,50 @@ export class OfficialRankingCollector extends Container<Env> {
     if (again) await this.runLookup(region);
   }
 
+  private async stageArenaProfileCard(source: string) {
+    const url = officialCardUrl("jp", source), prefix = "/api/v1/game/records/jp/cards/";
+    if (!url.startsWith(prefix)) return;
+    const file = url.slice(prefix.length);
+    if (!CARD_FILE.test(file) || this.profileCardChecks.has(file)
+      || this.ctx.storage.sql.exec("SELECT 1 FROM collector_cached_profile_cards WHERE file=?", file).toArray().length) return;
+    this.profileCardChecks.add(file);
+    try {
+      if (await officialCardAvailable(this.env, "jp", file)) {
+        this.ctx.storage.sql.exec("INSERT OR IGNORE INTO collector_cached_profile_cards (file) VALUES (?)", file);
+        return;
+      }
+      await this.serialized(async () => {
+        if (this.ctx.storage.sql.exec("SELECT 1 FROM collector_cached_profile_cards WHERE file=?", file).toArray().length) return;
+        const state = await this.stateFor("jp"), now = Date.now();
+        const queue = (state.cardInterests ?? []).filter((entry) => now - entry.requestedAtMs < DEMAND_TTL_MS);
+        if (queue.length >= DEMAND_LIMITS.card || queue.some((entry) => entry.id === file)) return;
+        state.cardInterests = [...queue, { id: file, requestedAtMs: now }];
+        await this.ctx.storage.put("collectorState", state);
+        await this.queueLookup("jp", now + 1_000);
+      });
+    } catch (error) {
+      console.error(JSON.stringify({ event: "arena_profile_card_stage_failed", error: error instanceof Error ? error.name : "unknown" }));
+    } finally {
+      this.profileCardChecks.delete(file);
+    }
+  }
+
   /** Applies a player, song or card result from either job. */
   private async applyDemand(state: CollectorState, region: GameRecordsRegion, update: OfficialCollectorUpdate): Promise<Response | null> {
     if (update.type === "player-profile") {
       if (!decimal(update.profileId) || !Number.isSafeInteger(update.observedAtMs)) return json({ error: "invalid_update" }, 400);
+      const arena = state.lookup?.id === update.runId ? state.lookup.arenaProfiles?.[update.profileId] : undefined;
       await saveOfficialPlayers(this.env, region, [{ profileId: update.profileId, found: update.found === true,
-        profile: update.profile ?? null, totalFavorite: update.totalFavorite ?? null, observedAtMs: update.observedAtMs }]);
+        profile: update.profile ?? null, totalFavorite: update.totalFavorite ?? null, observedAtMs: update.observedAtMs }],
+        arena ? null : 0);
+      const pages = object(object(update.profile).profile_card).thumbnail_url;
+      if (arena && !arena.historical && arena.rank <= 100 && region === "jp" && Array.isArray(pages) && typeof pages[0] === "string")
+        this.ctx.waitUntil(this.stageArenaProfileCard(pages[0]));
       state.playerInterests = (state.playerInterests ?? []).filter((entry) => entry.id !== update.profileId);
     } else if (update.type === "card-image") {
       if (!CARD_FILE.test(update.file) || typeof update.data !== "string") return json({ error: "invalid_update" }, 400);
       await saveOfficialCardImage(this.env, region, update.file, Uint8Array.from(atob(update.data), (character) => character.charCodeAt(0)));
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO collector_cached_profile_cards (file) VALUES (?)", update.file);
       state.cardInterests = (state.cardInterests ?? []).filter((entry) => entry.id !== update.file);
     } else if (update.type === "song-ranking") {
       if (!decimal(update.musicId) || !Array.isArray(update.players) || update.players.length > 100
@@ -2008,6 +2102,7 @@ export class OfficialRankingCollector extends Container<Env> {
       if (!observation.error) {
         if (retained) {
           this.resolveArenaInterests(state, observation);
+          await this.trackArenaProfiles(state, observation, arena.rankingEndAtMs);
           state.lastSuccessfulObservationAtMs = Math.max(state.lastSuccessfulObservationAtMs ?? 0, observation.observedAtMs);
           if (state.status === "no_available_account") state.status = "ok";
           state.arenaStoredReads = (state.arenaStoredReads ?? 0) + 1;
@@ -2357,7 +2452,8 @@ export class OfficialRankingCollector extends Container<Env> {
     const live = (queue?: DemandInterest[]) => queue?.some((interest) => now - interest.requestedAtMs < DEMAND_TTL_MS);
     if (live(state.playerInterests?.filter((entry) => entry.observedAtMs === undefined)) || live(state.cardInterests)) return 1;
     // Background lookups reserve an additional idle account for the next regular sample.
-    return live(state.playerInterests) || (state.songLookupNextAtMs ?? 0) <= now && live(state.songInterests) ? 2 : 0;
+    return live(state.playerInterests?.filter((entry) => !entry.arena || now >= (state.arenaProfileNextAtMs ?? 0)))
+      || (state.songLookupNextAtMs ?? 0) <= now && live(state.songInterests) ? 2 : 0;
   }
 
   private async finishArenaSweep(state: CollectorState, run: CollectorRun, update?: Extract<OfficialCollectorUpdate, { type: "complete" }>) {
@@ -2922,7 +3018,10 @@ export class OfficialRankingCollector extends Container<Env> {
           if (retained) await this.ctx.storage.put("collectorState", state);
           if (retained) await saveOfficialArenaObservation(this.env, update.observation);
           this.rememberWindow(run, update.observation, retained);
-          if (retained && !update.observation.error) this.resolveArenaInterests(state, update.observation);
+          if (retained && !update.observation.error) {
+            this.resolveArenaInterests(state, update.observation);
+            await this.trackArenaProfiles(state, update.observation, arena.rankingEndAtMs);
+          }
           run.pendingAttempt = null;
           run.checkpoints[checkpoint] = updateHash;
           if (!update.observation.error) {

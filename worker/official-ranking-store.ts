@@ -1176,10 +1176,15 @@ const PLAYER_BATCH = 98;
 /** Unchanged profiles harvested from rankings refresh at this interval. */
 const HARVEST_REFRESH_MS = 15 * 60_000;
 
+/** A null write interval publishes changed Arena profile content and keeps check time local. */
 export async function saveOfficialPlayers(env: OfficialRankingStoreBindings, region: GameRecordsRegion,
   players: ReadonlyArray<{ profileId: string; found: boolean; profile: unknown; totalFavorite: string | null; observedAtMs: number }>,
-  minimumObservationMs = 0): Promise<void> {
+  minimumObservationMs: number | null = 0): Promise<void> {
   const { db } = storage(env);
+  const changedProfile = minimumObservationMs === null
+    ? `json_remove(excluded.profile_json, '$.last_updated_at', '$.rank_exp')
+         IS NOT json_remove(official_player_profiles.profile_json, '$.last_updated_at', '$.rank_exp')`
+    : "excluded.profile_json IS NOT official_player_profiles.profile_json";
   const statement = db.prepare(`INSERT INTO official_player_profiles
     (region, profile_id, found, profile_json, total_favorite, observed_at_ms) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(region, profile_id) DO UPDATE SET found = excluded.found, profile_json = excluded.profile_json,
@@ -1189,7 +1194,7 @@ export async function saveOfficialPlayers(env: OfficialRankingStoreBindings, reg
       AND NOT EXISTS (SELECT 1 FROM _player_profile_observations
         WHERE region=excluded.region AND profile_id=excluded.profile_id AND observed_at_ms>excluded.observed_at_ms)
       AND (excluded.observed_at_ms-official_player_profiles.observed_at_ms >= ?
-        OR excluded.found IS NOT official_player_profiles.found OR excluded.profile_json IS NOT official_player_profiles.profile_json
+        OR excluded.found IS NOT official_player_profiles.found OR (${changedProfile})
         OR excluded.total_favorite IS NOT NULL AND excluded.total_favorite IS NOT official_player_profiles.total_favorite)`);
   // A coalesced harvest still advances the host's ordering clock in the same transaction.
   const rememberObservation = db.prepare(`INSERT INTO _player_profile_observations (region, profile_id, observed_at_ms)
@@ -1202,6 +1207,17 @@ export async function saveOfficialPlayers(env: OfficialRankingStoreBindings, reg
         player.totalFavorite, player.observedAtMs, minimumObservationMs),
       rememberObservation.bind(player.observedAtMs, region, player.profileId, player.observedAtMs),
     ]));
+}
+
+/** The host advances this clock even when the public profile content stays the same. */
+export async function readLocalPlayerChecks(env: OfficialRankingStoreBindings, region: GameRecordsRegion,
+  profileIds: readonly string[]): Promise<Map<string, number>> {
+  const { results } = await storage(env).db.prepare(`SELECT j.value AS profileId,
+    MAX(COALESCE(c.observed_at_ms,0),COALESCE(p.observed_at_ms,0)) AS observedAtMs
+    FROM json_each(?) AS j LEFT JOIN official_player_profiles AS p ON p.region=? AND p.profile_id=j.value
+    LEFT JOIN _player_profile_observations AS c ON c.region=p.region AND c.profile_id=p.profile_id`)
+    .bind(JSON.stringify(profileIds), region).all<{ profileId: string; observedAtMs: number }>();
+  return new Map(results.map(({ profileId, observedAtMs }) => [profileId, observedAtMs]));
 }
 
 /** Event boards already carry each player's card, so these cost no extra game request. */
@@ -1267,6 +1283,11 @@ const cardImageKey = (region: GameRecordsRegion, file: string) => `official/1/${
 /** Card files are named by content, so a stored copy never changes. */
 export async function saveOfficialCardImage(env: OfficialRankingStoreBindings, region: GameRecordsRegion, file: string, body: Uint8Array): Promise<void> {
   await storage(env).bucket.put(cardImageKey(region, file), body, { httpMetadata: { contentType: "image/png" } });
+}
+
+/** A host-side first observation verifies existing images without reading the PNG body. */
+export async function officialCardAvailable(env: OfficialRankingStoreBindings, region: GameRecordsRegion, file: string): Promise<boolean> {
+  return Boolean(await storage(env).bucket.head(cardImageKey(region, file)));
 }
 
 export const readOfficialCardImage = (env: OfficialRankingStoreBindings, region: GameRecordsRegion, file: string) =>
