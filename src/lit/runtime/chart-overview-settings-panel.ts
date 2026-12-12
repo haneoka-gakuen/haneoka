@@ -10,7 +10,7 @@ import "@material/web/slider/slider.js";
 import "@material/web/switch/switch.js";
 import { OUR_NOTES_NOTE_SKINS, OUR_NOTES_NOTE_SKIN_NAMES } from "@haneoka/cassiopeia-plugin-our-notes";
 import { iconButton, segmented } from "../ui/controls";
-import { backdropPress, isBackdropClick, modal } from "../ui/modal";
+import { modal } from "../ui/modal";
 import { uiText } from "../shared/catalog";
 import {
   DEFAULT_CHART_OVERVIEW, OVERVIEW_BEAT_DIVISIONS, OVERVIEW_IMAGE_SCALES,
@@ -30,6 +30,7 @@ export function chartOverviewSettingsPanel(config: {
   onSection: (section: OverviewSettingsSection) => void;
   onChange: (settings: ChartOverviewSettings) => void;
   close: () => void;
+  confirm: () => void;
 }) {
   const { locale, settings, section, onChange, close } = config;
   const t = (key: string) => uiText(locale, key);
@@ -93,8 +94,7 @@ export function chartOverviewSettingsPanel(config: {
   `;
 
   return html`
-    <dialog class="dialog chart-overview-settings" aria-label=${name("title")} ${modal(close)}
-      @pointerdown=${backdropPress} @click=${(event: MouseEvent) => { if (isBackdropClick(event)) close(); }}>
+    <dialog class="dialog chart-overview-settings" aria-label=${name("title")} ${modal(close)}>
       <header class="chart-overview-settings__header">
         <h2>${name("title")}</h2>
         <span class="row">
@@ -113,6 +113,7 @@ export function chartOverviewSettingsPanel(config: {
         })}
       </div>
       <div class="chart-overview-settings__content">${controls}</div>
+      <footer class="dialog__actions"><button class="button button--filled" type="button" @click=${config.confirm}>${t("common.actions.done")}</button></footer>
     </dialog>
   `;
 }

@@ -1,6 +1,6 @@
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { isRendition, renditionOriginal, sizedCandidates } from "../../lib/image-rendition";
-import { backdropPress, isBackdropClick, modal } from "./modal";
+import { modal } from "./modal";
 import { uiText } from "../shared/catalog";
 import { iconButton, rovingKeydown } from "./controls";
 import { icon } from "./icon";
@@ -373,10 +373,6 @@ export class ImageGallery extends LitElement {
         ${modal(() => {
           this.downloadsOpen = false;
         })}
-        @pointerdown=${backdropPress}
-        @click=${(event: MouseEvent) => {
-          if (isBackdropClick(event)) this.downloadsOpen = false;
-        }}
       >
         <div class="dialog__header"><h2>${uiText(this.locale, "common.actions.download")}</h2></div>
         <div class="dialog__body stack">

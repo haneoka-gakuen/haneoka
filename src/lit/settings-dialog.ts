@@ -14,7 +14,6 @@ import "../styles/components/accordion.css";
 import "../styles/settings.css";
 
 const markup = new Map<string, Promise<string>>();
-export const REOPEN = "haneoka.settings.reopen";
 
 export class SettingsDialog extends LitElement {
   static properties = { open: { state: true }, phase: { state: true } };
@@ -23,6 +22,8 @@ export class SettingsDialog extends LitElement {
   private source = "";
   private body = createRef<HTMLDivElement>();
   private dispose?: () => void;
+  private pending = new Map<string, () => void>();
+  private generation = 0;
 
   constructor() {
     super();
@@ -40,12 +41,17 @@ export class SettingsDialog extends LitElement {
 
   /** Opens the dialog with the settings published at `source`. */
   show(source: string) {
+    this.dispose?.();
+    this.dispose = undefined;
+    this.pending.clear();
     this.source = source;
     this.open = true;
     void this.load();
   }
 
   close() {
+    ++this.generation;
+    this.pending.clear();
     this.dispose?.();
     this.dispose = undefined;
     this.open = false;
@@ -53,6 +59,7 @@ export class SettingsDialog extends LitElement {
   }
 
   private async load() {
+    const generation = ++this.generation;
     this.phase = "loading";
     let pending = markup.get(this.source);
     if (!pending) {
@@ -60,8 +67,9 @@ export class SettingsDialog extends LitElement {
         if (!response.ok) throw new Error(String(response.status));
         return response.text();
       });
-      markup.set(this.source, pending);
-      pending.catch(() => markup.delete(this.source));
+      const source = this.source;
+      markup.set(source, pending);
+      pending.catch(() => markup.delete(source));
     }
     try {
       const page = new DOMParser().parseFromString(await pending, "text/html");
@@ -69,21 +77,15 @@ export class SettingsDialog extends LitElement {
       if (!content) throw new Error("settings-missing");
       await this.updateComplete;
       const body = this.body.value;
-      if (!body || !this.open) return;
+      if (!body || !this.open || this.generation !== generation) return;
       const node = document.importNode(content, true);
       body.replaceChildren(node);
       this.dispose?.();
-      // Choosing a language or server opens another page; the dialog reopens there to finish setting up.
-      node.addEventListener("change", (event) => {
-        const name = (event.target as HTMLInputElement | null)?.name;
-        if (name === "locale" || name === "release") {
-          try { sessionStorage.setItem(REOPEN, "1"); } catch { /* The reader reopens it from the menu. */ }
-        }
-      }, true);
-      this.dispose = installSettings(node);
+      this.pending.clear();
+      this.dispose = installSettings(node, this.pending);
       this.phase = "ready";
     } catch {
-      this.phase = "error";
+      if (this.generation === generation) this.phase = "error";
     }
   }
 
@@ -107,7 +109,11 @@ export class SettingsDialog extends LitElement {
           <div class="settings-dialog__content" ?hidden=${this.phase !== "ready"} ${ref(this.body)}></div>
         </div>
         <footer class="dialog__actions">
-          <button class="button button--filled" type="button" @click=${() => this.close()}>${this.text("common.actions.done", "Done")}</button>
+          <button class="button button--filled" type="button" @click=${() => {
+            this.pending.get("navigation")?.();
+            for (const [key, apply] of this.pending) if (key !== "navigation") apply();
+            this.close();
+          }}>${this.text("common.actions.done", "Done")}</button>
         </footer>
       </dialog>
     `;

@@ -6,7 +6,7 @@
 import { html, nothing } from "lit";
 import type { TeamBuilder } from "../team-builder";
 import { icon } from "../ui/icon";
-import { modal, isBackdropClick, backdropPress } from "../ui/modal";
+import { modal } from "../ui/modal";
 import { justBaseWindow } from "./workspace-state";
 
 type Topic = "members" | "combo" | "just" | "luck" | "placements" | "sections" | "accuracy" | "playJudgements";
@@ -45,10 +45,6 @@ export function renderGekisoHelp(host: TeamBuilder) {
       class="dialog"
       aria-labelledby="tb-gekiso-help-title"
       ${modal(close)}
-      @pointerdown=${backdropPress}
-      @click=${(event: MouseEvent) => {
-        if (isBackdropClick(event)) close();
-      }}
     >
       <header class="dialog__header">
         <h2 id="tb-gekiso-help-title">${helpTitle(host, topic)}</h2>

@@ -2,7 +2,7 @@
 // Input: Box ownership and growth, catalogue limits and per-card editor state.
 // Output: Permanent and temporary card controls with shared live stat and skill comparisons.
 // Pos: [Map](../L2-2.md); My cards and its member / Snapshot editor.
-// Effects/Dependencies: Ownership and explicit growth edits use BoxStore; participation applies only to the originating task; temporary edits stay in the workspace overlay until explicitly saved. Public skill details are loaded by card-editor-preview.
+// Effects/Dependencies: Confirmed card edits use BoxStore; participation applies only to the originating task; temporary edits stay in the workspace overlay until explicitly saved. Public skill details are loaded by card-editor-preview.
 import "@material/web/textfield/outlined-text-field.js";
 import type { MdOutlinedTextField } from "@material/web/textfield/outlined-text-field.js";
 import { PLANNER_ID_START } from "../../lib/team-builder/planner-data";
@@ -67,13 +67,14 @@ function clearRequiredChanges(host: TeamBuilder) {
 }
 /** Bulk edits keep the previous values for one undo. */
 function bulk(host: TeamBuilder, label: string, changes: { key: string; value: BoxValue }[], permanent = false) {
-  if (!changes.length || !host.snapshot) return;
+  if (!changes.length || !host.snapshot) return false;
   const previous = changes.map(({ key }) => {
     const local = permanent ? undefined : host.temporary.value(key);
     return { key, value: local === undefined ? host.snapshot!.entries[key]?.v ?? null : local };
   });
-  if (!host.write(changes, permanent)) return;
+  if (!host.write(changes, permanent)) return false;
   rememberUndo(host, label, () => { host.write(previous, permanent); });
+  return true;
 }
 /** The last bulk edit's previous values, offered while its snackbar shows. */
 let undo: { notice: string; restore: () => void; store: TeamBuilder["store"]; owner: string | null | undefined; temporaryVersion: number } | null = null;
@@ -94,15 +95,20 @@ export function renderUndoAction(host: TeamBuilder) {
   }}>${host.t("undo", "Undo")}</button>`;
 }
 
-function maxChanges(host: TeamBuilder, row: Row): { key: string; value: BoxValue }[] {
+function maxGrowth(host: TeamBuilder, row: Row): Partial<OwnedMember> {
   const catalog = host.catalog!;
   if (row.kind === "members") {
     const limits = catalog.memberLimits(row.id, null);
-    if (!limits) return [];
-    return ownMemberChanges(row.id, { level: limits.level, awake: limits.awake, rank: limits.rank, skill: limits.liveSkillLevel, gekisoSkill: limits.gekisoSkillLevel });
+    return limits ? { level: limits.level, awake: limits.awake, rank: limits.rank, skill: limits.liveSkillLevel, gekisoSkill: limits.gekisoSkillLevel } : {};
   }
   const limits = catalog.snapLimits(row.id, null);
-  return limits ? ownSnapChanges(row.id, { level: limits.level, rank: limits.rank }) : [];
+  return limits ? { level: limits.level, rank: limits.rank } : {};
+}
+
+function maxChanges(host: TeamBuilder, row: Row): { key: string; value: BoxValue }[] {
+  const growth = maxGrowth(host, row);
+  if (!Object.keys(growth).length) return [];
+  return row.kind === "members" ? ownMemberChanges(row.id, growth) : ownSnapChanges(row.id, growth);
 }
 
 function renderCard(host: TeamBuilder, row: Row): TemplateResult {
@@ -424,7 +430,12 @@ function temporaryPicker(host: TeamBuilder) {
   });
 }
 
-/** Growth editor; every change is saved at once. */
+const growthFields = { awk: "awake", rnk: "rank", lvl: "level", sk: "skill", gsk: "gekisoSkill" } as const;
+type GrowthField = keyof typeof growthFields;
+type GrowthDraft = { growth: Partial<OwnedMember>; participation?: boolean; remove?: boolean };
+const cardDrafts = new WeakMap<NonNullable<TeamBuilder["editing"]>, GrowthDraft>();
+
+/** The dialog owns its pending fields until its confirmation action succeeds. */
 export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof nothing {
   const editing = host.editing;
   if (!editing || !host.catalog || !host.view) return nothing;
@@ -443,25 +454,47 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
     host.requestUpdate();
   };
   const p = prefix(kind);
-  const owned = kind === "members" ? host.view.members.get(cardId) : host.view.snaps.get(cardId);
-  const preview = cardEditorPreview(host);
+  const saved = kind === "members" ? host.view.members.get(cardId) : host.view.snaps.get(cardId);
+  const form: GrowthDraft = cardDrafts.get(editing) ?? { growth: {} };
+  cardDrafts.set(editing, form);
+  const hasGrowth = Object.keys(form.growth).length > 0;
+  const owned = !form.remove && (saved || hasGrowth) ? {
+    cardId, level: null, rank: null, awake: null, skill: null, gekisoSkill: null, use: true, lock: false,
+    ...saved, ...form.growth, ...(form.participation === undefined ? {} : { use: form.participation }),
+  } : undefined;
+  const preview = cardEditorPreview(host, owned);
   const characterId = kind === "members" ? catalog.member(cardId)?.characterId : undefined;
   const characterRequired = characterId !== undefined && !owned?.lock && [...host.view.members.values()].some(
     (row) => row.cardId !== cardId && row.lock && catalog.member(row.cardId)?.characterId === characterId,
   );
-  const write = (field: string, value: BoxValue) => {
-    if (field === "use") {
-      if (owned) host.setParticipation(kind, [{ id: cardId, use: value === true }]);
-      return;
+  const write = (field: GrowthField | "use" | "lock", value: number | boolean | null) => {
+    form.remove = false;
+    if (field === "use") form.participation = value === true;
+    else if (field === "lock") form.growth.lock = value === true;
+    else {
+      if (typeof value === "boolean") return;
+      form.growth[growthFields[field]] = value;
+      if (field === (kind === "members" ? "awk" : "rnk") && typeof value === "number" && owned?.level != null) {
+        const cap = (kind === "members" ? catalog.memberLimits(cardId, value) : catalog.snapLimits(cardId, value))?.levelCap;
+        if (cap !== undefined && owned.level > cap) form.growth.level = cap;
+      }
     }
-    const changes = [{ key: `${p}.${cardId}.${field}`, value }];
-    // Lowering training or limit break lowers the cap; a level above it cannot exist in the game.
-    const capField = kind === "members" ? "awk" : "rnk";
-    if (field === capField && typeof value === "number" && owned?.level != null) {
-      const cap = (kind === "members" ? catalog.memberLimits(cardId, value) : catalog.snapLimits(cardId, value))?.levelCap;
-      if (cap !== undefined && owned.level > cap) changes.push({ key: `${p}.${cardId}.lvl`, value: cap });
+    host.requestUpdate();
+  };
+  const commit = () => {
+    if (host.editing !== editing) return false;
+    if (form.remove) {
+      if (temporary) host.removeTemporary(kind, cardId);
+      else return bulk(host, host.t("removedCard", "Removed from your cards"), [{ key: `${p}.${cardId}.own`, value: false }, { key: `${p}.${cardId}.lock`, value: false }]);
+      return true;
     }
-    host.write([...(owned ? [] : [{ key: `${p}.${cardId}.own`, value: true }, { key: `${p}.${cardId}.use`, value: true }]), ...changes]);
+    if (hasGrowth) {
+      const changes = kind === "members" ? ownMemberChanges(cardId, form.growth) : ownSnapChanges(cardId, form.growth);
+      if (!saved) changes.push({ key: `${p}.${cardId}.use`, value: true });
+      if (!host.write(changes)) return false;
+    }
+    if (form.participation !== undefined) host.setParticipation(kind, [{ id: cardId, use: form.participation }]);
+    return true;
   };
   const fieldKey = (field: string) => `${kind === "members" ? "m" : "s"}${cardId}.${({ awk: "awake", lvl: "level", rnk: "rank", sk: "liveSkillLevel", gsk: "gekisoSkillLevel" } as Record<string,string>)[field] ?? field}`;
   const marks = cardGrowthIcons((name) => catalog.visuals?.marks.get(name) ?? "");
@@ -469,7 +502,7 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
   /** One growth stage row: the game's own stage marks where it has them, numbers otherwise. */
   const stages = (
     label: string,
-    field: string,
+    field: GrowthField,
     value: number | null,
     max: number,
     face: (stage: number) => TemplateResult,
@@ -584,18 +617,18 @@ export function renderCardEditor(host: TeamBuilder): TemplateResult | typeof not
       </div>
       <footer class="tb-editor__actions">
         ${details ? html`<a class="button button--text" href=${details}>${host.common("common.actions.details", "Details")}</a>` : nothing}
-        <button class="button button--text" type="button" @click=${() => host.write(maxChanges(host, { kind, id: cardId, owned }))}>${icon("upgrade", 18)}${host.t("fullGrowth", "Full growth")}</button>
-        ${owned && !draft
-          ? html`<button class="button button--text button--danger" type="button" @click=${() => {
-              if (temporary) host.removeTemporary(kind, cardId);
-              else bulk(host, host.t("removedCard", "Removed from your cards"), [{ key: `${p}.${cardId}.own`, value: false }, { key: `${p}.${cardId}.lock`, value: false }]);
-              close();
-            }}>${icon("remove_circle", 18)}${temporary ? host.t("removeTemporary", "Remove temporary card") : host.t("removeOwned", "Not owned")}</button>`
+        <button class="button button--text" type="button" @click=${() => { form.remove = false; Object.assign(form.growth, maxGrowth(host, { kind, id: cardId, owned })); host.requestUpdate(); }}>${icon("upgrade", 18)}${host.t("fullGrowth", "Full growth")}</button>
+        ${saved && !draft
+          ? html`<button class="button button--text button--danger" type="button" aria-pressed=${String(!!form.remove)} @click=${() => {
+              form.remove = !form.remove;
+              host.requestUpdate();
+            }}>${form.remove ? icon("check", 18) : icon("remove_circle", 18)}${temporary ? host.t("removeTemporary", "Remove temporary card") : host.t("removeOwned", "Not owned")}</button>`
           : nothing}
-        ${temporary && !draft && !host.planner.cardById(cardId) ? html`<button class="button button--text" type="button" @click=${() => { if (host.saveTemporary(kind, cardId)) close(); }}>${host.t("saveTemporary", "Save to My cards")}</button>` : nothing}
+        ${temporary && !draft && !host.planner.cardById(cardId) ? html`<button class="button button--text" type="button" ?disabled=${form.remove} @click=${() => { if (commit() && host.saveTemporary(kind, cardId)) close(); }}>${host.t("saveTemporary", "Save to My cards")}</button>` : nothing}
         <span class="row__spacer"></span>
         ${draft ? html`<button class="button button--text" type="button" @click=${close}>${host.common("common.actions.cancel", "Cancel")}</button>` : nothing}
         <button class="button" type="button" @click=${() => {
+          if (!commit()) return;
           if (draft) {
             host.temporaryDraft = null;
             host.editing = null;

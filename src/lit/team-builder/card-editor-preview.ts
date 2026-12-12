@@ -99,13 +99,13 @@ function descriptions(host: TeamBuilder): Resource {
   return entry;
 }
 
-export function cardEditorPreview(host: TeamBuilder) {
+export function cardEditorPreview(host: TeamBuilder, owned: OwnedMember | OwnedSnap | undefined) {
   const editing = host.editing!;
   const { kind, cardId } = editing;
   const catalog = host.catalog!;
   const master = host.master!;
   const detailVisible = catalog.cardDetailsVisible(kind, cardId);
-  const owned = kind === "members" ? host.view!.members.get(cardId) : host.view!.snaps.get(cardId);
+  const saved = kind === "members" ? host.view!.members.get(cardId) : host.view!.snaps.get(cardId);
   const current = growth(kind, owned);
   let session = sessions.get(host);
   if (
@@ -115,7 +115,7 @@ export function cardEditorPreview(host: TeamBuilder) {
     session.owner !== host.snapshot?.owner ||
     session.accountId !== host.gameAccount?.id
   ) {
-    session = { editing, catalog, owner: host.snapshot?.owner, accountId: host.gameAccount?.id, before: current, expanded: new Set() };
+    session = { editing, catalog, owner: host.snapshot?.owner, accountId: host.gameAccount?.id, before: growth(kind, saved), expanded: new Set() };
     sessions.set(host, session);
   }
   const before = session.before;

@@ -1,6 +1,6 @@
 // L3 — GEB
 // Input: The settings markup of SettingsPanel.astro, wherever it is shown.
-// Output: Saved preferences applied as the reader changes them: server, language, theme, density, dates and display options.
+// Output: Server, language, theme, density, date and display controls, optionally staged until the dialog is confirmed.
 // Pos: [Map](L2-2.md); shared by the settings page and the settings dialog.
 // Effects/Dependencies: Writes local preferences and cookies, applies theme and density, and navigates when the language or server changes.
 import { appCall, appSupports, appVersion } from "../lib/app-bridge";
@@ -71,7 +71,31 @@ const applyDynamicSeed = async (input: HTMLInputElement, seed: string, origin: {
   if (mark) celebrate(mark.motif, origin);
 };
 /** Binds the settings markup inside `settings`; the returned function unbinds it. */
-export function installSettings(settings: HTMLElement): () => void {
+export function installSettings(settings: HTMLElement, pending?: Map<string, () => void>): () => void {
+  const change = (key: string, apply: () => void) => {
+    if (pending) pending.set(key, apply);
+    else apply();
+  };
+  const destination: { locale?: string; release?: string } = {};
+  const navigate = () => {
+    let path = location.pathname;
+    const locale = destination.locale;
+    if (locale) {
+      const overlay = interfaceLanguages.find((language) => language.value === locale);
+      const base = overlay ? "en" : locale;
+      if (isLocale(base)) {
+        path = localePath(englishInterfacePath(path), base);
+        if (overlay) path = interfacePath(path, overlay.value);
+      }
+    }
+    let route = path + location.search + location.hash;
+    const server = destination.release;
+    if (server && isReleaseServer(server) && server !== readSelectedReleaseServer()) {
+      writeReleaseServer(server);
+      route = releaseServerPath(route, server);
+    }
+    if (route !== location.pathname + location.search + location.hash) location.assign(route);
+  };
   const controller = new AbortController();
   const { signal } = controller;
   let stopSpoilerDisplay: (() => void) | undefined;
@@ -121,7 +145,7 @@ export function installSettings(settings: HTMLElement): () => void {
     updateSummary(name);
   };
   const syncLocale = () => {
-    select("locale", document.documentElement.dataset.interfaceLocale || document.documentElement.dataset.locale || "ja");
+    if (!destination.locale) select("locale", document.documentElement.dataset.interfaceLocale || document.documentElement.dataset.locale || "ja");
     settings
       .querySelectorAll<HTMLElement>("[data-settings-group]")
       .forEach((group) => updateSummary(group.dataset.settingsGroup!));
@@ -132,7 +156,7 @@ export function installSettings(settings: HTMLElement): () => void {
     const sync = () => { spoilers.selected = spoilerContentEnabled(); };
     sync();
     stopSpoilerDisplay = observeSpoilerContent(sync);
-    spoilers.addEventListener("change", () => setPageSpoilers(spoilers.selected), {signal});
+    spoilers.addEventListener("change", () => { const value = spoilers.selected; change("spoilers", () => setPageSpoilers(value)); }, {signal});
   }
   revealSeasons(settings);
   select("seed", currentSeed());
@@ -140,14 +164,14 @@ export function installSettings(settings: HTMLElement): () => void {
   if (effects) {
     void import("../lib/seasonal").then(({ effectsEnabled, setEffectsEnabled }) => {
       effects.selected = effectsEnabled();
-      effects.addEventListener("change", () => setEffectsEnabled(effects.selected), { signal });
+      effects.addEventListener("change", () => { const value = effects.selected; change("effects", () => setEffectsEnabled(value)); }, { signal });
     });
   }
   select("density", currentDensity());
-  const dates = datePreferences();
+  const dates = { ...datePreferences() };
   const datePreview = settings.querySelector<HTMLElement>("[data-date-preview]");
   const showDatePreview = () => {
-    if (datePreview) datePreview.textContent = formatDate(document.documentElement.lang || "ja", Date.now(), { time: true });
+    if (datePreview) datePreview.textContent = formatDate(document.documentElement.lang || "ja", Date.now(), { time: true, preferences: dates });
   };
   (Object.keys(DATE_CHOICES) as DateChoiceKey[]).forEach((key) => select(`date-${key}`, dates[key]));
   showDatePreview();
@@ -158,7 +182,7 @@ export function installSettings(settings: HTMLElement): () => void {
       const open = datesTrigger.getAttribute("aria-expanded") !== "true";
       datesTrigger.closest(".md-accordion")?.setAttribute("data-toggled", "");
       datesTrigger.setAttribute("aria-expanded", String(open));
-      document.getElementById("settings-dates-panel")!.hidden = !open;
+      settings.querySelector<HTMLElement>("#settings-dates-panel")!.hidden = !open;
     },
     { signal },
   );
@@ -173,7 +197,13 @@ export function installSettings(settings: HTMLElement): () => void {
     zone.addEventListener(
       "change",
       () => {
-        if (isTimeZone(zone.value)) setDatePreferences({ zone: zone.value });
+        const value = zone.value;
+        if (isTimeZone(value)) {
+          dates.zone = value;
+          change("zone", () => setDatePreferences({ zone: value }));
+          showDatePreview();
+        }
+        showZone();
       },
       { signal },
     );
@@ -186,8 +216,15 @@ export function installSettings(settings: HTMLElement): () => void {
   addEventListener("haneoka:locale-ready", syncLocale, { signal });
   window.addEventListener(DATE_FORMAT_EVENT, () => {
     const current = datePreferences();
-    for (const key of Object.keys(DATE_CHOICES) as DateChoiceKey[]) select(`date-${key}`, current[key]);
-    if (zone && zone.value !== current.zone) zone.value = current.zone;
+    for (const key of Object.keys(DATE_CHOICES) as DateChoiceKey[]) {
+      if (pending?.has(`date-${key}`)) continue;
+      Object.assign(dates, { [key]: current[key] });
+      select(`date-${key}`, current[key]);
+    }
+    if (!pending?.has("zone")) {
+      dates.zone = current.zone;
+      if (zone) zone.value = current.zone;
+    }
     showZone();
     showDatePreview();
   }, { signal });
@@ -197,37 +234,29 @@ export function installSettings(settings: HTMLElement): () => void {
       const input = event.target;
       if (!(input instanceof HTMLInputElement) || input.type !== "radio") return;
       const { name, value } = input;
-      if (name === "theme") {
-        try {
-          localStorage.setItem("haneoka.ui-theme.v1", value);
-        } catch {}
-        (window as SettingsWindow).__haneokaApplyTheme?.();
+      if (name === "locale" || name === "release") {
+        destination[name] = value;
+        change("navigation", navigate);
+      } else if (name === "theme") {
+        change(name, () => {
+          try { localStorage.setItem("haneoka.ui-theme.v1", value); } catch {}
+          (window as SettingsWindow).__haneokaApplyTheme?.();
+        });
       } else if (name === "seed" && isSeed(value)) {
         const rect = input.getBoundingClientRect();
         const origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-        if (DYNAMIC_SEED.test(value)) void applyDynamicSeed(input, value, origin);
-        else applySeed(value, origin);
+        change(name, () => {
+          if (DYNAMIC_SEED.test(value)) void applyDynamicSeed(input, value, origin);
+          else applySeed(value, origin);
+        });
       } else if (name === "density" && isDensity(value)) {
-        applyDensity(value);
+        change(name, () => applyDensity(value));
       } else if (name.startsWith("date-")) {
         const key = name.slice(5);
-        if (isDateChoiceKey(key) && isDateChoice(key, value)) setDatePreferences({ [key]: value });
-      } else if (name === "locale") {
-        const overlay = interfaceLanguages.find((language) => language.value === value);
-        const base = overlay ? "en" : value;
-        if (!isLocale(base)) return;
-        const path = localePath(englishInterfacePath(location.pathname), base);
-        const target = overlay ? interfacePath(path, overlay.value) : path;
-        if (target !== location.pathname) location.assign(`${target}${location.search}${location.hash}`);
-        return;
-      } else if (name === "release" && isReleaseServer(value)) {
-        // The URL prefix is the release server's address: a change of server
-        // is a change of page, not an in-place data swap.
-        const current = readSelectedReleaseServer();
-        writeReleaseServer(value);
-        if (value !== current) {
-          location.assign(releaseServerPath(`${location.pathname}${location.search}${location.hash}`, value));
-          return;
+        if (isDateChoiceKey(key) && isDateChoice(key, value)) {
+          Object.assign(dates, { [key]: value });
+          change(name, () => setDatePreferences({ [key]: value }));
+          showDatePreview();
         }
       }
       updateSummary(name);
@@ -241,7 +270,8 @@ export function installSettings(settings: HTMLElement): () => void {
   syncEstimatedDifficulty();
   signal.addEventListener("abort", observeDifficultyDisplay(syncEstimatedDifficulty), { once: true });
   estimatedDifficulty?.addEventListener("change", () => {
-    setDifficultyEstimatesEnabled(estimatedDifficulty.selected);
+    const value = estimatedDifficulty.selected;
+    change("difficulty", () => setDifficultyEstimatesEnabled(value));
   }, { signal });
   const japanese = settings.querySelector<HTMLElement & { selected: boolean }>("[data-japanese-titles]");
   if (japanese) {
@@ -252,7 +282,8 @@ export function installSettings(settings: HTMLElement): () => void {
   japanese?.addEventListener(
     "change",
     () => {
-      setJapaneseSongTitles(japanese.selected);
+      const value = japanese.selected;
+      change("titles", () => setJapaneseSongTitles(value));
     },
     { signal },
   );

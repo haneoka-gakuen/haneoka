@@ -158,7 +158,7 @@
   }
   .chart-overview-settings[open] {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
   }
   .chart-overview-settings__header {
     display: flex;
@@ -178,7 +178,7 @@
     display: grid;
     align-content: start;
     gap: var(--md-sys-spacing-3);
-    min-height: min(17rem, 45dvh);
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: var(--md-sys-spacing-2) var(--md-sys-spacing-5) var(--md-sys-spacing-5);

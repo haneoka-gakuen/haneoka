@@ -282,6 +282,7 @@ export class ChartSimulator extends LitElement {
     overviewControlsVisible: { state: true },
     overviewSettings: { state: true },
     overviewSettingsOpen: { state: true },
+    overviewSettingsDraft: { state: true },
     overviewSettingsSection: { state: true },
     playing: { state: true },
     mode: { state: true },
@@ -344,6 +345,7 @@ export class ChartSimulator extends LitElement {
   declare overviewControlsVisible: boolean;
   declare overviewSettings: ChartOverviewSettings;
   declare overviewSettingsOpen: boolean;
+  declare private overviewSettingsDraft: ChartOverviewSettings;
   declare overviewSettingsSection: OverviewSettingsSection;
   declare playing: boolean;
   declare mode: "simple" | "watch";
@@ -2288,7 +2290,10 @@ export class ChartSimulator extends LitElement {
     this.overviewControlsVisible = false;
   }
   openOverviewSettings() {
-    if (this.mode === "simple") this.overviewSettingsOpen = true;
+    if (this.mode === "simple") {
+      this.overviewSettingsDraft = { ...this.overviewSettings };
+      this.overviewSettingsOpen = true;
+    }
   }
   private setOverviewSettings(settings: ChartOverviewSettings) {
     const chart = this.chart;
@@ -3428,13 +3433,14 @@ export class ChartSimulator extends LitElement {
             </div>
           </footer>` : nothing}
         ${this.overviewSettingsOpen && this.mode === "simple" ? chartOverviewSettingsPanel({
-          locale: this.locale, settings: this.overviewSettings, section: this.overviewSettingsSection,
+          locale: this.locale, settings: this.overviewSettingsDraft, section: this.overviewSettingsSection,
           hasFever: Boolean(this.chart?.timeline.fever.length),
           hasGekisou: this.overviewSections.some(section => section.kind !== "fever"),
           skinReady: this.overviewPhase === "ready",
           hasSkills: Boolean(this.chart?.timeline.skills.length),
           onSection: section => { this.overviewSettingsSection = section; },
-          onChange: settings => this.setOverviewSettings(settings),
+          onChange: settings => { this.overviewSettingsDraft = settings; },
+          confirm: () => { this.setOverviewSettings(this.overviewSettingsDraft); this.overviewSettingsOpen = false; },
           close: () => { this.overviewSettingsOpen = false; },
         }) : nothing}
         ${

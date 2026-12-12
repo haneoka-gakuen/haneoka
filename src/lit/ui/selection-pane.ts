@@ -144,12 +144,12 @@ export function selectionPane(options: {
       ${options.managed ? modal(options.close) : nothing}
       class=${`selection-pane${options.layout === "list" ? " selection-pane--list" : ""}${options.filtersOpen ? " is-filtering" : ""}`}
       aria-label=${options.title}
-      @cancel=${(event: Event) => {
+      @cancel=${options.managed ? nothing : (event: Event) => {
         event.preventDefault();
         options.close();
       }}
-      @pointerdown=${backdropPress}
-      @click=${(event: MouseEvent) => {
+      @pointerdown=${options.managed ? nothing : backdropPress}
+      @click=${options.managed ? nothing : (event: MouseEvent) => {
         if (isBackdropClick(event)) options.close();
       }}
     >

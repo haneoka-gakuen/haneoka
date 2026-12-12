@@ -4,8 +4,6 @@
 // Pos: [Map](L2-2.md); keeps the shell's settings link a dialog while the link still works without scripts.
 // Effects/Dependencies: Imports the dialog on first use; remembers the first visit in localStorage; never opens for crawlers.
 const WELCOMED = "haneoka.settings.welcomed.v1";
-/** Set by the dialog before a language or server change moves to another page. */
-const REOPEN = "haneoka.settings.reopen";
 const SETTINGS_LINK = 'a[data-nav-route="/settings"]';
 
 const onSettingsPage = () => /\/settings\/?$/u.test(location.pathname);
@@ -43,13 +41,4 @@ export function installSettingsDialog() {
     void openSettings(source);
   };
   document.addEventListener("astro:page-load", welcome, { once: true });
-  document.addEventListener("astro:page-load", () => {
-    let reopen = false;
-    try {
-      reopen = sessionStorage.getItem(REOPEN) === "1";
-      sessionStorage.removeItem(REOPEN);
-    } catch { /* Storage is unavailable; nothing to reopen. */ }
-    const source = settingsSource();
-    if (reopen && source) void openSettings(source);
-  });
 }

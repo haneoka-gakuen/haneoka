@@ -24,13 +24,21 @@ class ModalDirective extends AsyncDirective {
     event.preventDefault();
     this.dismiss?.();
   };
+  private backdropClick = (event: MouseEvent) => {
+    if (isBackdropClick(event)) this.dismiss?.();
+  };
+  private listen(element: HTMLDialogElement) {
+    element.addEventListener("cancel", this.cancel);
+    element.addEventListener("pointerdown", backdropPress);
+    element.addEventListener("click", this.backdropClick);
+  }
   update(part: ElementPart, [onDismiss]: [() => void]) {
     this.dismiss = onDismiss;
     const element = part.element as HTMLDialogElement;
     if (this.element !== element) {
       this.release();
       this.element = element;
-      element.addEventListener("cancel", this.cancel);
+      this.listen(element);
     }
     this.open();
     return noChange;
@@ -64,6 +72,9 @@ class ModalDirective extends AsyncDirective {
   private release() {
     ++this.generation;
     this.element?.removeEventListener("cancel", this.cancel);
+    this.element?.removeEventListener("pointerdown", backdropPress);
+    this.element?.removeEventListener("click", this.backdropClick);
+    if (this.element) backdropPresses.delete(this.element);
     if (this.element?.open) this.element.close();
     for (const parent of this.locked) {
       const lock = scrollLocks.get(parent);
@@ -80,7 +91,7 @@ class ModalDirective extends AsyncDirective {
     this.release();
   }
   protected reconnected() {
-    this.element?.addEventListener("cancel", this.cancel);
+    if (this.element) this.listen(this.element);
     this.open();
   }
 }
